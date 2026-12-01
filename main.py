@@ -63,6 +63,16 @@ if "--internal-ssl-selfcheck" in sys.argv[1:]:
     print(_json.dumps(_probe_result, ensure_ascii=False), flush=True)
     raise SystemExit(0)
 
+if "--internal-sync-installer-autorun" in sys.argv[1:]:
+    _sync_args = [a for a in sys.argv[1:] if a != "--internal-sync-installer-autorun"]
+    _skip_reg = "--no-registry" in _sync_args
+    _val_tokens = [a for a in _sync_args if a != "--no-registry"]
+    _autorun_on = bool(_val_tokens and _val_tokens[0].strip().lower() in ("1", "true", "yes", "on"))
+    from core.system_integration import sync_installer_autorun_setting
+
+    sync_installer_autorun_setting(_autorun_on, sync_registry=not _skip_reg)
+    raise SystemExit(0)
+
 import argparse
 from dataclasses import asdict, replace
 import json

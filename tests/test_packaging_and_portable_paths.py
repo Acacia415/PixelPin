@@ -29,7 +29,7 @@ from utils.storage_policy import (
 
 class PackagingAndStoragePolicyTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory()
+        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = Path(self._tmp.name).resolve()
 
     def tearDown(self) -> None:
@@ -81,7 +81,7 @@ class PackagingAndStoragePolicyTests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[1]
         proc = subprocess.Popen(
             [sys.executable, str(repo_root / "main.py"), "--internal-detector-worker"],
-            cwd=str(self.root),
+            cwd=str(repo_root),
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
@@ -156,6 +156,84 @@ class PackagingAndStoragePolicyTests(unittest.TestCase):
         self.assertIn("pyi_rth_ssl_certs.py", spec_text)
         self.assertIn('collect_data_files("certifi")', spec_text)
         self.assertIn('glob("*.pem")', spec_text)
+
+    def test_frozen_default_backend_uses_windows_registry_while_sandbox_stays_in_memory(self) -> None:
+        from core.system_integration import (
+            InMemorySystemIntegrationBackend,
+            WindowsRegistrySystemIntegrationBackend,
+            create_default_system_integration_backend,
+        )
+
+        # Sandbox / offscreen stays in-memory even if frozen
+        with (
+            patch.object(sys, "frozen", True, create=True),
+            patch.dict(os.environ, {"PIXELPIN_ENFORCE_DRIVE": "D:", "QT_QPA_PLATFORM": ""}, clear=False),
+        ):
+            self.assertIsInstance(
+                create_default_system_integration_backend(is_admin=False),
+                InMemorySystemIntegrationBackend,
+            )
+
+        # Real installed frozen app on Windows uses WindowsRegistrySystemIntegrationBackend
+        if os.name == "nt":
+            with (
+                patch.object(sys, "frozen", True, create=True),
+                patch.dict(
+                    os.environ,
+                    {
+                        "PIXELPIN_ENFORCE_DRIVE": "",
+                        "QT_QPA_PLATFORM": "",
+                        "PIXELPIN_ENABLE_HOST_SYSTEM_INTEGRATION": "",
+                        "PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION": "",
+                    },
+                    clear=False,
+                ),
+            ):
+                os.environ.pop("PIXELPIN_ENABLE_HOST_SYSTEM_INTEGRATION", None)
+                self.assertIsInstance(
+                    create_default_system_integration_backend(is_admin=False),
+                    WindowsRegistrySystemIntegrationBackend,
+                )
+
+    def test_installer_autorun_cli_syncs_settings_json_preserving_existing_fields(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        data_dir = self.root / "user_data"
+        data_dir.mkdir(parents=True)
+        settings_path = data_dir / "settings.json"
+        settings_path.write_text(
+            json.dumps({"pin_wheel_step": 35, "ai_model": "gpt-6-luna", "run_after_boot": False}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        env = dict(os.environ)
+        env["PIXELPIN_DATA_DIR"] = str(data_dir)
+
+        res_on = subprocess.run(
+            [sys.executable, str(repo_root / "main.py"), "--internal-sync-installer-autorun", "1", "--no-registry"],
+            cwd=str(self.root),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(res_on.returncode, 0, msg=res_on.stderr)
+        saved_on = json.loads(settings_path.read_text(encoding="utf-8"))
+        self.assertTrue(saved_on["run_after_boot"])
+        self.assertEqual(saved_on["pin_wheel_step"], 35)
+        self.assertEqual(saved_on["ai_model"], "gpt-6-luna")
+
+        res_off = subprocess.run(
+            [sys.executable, str(repo_root / "main.py"), "--internal-sync-installer-autorun", "0", "--no-registry"],
+            cwd=str(self.root),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+        self.assertEqual(res_off.returncode, 0, msg=res_off.stderr)
+        saved_off = json.loads(settings_path.read_text(encoding="utf-8"))
+        self.assertFalse(saved_off["run_after_boot"])
+        self.assertEqual(saved_off["pin_wheel_step"], 35)
+        self.assertEqual(saved_off["ai_model"], "gpt-6-luna")
 
 
 if __name__ == "__main__":

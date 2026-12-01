@@ -35,6 +35,7 @@ SetCompressorDictSize 64
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
 !include "LogicLib.nsh"
+!include "Sections.nsh"
 
 !define MUI_ABORTWARNING
 !define MUI_ICON "..\ui\icons\pixelpin.ico"
@@ -68,15 +69,68 @@ VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "MIT License"
 
 Var PortableTestMode
+Var DetectedAutorun
 
-Function .onInit
-  StrCpy $PortableTestMode "0"
-  ${GetParameters} $R0
+; Check whether $R3 (settings.json path) contains `"run_after_boot": true` or `"run_after_boot":true`.
+; Sets $DetectedAutorun = "1" when matched.
+Function CheckSettingsFileAutorun
+  IfFileExists "$R3" 0 check_done
   ClearErrors
-  ${GetOptions} $R0 "/PORTABLETEST" $R1
-  ${IfNot} ${Errors}
-    StrCpy $PortableTestMode "1"
+  FileOpen $R4 "$R3" r
+  IfErrors check_done
+  read_loop:
+    FileRead $R4 $R5
+    IfErrors close_file
+    ; Look for "run_after_boot" on this line first (fast skip for all other ~90 lines)
+    StrCpy $R6 '"run_after_boot"'
+    Call LineContainsNeedle
+    ${If} $R7 == "1"
+      StrCpy $R6 'true'
+      Call LineContainsNeedle
+      ${If} $R7 == "1"
+        StrCpy $DetectedAutorun "1"
+      ${EndIf}
+      Goto close_file
+    ${EndIf}
+    Goto read_loop
+  close_file:
+    FileClose $R4
+  check_done:
+FunctionEnd
+
+; Pure-NSIS substring search: checks if $R5 contains $R6 -> sets $R7 = "1" or "0"
+Function LineContainsNeedle
+  Push $0
+  Push $1
+  Push $2
+  Push $3
+  StrCpy $R7 "0"
+  StrLen $2 $R5
+  StrLen $3 $R6
+  ${If} $3 == 0
+    Goto needle_done
   ${EndIf}
+  ${If} $2 < $3
+    Goto needle_done
+  ${EndIf}
+  IntOp $2 $2 - $3
+  StrCpy $0 0
+  needle_loop:
+    ${If} $0 > $2
+      Goto needle_done
+    ${EndIf}
+    StrCpy $1 $R5 $3 $0
+    ${If} $1 == $R6
+      StrCpy $R7 "1"
+      Goto needle_done
+    ${EndIf}
+    IntOp $0 $0 + 1
+    Goto needle_loop
+  needle_done:
+  Pop $3
+  Pop $2
+  Pop $1
+  Pop $0
 FunctionEnd
 
 Section "!${APP_NAME} 主程序 (必选)" SecCore
@@ -125,10 +179,94 @@ Section "创建桌面快捷方式" SecDesktop
 SectionEnd
 
 Section /o "开机自动启动" SecAutorun
-  ${If} $PortableTestMode == "0"
-    WriteRegStr HKCU "${RUN_KEY}" "${APP_NAME}" "$\"$INSTDIR\${APP_EXE}$\" --tray"
+  ; Actual registry + settings.json synchronization runs in hidden -SyncAutorun below
+  ; so both checked (enable) and unchecked (disable on upgrade) states stay 1:1 in sync.
+SectionEnd
+
+Section -SyncAutorun
+  ${If} ${SectionIsSelected} ${SecAutorun}
+    ${If} $PortableTestMode == "0"
+      WriteRegStr HKCU "${RUN_KEY}" "${APP_NAME}" "$\"$INSTDIR\${APP_EXE}$\" --tray"
+      nsExec::ExecToStack '"$INSTDIR\${APP_EXE}" --internal-sync-installer-autorun 1'
+      Pop $0
+      Pop $1
+    ${Else}
+      FileOpen $R9 "$INSTDIR\portable.flag" w
+      FileClose $R9
+      nsExec::ExecToStack '"$INSTDIR\${APP_EXE}" --internal-sync-installer-autorun 1 --no-registry'
+      Pop $0
+      Pop $1
+    ${EndIf}
+  ${Else}
+    ${If} $PortableTestMode == "0"
+      DeleteRegValue HKCU "${RUN_KEY}" "${APP_NAME}"
+      nsExec::ExecToStack '"$INSTDIR\${APP_EXE}" --internal-sync-installer-autorun 0'
+      Pop $0
+      Pop $1
+    ${Else}
+      FileOpen $R9 "$INSTDIR\portable.flag" w
+      FileClose $R9
+      nsExec::ExecToStack '"$INSTDIR\${APP_EXE}" --internal-sync-installer-autorun 0 --no-registry'
+      Pop $0
+      Pop $1
+    ${EndIf}
   ${EndIf}
 SectionEnd
+
+; Defined after Sections so ${SecAutorun} resolves to the exact section index.
+Function .onInit
+  StrCpy $PortableTestMode "0"
+  StrCpy $DetectedAutorun "0"
+  ${GetParameters} $R0
+
+  ClearErrors
+  ${GetOptions} $R0 "/PORTABLETEST" $R1
+  ${IfNot} ${Errors}
+    StrCpy $PortableTestMode "1"
+  ${EndIf}
+
+  ; Explicit CLI override (/AUTORUN=1 or /AUTORUN=0) takes highest precedence
+  ClearErrors
+  ${GetOptions} $R0 "/AUTORUN=" $R1
+  ${IfNot} ${Errors}
+    ${If} $R1 == "1"
+      !insertmacro SelectSection ${SecAutorun}
+    ${Else}
+      !insertmacro UnselectSection ${SecAutorun}
+    ${EndIf}
+    Return
+  ${EndIf}
+
+  ; Auto-detect prior auto-start preference on upgrade / reinstall:
+  ; 1. Portable data dir inside $INSTDIR (if portable.flag / portable.txt exists)
+  ${If} $INSTDIR != ""
+    IfFileExists "$INSTDIR\portable.flag" check_portable_cfg 0
+    IfFileExists "$INSTDIR\portable.txt" check_portable_cfg check_normal_cfg
+    check_portable_cfg:
+      StrCpy $R3 "$INSTDIR\data\settings.json"
+      Call CheckSettingsFileAutorun
+      Goto apply_detected_autorun
+  ${EndIf}
+
+  check_normal_cfg:
+  ${If} $PortableTestMode == "0"
+    ; 2. Existing HKCU\Software\Microsoft\Windows\CurrentVersion\Run\PixelPin
+    ReadRegStr $R2 HKCU "${RUN_KEY}" "${APP_NAME}"
+    ${If} $R2 != ""
+      StrCpy $DetectedAutorun "1"
+    ${EndIf}
+    ; 3. Existing %LOCALAPPDATA%\PixelPin\data\settings.json ("run_after_boot": true)
+    ${If} $DetectedAutorun == "0"
+      StrCpy $R3 "$LOCALAPPDATA\${APP_NAME}\data\settings.json"
+      Call CheckSettingsFileAutorun
+    ${EndIf}
+  ${EndIf}
+
+  apply_detected_autorun:
+  ${If} $DetectedAutorun == "1"
+    !insertmacro SelectSection ${SecAutorun}
+  ${EndIf}
+FunctionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
   !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装 ${APP_NAME} 核心程序、离线 OCR 模型及运行库。"
@@ -137,7 +275,7 @@ SectionEnd
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
-  nsExec::ExecToStack 'taskkill /F /IM "${APP_EXE}"'
+  nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
   Pop $0
   Pop $1
 

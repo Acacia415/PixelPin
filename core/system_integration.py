@@ -329,20 +329,87 @@ def create_default_system_integration_backend(
     is_admin: bool | None = None,
     allow_host_mutation: bool | None = None,
 ) -> SystemIntegrationBackend:
-    """Create the default backend. Host registry writes stay disabled unless explicitly enabled."""
+    """Create the default backend.
+
+    Installed frozen builds write to HKCU by default unless explicitly disabled or
+    sandboxed; source/test runs stay side-effect-free unless explicitly enabled.
+    """
+    from utils.storage_policy import enforced_drive, is_frozen_app
+
     resolved_admin = is_current_process_admin() if is_admin is None else bool(is_admin)
     if allow_host_mutation is None:
-        allow_host_mutation = (
-            os.name == "nt"
-            and os.environ.get("PIXELPIN_ENABLE_HOST_SYSTEM_INTEGRATION") == "1"
-            and os.environ.get("QT_QPA_PLATFORM", "").lower() != "offscreen"
-        )
+        explicit_enable = os.environ.get("PIXELPIN_ENABLE_HOST_SYSTEM_INTEGRATION")
+        explicit_disable = os.environ.get("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION") == "1"
+        is_offscreen = os.environ.get("QT_QPA_PLATFORM", "").lower() == "offscreen"
+        if os.name != "nt" or explicit_disable or is_offscreen:
+            allow_host_mutation = False
+        elif explicit_enable is not None:
+            allow_host_mutation = explicit_enable == "1"
+        else:
+            allow_host_mutation = bool(is_frozen_app() and enforced_drive() is None)
     if allow_host_mutation:
         return WindowsRegistrySystemIntegrationBackend(
             is_admin=resolved_admin,
             allow_host_mutation=True,
         )
     return InMemorySystemIntegrationBackend(is_admin=resolved_admin)
+
+
+def is_windows_auto_run_registered() -> bool:
+    """Return True if HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\PixelPin is set."""
+    if os.name != "nt":
+        return False
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            RUN_REGISTRY_SUBKEY,
+            0,
+            winreg.KEY_QUERY_VALUE,
+        ) as key:
+            val, _ = winreg.QueryValueEx(key, RUN_REGISTRY_VALUE_NAME)
+            return bool(isinstance(val, str) and val.strip())
+    except OSError:
+        return False
+
+
+def sync_installer_autorun_setting(enabled: bool, *, sync_registry: bool = True) -> bool:
+    """Persist installer's auto-start checkbox selection into settings.json (and optionally HKCU)."""
+    from dataclasses import replace as dc_replace
+    from utils.settings import Settings
+    from utils.storage_policy import bundle_root
+
+    target_bool = bool(enabled)
+    settings_path = data_directory() / "settings.json"
+    try:
+        loaded = Settings.load()
+        updated = dc_replace(loaded, run_after_boot=target_bool)
+        updated.save()
+    except Exception:
+        raw_data: dict[str, object] = {}
+        defaults_path = bundle_root() / "config" / "defaults.json"
+        if defaults_path.is_file():
+            try:
+                raw_data.update(json.loads(defaults_path.read_text(encoding="utf-8")))
+            except (OSError, ValueError):
+                pass
+        if settings_path.is_file():
+            try:
+                existing = json.loads(settings_path.read_text(encoding="utf-8"))
+                if isinstance(existing, dict):
+                    raw_data.update(existing)
+            except (OSError, ValueError):
+                pass
+        raw_data["run_after_boot"] = target_bool
+        tmp = settings_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(raw_data, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(settings_path)
+
+    if sync_registry and os.name == "nt":
+        backend = WindowsRegistrySystemIntegrationBackend(allow_host_mutation=True)
+        backend.sync_auto_run(target_bool)
+    return target_bool
 
 
 class LocalSystemStateStore:
