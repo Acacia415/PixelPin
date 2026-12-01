@@ -30,7 +30,7 @@
 
 ### 方式一：使用标准 Windows 安装程序（推荐）
 
-直接下载并运行安装包 **`PixelPin-Setup-x64.exe`**：
+前往[最新版本](https://github.com/Acacia415/PixelPin/releases/latest)，在 Assets 中下载并运行 `PixelPin-Setup-<版本号>-x64.exe`：
 1. 按照安装向导选择安装目录（支持普通用户免管理员安装，或安装至任意磁盘目录）；
 2. 可选创建桌面快捷方式与开机启动；
 3. 安装完成后即可通过开始菜单、桌面图标或全局热键（`F1` 截图 / `F3` 贴图）直接使用。用户配置与历史记录默认独立保存在 `%LOCALAPPDATA%\PixelPin\data`，升级或重装不会丢失配置（若需便携模式，在 `PixelPin.exe` 同级目录新建空文件 `portable.flag` 即可）。
