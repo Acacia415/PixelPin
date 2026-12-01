@@ -17,8 +17,9 @@ from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QMessageBox
 from core.annotations import AnnotationStack, MosaicAnnotation, render_annotations_on_image
 from core.geometry import PixelRect
 from core.ocr import OcrLine, OcrResult, encode_qimage_png_bytes
-from core.translator import (AsyncTranslateRunner, TranslatedBlock, TranslationOutcome,
-    YoudaoTranslator, build_youdao_v3_payload, translate_screenshot, _TranslateJobWorker)
+from core.translator import (AsyncTranslateRunner, BaiduTranslator, TranslatedBlock, TranslationOutcome,
+    YoudaoTranslator, build_baidu_payload, build_youdao_v3_payload, redact_translation_error,
+    translate_screenshot, verify_translation_service, _TranslateJobWorker)
 from ui.settings_panel import SettingsDialog
 from ui.translate_window import TranslateWindow
 from ui.translation_rendering import render_translation_image, render_inplace_translation
@@ -84,6 +85,79 @@ class TranslationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             translator.translate_lines(["Hello"])
         self.assertEqual(calls, [])
+
+    def test_baidu_md5_signing_language_mapping_errors_and_secret_stripping(self):
+        from core.settings_transfer import export_settings
+
+        payload = build_baidu_payload("Hello\nWorld", "en", "ja", "20260001", "my-bd-sec", salt="778899")
+        expected_md5 = hashlib.md5("20260001Hello\nWorld778899my-bd-sec".encode("utf-8")).hexdigest()
+        self.assertEqual(payload["sign"], expected_md5)
+        self.assertEqual((payload["from"], payload["to"]), ("en", "jp"))
+
+        # Missing credentials rejected before network
+        no_cred = BaiduTranslator(http_open=lambda *_a: self.fail("must not call HTTP"))
+        with self.assertRaises(ValueError):
+            no_cred.translate_lines(["Hello"])
+
+        # End-to-end screenshot + verify_translation_service with Baidu
+        ocr = OcrResult((OcrLine("First line", PixelRect(4, 4, 60, 18)), OcrLine("Second line", PixelRect(4, 90, 70, 18))))
+
+        def fake_baidu_http(req, timeout):
+            body = req.data.decode("utf-8")
+            self.assertIn("appid=bd-id-123", body)
+            if "PixelPin" in body:
+                return json.dumps({"from": "en", "to": "zh", "trans_result": [{"src": "Hello, PixelPin!", "dst": "你好，PixelPin！"}]}).encode("utf-8")
+            return json.dumps({
+                "from": "en",
+                "to": "zh",
+                "trans_result": [
+                    {"src": "First line", "dst": "第一行"},
+                    {"src": "Second line", "dst": "第二行"},
+                ],
+            }).encode("utf-8")
+
+        bd_settings = Settings(
+            translate_provider="baidu",
+            baidu_app_id="bd-id-123",
+            baidu_app_secret="bd-secret-xyz",
+            translate_target_lang="zh-CHS",
+        )
+        outcome, _ = translate_screenshot(self.image, bd_settings, ocr_fn=lambda *_a: ocr, http_open=fake_baidu_http)
+        self.assertEqual(outcome.provider, "baidu")
+        self.assertEqual([b.translation for b in outcome.blocks], ["第一行", "第二行"])
+        sample, _ = verify_translation_service(bd_settings, http_open=fake_baidu_http)
+        self.assertEqual(sample, "你好，PixelPin！")
+
+        # Error 58000 surfaces clear IP-whitelist guidance and redacts secrets
+        err_http = lambda *_a: json.dumps({"error_code": "58000", "error_msg": "INVALID_CLIENT_IP bd-secret-xyz"}).encode("utf-8")
+        with self.assertRaisesRegex(RuntimeError, "IP 白名单"):
+            BaiduTranslator(app_id="bd-id-123", app_secret="bd-secret-xyz", http_open=err_http).translate_lines(["Hi"])
+        redacted = redact_translation_error("err bd-id-123 bd-secret-xyz", bd_settings)
+        self.assertNotIn("bd-id-123", redacted)
+        self.assertNotIn("bd-secret-xyz", redacted)
+
+        # SettingsDialog switches Youdao / Baidu / AI (gpt-4.1-nano) cleanly & profile export strips Baidu keys
+        root = Path(__file__).resolve().parents[1] / "work"
+        with tempfile.TemporaryDirectory(dir=root, prefix="baidu-ui-") as tmp:
+            with patch.dict(os.environ, {"PIXELPIN_DATA_DIR": tmp}):
+                dlg = SettingsDialog(bd_settings)
+                self.widgets.append(dlg)
+                dlg.show()
+                self.assertEqual(dlg.provider.currentData(), "baidu")
+                self.assertFalse(dlg.baidu_section.isHidden())
+                self.assertTrue(dlg.youdao_section.isHidden())
+                self.assertFalse(dlg.vision.isEnabled())
+
+                dlg.provider.setCurrentIndex(dlg.provider.findData("ai"))
+                dlg.ai_preset.setCurrentIndex(dlg.ai_preset.findData("openai_nano"))
+                self.assertEqual(dlg.ai_model.text(), "gpt-4.1-nano")
+                self.assertTrue(dlg.vision.isEnabled())
+
+                exported_file = Path(tmp) / "exported.json"
+                export_settings(bd_settings, exported_file)
+                exported_raw = exported_file.read_text(encoding="utf-8")
+                self.assertNotIn("bd-id-123", exported_raw)
+                self.assertNotIn("bd-secret-xyz", exported_raw)
 
     def test_local_ocr_alignment_fallback_and_memory_png(self):
         ocr = OcrResult((OcrLine("你好", PixelRect(8, 8, 50, 20)),))

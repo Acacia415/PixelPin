@@ -57,14 +57,43 @@ TARGET_LANGUAGES: tuple[tuple[str, str], ...] = SOURCE_LANGUAGES[1:]
 LANGUAGE_NAMES: dict[str, str] = dict(SOURCE_LANGUAGES)
 
 AI_API_PRESETS: tuple[tuple[str, str, str, str], ...] = (
-    ("openai", "OpenAI 官方 / 标准兼容", "https://api.openai.com/v1", "gpt-4o-mini"),
-    ("deepseek", "DeepSeek (深度求索)", "https://api.deepseek.com/v1", "deepseek-chat"),
+    ("openai", "OpenAI · gpt-4o-mini（均衡高性价比）", "https://api.openai.com/v1", "gpt-4o-mini"),
+    ("openai_nano", "OpenAI · gpt-4.1-nano（极速省 Token 推荐）", "https://api.openai.com/v1", "gpt-4.1-nano"),
+    ("deepseek", "DeepSeek (深度求索 V3)", "https://api.deepseek.com/v1", "deepseek-chat"),
     ("dashscope", "阿里云百炼 (通义千问)", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"),
     ("siliconflow", "SiliconFlow (硅基流动)", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct"),
-    ("zhipu", "智谱 AI (BigModel GLM)", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"),
+    ("zhipu", "智谱 AI (GLM-4-Flash 免费)", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"),
     ("ollama", "本地 Ollama (免 API Key)", "http://127.0.0.1:11434/v1", "qwen2.5:7b"),
     ("custom", "自定义 AI 大模型地址", "", ""),
 )
+
+_BAIDU_LANG_MAP: dict[str, str] = {
+    "auto": "auto",
+    "zh-CHS": "zh",
+    "zh-CHT": "cht",
+    "en": "en",
+    "ja": "jp",
+    "ko": "kor",
+    "fr": "fra",
+    "de": "de",
+    "es": "spa",
+    "ru": "ru",
+}
+
+_BAIDU_ERROR_MESSAGES: dict[str, str] = {
+    "52001": "请求超时，请稍后重试",
+    "52002": "百度翻译系统内部错误，请重试",
+    "52003": "百度翻译 APP ID 未授权或填写有误，请核对控制台信息",
+    "54000": "必填参数为空",
+    "54001": "百度翻译签名校验失败，请检查密钥 (Secret Key) 是否填写正确",
+    "54003": "访问频率受限，请降低调用频率或在百度翻译控制台升级为高级版",
+    "54004": "百度翻译账户余额或当月免费字符额度不足",
+    "54005": "长文本请求过于频繁，请稍后重试",
+    "58000": "客户端 IP 非法：请在百度翻译开放平台后台清空「服务器地址」IP 白名单",
+    "58001": "百度翻译不支持当前目标语言方向",
+    "58002": "通用文本翻译服务已关闭，请前往百度翻译管理控制台开启",
+    "90107": "百度翻译实名认证尚未通过或未生效",
+}
 
 _YOUDAO_ERROR_MESSAGES: dict[str, str] = {
     "101": "缺少必填参数",
@@ -251,12 +280,12 @@ class YoudaoTranslator:
         source_lang: str = "auto",
         target_lang: str = "zh-CHS",
     ) -> list[str]:
-        non_empty = [line.strip() for line in lines if line.strip()]
+        non_empty = [" ".join(line.splitlines()).strip() for line in lines if line and line.strip()]
         if not non_empty:
             return []
         joined = "\n".join(non_empty)
-        if not self.use_custom_key or not self.app_key or not self.app_secret:
-            raise ValueError("有道翻译需要配置自有智云 APP ID 与 Secret Key；免费本地翻译可选择 Ollama")
+        if not self.app_key or not self.app_secret:
+            raise ValueError("有道翻译需要配置有道智云 APP ID 与应用密钥 (Secret Key)；免费离线翻译可选择本地 Ollama")
         return self._translate_openapi_v3(non_empty, joined, source_lang, target_lang)
 
     def _translate_openapi_v3(
@@ -292,6 +321,94 @@ class YoudaoTranslator:
             raise RuntimeError(f"有道翻译网络请求失败 (HTTP {exc.code})") from exc
         except urllib.error.URLError as exc:
             raise RuntimeError(f"无法连接有道翻译服务：{exc.reason}") from exc
+
+
+def build_baidu_payload(
+    query: str,
+    source_lang: str,
+    target_lang: str,
+    app_id: str,
+    app_secret: str,
+    *,
+    salt: str | None = None,
+) -> dict[str, str]:
+    salt_val = salt or str(uuid.uuid4().int % 1_000_000_000 + 100_000_000)
+    raw_sign = f"{app_id}{query}{salt_val}{app_secret}"
+    sign = hashlib.md5(raw_sign.encode("utf-8")).hexdigest()
+    from_code = _BAIDU_LANG_MAP.get(source_lang or "auto", source_lang or "auto")
+    to_code = _BAIDU_LANG_MAP.get(target_lang or "zh-CHS", target_lang or "zh")
+    return {
+        "q": query,
+        "from": from_code,
+        "to": to_code,
+        "appid": app_id,
+        "salt": salt_val,
+        "sign": sign,
+    }
+
+
+class BaiduTranslator:
+    """Baidu Fanyi Open Platform VIP API, using user-supplied APP ID and Secret Key."""
+
+    OPENAPI_URL = "https://fanyi-api.baidu.com/api/trans/vip/translate"
+
+    def __init__(
+        self,
+        *,
+        app_id: str = "",
+        app_secret: str = "",
+        http_open: Callable[[urllib.request.Request, float], bytes] = _default_http_open,
+        timeout: float = 12.0,
+    ) -> None:
+        self.app_id = (app_id or "").strip()
+        self.app_secret = (app_secret or "").strip()
+        self.http_open = http_open
+        self.timeout = timeout
+
+    def translate_lines(
+        self,
+        lines: Sequence[str],
+        source_lang: str = "auto",
+        target_lang: str = "zh-CHS",
+    ) -> list[str]:
+        non_empty = [" ".join(line.splitlines()).strip() for line in lines if line and line.strip()]
+        if not non_empty:
+            return []
+        if not self.app_id or not self.app_secret:
+            raise ValueError("百度翻译需要填写百度翻译开放平台 APP ID 与密钥 (Secret Key)")
+        joined = "\n".join(non_empty)
+        form = build_baidu_payload(joined, source_lang, target_lang, self.app_id, self.app_secret)
+        encoded = urllib.parse.urlencode(form).encode("utf-8")
+        req = urllib.request.Request(
+            self.OPENAPI_URL,
+            data=encoded,
+            headers={"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"},
+            method="POST",
+        )
+        raw = self._execute(req)
+        data = json.loads(raw.decode("utf-8", errors="replace"))
+        err_code = str(data.get("error_code", "") or "")
+        if err_code and err_code != "52000":
+            err_msg = str(data.get("error_msg") or "").strip()
+            reason = _BAIDU_ERROR_MESSAGES.get(err_code) or (
+                f"错误码 {err_code} ({err_msg})" if err_msg else f"错误码 {err_code}"
+            )
+            raise RuntimeError(f"百度翻译接口返回错误：{reason}")
+        trans_items = data.get("trans_result") or []
+        split_lines = [
+            str(item.get("dst", "")).strip()
+            for item in trans_items
+            if isinstance(item, dict) and str(item.get("dst", "")).strip()
+        ]
+        return _align_line_count(non_empty, split_lines)
+
+    def _execute(self, req: urllib.request.Request) -> bytes:
+        try:
+            return self.http_open(req, self.timeout)
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"百度翻译网络请求失败 (HTTP {exc.code})") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"无法连接百度翻译服务：{exc.reason}") from exc
 
 
 def _strip_llm_wrappers(content: str) -> str:
@@ -867,6 +984,16 @@ def translate_screenshot(
                 source_texts, source_lang=source_lang, target_lang=effective_target,
                 on_row=on_row, cancelled=cancelled,
             )
+    elif provider == "baidu":
+        baidu = BaiduTranslator(
+            app_id=getattr(settings, "baidu_app_id", ""),
+            app_secret=getattr(settings, "baidu_app_secret", ""),
+            http_open=make_proxy_http_open(network_proxy) if http_open is _default_http_open else http_open,
+        )
+        engine_label = "百度翻译 API"
+        translations = baidu.translate_lines(
+            source_texts, source_lang=source_lang, target_lang=effective_target,
+        )
     else:
         youdao = YoudaoTranslator(
             use_custom_key=settings.youdao_use_custom_key,
@@ -874,7 +1001,7 @@ def translate_screenshot(
             app_secret=settings.youdao_app_secret,
             http_open=make_proxy_http_open(network_proxy) if http_open is _default_http_open else http_open,
         )
-        engine_label = "有道智云 API" if settings.youdao_use_custom_key else "有道翻译"
+        engine_label = "有道翻译 API"
         translations = youdao.translate_lines(
             source_texts, source_lang=source_lang, target_lang=effective_target,
         )
@@ -907,6 +1034,14 @@ def verify_translation_service(
             network_proxy=network_proxy,
         )
         out = ai.translate_lines(probe, source_lang="en", target_lang="zh-CHS")
+    elif settings.translate_provider == "baidu":
+        bd = BaiduTranslator(
+            app_id=getattr(settings, "baidu_app_id", ""),
+            app_secret=getattr(settings, "baidu_app_secret", ""),
+            http_open=make_proxy_http_open(network_proxy) if http_open is _default_http_open else http_open,
+            timeout=10.0,
+        )
+        out = bd.translate_lines(probe, source_lang="en", target_lang="zh-CHS")
     else:
         yd = YoudaoTranslator(
             use_custom_key=settings.youdao_use_custom_key,
@@ -1055,7 +1190,14 @@ def shutdown_translation_workers(wait=False):
 
 def redact_translation_error(message, settings):
     proxy_pwd = parse_network_proxy(getattr(settings, "network_proxy", "")).password
-    for secret in (settings.ai_api_key, settings.youdao_app_secret, settings.youdao_app_key, proxy_pwd):
+    for secret in (
+        settings.ai_api_key,
+        settings.youdao_app_secret,
+        settings.youdao_app_key,
+        getattr(settings, "baidu_app_secret", ""),
+        getattr(settings, "baidu_app_id", ""),
+        proxy_pwd,
+    ):
         if secret:
             message = message.replace(secret, "[已隐藏]")
     return message[:600]

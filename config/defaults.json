@@ -53,6 +53,8 @@
   "youdao_use_custom_key": false,
   "youdao_app_key": "",
   "youdao_app_secret": "",
+  "baidu_app_id": "",
+  "baidu_app_secret": "",
   "ai_api_preset": "openai",
   "ai_api_base_url": "https://api.openai.com/v1",
   "ai_api_key": "",

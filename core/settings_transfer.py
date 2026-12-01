@@ -10,7 +10,9 @@ from core.image_export import atomic_write_bytes
 from core.network_proxy import strip_network_proxy_secret
 from utils.settings import Settings
 
-SECRET_FIELDS = frozenset({"youdao_app_key", "youdao_app_secret", "ai_api_key"})
+SECRET_FIELDS = frozenset(
+    {"youdao_app_key", "youdao_app_secret", "baidu_app_id", "baidu_app_secret", "ai_api_key"}
+)
 _LOCAL_FIELDS = SECRET_FIELDS | {
     "desktop_toolbar_mode", "tray_icon_mode", "network_proxy",
     "run_after_boot", "run_as_admin", "explorer_context_menu_mode",

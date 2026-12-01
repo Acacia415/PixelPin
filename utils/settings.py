@@ -8,7 +8,7 @@ from pathlib import Path
 from utils.storage_policy import bundle_root, default_data_directory, require_storage_path
 
 VALID_GLASS_EFFECTS = ("liquid", "acrylic", "solid")
-VALID_TRANSLATE_PROVIDERS = ("local", "youdao", "ai")
+VALID_TRANSLATE_PROVIDERS = ("local", "youdao", "baidu", "ai")
 VALID_TRANSLATE_DISPLAY_MODES = ("overlay", "bilingual")
 VALID_TRANSLATE_MODES = (1, 2)
 
@@ -158,6 +158,8 @@ class Settings:
     youdao_use_custom_key: bool = False
     youdao_app_key: str = ""
     youdao_app_secret: str = ""
+    baidu_app_id: str = ""
+    baidu_app_secret: str = ""
     ai_api_preset: str = "openai"
     ai_api_base_url: str = "https://api.openai.com/v1"
     ai_api_key: str = ""

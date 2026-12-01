@@ -86,7 +86,9 @@ BASE_BINDINGS={
     'pin_topmost':'pin_default_topmost','provider':'translate_provider','local_model':'local_model',
     'source_lang':'translate_source_lang','target_lang':'translate_target_lang','fallback_lang':'translate_fallback_lang',
     'display_mode':'translate_display_mode','translate_topmost':'translate_topmost','youdao_custom':'youdao_use_custom_key',
-    'youdao_key':'youdao_app_key','youdao_secret':'youdao_app_secret','ai_preset':'ai_api_preset',
+    'youdao_key':'youdao_app_key','youdao_secret':'youdao_app_secret',
+    'baidu_key':'baidu_app_id','baidu_secret':'baidu_app_secret',
+    'ai_preset':'ai_api_preset',
     'ai_url':'ai_api_base_url','ai_key':'ai_api_key','ai_model':'ai_model','vision':'ai_use_vision',
 }
 
@@ -528,8 +530,15 @@ class SettingsDialog(GlassDialog):
                                ("中键动作", self.tray_middle)):
             tray_options.addRow(label, control)
         translation = self._page_widgets["系统"].add_group("翻译")
-        self.provider = combo((("本地 Ollama（免费）", "local"), ("有道智云（自有密钥）", "youdao"),
-                               ("自有 AI 兼容接口", "ai")), settings.translate_provider)
+        self.provider = combo(
+            (
+                ("有道翻译（Youdao 智云 API）", "youdao"),
+                ("百度翻译（Baidu 翻译开放平台）", "baidu"),
+                ("AI 大模型翻译（GPT / DeepSeek 等）", "ai"),
+                ("本地 Ollama（离线免费）", "local"),
+            ),
+            settings.translate_provider,
+        )
         self.source_lang = combo(tuple((label, value) for value, label in SOURCE_LANGUAGES), settings.translate_source_lang)
         self.target_lang = combo(tuple((label, value) for value, label in TARGET_LANGUAGES), settings.translate_target_lang)
         self.fallback_lang = combo(tuple((label, value) for value, label in TARGET_LANGUAGES), settings.translate_fallback_lang)
@@ -582,10 +591,29 @@ class SettingsDialog(GlassDialog):
         self.youdao_secret = QLineEdit(settings.youdao_app_secret)
         for field in (self.youdao_key, self.youdao_secret):
             field.setEchoMode(QLineEdit.EchoMode.Password)
+            field.textEdited.connect(self._auto_enable_youdao_custom)
         youdao.addRow(self.youdao_custom)
         youdao.addRow("APP ID", self.youdao_key)
         youdao.addRow("Secret Key", self.youdao_secret)
+        youdao_hint = QLabel("填写有道智云控制台创建的「文本翻译」应用 APP ID 与应用密钥。")
+        youdao_hint.setWordWrap(True)
+        youdao_hint.setStyleSheet("color:#888888;font-size:12px;")
+        youdao.addRow(youdao_hint)
         translation.addRow(self.youdao_section)
+
+        self.baidu_section = SettingsFields()
+        baidu = self.baidu_section
+        self.baidu_key = QLineEdit(settings.baidu_app_id)
+        self.baidu_secret = QLineEdit(settings.baidu_app_secret)
+        for field in (self.baidu_key, self.baidu_secret):
+            field.setEchoMode(QLineEdit.EchoMode.Password)
+        baidu.addRow("APP ID", self.baidu_key)
+        baidu.addRow("密钥 (Secret Key)", self.baidu_secret)
+        baidu_hint = QLabel("填写百度翻译开放平台通用文本翻译 APP ID 与密钥（控制台「服务器地址」留空即可本机直连）。")
+        baidu_hint.setWordWrap(True)
+        baidu_hint.setStyleSheet("color:#888888;font-size:12px;")
+        baidu.addRow(baidu_hint)
+        translation.addRow(self.baidu_section)
 
         self.ai_section = SettingsFields()
         ai = self.ai_section
@@ -594,7 +622,7 @@ class SettingsDialog(GlassDialog):
         self.ai_key = QLineEdit(settings.ai_api_key)
         self.ai_key.setEchoMode(QLineEdit.EchoMode.Password)
         self.ai_model = QLineEdit(settings.ai_model)
-        for name, widget in (("接口预设", self.ai_preset), ("Base URL", self.ai_url), ("API Key", self.ai_key), ("模型", self.ai_model)):
+        for name, widget in (("AI 厂商预设", self.ai_preset), ("Base URL", self.ai_url), ("API Key", self.ai_key), ("模型", self.ai_model)):
             ai.addRow(name, widget)
         translation.addRow(self.ai_section)
         self.verify_button = QPushButton("测试连通性")
@@ -1146,16 +1174,29 @@ class SettingsDialog(GlassDialog):
         self.apply_changes()
         self.show_status("已恢复导入前的设置。关闭配置窗口时保存。")
 
+    def _auto_enable_youdao_custom(self, text: str) -> None:
+        if text.strip() and not self.youdao_custom.isChecked():
+            self.youdao_custom.setChecked(True)
+
     def provider_changed(self, *args):
         provider = self.provider.currentData()
-        for section, value in ((self.local_section, "local"), (self.youdao_section, "youdao"),
-                               (self.ai_section, "ai")):
+        for section, value in (
+            (self.local_section, "local"),
+            (self.youdao_section, "youdao"),
+            (self.baidu_section, "baidu"),
+            (self.ai_section, "ai"),
+        ):
             visible = provider == value
             section.setVisible(visible)
             section._settings_row.setVisible(visible)
             if section._settings_separator is not None:
                 section._settings_separator.setVisible(visible)
-        self.vision.setEnabled(provider != "youdao")
+        supports_vision = provider in ("ai", "local")
+        self.vision.setEnabled(supports_vision)
+        if hasattr(self.vision, "_settings_row") and self.vision._settings_row is not None:
+            self.vision._settings_row.setVisible(supports_vision)
+        if getattr(self.vision, "_settings_separator", None) is not None:
+            self.vision._settings_separator.setVisible(supports_vision)
 
     def preset_changed(self, *args):
         for code, _, url, model in AI_API_PRESETS:
