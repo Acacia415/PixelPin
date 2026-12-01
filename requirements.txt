@@ -1,0 +1,11 @@
+# Core desktop, computer vision, and offline OCR runtime
+PySide6==6.12.0
+numpy==2.5.5
+Pillow==13.0.0
+opencv-python-headless==5.1.0.95
+dxcam==0.3.0; sys_platform == "win32"
+comtypes==1.5.0; sys_platform == "win32"
+uiautomation==2.0.29; sys_platform == "win32"
+rapidocr==3.10.0
+onnxruntime==1.32.0
+requests==2.34.2

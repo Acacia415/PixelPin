@@ -1,0 +1,2 @@
+@echo off
+powershell -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command "$root = ('%~dp0').TrimEnd('\'); . (Join-Path $root 'project-environment.ps1'); Invoke-PixelPinEnvironment -RuntimeRoot $root -Action { Remove-Item Env:QT_QPA_PLATFORM -ErrorAction SilentlyContinue; Start-Process -FilePath (Join-Path $root '.venv\Scripts\pythonw.exe') -ArgumentList 'main.py' -WorkingDirectory $root }"

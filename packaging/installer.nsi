@@ -1,0 +1,165 @@
+; PixelPin Standard Windows x64 Installer Script (NSIS 3 Modern UI 2)
+Unicode True
+ManifestDPIAware true
+
+!ifndef APP_NAME
+  !define APP_NAME "PixelPin"
+!endif
+!ifndef APP_VERSION
+  !define APP_VERSION "1.0.0"
+!endif
+!ifndef APP_PUBLISHER
+  !define APP_PUBLISHER "PixelPin Contributors"
+!endif
+!ifndef APP_EXE
+  !define APP_EXE "PixelPin.exe"
+!endif
+!ifndef DIST_SOURCE_DIR
+  !define DIST_SOURCE_DIR "..\dist\PixelPin"
+!endif
+!ifndef OUTPUT_INSTALLER
+  !define OUTPUT_INSTALLER "..\dist\PixelPin-Setup-${APP_VERSION}-x64.exe"
+!endif
+
+!define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
+!define RUN_KEY "Software\Microsoft\Windows\CurrentVersion\Run"
+
+Name "${APP_NAME} ${APP_VERSION}"
+OutFile "${OUTPUT_INSTALLER}"
+InstallDir "$LOCALAPPDATA\Programs\${APP_NAME}"
+InstallDirRegKey HKCU "${UNINST_KEY}" "InstallLocation"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+SetCompressorDictSize 64
+
+!include "MUI2.nsh"
+!include "FileFunc.nsh"
+!include "LogicLib.nsh"
+
+!define MUI_ABORTWARNING
+!define MUI_ICON "..\ui\icons\pixelpin.ico"
+!define MUI_UNICON "..\ui\icons\pixelpin.ico"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
+!define MUI_FINISHPAGE_RUN_PARAMETERS "--tray"
+!define MUI_FINISHPAGE_RUN_TEXT "立即启动 ${APP_NAME}（常驻系统托盘与悬浮球）"
+
+; Wizard Pages
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "..\LICENSE"
+!insertmacro MUI_PAGE_COMPONENTS
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+
+; Uninstaller Pages
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+
+; Languages (Simplified Chinese default + English fallback)
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+
+VIProductVersion "${APP_VERSION}.0"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "${APP_NAME}"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "CompanyName" "${APP_PUBLISHER}"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "${APP_NAME} Windows 安装程序"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${APP_VERSION}.0"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductVersion" "${APP_VERSION}"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "MIT License"
+
+Var PortableTestMode
+
+Function .onInit
+  StrCpy $PortableTestMode "0"
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/PORTABLETEST" $R1
+  ${IfNot} ${Errors}
+    StrCpy $PortableTestMode "1"
+  ${EndIf}
+FunctionEnd
+
+Section "!${APP_NAME} 主程序 (必选)" SecCore
+  SectionIn RO
+
+  ; Gracefully stop running PixelPin instance before overwriting binaries
+  ${If} $PortableTestMode == "0"
+    nsExec::ExecToStack 'taskkill /F /IM "${APP_EXE}"'
+    Pop $0
+    Pop $1
+  ${EndIf}
+
+  SetOutPath "$INSTDIR"
+  File /r "${DIST_SOURCE_DIR}\*.*"
+
+  WriteUninstaller "$INSTDIR\Uninstall.exe"
+
+  ${If} $PortableTestMode == "0"
+    ; Start Menu Shortcuts
+    CreateDirectory "$SMPROGRAMS\${APP_NAME}"
+    CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "--tray" "$INSTDIR\${APP_EXE}" 0
+    CreateShortcut "$SMPROGRAMS\${APP_NAME}\卸载 ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\Uninstall.exe" 0
+
+    ; Standard Windows Add/Remove Programs Registration
+    WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP_NAME}"
+    WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE},0"
+    WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${APP_VERSION}"
+    WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${APP_PUBLISHER}"
+    WriteRegStr HKCU "${UNINST_KEY}" "InstallLocation" "$INSTDIR"
+    WriteRegStr HKCU "${UNINST_KEY}" "UninstallString" "$\"$INSTDIR\Uninstall.exe$\""
+    WriteRegStr HKCU "${UNINST_KEY}" "QuietUninstallString" "$\"$INSTDIR\Uninstall.exe$\" /S"
+    WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
+    WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
+
+    ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
+    IntFmt $0 "0x%08X" $0
+    WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
+  ${EndIf}
+SectionEnd
+
+Section "创建桌面快捷方式" SecDesktop
+  ${If} $PortableTestMode == "0"
+    CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "--tray" "$INSTDIR\${APP_EXE}" 0
+  ${EndIf}
+SectionEnd
+
+Section /o "开机自动启动" SecAutorun
+  ${If} $PortableTestMode == "0"
+    WriteRegStr HKCU "${RUN_KEY}" "${APP_NAME}" "$\"$INSTDIR\${APP_EXE}$\" --tray"
+  ${EndIf}
+SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装 ${APP_NAME} 核心程序、离线 OCR 模型及运行库。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "在桌面创建 ${APP_NAME} 启动快捷方式。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutorun} "登录 Windows 后自动在后台启动 ${APP_NAME}。"
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+Section "Uninstall"
+  nsExec::ExecToStack 'taskkill /F /IM "${APP_EXE}"'
+  Pop $0
+  Pop $1
+
+  ; Clean up shortcuts and system integration registry keys
+  Delete "$DESKTOP\${APP_NAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${APP_NAME}"
+  DeleteRegValue HKCU "${RUN_KEY}" "${APP_NAME}"
+  DeleteRegKey HKCU "Software\Classes\*\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.png\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.gif\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.bmp\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webp\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ico\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.tiff\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.tif\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.apng\shell\PixelPin"
+  DeleteRegKey HKCU "${UNINST_KEY}"
+
+  ; Remove application binaries
+  RMDir /r "$INSTDIR\_internal"
+  Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\Uninstall.exe"
+  RMDir "$INSTDIR"
+SectionEnd

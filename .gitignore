@@ -1,0 +1,34 @@
+# Python & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Runtime data, caches, logs, and build outputs
+work/
+data/
+captures/
+recordings/
+analysis/
+build/
+dist/
+runtime/
+offline/
+*.log
+
+# Local development & workspace handoff notes
+AGENTS.md
+HANDOFF.md
+HANDOFF_CURRENT.md
+handoff.ps1
+MIGRATION_LOCAL.md
+rea-mcp.toml
+docs/
+tools/migration/
