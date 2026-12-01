@@ -36,6 +36,7 @@ from core.ocr import OcrLine, OcrResult, encode_qimage_png_bytes
 from core.ocr_backend import recognize_text as recognize_image_ocr
 from core.ocr_text import located_ocr_paragraphs
 from utils.settings import Settings
+from utils.ssl_compat import shared_ssl_context
 
 log = logging.getLogger(__name__)
 
@@ -113,7 +114,6 @@ _THINK_TAG_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 _CODE_FENCE_RE = re.compile(r"^```(?:json)?\s*|\s*```$", re.IGNORECASE)
 _VISION_MAX_SIDE = 960
 _VISION_JPEG_QUALITY = 75
-_AI_CONNECTIONS = PoolManager(num_pools=8, maxsize=4)
 _JSON_DECODER = json.JSONDecoder()
 _TRANSLATION_ARRAY = re.compile(r'^(?:\{\s*"translations"\s*:\s*)?\[\s*')
 _VISION_BLOCK_ARRAY = re.compile(r'^\{\s*"blocks"\s*:\s*\[\s*')
@@ -217,7 +217,8 @@ def _is_local_endpoint(url: str) -> bool:
 
 
 def _default_http_open(request: urllib.request.Request, timeout: float) -> bytes:
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    context = shared_ssl_context(for_urllib3=False) if request.full_url.lower().startswith("https:") else None
+    with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
         return response.read()
 
 
@@ -445,6 +446,11 @@ def _vision_image(image: QImage) -> bytes:
     return bytes(buffer.data())
 
 
+@lru_cache(maxsize=1)
+def _direct_ai_connections():
+    return PoolManager(num_pools=8, maxsize=4, ssl_context=shared_ssl_context(for_urllib3=True))
+
+
 @lru_cache(maxsize=4)
 def _proxy_connections(proxy_url):
     parsed = urllib.parse.urlsplit(proxy_url)
@@ -454,14 +460,20 @@ def _proxy_connections(proxy_url):
         password = urllib.parse.unquote(parsed.password or "")
         headers = make_headers(proxy_basic_auth=f"{user}:{password}")
         parsed = parsed._replace(netloc=parsed.netloc.rsplit("@", 1)[-1])
-    return ProxyManager(parsed.geturl(), proxy_headers=headers, num_pools=4, maxsize=4)
+    return ProxyManager(
+        parsed.geturl(),
+        proxy_headers=headers,
+        num_pools=4,
+        maxsize=4,
+        ssl_context=shared_ssl_context(for_urllib3=True),
+    )
 
 
 @contextmanager
 def _open_ai_response(request, timeout, proxy):
     url = request.full_url
     target = urllib.parse.urlsplit(url)
-    manager = _AI_CONNECTIONS
+    manager = _direct_ai_connections()
     if not _is_local_endpoint(url):
         if proxy.proxy_type == ProxyType.SOCKS5:
             if not proxy.has_valid_endpoint:
@@ -1106,7 +1118,9 @@ class _TranslateJobWorker(QObject):
             sample, elapsed = verify_translation_service(settings)
             self.verified.emit(request_id, sample, elapsed)
         except Exception as exc:
-            self.failed.emit(request_id, redact_translation_error(str(exc), settings))
+            message = redact_translation_error(str(exc), settings)
+            log.warning("Translation connectivity probe failed: %s", message)
+            self.failed.emit(request_id, message)
 
 
 class AsyncTranslateRunner(QObject):

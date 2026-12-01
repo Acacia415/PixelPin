@@ -32,6 +32,37 @@ if "--internal-ocr-worker" in sys.argv[1:]:
     _ocr_worker_main()
     raise SystemExit(0)
 
+if "--internal-ssl-selfcheck" in sys.argv[1:]:
+    for _stream in (sys.stdout, sys.stderr):
+        if hasattr(_stream, "reconfigure"):
+            try:
+                _stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+    _remaining = [a for a in sys.argv[1:] if a != "--internal-ssl-selfcheck"]
+    from utils.ssl_compat import shared_ssl_context
+
+    _u3_stats = shared_ssl_context(for_urllib3=True).cert_store_stats()
+    _std_stats = shared_ssl_context(for_urllib3=False).cert_store_stats()
+    _probe_result: dict[str, object] = {"urllib3_ca": _u3_stats.get("x509_ca", 0), "stdlib_ca": _std_stats.get("x509_ca", 0)}
+    if _remaining:
+        from core.translator import AiLlmTranslator, _AiRequestError
+
+        try:
+            AiLlmTranslator(
+                base_url=_remaining[0],
+                api_key="sk-selfcheck-probe",
+                model="gpt-4o-mini",
+                timeout=10.0,
+            ).translate_lines(["ping"], source_lang="en", target_lang="zh-CHS")
+            _probe_result["http_status"] = 200
+        except _AiRequestError as _exc:
+            _probe_result["http_status"] = _exc.status
+    import json as _json
+
+    print(_json.dumps(_probe_result, ensure_ascii=False), flush=True)
+    raise SystemExit(0)
+
 import argparse
 from dataclasses import asdict, replace
 import json
@@ -44,7 +75,9 @@ import weakref
 from uuid import uuid4
 
 from core.windows import enable_per_monitor_dpi
+from utils.ssl_compat import ensure_ssl_runtime_ready
 
+ensure_ssl_runtime_ready()
 enable_per_monitor_dpi()
 
 from PySide6.QtCore import QLockFile, QMimeData, QObject, QTimer, QUrl, Qt

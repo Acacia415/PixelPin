@@ -84,9 +84,10 @@ Section "!${APP_NAME} 主程序 (必选)" SecCore
 
   ; Gracefully stop running PixelPin instance before overwriting binaries
   ${If} $PortableTestMode == "0"
-    nsExec::ExecToStack 'taskkill /F /IM "${APP_EXE}"'
+    nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
     Pop $0
     Pop $1
+    Sleep 400
   ${EndIf}
 
   SetOutPath "$INSTDIR"

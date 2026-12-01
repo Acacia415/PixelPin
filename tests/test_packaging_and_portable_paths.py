@@ -4,12 +4,20 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import ssl
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
 
+import utils.ssl_compat as ssl_compat
+from utils.ssl_compat import (
+    build_verified_ssl_context,
+    ensure_ssl_runtime_ready,
+    resolve_certifi_cafile,
+    sanitize_ssl_environment,
+)
 from utils.storage_policy import (
     bundle_root,
     default_data_directory,
@@ -100,6 +108,54 @@ class PackagingAndStoragePolicyTests(unittest.TestCase):
                 proc.stderr.close()
             proc.terminate()
             proc.wait(timeout=5)
+
+    def test_ssl_compat_recovers_from_missing_stdlib_pem_and_broken_env_vars(self) -> None:
+        missing_file = str(self.root / "missing" / "cert.pem")
+        missing_dir = str(self.root / "missing_certs_dir")
+        missing_keylog = str(self.root / "missing_parent" / "sslkeys.log")
+
+        orig_new = ssl.SSLContext.__dict__["__new__"]
+        orig_ready = ssl_compat._RUNTIME_READY
+
+        def _broken_new(cls, protocol=None, *args, **kwargs):
+            raise FileNotFoundError(2, "No such file or directory")
+
+        try:
+            ssl_compat._RUNTIME_READY = False
+            ssl.SSLContext.__new__ = _broken_new  # type: ignore[method-assign]
+            with patch.dict(
+                os.environ,
+                {
+                    "SSL_CERT_FILE": missing_file,
+                    "SSL_CERT_DIR": missing_dir,
+                    "SSLKEYLOGFILE": missing_keylog,
+                },
+                clear=False,
+            ):
+                sanitize_ssl_environment()
+                self.assertNotIn("SSL_CERT_FILE", os.environ)
+                self.assertNotIn("SSL_CERT_DIR", os.environ)
+                self.assertNotIn("SSLKEYLOGFILE", os.environ)
+
+                ensure_ssl_runtime_ready()
+                ctx_urllib3 = build_verified_ssl_context(for_urllib3=True)
+                ctx_stdlib = build_verified_ssl_context(for_urllib3=False)
+                self.assertGreater(ctx_urllib3.cert_store_stats()["x509_ca"], 0)
+                self.assertGreater(ctx_stdlib.cert_store_stats()["x509_ca"], 0)
+                self.assertIsNotNone(resolve_certifi_cafile())
+        finally:
+            ssl.SSLContext.__new__ = orig_new  # type: ignore[method-assign]
+            ssl_compat._RUNTIME_READY = orig_ready
+            ssl_compat.shared_ssl_context.cache_clear()
+
+    def test_pixelpin_spec_bundles_stdlib_pem_certifi_and_ssl_rthook(self) -> None:
+        repo_root = Path(__file__).resolve().parents[1]
+        spec_text = (repo_root / "packaging" / "pixelpin.spec").read_text(encoding="utf-8")
+        rthook_path = repo_root / "packaging" / "rthooks" / "pyi_rth_ssl_certs.py"
+        self.assertTrue(rthook_path.is_file())
+        self.assertIn("pyi_rth_ssl_certs.py", spec_text)
+        self.assertIn('collect_data_files("certifi")', spec_text)
+        self.assertIn('glob("*.pem")', spec_text)
 
 
 if __name__ == "__main__":

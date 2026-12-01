@@ -18,6 +18,10 @@ import urllib.request
 from PySide6.QtCore import QObject, QThread, Signal, Slot
 from PySide6.QtNetwork import QNetworkProxy, QNetworkProxyFactory
 
+from utils.ssl_compat import ensure_ssl_runtime_ready, shared_ssl_context
+
+ensure_ssl_runtime_ready()
+
 log = logging.getLogger(__name__)
 
 
@@ -330,7 +334,11 @@ class _Socks5HTTPSConnection(http.client.HTTPSConnection):
                 password=self._proxy_cfg.password,
                 connect_target=(self.host, self.port or 443),
             )
-            ssl_ctx = self._context if hasattr(self, "_context") and self._context else ssl.create_default_context()
+            ssl_ctx = (
+                self._context
+                if hasattr(self, "_context") and self._context
+                else shared_ssl_context(for_urllib3=False)
+            )
             self.sock = ssl_ctx.wrap_socket(sock, server_hostname=self.host)
         except Exception:
             sock.close()
@@ -353,7 +361,7 @@ class _Socks5HTTPSHandler(urllib.request.HTTPSHandler):
     def __init__(self, proxy_cfg: NetworkProxyConfig):
         super().__init__()
         self._proxy_cfg = proxy_cfg
-        self._ssl_ctx = ssl.create_default_context()
+        self._ssl_ctx = shared_ssl_context(for_urllib3=False)
 
     def https_open(self, req: urllib.request.Request):
         return self.do_open(
@@ -384,21 +392,27 @@ def open_url_with_proxy(
         if isinstance(raw_or_config, NetworkProxyConfig)
         else parse_network_proxy(raw_or_config)
     )
+    extra_handlers = (
+        (urllib.request.HTTPSHandler(context=shared_ssl_context(for_urllib3=False)),)
+        if request.full_url.lower().startswith("https:")
+        else ()
+    )
     if bypass_loopback and is_loopback_url(request.full_url):
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), *extra_handlers)
         with opener.open(request, timeout=timeout) as resp:
             return resp.read()
 
     if cfg.proxy_type == ProxyType.SYSTEM:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler())
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler(), *extra_handlers)
     elif cfg.proxy_type == ProxyType.NO_PROXY:
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), *extra_handlers)
     elif cfg.proxy_type == ProxyType.HTTP:
         if not cfg.has_valid_endpoint:
             raise ValueError("HTTP 代理未配置有效的服务器地址与端口（1～65535）")
         proxy_url = _build_http_proxy_url(cfg)
         opener = urllib.request.build_opener(
-            urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url})
+            urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}),
+            *extra_handlers,
         )
     elif cfg.proxy_type == ProxyType.SOCKS5:
         if not cfg.has_valid_endpoint:

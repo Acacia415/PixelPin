@@ -1,6 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller onedir specification for PixelPin (Windows x64)."""
 from pathlib import Path
+import ssl as _stdlib_ssl
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 SPEC_DIR = Path(SPECPATH).resolve()
@@ -12,6 +13,11 @@ datas = [
     (str(REPO_ROOT / "LICENSE"), "."),
     (str(REPO_ROOT / "THIRD_PARTY_NOTICES.md"), "."),
 ]
+# Bundle any sibling .pem files referenced by stdlib ssl.py (e.g. rejected/custom CAs)
+for _ssl_pem in Path(_stdlib_ssl.__file__).resolve().parent.glob("*.pem"):
+    if _ssl_pem.is_file():
+        datas.append((str(_ssl_pem), "."))
+datas += collect_data_files("certifi")
 datas += collect_data_files("rapidocr")
 datas += copy_metadata("rapidocr")
 datas += copy_metadata("onnxruntime")
@@ -82,7 +88,7 @@ a = Analysis(
     hiddenimports=hiddenimports,
     hookspath=[],
     hooksconfig={},
-    runtime_hooks=[],
+    runtime_hooks=[str(REPO_ROOT / "packaging" / "rthooks" / "pyi_rth_ssl_certs.py")],
     excludes=excludes,
     noarchive=False,
     optimize=0,
