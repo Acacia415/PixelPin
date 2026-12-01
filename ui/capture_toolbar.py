@@ -1430,6 +1430,7 @@ class CaptureSecondaryBar(QWidget):
 
 class CaptureToolbar(QWidget):
     action_requested = Signal(str)
+    customize_requested = Signal(str)
     tool_selected = Signal(object)
     undo_requested = Signal()
     clear_requested = Signal()
@@ -1487,6 +1488,7 @@ class CaptureToolbar(QWidget):
         main_row.addWidget(div1)
 
         self.undo_button = CaptureActionButton("undo", "撤销标注", "Ctrl+Z", self)
+        self.undo_button.setToolTip(self.undo_button.toolTip() + "\n右键自定义截图工具栏")
         self.undo_button.setEnabled(False)
         self.undo_button.clicked.connect(lambda checked=False: self.undo_requested.emit())
         main_row.addWidget(self.undo_button)
@@ -1503,10 +1505,12 @@ class CaptureToolbar(QWidget):
         self.buttons: dict[str, CaptureActionButton] = {}
         for action, label, hint, _default_vis in CAPTURE_FUNCTION_SPECS:
             button = CaptureActionButton(action, label, hint, self)
+            button.setToolTip(button.toolTip() + "\n右键自定义截图工具栏")
             button.clicked.connect(lambda checked=False, value=action: self._on_function_action_clicked(value))
             self.buttons[action] = button
 
         self.more_button = CaptureActionButton("more", "更多功能", "", self)
+        self.more_button.setToolTip("更多功能\n右键自定义截图工具栏")
         self.more_button.clicked.connect(lambda checked=False: self.toggle_secondary_bar())
 
         sub_row = QHBoxLayout()
@@ -1900,3 +1904,17 @@ class CaptureToolbar(QWidget):
             event.ignore()
             return
         event.accept()
+
+    def contextMenuEvent(self, event) -> None:
+        if self.contains_local_point(QPointF(event.pos())):
+            widget = self.childAt(event.pos())
+            if isinstance(widget, CaptureActionButton):
+                action = widget.action
+                self.customize_requested.emit(action if action in self.buttons else "")
+                event.accept()
+                return
+            if widget is None:
+                self.customize_requested.emit("")
+                event.accept()
+                return
+        event.ignore()

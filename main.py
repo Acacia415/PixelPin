@@ -746,6 +746,7 @@ class Controller(QObject):
             self.session.measurement_options_changed.connect(self.save_measurement_options)
             self.session.magnifier_options_changed.connect(self.save_magnifier_options)
             self.session.confirm_close_changed.connect(self.save_confirm_close_option)
+            self.session.function_buttons_changed.connect(self.save_capture_function_buttons)
             self.session.qrcode_copied.connect(self._on_capture_qrcode_copied)
             self.session.completed.connect(self.selection_completed)
             self.session.cancelled.connect(self.session_cancelled)
@@ -818,6 +819,15 @@ class Controller(QObject):
             self.settings.save()
         except (OSError, ValueError) as exc:
             self.notify(f"关闭确认选项本次已应用，但未能保存：{exc}", True)
+        if self.settings_dialog is not None:
+            self.settings_dialog.sync_external_options(self.settings)
+
+    def save_capture_function_buttons(self, raw: str) -> None:
+        self.settings = replace(self.settings, capture_function_buttons=raw)
+        try:
+            self.settings.save()
+        except (OSError, ValueError) as exc:
+            self.notify(f"截图工具栏已调整，但未能保存：{exc}", True)
         if self.settings_dialog is not None:
             self.settings_dialog.sync_external_options(self.settings)
 

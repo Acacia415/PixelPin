@@ -968,6 +968,9 @@ class SettingsDialog(GlassDialog):
                   'relative_coords': 'magnifier_relative_coords'}
         updates = {field: getattr(settings, field) for field in fields.values()}
         updates.update({key:getattr(settings,key) for key in Settings.__dataclass_fields__ if key.startswith('desktop_')})
+        if settings.capture_function_buttons != self._applied.capture_function_buttons:
+            self.function_buttons.setValue(settings.capture_function_buttons)
+            updates['capture_function_buttons'] = settings.capture_function_buttons
         for name, field in fields.items():
             control = getattr(self, name)
             current = control.currentData() if isinstance(control, QComboBox) else control.isChecked()

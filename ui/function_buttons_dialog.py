@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QPushButton,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -191,10 +192,11 @@ class FunctionButtonsEditorDialog(GlassDialog):
         *,
         effect: str = "liquid",
         theme_color: str = "#ff3388ff",
+        confirm_changes: bool = False,
     ) -> None:
         super().__init__(parent, effect, theme_color)
         self.setObjectName("EditButtonsDialog")
-        self.setWindowTitle("编辑功能区配置")
+        self.setWindowTitle("自定义截图工具栏")
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self.setMinimumWidth(490)
 
@@ -216,14 +218,19 @@ class FunctionButtonsEditorDialog(GlassDialog):
         items_layout = QVBoxLayout(items_card)
         items_layout.setContentsMargins(8, 8, 8, 8)
         items_layout.setSpacing(4)
-        self._rows_host = QWidget(items_card)
+        self._rows_view = QScrollArea(items_card)
+        self._rows_view.setFrameShape(QFrame.Shape.NoFrame)
+        self._rows_view.setWidgetResizable(True)
+        self._rows_view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self._rows_host = QWidget()
         self._rows_layout = QVBoxLayout(self._rows_host)
         self._rows_layout.setContentsMargins(0, 0, 0, 0)
         self._rows_layout.setSpacing(4)
-        items_layout.addWidget(self._rows_host)
+        self._rows_view.setWidget(self._rows_host)
+        items_layout.addWidget(self._rows_view)
         root.addWidget(items_card)
 
-        tips = QLabel("* 拖动项目调整顺序，使用下拉菜单更改显示位置。", self)
+        tips = QLabel("拖动调整顺序。选择主工具栏、更多功能或隐藏。", self)
         tips.setObjectName("DragTipsLabel")
         tips.setStyleSheet("color: #6b7280; font-size: 12px;")
         root.addWidget(tips)
@@ -238,6 +245,10 @@ class FunctionButtonsEditorDialog(GlassDialog):
         self.restore_button.setObjectName("BtnRestore")
         self.restore_button.clicked.connect(self.restore_defaults)
         footer_layout.addWidget(self.restore_button)
+        if confirm_changes:
+            cancel_button = QPushButton("取消", footer)
+            cancel_button.clicked.connect(self.reject)
+            footer_layout.addWidget(cancel_button)
         self.close_button = QPushButton("完成", footer)
         self.close_button.clicked.connect(self.accept)
         footer_layout.addWidget(self.close_button)
@@ -250,6 +261,12 @@ class FunctionButtonsEditorDialog(GlassDialog):
 
     def entries(self) -> tuple[tuple[str, int], ...]:
         return tuple(self._entries)
+
+    def focus_action(self, action: str) -> None:
+        row = next((row for row in self._row_widgets if row.action == action), None)
+        if row is not None:
+            self._rows_view.ensureWidgetVisible(row)
+            row.combo.setFocus()
 
     def setValue(self, raw: str) -> None:
         parsed = list(parse_capture_function_buttons(raw))
@@ -268,6 +285,7 @@ class FunctionButtonsEditorDialog(GlassDialog):
         item = self._entries.pop(idx)
         self._entries.insert(clamped, item)
         self._rebuild_rows()
+        self._rows_view.ensureWidgetVisible(self._row_widgets[clamped])
         self.buttons_changed.emit(self.value())
         return True
 
@@ -411,6 +429,10 @@ class FunctionButtonsEditorDialog(GlassDialog):
             self._rows_layout.addWidget(row)
 
         self.restore_button.setEnabled(self.value() != DEFAULT_CAPTURE_FUNCTION_BUTTONS)
+        screen = self.screen()
+        if screen is not None:
+            height = max(100, screen.availableGeometry().height() - 150)
+            self._rows_view.setFixedHeight(min(height, self._rows_layout.sizeHint().height()))
         self.adjustSize()
 
 

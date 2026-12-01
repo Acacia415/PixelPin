@@ -364,6 +364,7 @@ class CaptureSession(QObject):
     measurement_options_changed = Signal(object)
     magnifier_options_changed = Signal(object)
     confirm_close_changed = Signal(bool)
+    function_buttons_changed = Signal(str)
     qrcode_copied = Signal(str)
 
     def __init__(self, app, frames, maximum_pixels, detector=None, measurement_options=None, magnifier_options=None,
@@ -425,6 +426,7 @@ class CaptureSession(QObject):
         self.measurement_editor = None
         self.close_confirm_dialog: CloseConfirmDialog | None = None
         self.watermark_dialog: WatermarkInputDialog | None = None
+        self.function_buttons_dialog = None
         self._confirm_close_cooldown_until = 0.0
         self.measurement_options = measurement_options or MeasurementOptions()
         self.magnifier_options = magnifier_options or MagnifierOptions()
@@ -511,7 +513,10 @@ class CaptureSession(QObject):
 
     @property
     def modal_open(self) -> bool:
-        return bool(self.measurement_editor or self.close_confirm_dialog or self.watermark_dialog)
+        return bool(
+            self.measurement_editor or self.close_confirm_dialog
+            or self.watermark_dialog or self.function_buttons_dialog
+        )
 
     def effective_aspect_ratio(self):
         return 1.0 if self.shift_down else self.locked_aspect_ratio
@@ -978,6 +983,54 @@ class CaptureSession(QObject):
         raw = str(getattr(self.preferences, "capture_function_buttons", DEFAULT_CAPTURE_FUNCTION_BUTTONS))
         display_sec = bool(getattr(self.preferences, "capture_display_secondary_buttons", True))
         return raw, display_sec
+
+    def open_function_buttons_editor(self, owner: "ScreenOverlay", action: str) -> None:
+        if not self.active or self.modal_open or owner not in self.windows:
+            return
+        from ui.function_buttons_dialog import FunctionButtonsEditorDialog
+
+        if self.text_editor is not None:
+            self.commit_text_editor()
+        self._shift_tap_armed = False
+        self.reset_modifiers()
+        raw, _ = self.function_buttons_config()
+        editor = FunctionButtonsEditorDialog(
+            raw, owner, effect=self.preferences.glass_effect,
+            theme_color=self.preferences.theme_color, confirm_changes=True,
+        )
+        editor.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        initial_value = editor.value()
+        self.function_buttons_dialog = editor
+        owner.toolbar.close_secondary_bar()
+        self.set_toolbar_hidden("function-buttons-editor", True)
+        grabber = QWidget.keyboardGrabber()
+        if grabber in self.windows:
+            grabber.releaseKeyboard()
+
+        def finished(result: int) -> None:
+            if self.function_buttons_dialog is not editor:
+                return
+            self.function_buttons_dialog = None
+            if not self.active:
+                return
+            if result == QDialog.DialogCode.Accepted:
+                updated = editor.value()
+                if updated != initial_value:
+                    self.set_function_toolbar_buttons(updated)
+                    self.function_buttons_changed.emit(updated)
+            self.set_toolbar_hidden("function-buttons-editor", False)
+            owner.activateWindow()
+            owner.setFocus()
+            if grabber in self.windows:
+                grabber.grabKeyboard()
+
+        editor.finished.connect(finished)
+        screen = owner.screen()
+        if screen is not None:
+            center = screen.availableGeometry().center()
+            editor.move(center.x() - editor.width() // 2, center.y() - editor.height() // 2)
+        editor.open()
+        editor.focus_action(action)
 
     def set_function_toolbar_buttons(
         self,
@@ -3329,6 +3382,9 @@ class CaptureSession(QObject):
         wm_dialog, self.watermark_dialog = self.watermark_dialog, None
         if wm_dialog is not None:
             wm_dialog.close()
+        function_dialog, self.function_buttons_dialog = self.function_buttons_dialog, None
+        if function_dialog is not None:
+            function_dialog.close()
         self._clean_selection_cache = None
         self._mosaic_cache.clear()
         self._qrcode_cache = None
@@ -3474,6 +3530,8 @@ class ScreenOverlay(QWidget):
         self.toolbar_grip.automatic_requested.connect(session.reset_toolbar_position)
         self.toolbar.action_requested.connect(
             lambda action: session.cancel() if action == "cancel" else session.commit(action))
+        self.toolbar.customize_requested.connect(
+            lambda action: session.open_function_buttons_editor(self, action))
         self.toolbar.tool_selected.connect(session.set_active_tool)
         self.toolbar.style_changed.connect(session.set_annotation_style)
         self.toolbar.undo_requested.connect(session.undo_annotation)

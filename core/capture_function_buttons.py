@@ -16,9 +16,9 @@ class FunctionButtonVisibility(IntEnum):
 VALID_FUNCTION_VISIBILITY = frozenset(int(item) for item in FunctionButtonVisibility)
 
 FUNCTION_BUTTON_VISIBILITY_CHOICES: tuple[tuple[str, int], ...] = (
-    ("始终显示", int(FunctionButtonVisibility.ALWAYS_SHOW)),
-    ("在二级菜单中显示", int(FunctionButtonVisibility.IN_MORE_MENU)),
-    ("始终隐藏", int(FunctionButtonVisibility.ALWAYS_HIDE)),
+    ("显示在主工具栏", int(FunctionButtonVisibility.ALWAYS_SHOW)),
+    ("放入更多功能", int(FunctionButtonVisibility.IN_MORE_MENU)),
+    ("从工具栏隐藏", int(FunctionButtonVisibility.ALWAYS_HIDE)),
 )
 
 CAPTURE_FUNCTION_SPECS: tuple[tuple[str, str, str, int], ...] = (

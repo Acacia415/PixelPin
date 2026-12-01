@@ -7,12 +7,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from shiboken6 import isValid
 from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QColor, QImage, QMouseEvent
+from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QMouseEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QWidget
 
 from core.capture import ScreenFrame
@@ -26,6 +27,7 @@ from core.capture_function_buttons import (
 )
 from core.geometry import PixelRect, ScreenMapping
 from core.settings_transfer import export_settings, import_settings
+from main import Controller
 from ui.capture_toolbar import CaptureToolbar
 from ui.function_buttons_dialog import FunctionButtonsEditorDialog
 from ui.overlay import CaptureSession
@@ -110,6 +112,14 @@ class CaptureFunctionButtonsTests(unittest.TestCase):
         )
         self.app.sendEvent(btn, press)
         self.app.sendEvent(btn, release)
+
+    def _open_editor_from(self, widget, point=None) -> None:
+        if point is None:
+            point = widget.rect().center()
+        event = QContextMenuEvent(
+            QContextMenuEvent.Reason.Mouse, point, widget.mapToGlobal(point),
+        )
+        self.app.sendEvent(widget, event)
 
     def test_defaults_strict_validation_and_partitioning(self):
         defaults = Settings()
@@ -211,6 +221,68 @@ class CaptureFunctionButtonsTests(unittest.TestCase):
         self.assertEqual(tb2.secondary_actions, ("pin",))
         self.assertFalse(tb2.more_button.isHidden())
         self.assertTrue(tb2.buttons["save"].isHidden())
+
+    def test_customizing_from_more_updates_current_selection_and_saved_settings(self):
+        session = self._make_session()
+        selection = session.selection
+        toolbar = session.windows[0].toolbar
+        toolbar_width = toolbar.width()
+        settings_dialog = SettingsDialog(session.preferences)
+        self.widgets.append(settings_dialog)
+        controller = SimpleNamespace(
+            settings=session.preferences, settings_dialog=settings_dialog, notify=Mock(),
+        )
+        session.function_buttons_changed.connect(
+            lambda raw: Controller.save_capture_function_buttons(controller, raw),
+        )
+
+        self._click_button(toolbar.more_button)
+        self._open_editor_from(toolbar.buttons["ocr"])
+        editor = session.function_buttons_dialog
+        self.assertIsNotNone(editor)
+        self.assertTrue(session.modal_open)
+        self.assertTrue(toolbar.isHidden())
+        self.assertTrue(editor.move_action("ocr", -len(editor.entries())))
+        self.assertTrue(editor.set_action_visibility("ocr", FunctionButtonVisibility.ALWAYS_SHOW))
+        self.assertTrue(editor.set_action_visibility("record", FunctionButtonVisibility.ALWAYS_HIDE))
+        self._click_button(editor.close_button)
+        self.app.processEvents()
+
+        self.assertIsNone(session.function_buttons_dialog)
+        self.assertTrue(session.active)
+        self.assertEqual(session.selection, selection)
+        self.assertFalse(toolbar.isHidden())
+        self.assertEqual(toolbar.always_show_actions[0], "ocr")
+        self.assertTrue(toolbar.buttons["record"].isHidden())
+        self.assertEqual(toolbar.width(), toolbar_width)
+        saved = Settings.load().capture_function_buttons
+        self.assertEqual(saved, session.preferences.capture_function_buttons)
+        self.assertEqual(settings_dialog.function_buttons.value(), saved)
+        controller.notify.assert_not_called()
+
+        committed = []
+        session.completed.connect(lambda _image, _rect, action: committed.append(action))
+        self._click_button(toolbar.buttons["ocr"])
+        self.assertEqual(committed, ["ocr"])
+
+    def test_customization_can_cancel_when_more_is_disabled(self):
+        session = self._make_session(capture_display_secondary_buttons=False)
+        toolbar = session.windows[0].toolbar
+        changed = []
+        session.function_buttons_changed.connect(changed.append)
+        self.assertTrue(toolbar.more_button.isHidden())
+        self._open_editor_from(toolbar.buttons["copy"])
+        editor = session.function_buttons_dialog
+        self.assertIsNotNone(editor)
+        self.assertTrue(editor.set_action_visibility("copy", FunctionButtonVisibility.ALWAYS_HIDE))
+        editor.reject()
+        self.app.processEvents()
+
+        self.assertTrue(session.active)
+        self.assertIsNone(session.function_buttons_dialog)
+        self.assertEqual(session.function_buttons_config(), (DEFAULT_CAPTURE_FUNCTION_BUTTONS, False))
+        self.assertTrue(toolbar.buttons["copy"].isVisible())
+        self.assertFalse(changed)
 
 
 if __name__ == "__main__":
