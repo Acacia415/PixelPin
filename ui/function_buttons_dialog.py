@@ -137,7 +137,7 @@ class _ActionItemRow(QFrame):
 
         self.combo = QComboBox(self)
         self.combo.setObjectName("VisibilityCombo")
-        self.combo.setFixedWidth(148)
+        self.combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
         self.combo.setMaxVisibleItems(3)
         for label, code in FUNCTION_BUTTON_VISIBILITY_CHOICES:
             self.combo.addItem(label, code)
@@ -183,6 +183,7 @@ class _ActionItemRow(QFrame):
 class FunctionButtonsEditorDialog(GlassDialog):
     """Clean-room implementation of `EditButtonsDialog` (`0x1401e2ee0` / `0x1401e32e0` / `0x1401e4390` / `0x1401e47c0`)."""
 
+    _themed_caption = True
     buttons_changed = Signal(str)
 
     def __init__(
@@ -429,6 +430,10 @@ class FunctionButtonsEditorDialog(GlassDialog):
             self._rows_layout.addWidget(row)
 
         self.restore_button.setEnabled(self.value() != DEFAULT_CAPTURE_FUNCTION_BUTTONS)
+        minimum_row_width = max(row.minimumSizeHint().width() for row in self._row_widgets)
+        self._rows_view.setMinimumWidth(
+            minimum_row_width + self._rows_view.verticalScrollBar().sizeHint().width()
+        )
         screen = self.screen()
         if screen is not None:
             height = max(100, screen.availableGeometry().height() - 150)

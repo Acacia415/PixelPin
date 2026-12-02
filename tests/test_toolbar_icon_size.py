@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, QPointF, Qt
-from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPainter, QRegion
 from PySide6.QtWidgets import QApplication, QWidget
 
 from core.annotations import AnnotationStyle
@@ -156,23 +156,72 @@ class ToolbarIconSizeUiTests(unittest.TestCase):
         toolbar.render(canvas)
         self.assertFalse(canvas.isNull())
 
-    def test_caret_hit_and_action_click_work_in_small_and_large_modes(self):
+    def test_main_toolbar_background_is_transparent_with_faint_hover_feedback(self):
+        host = QWidget()
+        self.addCleanup(host.deleteLater)
+        toolbar = CaptureToolbar(host, icon_size_level=1)
+        geom_btn = toolbar.tool_buttons["geometry"]
+        copy_btn = toolbar.buttons["copy"]
+
+        def render_button(button):
+            image = QImage(button.size(), QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(Qt.GlobalColor.transparent)
+            button.render(image, QPoint(), QRegion(), QWidget.RenderFlag.DrawChildren)
+            return image
+
+        probe = QPoint(7, 7)
+        for button in (geom_btn, copy_btn, toolbar.undo_button, toolbar.qrcode_button, toolbar.more_button):
+            with self.subTest(button=button.objectName()):
+                button.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
+                self.assertEqual(render_button(button).pixelColor(probe).alpha(), 0)
+                button.set_active(True)
+                self.assertEqual(render_button(button).pixelColor(probe).alpha(), 0)
+
+        for button in (geom_btn, copy_btn):
+            button.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, True)
+            self.assertIn(render_button(button).pixelColor(probe).alpha(), range(1, 32))
+            button.setAttribute(Qt.WidgetAttribute.WA_UnderMouse, False)
+
+        caret_image = render_button(geom_btn)
+        caret_rows = [
+            y for y in range(caret_image.height())
+            if any(caret_image.pixelColor(x, y).alpha() for x in range(24, caret_image.width()))
+        ]
+        self.assertTrue(caret_rows)
+        self.assertLessEqual(max(abs(y - caret_image.height() / 2) for y in caret_rows), 3)
+
+        ocr_btn = toolbar.buttons["ocr"]
+        self.assertEqual(render_button(ocr_btn).pixelColor(probe).alpha(), 255)
+        toolbar.set_function_buttons_config("copy:1,ocr:0")
+        self.assertEqual(render_button(copy_btn).pixelColor(probe).alpha(), 255)
+        self.assertEqual(render_button(ocr_btn).pixelColor(probe).alpha(), 0)
+
+    def test_caret_hit_and_action_click_work_at_all_toolbar_sizes(self):
         host = QWidget()
         host.resize(800, 600)
         self.addCleanup(host.deleteLater)
-        for level in (0, 2):
+        for level in VALID_TOOLBAR_ICON_SIZES:
             with self.subTest(level=level):
                 toolbar = CaptureToolbar(host, icon_size_level=level)
                 cycled: list[str] = []
                 triggered: list[str] = []
-                toolbar.tool_buttons["geometry"].submode_cycle_requested.connect(cycled.append)
                 toolbar.action_requested.connect(triggered.append)
 
                 geom_btn = toolbar.tool_buttons["geometry"]
-                corner = QPointF(geom_btn.width() - 2.0, geom_btn.height() - 2.0)
-                self._mouse(geom_btn, QEvent.Type.MouseButtonPress, corner)
-                self._mouse(geom_btn, QEvent.Type.MouseButtonRelease, corner)
+                geom_btn.submode_cycle_requested.connect(cycled.append)
+                clicks: list[bool] = []
+                geom_btn.clicked.connect(lambda checked=False: clicks.append(checked))
+                caret = QPointF(geom_btn.width() - 6 * toolbar.icon_scale, geom_btn.height() / 2)
+                self._mouse(geom_btn, QEvent.Type.MouseButtonPress, caret)
+                self._mouse(geom_btn, QEvent.Type.MouseButtonRelease, caret)
                 self.assertEqual(cycled, ["geometry"])
+                self.assertEqual(clicks, [])
+
+                icon = QPointF(geom_btn.width() / 2 - 3.5 * toolbar.icon_scale, geom_btn.height() / 2)
+                self._mouse(geom_btn, QEvent.Type.MouseButtonPress, icon)
+                self._mouse(geom_btn, QEvent.Type.MouseButtonRelease, icon)
+                self.assertEqual(cycled, ["geometry"])
+                self.assertEqual(clicks, [False])
 
                 copy_btn = toolbar.buttons["copy"]
                 center = QPointF(copy_btn.rect().center())

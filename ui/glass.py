@@ -408,7 +408,7 @@ def _apply_win32_accent_blur(handle: int, enabled: bool, *, is_dark: bool) -> bo
         return False
 
 
-def apply_native_backdrop(widget, effect, *, dark: bool | None = None):
+def apply_native_backdrop(widget, effect, *, dark: bool | None = None, themed_caption: bool = False):
     app = QApplication.instance()
     if os.name != "nt" or app is None or app.platformName() == "offscreen":
         return False
@@ -432,6 +432,16 @@ def apply_native_backdrop(widget, effect, *, dark: bool | None = None):
             native = ctypes.c_int(value)
             setter(handle, attribute, ctypes.byref(native), ctypes.sizeof(native))
 
+        is_frameless = bool(widget.windowFlags() & Qt.WindowType.FramelessWindowHint)
+        if themed_caption and not is_frameless:
+            caption_color = QColor("#1e1e20" if is_dark else "#f3f3f3")
+            text_color = QColor("#e8eaed" if is_dark else "#202020")
+            # Windows 11 uses COLORREF (0x00BBGGRR) for caption and caption text colors.
+            for attribute, color in ((35, caption_color), (36, text_color)):
+                native = ctypes.c_uint32(color.red() | (color.green() << 8) | (color.blue() << 16))
+                if setter(handle, attribute, ctypes.byref(native), ctypes.sizeof(native)) < 0:
+                    break
+
         if not frosted:
             _apply_win32_accent_blur(handle, False, is_dark=is_dark)
             margins = Margins(0, 0, 0, 0)
@@ -440,7 +450,6 @@ def apply_native_backdrop(widget, effect, *, dark: bool | None = None):
             setter(handle, 38, ctypes.byref(none_backdrop), ctypes.sizeof(none_backdrop))
             return True
 
-        is_frameless = bool(widget.windowFlags() & Qt.WindowType.FramelessWindowHint)
         if not is_frameless:
             _apply_win32_accent_blur(handle, False, is_dark=is_dark)
             margins = Margins(-1, -1, -1, -1)
@@ -455,6 +464,8 @@ def apply_native_backdrop(widget, effect, *, dark: bool | None = None):
 
 
 class GlassDialog(QDialog):
+    _themed_caption = False
+
     def __init__(self, parent=None, effect="liquid", accent_color=None, *, dark: bool | None = None):
         super().__init__(parent)
         self.effect = effect
@@ -481,7 +492,12 @@ class GlassDialog(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
-        self.native_backdrop_enabled = apply_native_backdrop(self, self.effect, dark=self.dark)
+        self._refresh_native_backdrop()
+
+    def _refresh_native_backdrop(self):
+        self.native_backdrop_enabled = apply_native_backdrop(
+            self, self.effect, dark=self.dark, themed_caption=self._themed_caption,
+        )
 
 
 class GlassCard(QFrame):

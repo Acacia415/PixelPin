@@ -14,7 +14,7 @@ from core.hdr_capture import HDR_FILTER_CHOICES, has_hdr_monitor
 from core.magnifier import MagnifierContent, current_color_format, parse_color_formats
 from core.tray_actions import TRAY_ACTION_CHOICES
 from core.desktop_tools import MODE_CHOICES
-from ui.glass import GlassDialog, GlassCard, apply_native_backdrop, glass_stylesheet
+from ui.glass import GlassDialog, GlassCard, glass_stylesheet
 from ui.settings_layout import SettingsCheckBox, SettingsFields, SettingsFlags,SettingsPage, navigation_icon
 from ui.theme import THEME_MODE_CHOICES, resolve_effective_dark_mode
 from utils.settings import Settings,data_directory
@@ -94,6 +94,7 @@ BASE_BINDINGS={
 
 
 class SettingsDialog(GlassDialog):
+    _themed_caption = True
     settings_changed = Signal(object)
     restart_as_admin_requested = Signal()
     check_updates_requested = Signal()
@@ -952,7 +953,7 @@ class SettingsDialog(GlassDialog):
                 group.dark = self.dark
                 group.update()
             if self.isVisible():
-                self.native_backdrop_enabled = apply_native_backdrop(self, self.effect, dark=self.dark)
+                self._refresh_native_backdrop()
             self.update()
             self.show_status("")
             self.settings_changed.emit(candidate)

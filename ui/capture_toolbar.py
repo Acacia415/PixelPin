@@ -113,6 +113,17 @@ class _ToolbarDivider(QWidget):
         painter.end()
 
 
+_MAIN_ACTION_AREA = 0x100
+
+
+def _paint_main_bar_button_feedback(painter: QPainter, button: QAbstractButton) -> None:
+    if not button.isEnabled() or not (button.isDown() or button.underMouse()):
+        return
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(36, 36, 36, 18 if button.isDown() else 10))
+    painter.drawRoundedRect(QRectF(button.rect()).adjusted(2, 2, -2, -2), 5, 5)
+
+
 class CaptureActionButton(QAbstractButton):
     def __init__(self, action: str, label: str, hint: str, parent: QWidget) -> None:
         super().__init__(parent)
@@ -153,17 +164,21 @@ class CaptureActionButton(QAbstractButton):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         enabled = self.isEnabled()
-        background = QColor("#ffffff")
-        if enabled:
-            if self._active:
-                background = QColor("#e8f2ff")
-            elif self.isDown():
-                background = QColor("#dedede")
-            elif self.underMouse():
-                background = QColor("#f0f0f0")
-        painter.setPen(QPen(QColor("#bfd7ff"), 1) if (enabled and self._active) else Qt.PenStyle.NoPen)
-        painter.setBrush(background)
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 5, 5)
+        in_main_bar = self.property("BtnActionArea") == _MAIN_ACTION_AREA
+        if in_main_bar:
+            _paint_main_bar_button_feedback(painter, self)
+        else:
+            background = QColor("#ffffff")
+            if enabled:
+                if self._active:
+                    background = QColor("#e8f2ff")
+                elif self.isDown():
+                    background = QColor("#dedede")
+                elif self.underMouse():
+                    background = QColor("#f0f0f0")
+            painter.setPen(QPen(QColor("#bfd7ff"), 1) if (enabled and self._active) else Qt.PenStyle.NoPen)
+            painter.setBrush(background)
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 5, 5)
         icon_span = 18.0 * self._scale
         painter.translate((self.width() - icon_span) / 2.0, (self.height() - icon_span) / 2.0)
         if self._scale != 1.0:
@@ -195,8 +210,20 @@ class CaptureActionButton(QAbstractButton):
             painter.drawLine(QPointF(4, 4), QPointF(14, 14))
             painter.drawLine(QPointF(14, 4), QPointF(4, 14))
         elif self.action == "copy":
-            painter.drawRoundedRect(QRectF(6, 2, 10, 10), 1, 1)
-            painter.setBrush(background)
+            if in_main_bar:
+                # Leave the overlapping part open so the glass shows through both sheets.
+                back_sheet = QPainterPath(QPointF(6, 6))
+                back_sheet.lineTo(6, 3)
+                back_sheet.quadTo(6, 2, 7, 2)
+                back_sheet.lineTo(15, 2)
+                back_sheet.quadTo(16, 2, 16, 3)
+                back_sheet.lineTo(16, 11)
+                back_sheet.quadTo(16, 12, 15, 12)
+                back_sheet.lineTo(12, 12)
+                painter.drawPath(back_sheet)
+            else:
+                painter.drawRoundedRect(QRectF(6, 2, 10, 10), 1, 1)
+                painter.setBrush(background)
             painter.drawRoundedRect(QRectF(2, 6, 10, 10), 1, 1)
         elif self.action == "translate":
             # Crisp bilingual "文 / A" vector icon (REA 0x140002290 translate slot before pin)
@@ -344,11 +371,21 @@ def render_annotation_tool_pixmap(
 class AnnotationToolButton(QAbstractButton):
     submode_cycle_requested = Signal(str)
 
-    def __init__(self, slot: str, label: str, hint: str, has_caret: bool, parent: QWidget) -> None:
+    def __init__(
+        self,
+        slot: str,
+        label: str,
+        hint: str,
+        has_caret: bool,
+        parent: QWidget,
+        *,
+        main_bar_style: bool = False,
+    ) -> None:
         super().__init__(parent)
         self.slot = slot
         self._base_has_caret = bool(has_caret)
         self.has_caret = bool(has_caret)
+        self._main_bar_style = main_bar_style
         self._scale = 1.0
         self._active = False
         self._style = AnnotationStyle()
@@ -387,17 +424,20 @@ class AnnotationToolButton(QAbstractButton):
         self.update()
         super().leaveEvent(event)
 
+    def _caret_hit_rect(self) -> QRectF:
+        hit_width = round((12 if self._main_bar_style else 10) * self._scale)
+        hit_height = self.height() if self._main_bar_style else hit_width
+        return QRectF(self.width() - hit_width, self.height() - hit_height, hit_width, hit_height)
+
     def mousePressEvent(self, event) -> None:
         if self.has_caret and event.button() == Qt.MouseButton.RightButton:
             self.submode_cycle_requested.emit(self.slot)
             event.accept()
             return
-        caret_hit = round(10 * self._scale)
         if (
             self.has_caret
             and event.button() == Qt.MouseButton.LeftButton
-            and event.position().x() >= self.width() - caret_hit
-            and event.position().y() >= self.height() - caret_hit
+            and self._caret_hit_rect().contains(event.position())
         ):
             self.submode_cycle_requested.emit(self.slot)
             event.accept()
@@ -407,22 +447,41 @@ class AnnotationToolButton(QAbstractButton):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        box = QRectF(self.rect()).adjusted(2, 2, -2, -2)
-        if self._active:
-            painter.setPen(QPen(QColor("#bfd7ff"), 1))
-            painter.setBrush(QColor("#e8f2ff"))
+        if self._main_bar_style:
+            _paint_main_bar_button_feedback(painter, self)
         else:
-            painter.setPen(Qt.PenStyle.NoPen)
-            if self.isDown():
-                painter.setBrush(QColor("#dedede"))
-            elif self.underMouse():
-                painter.setBrush(QColor("#f0f0f0"))
+            if self._active:
+                painter.setPen(QPen(QColor("#bfd7ff"), 1))
+                painter.setBrush(QColor("#e8f2ff"))
             else:
-                painter.setBrush(QColor("#ffffff"))
-        painter.drawRoundedRect(box, 5, 5)
+                painter.setPen(Qt.PenStyle.NoPen)
+                if self.isDown():
+                    painter.setBrush(QColor("#dedede"))
+                elif self.underMouse():
+                    painter.setBrush(QColor("#f0f0f0"))
+                else:
+                    painter.setBrush(QColor("#ffffff"))
+            painter.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 5, 5)
 
         fg = QColor(ACCENT_BLUE) if self._active else QColor("#242424")
-        if self.has_caret:
+        if self.has_caret and self._main_bar_style:
+            cx, cy = self._caret_hit_rect().center().toTuple()
+            s = self._scale
+            painter.setPen(
+                QPen(
+                    QColor("#727984"),
+                    1.35 * s,
+                    Qt.PenStyle.SolidLine,
+                    Qt.PenCapStyle.RoundCap,
+                    Qt.PenJoinStyle.RoundJoin,
+                )
+            )
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            caret = QPainterPath(QPointF(cx - 2.7 * s, cy - 1.5 * s))
+            caret.lineTo(cx, cy + 1.5 * s)
+            caret.lineTo(cx + 2.7 * s, cy - 1.5 * s)
+            painter.drawPath(caret)
+        elif self.has_caret:
             caret_color = QColor(ACCENT_BLUE) if self._active else QColor("#8c939d")
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(caret_color)
@@ -433,7 +492,10 @@ class AnnotationToolButton(QAbstractButton):
             )
 
         icon_span = 18.0 * self._scale
-        painter.translate((self.width() - icon_span) / 2.0, (self.height() - icon_span) / 2.0)
+        icon_x = (self.width() - icon_span) / 2.0
+        if self.has_caret and self._main_bar_style:
+            icon_x -= 3.5 * self._scale
+        painter.translate(icon_x, (self.height() - icon_span) / 2.0)
         if self._scale != 1.0:
             painter.scale(self._scale, self._scale)
         pen = QPen(fg, 1.6, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap, Qt.PenJoinStyle.RoundJoin)
@@ -1478,7 +1540,7 @@ class CaptureToolbar(QWidget):
             ("eraser", "橡皮擦", "Shift+9", True),
             ("spotlight", "聚光灯 / 局部放大", "Shift+0", True),
         ):
-            btn = AnnotationToolButton(slot, label, hint, has_caret, self)
+            btn = AnnotationToolButton(slot, label, hint, has_caret, self, main_bar_style=True)
             btn.clicked.connect(lambda checked=False, value=slot: self._on_tool_clicked(value))
             btn.submode_cycle_requested.connect(self._on_submode_cycled)
             self.tool_buttons[slot] = btn
@@ -1488,6 +1550,7 @@ class CaptureToolbar(QWidget):
         main_row.addWidget(div1)
 
         self.undo_button = CaptureActionButton("undo", "撤销标注", "Ctrl+Z", self)
+        self.undo_button.setProperty("BtnActionArea", _MAIN_ACTION_AREA)
         self.undo_button.setToolTip(self.undo_button.toolTip() + "\n右键自定义截图工具栏")
         self.undo_button.setEnabled(False)
         self.undo_button.clicked.connect(lambda checked=False: self.undo_requested.emit())
@@ -1498,6 +1561,7 @@ class CaptureToolbar(QWidget):
         self._main_dividers = (div1, div2)
 
         self.qrcode_button = CaptureActionButton("qrcode", "识别二维码", "", self)
+        self.qrcode_button.setProperty("BtnActionArea", _MAIN_ACTION_AREA)
         self.qrcode_button.hide()
         self.qrcode_button.clicked.connect(lambda checked=False: self.qrcode_toggled.emit())
         main_row.addWidget(self.qrcode_button)
@@ -1510,6 +1574,7 @@ class CaptureToolbar(QWidget):
             self.buttons[action] = button
 
         self.more_button = CaptureActionButton("more", "更多功能", "", self)
+        self.more_button.setProperty("BtnActionArea", _MAIN_ACTION_AREA)
         self.more_button.setToolTip("更多功能\n右键自定义截图工具栏")
         self.more_button.clicked.connect(lambda checked=False: self.toggle_secondary_bar())
 
@@ -1774,7 +1839,7 @@ class CaptureToolbar(QWidget):
         for action in always_show:
             btn = self.buttons[action]
             btn.setParent(self)
-            btn.setProperty("BtnActionArea", 0x100)
+            btn.setProperty("BtnActionArea", _MAIN_ACTION_AREA)
             self._main_row.addWidget(btn)
             btn.setVisible(True)
 

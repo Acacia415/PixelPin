@@ -14,7 +14,7 @@ from unittest.mock import Mock, patch
 from shiboken6 import isValid
 from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QColor, QContextMenuEvent, QImage, QMouseEvent
-from PySide6.QtWidgets import QApplication, QComboBox, QWidget
+from PySide6.QtWidgets import QApplication, QComboBox, QStyle, QStyleOptionComboBox, QWidget
 
 from core.capture import ScreenFrame
 from core.capture_function_buttons import (
@@ -155,6 +155,34 @@ class CaptureFunctionButtonsTests(unittest.TestCase):
         restored = import_settings(profile_path, Settings())
         self.assertEqual(restored.capture_function_buttons, custom.capture_function_buttons)
         self.assertFalse(restored.capture_display_secondary_buttons)
+
+    def test_editor_visibility_dropdown_fits_every_label_at_default_and_larger_fonts(self):
+        editor = FunctionButtonsEditorDialog()
+        self.widgets.append(editor)
+        editor.show()
+        for font_px in (14, 22):
+            with self.subTest(font_px=font_px):
+                if font_px != 14:
+                    editor.setStyleSheet(
+                        editor.styleSheet().replace("font-size:14px", f"font-size:{font_px}px")
+                    )
+                    editor.move_action("copy", -1)
+                self.app.processEvents()
+                row = editor._row_widgets[0]
+                combo = row.combo
+                option = QStyleOptionComboBox()
+                combo.initStyleOption(option)
+                text_rect = combo.style().subControlRect(
+                    QStyle.ComplexControl.CC_ComboBox,
+                    option,
+                    QStyle.SubControl.SC_ComboBoxEditField,
+                    combo,
+                )
+                longest_label = max(
+                    combo.fontMetrics().horizontalAdvance(combo.itemText(i)) for i in range(combo.count())
+                )
+                self.assertGreaterEqual(text_rect.width(), longest_label)
+                self.assertLessEqual(row.width(), editor._rows_view.viewport().width())
 
     def test_editor_dialog_reordering_visibility_dropdown_and_restore_defaults(self):
         dialog = SettingsDialog(Settings(settings_nondefault_plain=False))

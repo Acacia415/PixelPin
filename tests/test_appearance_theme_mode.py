@@ -144,6 +144,16 @@ class AppearanceThemeModeTests(unittest.TestCase):
         self.assertFalse(bool(dialog.dark))
         self.assertIn("background:white", dialog.styleSheet())
 
+    def test_settings_dialog_refreshes_native_caption_on_theme_switch(self):
+        dialog = SettingsDialog(Settings(theme_mode=0, glass_effect="liquid"))
+        self.widgets.append(dialog)
+        combo = dialog.extra_controls["theme_mode"]
+        with patch("ui.glass.apply_native_backdrop") as apply_backdrop:
+            dialog.show()
+            apply_backdrop.assert_called_with(dialog, "liquid", dark=False, themed_caption=True)
+            combo.setCurrentIndex(combo.findData(1))
+            apply_backdrop.assert_called_with(dialog, "liquid", dark=True, themed_caption=True)
+
 
 if __name__ == "__main__":
     unittest.main()
