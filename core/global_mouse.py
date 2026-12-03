@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import ctypes
 from ctypes import wintypes
+from dataclasses import dataclass
+import logging
 import math
 import os
 import threading
@@ -38,10 +40,21 @@ from core.mouse_actions import (
 )
 
 DEFAULT_GLOBAL_DRAG_THRESHOLD_PX = 6.0
+log = logging.getLogger(__name__)
 _WM_QUIT = 0x0012
+_WM_KEYDOWN = 0x0100
+_WM_KEYUP = 0x0101
 _VK_LWIN = 0x5B
 _VK_RWIN = 0x5C
-_VK_MENU_MASK = 0xFF
+_VK_MENU_MASK = 0x8F  # Reserved key used by the transient Win release handler.
+_REPLAYED_CLICK_MARKER = 0x50504D43
+_MOUSE_CLICK_INPUTS = {
+    Qt.MouseButton.LeftButton: (0x0002, 0x0004, 0),
+    Qt.MouseButton.RightButton: (0x0008, 0x0010, 0),
+    Qt.MouseButton.MiddleButton: (0x0020, 0x0040, 0),
+    Qt.MouseButton.BackButton: (0x0080, 0x0100, 1),
+    Qt.MouseButton.ForwardButton: (0x0080, 0x0100, 2),
+}
 
 
 def parse_ignore_process_list(raw: str, *, strict: bool = False) -> tuple[str, ...]:
@@ -216,26 +229,6 @@ def _query_async_modifier_mask() -> int:
         return 0
 
 
-def _mask_win_start_menu() -> None:
-    """Mark a still-held Win key as part of a gesture while preserving its normal key-up."""
-    if os.name != "nt":
-        return
-    try:
-        user32 = ctypes.WinDLL("user32", use_last_error=True)
-        if not (user32.GetAsyncKeyState(_VK_LWIN) | user32.GetAsyncKeyState(_VK_RWIN)) & 0x8000:
-            return
-        user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(KeyboardInputPacket), ctypes.c_int]
-        user32.SendInput.restype = wintypes.UINT
-        # An inert key-up marks the chord for the shell without changing the physical Win key state.
-        packet = KeyboardInputPacket()
-        packet.type = INPUT_KEYBOARD
-        packet.union.ki.wVk = _VK_MENU_MASK
-        packet.union.ki.dwFlags = KEYEVENTF_KEYUP
-        user32.SendInput(1, ctypes.byref(packet), ctypes.sizeof(packet))
-    except OSError:
-        pass
-
-
 def is_mouse_button_currently_pressed(button: Qt.MouseButton) -> bool:
     """Read-only check whether `button` is currently physically held down."""
     if os.name != "nt":
@@ -262,12 +255,90 @@ def is_mouse_button_currently_pressed(button: Qt.MouseButton) -> bool:
         return False
 
 
+@dataclass(eq=False)
+class GlobalMouseDrag:
+    """One native button pair, including release coordinates available before capture starts."""
+
+    target: str
+    start: tuple[int, int]
+    button: Qt.MouseButton
+    started: bool = False
+    released_at: tuple[int, int] | None = None
+
+
+class _MouseHookData(ctypes.Structure):
+    _fields_ = [
+        ("pt", wintypes.POINT),
+        ("mouseData", wintypes.DWORD),
+        ("flags", wintypes.DWORD),
+        ("time", wintypes.DWORD),
+        ("dwExtraInfo", ctypes.c_size_t),
+    ]
+
+
+def _replay_short_click(user32, button: Qt.MouseButton) -> None:
+    down, up, mouse_data = _MOUSE_CLICK_INPUTS[button]
+    packets = (KeyboardInputPacket * 2)()
+    for packet, flags in zip(packets, (down, up)):
+        packet.type = 0  # INPUT_MOUSE
+        packet.union.mi.mouseData = mouse_data
+        packet.union.mi.dwFlags = flags
+        packet.union.mi.dwExtraInfo = _REPLAYED_CLICK_MARKER
+    size = ctypes.sizeof(KeyboardInputPacket)
+    if user32.SendInput(2, packets, size) == 1:
+        user32.SendInput(1, ctypes.byref(packets[1]), size)
+
+
 class _HookSignalBridge(QObject):
     """Cross-thread queued signal bridge from the dedicated Win32 hook pump to Qt main thread."""
 
-    pressObserved = Signal(object, int, int, int)  # (Qt.MouseButton, mod_mask, x, y)
-    moveObserved = Signal(int, int)
-    releaseObserved = Signal(object, int, int)
+    dragStarted = Signal(object)
+    buttonReleased = Signal(object)
+
+
+class _WinMenuReleaseHook:
+    """One-shot keyboard observer owned by the native mouse hook thread."""
+
+    def __init__(self, user32, callback_type, module=None) -> None:
+        self._user32 = user32
+        self._module = module
+        self._callback = callback_type(self._on_key)
+        self._handle = None
+        user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(KeyboardInputPacket), ctypes.c_int]
+        user32.SendInput.restype = wintypes.UINT
+
+    def arm(self) -> None:
+        if not self._handle:
+            self._handle = self._user32.SetWindowsHookExW(13, self._callback, self._module, 0)  # WH_KEYBOARD_LL
+            if not self._handle:
+                log.warning("Could not install the Win+mouse release hook")
+
+    def close(self) -> None:
+        if self._handle:
+            self._user32.UnhookWindowsHookEx(self._handle)
+            self._handle = None
+
+    def _on_key(self, code: int, message: int, data: int) -> int:
+        if code >= 0 and data and self._handle:
+            vk = ctypes.cast(data, ctypes.POINTER(wintypes.DWORD)).contents.value
+            is_win = vk in (_VK_LWIN, _VK_RWIN)
+            if is_win and message == _WM_KEYUP:
+                self._send_mask_tap()
+            if not is_win or message != _WM_KEYDOWN:
+                self.close()
+        return self._user32.CallNextHookEx(None, code, message, data)
+
+    def _send_mask_tap(self) -> None:
+        packet = KeyboardInputPacket()
+        packet.type = INPUT_KEYBOARD
+        packet.union.ki.wVk = _VK_MENU_MASK
+        pointer = ctypes.byref(packet)
+        size = ctypes.sizeof(packet)
+        pressed = self._user32.SendInput(1, pointer, size)
+        packet.union.ki.dwFlags = KEYEVENTF_KEYUP
+        released = self._user32.SendInput(1, pointer, size)
+        if pressed != 1 or released != 1:
+            log.warning("Windows rejected menu-mask input for the Win+mouse release")
 
 
 class _LowLevelMouseHookThread(threading.Thread):
@@ -281,6 +352,7 @@ class _LowLevelMouseHookThread(threading.Thread):
         self._native_tid: int = 0
         self._hook_handle = None
         self._hook_proc_ref = None
+        self.owned_drag: GlobalMouseDrag | None = None
         self.installed: bool = False
 
     @property
@@ -315,21 +387,14 @@ class _LowLevelMouseHookThread(threading.Thread):
             self._ready.set()
             return
 
-        class MSLLHOOKSTRUCT(ctypes.Structure):
-            _fields_ = [
-                ("pt", wintypes.POINT),
-                ("mouseData", wintypes.DWORD),
-                ("flags", wintypes.DWORD),
-                ("time", wintypes.DWORD),
-                ("dwExtraInfo", ctypes.c_size_t),
-            ]
-
         HOOKPROC = ctypes.WINFUNCTYPE(
             ctypes.c_ssize_t, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM
         )
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.GetCurrentThreadId.restype = wintypes.DWORD
+        kernel32.GetModuleHandleW.argtypes = [wintypes.LPCWSTR]
+        kernel32.GetModuleHandleW.restype = wintypes.HMODULE
         user32.PeekMessageW.argtypes = [
             ctypes.POINTER(wintypes.MSG),
             wintypes.HWND,
@@ -363,6 +428,7 @@ class _LowLevelMouseHookThread(threading.Thread):
         user32.CallNextHookEx.restype = ctypes.c_ssize_t
         user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
         user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+        win_release_hook = _WinMenuReleaseHook(user32, HOOKPROC, kernel32.GetModuleHandleW(None))
 
         self._native_tid = int(kernel32.GetCurrentThreadId())
         msg = wintypes.MSG()
@@ -378,65 +444,64 @@ class _LowLevelMouseHookThread(threading.Thread):
         WM_MBUTTONUP = 0x0208
         WM_XBUTTONDOWN = 0x020B
         WM_XBUTTONUP = 0x020C
+        button_messages = {
+            WM_LBUTTONDOWN: (Qt.MouseButton.LeftButton, True),
+            WM_LBUTTONUP: (Qt.MouseButton.LeftButton, False),
+            WM_RBUTTONDOWN: (Qt.MouseButton.RightButton, True),
+            WM_RBUTTONUP: (Qt.MouseButton.RightButton, False),
+            WM_MBUTTONDOWN: (Qt.MouseButton.MiddleButton, True),
+            WM_MBUTTONUP: (Qt.MouseButton.MiddleButton, False),
+            WM_XBUTTONDOWN: (Qt.MouseButton.BackButton, True),
+            WM_XBUTTONUP: (Qt.MouseButton.BackButton, False),
+        }
+
+        def consume_mouse_event(owner: GlobalMouseManager, message: int, info: _MouseHookData) -> bool:
+            if info.dwExtraInfo == _REPLAYED_CLICK_MARKER:
+                return False
+            drag = self.owned_drag
+            point = (int(info.pt.x), int(info.pt.y))
+            if message == WM_MOUSEMOVE:
+                if drag is not None and not owner._session_suspended and not owner._shortcuts_disabled:
+                    dx = point[0] - drag.start[0]
+                    dy = point[1] - drag.start[1]
+                    if math.hypot(dx, dy) >= owner._drag_threshold_px:
+                        drag.started = True
+                        self._bridge.dragStarted.emit(drag)
+                return False
+
+            button, down = button_messages[message]
+            if message in (WM_XBUTTONDOWN, WM_XBUTTONUP) and (info.mouseData >> 16) != 1:
+                button = Qt.MouseButton.ForwardButton
+            if drag is not None:
+                if button != drag.button:
+                    return False
+                if not down:
+                    drag.released_at = point
+                    self.owned_drag = None
+                    if not drag.started and not owner._session_suspended and not owner._shortcuts_disabled:
+                        _replay_short_click(user32, button)
+                    self._bridge.buttonReleased.emit(drag)
+                return True
+
+            if not down or owner._session_suspended or owner._shortcuts_disabled:
+                return False
+            mods = _query_async_modifier_mask()
+            target = owner._match_drag_target(button, mods) if mods else None
+            if target is None or owner._session_suspended or owner._shortcuts_disabled:
+                return False
+            self.owned_drag = GlobalMouseDrag(target, point, button)
+            if mods == MOD_WIN:
+                win_release_hook.arm()
+            return True
 
         def low_level_proc(n_code: int, w_param: int, l_param: int) -> int:
             owner = self._owner_ref()
-            if (
-                n_code >= 0
-                and l_param
-                and owner is not None
-                and not owner._session_suspended
-                and not owner._shortcuts_disabled
-            ):
-                if w_param == WM_MOUSEMOVE:
-                    if owner._hook_drag_armed:
-                        info = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
-                        self._bridge.moveObserved.emit(int(info.pt.x), int(info.pt.y))
-                elif w_param in (WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN, WM_XBUTTONDOWN):
-                    mods = _query_async_modifier_mask()
-                    if mods:
-                        info = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
-                        btn = Qt.MouseButton.NoButton
-                        if w_param == WM_LBUTTONDOWN:
-                            btn = Qt.MouseButton.LeftButton
-                        elif w_param == WM_RBUTTONDOWN:
-                            btn = Qt.MouseButton.RightButton
-                        elif w_param == WM_MBUTTONDOWN:
-                            btn = Qt.MouseButton.MiddleButton
-                        elif w_param == WM_XBUTTONDOWN:
-                            hi = (info.mouseData >> 16) & 0xFFFF
-                            btn = (
-                                Qt.MouseButton.BackButton
-                                if hi == 1
-                                else Qt.MouseButton.ForwardButton
-                            )
-                        if btn != Qt.MouseButton.NoButton:
-                            owner._hook_drag_armed = True
-                            self._bridge.pressObserved.emit(
-                                btn, mods, int(info.pt.x), int(info.pt.y)
-                            )
-                elif w_param in (WM_LBUTTONUP, WM_RBUTTONUP, WM_MBUTTONUP, WM_XBUTTONUP):
-                    if owner._hook_drag_armed:
-                        info = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
-                        btn_up = Qt.MouseButton.NoButton
-                        if w_param == WM_LBUTTONUP:
-                            btn_up = Qt.MouseButton.LeftButton
-                        elif w_param == WM_RBUTTONUP:
-                            btn_up = Qt.MouseButton.RightButton
-                        elif w_param == WM_MBUTTONUP:
-                            btn_up = Qt.MouseButton.MiddleButton
-                        elif w_param == WM_XBUTTONUP:
-                            hi = (info.mouseData >> 16) & 0xFFFF
-                            btn_up = (
-                                Qt.MouseButton.BackButton
-                                if hi == 1
-                                else Qt.MouseButton.ForwardButton
-                            )
-                        owner._hook_drag_armed = False
-                        if btn_up != Qt.MouseButton.NoButton:
-                            self._bridge.releaseObserved.emit(
-                                btn_up, int(info.pt.x), int(info.pt.y)
-                            )
+            drag = self.owned_drag
+            observe_move = w_param == WM_MOUSEMOVE and drag is not None and not drag.started
+            if n_code >= 0 and l_param and owner is not None and (observe_move or w_param in button_messages):
+                info = ctypes.cast(l_param, ctypes.POINTER(_MouseHookData)).contents
+                if consume_mouse_event(owner, w_param, info):
+                    return 1
             return user32.CallNextHookEx(self._hook_handle, n_code, w_param, l_param)
 
         self._hook_proc_ref = HOOKPROC(low_level_proc)
@@ -455,11 +520,13 @@ class _LowLevelMouseHookThread(threading.Thread):
                 user32.DispatchMessageW(ctypes.byref(msg))
         finally:
             try:
+                win_release_hook.close()
                 user32.UnhookWindowsHookEx(handle)
             except OSError:
                 pass
             self._hook_handle = None
             self._hook_proc_ref = None
+            self.owned_drag = None
             self.installed = False
 
 
@@ -467,6 +534,8 @@ class GlobalMouseManager(QObject):
     """State machine & non-blocking Win32 observer for Global Mouse screenshot actions."""
 
     triggered = Signal(str, object, object)  # (action_target, start_pos, qt_button)
+    native_drag_started = Signal(object)
+    native_drag_released = Signal(object)
 
     def __init__(
         self,
@@ -487,19 +556,11 @@ class GlobalMouseManager(QObject):
         self._session_suspended: bool = False
         self._ignore_processes_raw: str = ""
         self._action_bindings: dict[int, str] = {}
-        self._pending_drag: tuple[str, tuple[int, int], Qt.MouseButton, bool] | None = None
-        self._hook_drag_armed: bool = False
+        self._pending_drag: tuple[str, tuple[int, int], Qt.MouseButton] | None = None
         self._hook_thread: _LowLevelMouseHookThread | None = None
         self._bridge = _HookSignalBridge(self)
-        self._bridge.pressObserved.connect(
-            self._on_hook_press, Qt.ConnectionType.QueuedConnection
-        )
-        self._bridge.moveObserved.connect(
-            self._on_hook_move, Qt.ConnectionType.QueuedConnection
-        )
-        self._bridge.releaseObserved.connect(
-            self._on_hook_release, Qt.ConnectionType.QueuedConnection
-        )
+        self._bridge.dragStarted.connect(self.native_drag_started, Qt.ConnectionType.QueuedConnection)
+        self._bridge.buttonReleased.connect(self._on_native_button_released, Qt.ConnectionType.QueuedConnection)
 
     @property
     def active_bindings(self) -> dict[int, str]:
@@ -537,7 +598,6 @@ class GlobalMouseManager(QObject):
     def reset_state(self) -> None:
         """Reset pending drag state (`PixGloabalMouse::resetStateToWaitModifier`)."""
         self._pending_drag = None
-        self._hook_drag_armed = False
 
     def configure(self, settings) -> None:
         """Synchronize bindings, `shortcuts_disabled`, game suppression & `ignoreProcessList` (`0x140109300`)."""
@@ -563,16 +623,10 @@ class GlobalMouseManager(QObject):
             self.reset_state()
         self._sync_native_hook()
 
-    def _on_hook_press(self, button: Qt.MouseButton, mods: int, x: int, y: int) -> None:
-        armed = self.handle_mouse_press(button, mods, (x, y))
-        self._hook_drag_armed = armed
-
-    def _on_hook_move(self, x: int, y: int) -> None:
-        if self.handle_mouse_move((x, y), on_win_drag=_mask_win_start_menu):
-            self._hook_drag_armed = False
-
-    def _on_hook_release(self, button: Qt.MouseButton, x: int, y: int) -> None:
-        self.handle_mouse_release(button, (x, y))
+    def _on_native_button_released(self, drag: GlobalMouseDrag) -> None:
+        if drag.started:
+            self.native_drag_released.emit(drag)
+        self._sync_native_hook()
 
     def handle_mouse_press(
         self,
@@ -581,57 +635,49 @@ class GlobalMouseManager(QObject):
         pos: tuple[int, int],
     ) -> bool:
         """Feed a press event into the Global Mouse state machine (`True` if armed for drag)."""
-        if self._shortcuts_disabled or self._session_suspended or not self._action_bindings:
+        target = self._match_drag_target(button, modifiers)
+        if target is None:
             self.reset_state()
             return False
-        if self._disable_fullscreen_game and self._fullscreen_game_provider is not None:
-            if self._fullscreen_game_provider():
-                self.reset_state()
-                return False
+        self._pending_drag = (target, (int(pos[0]), int(pos[1])), button)
+        return True
+
+    def _match_drag_target(self, button: Qt.MouseButton, modifiers: Qt.KeyboardModifier | int) -> str | None:
+        if self._shortcuts_disabled or self._session_suspended or not self._action_bindings:
+            return None
         code = encode_drag_event_code(button, modifiers)
         if isinstance(modifiers, int) and (modifiers & (MOD_SHIFT | MOD_CTRL | MOD_ALT | MOD_WIN)):
             trigger_only = encode_drag_event_code(button, 0)
             code = (modifiers & (MOD_SHIFT | MOD_CTRL | MOD_ALT | MOD_WIN)) | trigger_only
         target = self._action_bindings.get(code)
         if target is None:
-            self.reset_state()
-            return False
-        fg_proc = (
-            self._foreground_process_provider()
-            if self._foreground_process_provider is not None
-            else ""
-        )
-        if is_process_ignored(fg_proc, self._ignore_processes_raw):
-            self.reset_state()
-            return False
-        self._pending_drag = (target, (int(pos[0]), int(pos[1])), button, bool(code & MOD_WIN))
-        return True
+            return None
+        if self._disable_fullscreen_game and self._fullscreen_game_provider is not None:
+            if self._fullscreen_game_provider():
+                return None
+        if self._ignore_processes_raw and is_process_ignored(self._foreground_process_provider(), self._ignore_processes_raw):
+            return None
+        return target
 
-    def handle_mouse_move(
-        self, pos: tuple[int, int], *, on_win_drag: Callable[[], None] | None = None,
-    ) -> bool:
+    def handle_mouse_move(self, pos: tuple[int, int]) -> bool:
         """Trigger screenshot once drag distance reaches threshold (`True` when triggered)."""
         if self._pending_drag is None:
             return False
         if self._shortcuts_disabled or self._session_suspended:
             self.reset_state()
             return False
-        target, start_pos, button, uses_win = self._pending_drag
+        target, start_pos, button = self._pending_drag
         dx = float(int(pos[0]) - start_pos[0])
         dy = float(int(pos[1]) - start_pos[1])
         if math.hypot(dx, dy) < self._drag_threshold_px:
             return False
         self._pending_drag = None
-        self._hook_drag_armed = False
-        if uses_win and on_win_drag is not None:
-            on_win_drag()
         self.triggered.emit(target, start_pos, button)
         return True
 
     def handle_mouse_release(self, button: Qt.MouseButton, _pos: tuple[int, int] = (0, 0)) -> None:
         if self._pending_drag is not None and self._pending_drag[2] == button:
             self._pending_drag = None
-            self._hook_drag_armed = False
 
     def _sync_native_hook(self) -> None:
         should_install = (
@@ -642,7 +688,7 @@ class GlobalMouseManager(QObject):
         )
         if should_install and not self.is_hook_installed:
             self._install_win32_hook()
-        elif not should_install and self._hook_thread is not None:
+        elif not should_install and self._hook_thread is not None and self._hook_thread.owned_drag is None:
             self._uninstall_win32_hook()
 
     def _install_win32_hook(self) -> None:

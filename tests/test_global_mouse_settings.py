@@ -1,6 +1,7 @@
 """Tests for Global Mouse screenshot actions, displayMaskOnShot (#123), and ignoreProcessList (#124)."""
 from dataclasses import replace
 import ctypes
+from ctypes import wintypes
 import json
 import os
 from pathlib import Path
@@ -17,8 +18,11 @@ from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 from core.capture import ScreenFrame
 from core.geometry import PixelRect, ScreenMapping
 from core.global_mouse import (
+    GlobalMouseDrag,
     GlobalMouseManager,
-    _mask_win_start_menu,
+    _LowLevelMouseHookThread,
+    _MouseHookData,
+    _WinMenuReleaseHook,
     format_ignore_process_list,
     is_process_ignored,
     parse_ignore_process_list,
@@ -42,43 +46,118 @@ from utils.settings import Settings
 
 
 class GlobalMouseCoreTests(unittest.TestCase):
-    def test_native_win_drag_masks_start_only_after_a_matching_drag(self):
-        manager = GlobalMouseManager(foreground_process_provider=lambda: "")
-        manager.configure(Settings(global_mouse_shot_and_edit=MOD_ALT | TRIGGER_LEFT_DRAG))
-        events = []
-        manager.triggered.connect(lambda action, *_: events.append(action))
-        with patch("core.global_mouse._mask_win_start_menu", side_effect=lambda: events.append("mask")):
-            manager._on_hook_move(100, 100)
-            manager._on_hook_press(Qt.MouseButton.LeftButton, MOD_WIN, 10, 10)
-            manager._on_hook_move(12, 10)
-            manager._on_hook_release(Qt.MouseButton.LeftButton, 12, 10)
-            manager._on_hook_move(50, 10)
-            self.assertEqual(events, [])
+    def _run_mouse_hook(self, manager, user32, bridge):
+        kernel32 = MagicMock()
+        kernel32.GetCurrentThreadId.return_value = 123
+        user32.SetWindowsHookExW.side_effect = lambda kind, *_: kind
+        with (
+            patch("core.global_mouse.os.name", "nt"),
+            patch("ctypes.WinDLL", side_effect=[user32, kernel32], create=True),
+            patch("ctypes.WINFUNCTYPE", return_value=lambda callback: callback, create=True),
+            patch("core.global_mouse._query_async_modifier_mask", return_value=MOD_WIN),
+        ):
+            _LowLevelMouseHookThread(manager, bridge).run()
 
-            manager._on_hook_press(Qt.MouseButton.LeftButton, MOD_WIN, 10, 10)
-            manager._on_hook_move(30, 10)
-            manager._on_hook_move(50, 10)
-            manager._on_hook_release(Qt.MouseButton.LeftButton, 50, 10)
-            manager._on_hook_press(Qt.MouseButton.LeftButton, MOD_ALT, 10, 10)
-            manager._on_hook_move(30, 10)
-            self.assertEqual(events, ["mask", "pin", "edit"])
-
-    def test_start_mask_leaves_both_physical_win_keys_untouched(self):
-        for held_key in (0, 0x5B, 0x5C):
-            with self.subTest(held_key=held_key):
+    def test_native_win_mask_is_armed_on_press_and_survives_mouse_release(self):
+        for key_code, ignored in ((0x5B, False), (0x5C, False), (0x5B, True)):
+            with self.subTest(key_code=key_code, ignored=ignored):
+                manager = GlobalMouseManager(foreground_process_provider=lambda: "acad.exe")
+                manager.configure(Settings(global_mouse_ignore_processes="acad.exe" if ignored else ""))
                 user32 = MagicMock()
-                user32.GetAsyncKeyState.side_effect = lambda key: -32768 if key == held_key else 0
-                with patch("core.global_mouse.os.name", "nt"), patch("ctypes.WinDLL", return_value=user32, create=True):
-                    _mask_win_start_menu()
-                if held_key:
-                    count, pointer, size = user32.SendInput.call_args.args
-                    self.assertEqual(count, 1)
-                    self.assertEqual(size, ctypes.sizeof(pointer._obj))
-                    self.assertEqual(pointer._obj.type, 1)
-                    self.assertEqual(pointer._obj.union.ki.wVk, 0xFF)
-                    self.assertEqual(pointer._obj.union.ki.dwFlags, 2)
-                else:
+                bridge = MagicMock()
+                events = []
+
+                def send_input(count, pointer, size):
+                    packet = pointer._obj
+                    self.assertEqual((count, size), (1, ctypes.sizeof(packet)))
+                    events.append(("input", packet.union.ki.wVk, packet.union.ki.dwFlags))
+                    return 1
+
+                def deliver_native_messages(*_):
+                    mouse_hook = user32.SetWindowsHookExW.call_args_list[0].args[1]
+                    data = _MouseHookData(pt=wintypes.POINT(10, 10))
+                    expected = 7 if ignored else 1
+                    self.assertEqual(mouse_hook(0, 0x0201, ctypes.addressof(data)), expected)
+                    data.pt = wintypes.POINT(25, 30)
+                    self.assertEqual(mouse_hook(0, 0x0200, ctypes.addressof(data)), 7)
+                    manager.set_session_suspended(True)
+                    data.pt = wintypes.POINT(50, 60)
+                    self.assertEqual(mouse_hook(0, 0x0202, ctypes.addressof(data)), expected)
+                    if not ignored:
+                        release_hook = user32.SetWindowsHookExW.call_args_list[1].args[1]
+                        key = wintypes.DWORD(key_code)
+                        self.assertEqual(release_hook(0, 0x0101, ctypes.addressof(key)), 7)
+                    return 0
+
+                user32.GetMessageW.side_effect = deliver_native_messages
+                user32.SendInput.side_effect = send_input
+                user32.UnhookWindowsHookEx.side_effect = lambda handle: events.append(("unhook", handle))
+                user32.CallNextHookEx.side_effect = lambda _handle, _code, msg, _ptr: events.append(("next", msg)) or 7
+
+                self._run_mouse_hook(manager, user32, bridge)
+
+                kinds = [args.args[0] for args in user32.SetWindowsHookExW.call_args_list]
+                self.assertEqual(kinds, [14] if ignored else [14, 13])
+                if ignored:
                     user32.SendInput.assert_not_called()
+                    bridge.dragStarted.emit.assert_not_called()
+                else:
+                    drag = bridge.dragStarted.emit.call_args.args[0]
+                    self.assertEqual((drag.target, drag.start, drag.released_at), ("pin", (10, 10), (50, 60)))
+                    bridge.buttonReleased.emit.assert_called_once_with(drag)
+                    self.assertEqual(events[-5:], [
+                        ("input", 0x8F, 0), ("input", 0x8F, 2), ("unhook", 13),
+                        ("next", 0x0101), ("unhook", 14),
+                    ])
+
+    def test_short_gesture_replays_one_tagged_click_without_triggering_capture(self):
+        manager = GlobalMouseManager()
+        manager.configure(Settings())
+        user32 = MagicMock()
+        user32.CallNextHookEx.return_value = 7
+        bridge = MagicMock()
+
+        def deliver_messages(*_):
+            hook = user32.SetWindowsHookExW.call_args_list[0].args[1]
+            data = _MouseHookData(pt=wintypes.POINT(20, 30))
+            self.assertEqual(hook(0, 0x0201, ctypes.addressof(data)), 1)
+            data.pt.x += 2
+            self.assertEqual(hook(0, 0x0200, ctypes.addressof(data)), 7)
+            self.assertEqual(hook(0, 0x0202, ctypes.addressof(data)), 1)
+            return 0
+
+        def replay(count, packets, _size):
+            self.assertEqual(count, 2)
+            self.assertEqual([packet.union.mi.dwFlags for packet in packets], [0x0002, 0x0004])
+            hook = user32.SetWindowsHookExW.call_args_list[0].args[1]
+            data = _MouseHookData(dwExtraInfo=packets[0].union.mi.dwExtraInfo)
+            for message in (0x0201, 0x0202):
+                self.assertEqual(hook(0, message, ctypes.addressof(data)), 7)
+            return count
+
+        user32.GetMessageW.side_effect = deliver_messages
+        user32.SendInput.side_effect = replay
+        self._run_mouse_hook(manager, user32, bridge)
+        user32.SendInput.assert_called_once()
+        bridge.dragStarted.emit.assert_not_called()
+        bridge.buttonReleased.emit.assert_called_once()
+
+    def test_win_release_hook_passes_standalone_win_and_ends_on_other_key(self):
+        user32 = MagicMock()
+        user32.SetWindowsHookExW.return_value = 13
+        hook = _WinMenuReleaseHook(user32, lambda callback: callback)
+        win = wintypes.DWORD(0x5B)
+        other = wintypes.DWORD(0x45)
+        hook._on_key(0, 0x0101, ctypes.addressof(win))
+        user32.SendInput.assert_not_called()
+        hook.arm()
+        hook._on_key(0, 0x0100, ctypes.addressof(win))
+        user32.UnhookWindowsHookEx.assert_not_called()
+        hook._on_key(0, 0x0100, ctypes.addressof(other))
+        hook._on_key(0, 0x0101, ctypes.addressof(win))
+        hook.close()
+        user32.UnhookWindowsHookEx.assert_called_once_with(13)
+        user32.SendInput.assert_not_called()
 
     def test_ignore_process_parsing_formatting_and_case_insensitive_matching(self):
         parsed = parse_ignore_process_list(' acad.exe , "Game.EXE",acad.exe, , chrome.exe ')
@@ -329,6 +408,51 @@ class GlobalMouseSettingsAndOverlayTests(unittest.TestCase):
                 ctrl.busy = False
             finally:
                 ctrl.shutdown()
+
+    def test_native_release_commits_exact_coordinates_before_or_after_overlay_shows(self):
+        from main import Controller
+
+        settings = Settings(element_detection=0, desktop_toolbar_mode=2)
+        for early_release in (True, False):
+            with self.subTest(early_release=early_release):
+                ctrl = Controller(self.app, settings)
+                self.addCleanup(ctrl.deleteLater)
+                ctrl.service.capture = MagicMock()
+                bridge = ctrl.global_mouse._bridge
+                drag = GlobalMouseDrag("pin", (100, 100), Qt.MouseButton.LeftButton, started=True)
+                try:
+                    with (
+                        patch.object(ctrl, "selection_completed") as completed,
+                        patch("ui.overlay.cursor_position", return_value=(350, 300)),
+                        patch("ui.overlay.left_button_down", return_value=False),
+                    ):
+                        bridge.dragStarted.emit(drag)
+                        self.app.processEvents()
+                        self.assertTrue(ctrl.busy)
+                        if early_release:
+                            drag.released_at = (240, 200)
+                            bridge.buttonReleased.emit(drag)
+                            self.app.processEvents()
+                            completed.assert_not_called()
+
+                        ctrl.captured([ScreenFrame(self.mapping, self.image.copy(), "synthetic")], {})
+                        if not early_release:
+                            session = ctrl.session
+                            session.timer.stop()
+                            session.tick()
+                            self.assertTrue(session.dragging)
+                            unrelated = GlobalMouseDrag("pin", drag.start, drag.button, True, (330, 300))
+                            bridge.buttonReleased.emit(unrelated)
+                            self.app.processEvents()
+                            completed.assert_not_called()
+                            drag.released_at = (240, 200)
+                            bridge.buttonReleased.emit(drag)
+                            self.app.processEvents()
+
+                        completed.assert_called_once()
+                        self.assertEqual(completed.call_args.args[1:], (PixelRect(100, 100, 141, 101), "pin"))
+                finally:
+                    ctrl.shutdown()
 
 
 if __name__ == "__main__":

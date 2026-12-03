@@ -383,6 +383,7 @@ class CaptureSession(QObject):
         self.auto_commit_action = auto_commit_action
         self.show_capture_mask: bool = bool(show_capture_mask)
         self._active_drag_button: Qt.MouseButton = Qt.MouseButton.LeftButton
+        self._external_drag_release = False
         self.cursor = cursor_position()
         self.start = None
         self.last_drag_point = None
@@ -2676,13 +2677,14 @@ class CaptureSession(QObject):
             self.update_drag(point)
             changed = True
             overlay_dirty = True
-            still_down = (
-                left_button_down()
-                if self._active_drag_button == Qt.MouseButton.LeftButton
-                else is_mouse_button_currently_pressed(self._active_drag_button)
-            )
-            if not still_down:
-                self.end_drag(point)
+            if not self._external_drag_release:
+                still_down = (
+                    left_button_down()
+                    if self._active_drag_button == Qt.MouseButton.LeftButton
+                    else is_mouse_button_currently_pressed(self._active_drag_button)
+                )
+                if not still_down:
+                    self.end_drag(point)
         elif self.annotation_dragging:
             self.update_annotation(point)
             changed = True
@@ -2706,12 +2708,15 @@ class CaptureSession(QObject):
         mapping = next((f.mapping for f in self.frames if f.mapping.physical.contains(point)), self.frames[0].mapping)
         return handle_at(self.selection, point, max(3, round(5 * mapping.dpr)))
 
-    def begin_drag(self, point, manual=False, *, button: Qt.MouseButton = Qt.MouseButton.LeftButton):
+    def begin_drag(
+        self, point, manual=False, *, button: Qt.MouseButton = Qt.MouseButton.LeftButton, external_release: bool = False,
+    ):
         if self.modal_open:
             return
         if self.text_editor is not None:
             self.commit_text_editor()
         self._active_drag_button = button
+        self._external_drag_release = external_release
         self._shift_tap_armed = False
         self.space_down = False
         self._space_panned = False
@@ -2841,6 +2846,7 @@ class CaptureSession(QObject):
         self.space_down = False
         self._space_panned = False
         self.dragging = False
+        self._external_drag_release = False
         if self.auto_commit_action and self.selection is not None and self.selection.width >= 2 and self.selection.height >= 2:
             self.commit(self.auto_commit_action)
             return
@@ -4446,7 +4452,7 @@ class ScreenOverlay(QWidget):
             self.session.sync_modifiers(event.modifiers())
             self.session.end_annotation(self.event_physical_point(event))
             return
-        if self.session.dragging and event.button() in (
+        if self.session.dragging and not self.session._external_drag_release and event.button() in (
             Qt.MouseButton.LeftButton,
             self.session._active_drag_button,
         ):

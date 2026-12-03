@@ -102,7 +102,7 @@ from core.copy_zoom import resolve_selection_dpr, scale_copied_image_for_hdpi
 from core.element_detector import ElementDetector
 from core.focus_paste import PASTE_AFTER_COPY_DELAY_MS, paste_if_input_focused
 from core.geometry import PixelRect
-from core.global_mouse import GlobalMouseManager, resolve_global_mouse_show_mask
+from core.global_mouse import GlobalMouseDrag, GlobalMouseManager, resolve_global_mouse_show_mask
 from core.hotkeys import HotkeyManager
 from core.image_edit import print_qimage
 from core.image_export import IMAGE_FILTERS
@@ -259,6 +259,7 @@ class Controller(QObject):
         self._capture_action = None
         self._capture_polygon_mode = False
         self._global_mouse_drag_context = None
+        self._global_mouse_native_drag: GlobalMouseDrag | None = None
         self._delayed_capture_timer = QTimer(self)
         self._delayed_capture_timer.setSingleShot(True)
         self._delayed_capture_timer.timeout.connect(self.start_capture)
@@ -338,6 +339,8 @@ class Controller(QObject):
             fullscreen_game_provider=lambda: bool(getattr(self.hotkeys, "is_fullscreen_game_active", lambda: False)()),
         )
         self.global_mouse.triggered.connect(self._on_global_mouse_triggered)
+        self.global_mouse.native_drag_started.connect(self._on_native_global_mouse_started)
+        self.global_mouse.native_drag_released.connect(self._on_native_global_mouse_released)
         self.synthetic_copy_filter = SyntheticCopyMacroFilter(self, enabled=settings.ignore_copy_macros)
         app.installEventFilter(self.synthetic_copy_filter)
         self.tray = QSystemTrayIcon(app.windowIcon(), app)
@@ -574,7 +577,9 @@ class Controller(QObject):
         elif action == "pin":
             self.pin_clipboard()
 
-    def _on_global_mouse_triggered(self, action_target: str, start_pos: tuple[int, int], qt_button):
+    def _on_global_mouse_triggered(
+        self, action_target: str, start_pos: tuple[int, int], qt_button, *, native_drag: GlobalMouseDrag | None = None,
+    ):
         if (
             self.settings.shortcuts_disabled
             or self.busy
@@ -588,7 +593,18 @@ class Controller(QObject):
         show_mask = resolve_global_mouse_show_mask(action_target, self.settings.global_mouse_display_mask)
         auto_action = None if action_target == "edit" else action_target
         self._global_mouse_drag_context = (start_pos, qt_button, show_mask)
+        self._global_mouse_native_drag = native_drag
         self._start_capture(auto_action)
+
+    def _on_native_global_mouse_started(self, drag: GlobalMouseDrag) -> None:
+        self._on_global_mouse_triggered(drag.target, drag.start, drag.button, native_drag=drag)
+
+    def _on_native_global_mouse_released(self, drag: GlobalMouseDrag) -> None:
+        session = self.session
+        if drag is not self._global_mouse_native_drag or drag.released_at is None or session is None or not session.dragging:
+            return
+        self._global_mouse_native_drag = None
+        session.end_drag(drag.released_at)
 
     def start_capture(self):
         self._start_capture()
@@ -729,6 +745,7 @@ class Controller(QObject):
             self._capture_polygon_mode = False
             gm_ctx = self._global_mouse_drag_context
             self._global_mouse_drag_context = None
+            native_drag = self._global_mouse_native_drag if gm_ctx is not None else None
             show_mask = True if gm_ctx is None else bool(gm_ctx[2])
             self.session = CaptureSession(self.app, frames, self.settings.max_capture_pixels,
                                           detector=self.detector if self.settings.element_detection > 0 else None,
@@ -753,9 +770,13 @@ class Controller(QObject):
             self.session.failed.connect(lambda message: self.notify(message, True))
             self.session.show()
             if gm_ctx is not None:
-                self.session.begin_drag(gm_ctx[0], manual=True, button=gm_ctx[1])
+                self.session.begin_drag(
+                    gm_ctx[0], manual=True, button=gm_ctx[1], external_release=native_drag is not None,
+                )
             self._trigger_screenshot_sound(ScreenshotSoundTiming.START_SCREENSHOT)
             log.info("Overlay shown: %s", [(w.windowTitle(), w.isVisible()) for w in self.session.windows])
+            if native_drag is not None:
+                self._on_native_global_mouse_released(native_drag)
         except Exception as exc:
             if self.session:
                 self.session.dispose()
@@ -763,6 +784,8 @@ class Controller(QObject):
             self.capture_failed(str(exc))
 
     def _set_interactive_session_active(self, active: bool) -> None:
+        if not active:
+            self._global_mouse_native_drag = None
         self.desktop_tools.set_capture_active(active)
         gm = getattr(self, "global_mouse", None)
         if gm is not None and hasattr(gm, "set_session_suspended"):
