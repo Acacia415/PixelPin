@@ -95,6 +95,7 @@ BASE_BINDINGS={
 
 class SettingsDialog(GlassDialog):
     _themed_caption = True
+    _pause_legacy_blur_during_move = True
     settings_changed = Signal(object)
     restart_as_admin_requested = Signal()
     check_updates_requested = Signal()

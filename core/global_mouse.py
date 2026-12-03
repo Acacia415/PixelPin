@@ -25,6 +25,7 @@ import weakref
 
 from PySide6.QtCore import QObject, Qt, Signal
 
+from core.focus_paste import INPUT_KEYBOARD, KEYEVENTF_KEYUP, KeyboardInputPacket
 from core.mouse_actions import (
     GLOBAL_MOUSE_ACTION_SPECS,
     MOD_ALT,
@@ -38,6 +39,9 @@ from core.mouse_actions import (
 
 DEFAULT_GLOBAL_DRAG_THRESHOLD_PX = 6.0
 _WM_QUIT = 0x0012
+_VK_LWIN = 0x5B
+_VK_RWIN = 0x5C
+_VK_MENU_MASK = 0xFF
 
 
 def parse_ignore_process_list(raw: str, *, strict: bool = False) -> tuple[str, ...]:
@@ -205,11 +209,31 @@ def _query_async_modifier_mask() -> int:
             mask |= MOD_CTRL
         if user32.GetAsyncKeyState(0x12) & 0x8000:  # VK_MENU (Alt)
             mask |= MOD_ALT
-        if (user32.GetAsyncKeyState(0x5B) & 0x8000) or (user32.GetAsyncKeyState(0x5C) & 0x8000):  # LWIN / RWIN
+        if (user32.GetAsyncKeyState(_VK_LWIN) | user32.GetAsyncKeyState(_VK_RWIN)) & 0x8000:
             mask |= MOD_WIN
         return mask
     except OSError:
         return 0
+
+
+def _mask_win_start_menu() -> None:
+    """Mark a still-held Win key as part of a gesture while preserving its normal key-up."""
+    if os.name != "nt":
+        return
+    try:
+        user32 = ctypes.WinDLL("user32", use_last_error=True)
+        if not (user32.GetAsyncKeyState(_VK_LWIN) | user32.GetAsyncKeyState(_VK_RWIN)) & 0x8000:
+            return
+        user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(KeyboardInputPacket), ctypes.c_int]
+        user32.SendInput.restype = wintypes.UINT
+        # An inert key-up marks the chord for the shell without changing the physical Win key state.
+        packet = KeyboardInputPacket()
+        packet.type = INPUT_KEYBOARD
+        packet.union.ki.wVk = _VK_MENU_MASK
+        packet.union.ki.dwFlags = KEYEVENTF_KEYUP
+        user32.SendInput(1, ctypes.byref(packet), ctypes.sizeof(packet))
+    except OSError:
+        pass
 
 
 def is_mouse_button_currently_pressed(button: Qt.MouseButton) -> bool:
@@ -463,7 +487,7 @@ class GlobalMouseManager(QObject):
         self._session_suspended: bool = False
         self._ignore_processes_raw: str = ""
         self._action_bindings: dict[int, str] = {}
-        self._pending_drag: tuple[str, tuple[int, int], Qt.MouseButton] | None = None
+        self._pending_drag: tuple[str, tuple[int, int], Qt.MouseButton, bool] | None = None
         self._hook_drag_armed: bool = False
         self._hook_thread: _LowLevelMouseHookThread | None = None
         self._bridge = _HookSignalBridge(self)
@@ -544,7 +568,7 @@ class GlobalMouseManager(QObject):
         self._hook_drag_armed = armed
 
     def _on_hook_move(self, x: int, y: int) -> None:
-        if self.handle_mouse_move((x, y)):
+        if self.handle_mouse_move((x, y), on_win_drag=_mask_win_start_menu):
             self._hook_drag_armed = False
 
     def _on_hook_release(self, button: Qt.MouseButton, x: int, y: int) -> None:
@@ -580,23 +604,27 @@ class GlobalMouseManager(QObject):
         if is_process_ignored(fg_proc, self._ignore_processes_raw):
             self.reset_state()
             return False
-        self._pending_drag = (target, (int(pos[0]), int(pos[1])), button)
+        self._pending_drag = (target, (int(pos[0]), int(pos[1])), button, bool(code & MOD_WIN))
         return True
 
-    def handle_mouse_move(self, pos: tuple[int, int]) -> bool:
+    def handle_mouse_move(
+        self, pos: tuple[int, int], *, on_win_drag: Callable[[], None] | None = None,
+    ) -> bool:
         """Trigger screenshot once drag distance reaches threshold (`True` when triggered)."""
         if self._pending_drag is None:
             return False
         if self._shortcuts_disabled or self._session_suspended:
             self.reset_state()
             return False
-        target, start_pos, button = self._pending_drag
+        target, start_pos, button, uses_win = self._pending_drag
         dx = float(int(pos[0]) - start_pos[0])
         dy = float(int(pos[1]) - start_pos[1])
         if math.hypot(dx, dy) < self._drag_threshold_px:
             return False
         self._pending_drag = None
         self._hook_drag_armed = False
+        if uses_win and on_win_drag is not None:
+            on_win_drag()
         self.triggered.emit(target, start_pos, button)
         return True
 

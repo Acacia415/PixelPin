@@ -1,5 +1,6 @@
 """Tests for Global Mouse screenshot actions, displayMaskOnShot (#123), and ignoreProcessList (#124)."""
 from dataclasses import replace
+import ctypes
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ from core.capture import ScreenFrame
 from core.geometry import PixelRect, ScreenMapping
 from core.global_mouse import (
     GlobalMouseManager,
+    _mask_win_start_menu,
     format_ignore_process_list,
     is_process_ignored,
     parse_ignore_process_list,
@@ -40,6 +42,44 @@ from utils.settings import Settings
 
 
 class GlobalMouseCoreTests(unittest.TestCase):
+    def test_native_win_drag_masks_start_only_after_a_matching_drag(self):
+        manager = GlobalMouseManager(foreground_process_provider=lambda: "")
+        manager.configure(Settings(global_mouse_shot_and_edit=MOD_ALT | TRIGGER_LEFT_DRAG))
+        events = []
+        manager.triggered.connect(lambda action, *_: events.append(action))
+        with patch("core.global_mouse._mask_win_start_menu", side_effect=lambda: events.append("mask")):
+            manager._on_hook_move(100, 100)
+            manager._on_hook_press(Qt.MouseButton.LeftButton, MOD_WIN, 10, 10)
+            manager._on_hook_move(12, 10)
+            manager._on_hook_release(Qt.MouseButton.LeftButton, 12, 10)
+            manager._on_hook_move(50, 10)
+            self.assertEqual(events, [])
+
+            manager._on_hook_press(Qt.MouseButton.LeftButton, MOD_WIN, 10, 10)
+            manager._on_hook_move(30, 10)
+            manager._on_hook_move(50, 10)
+            manager._on_hook_release(Qt.MouseButton.LeftButton, 50, 10)
+            manager._on_hook_press(Qt.MouseButton.LeftButton, MOD_ALT, 10, 10)
+            manager._on_hook_move(30, 10)
+            self.assertEqual(events, ["mask", "pin", "edit"])
+
+    def test_start_mask_leaves_both_physical_win_keys_untouched(self):
+        for held_key in (0, 0x5B, 0x5C):
+            with self.subTest(held_key=held_key):
+                user32 = MagicMock()
+                user32.GetAsyncKeyState.side_effect = lambda key: -32768 if key == held_key else 0
+                with patch("core.global_mouse.os.name", "nt"), patch("ctypes.WinDLL", return_value=user32, create=True):
+                    _mask_win_start_menu()
+                if held_key:
+                    count, pointer, size = user32.SendInput.call_args.args
+                    self.assertEqual(count, 1)
+                    self.assertEqual(size, ctypes.sizeof(pointer._obj))
+                    self.assertEqual(pointer._obj.type, 1)
+                    self.assertEqual(pointer._obj.union.ki.wVk, 0xFF)
+                    self.assertEqual(pointer._obj.union.ki.dwFlags, 2)
+                else:
+                    user32.SendInput.assert_not_called()
+
     def test_ignore_process_parsing_formatting_and_case_insensitive_matching(self):
         parsed = parse_ignore_process_list(' acad.exe , "Game.EXE",acad.exe, , chrome.exe ')
         self.assertEqual(parsed, ("acad.exe", "Game.EXE", "chrome.exe"))

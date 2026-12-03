@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import ctypes
+from ctypes import wintypes
 import os
 from pathlib import Path
+import sys
 
 import numpy as np
 from PySide6.QtCore import QPoint, QRect, QRectF, Qt
@@ -25,6 +27,9 @@ try:
     import cv2
 except Exception:  # pragma: no cover - optional runtime fallback
     cv2 = None
+
+_WM_ENTERSIZEMOVE = 0x0231
+_WM_EXITSIZEMOVE = 0x0232
 
 
 GLASS_STYLE_TEMPLATE = """
@@ -452,12 +457,15 @@ def apply_native_backdrop(widget, effect, *, dark: bool | None = None, themed_ca
 
         if not is_frameless:
             _apply_win32_accent_blur(handle, False, is_dark=is_dark)
-            margins = Margins(-1, -1, -1, -1)
-            extend(handle, ctypes.byref(margins))
             # DWMSBT_TRANSIENTWINDOW (3) = real-time Gaussian Desktop Acrylic on Win11 22H2+
             acrylic_backdrop = ctypes.c_int(3)
             if setter(handle, 38, ctypes.byref(acrylic_backdrop), ctypes.sizeof(acrylic_backdrop)) >= 0:
+                margins = Margins(-1, -1, -1, -1)
+                extend(handle, ctypes.byref(margins))
                 return True
+            # Legacy Acrylic must compose against the ordinary native frame.
+            margins = Margins(0, 0, 0, 0)
+            extend(handle, ctypes.byref(margins))
         return _apply_win32_accent_blur(handle, True, is_dark=is_dark)
     except (OSError, AttributeError):
         return False
@@ -465,11 +473,13 @@ def apply_native_backdrop(widget, effect, *, dark: bool | None = None, themed_ca
 
 class GlassDialog(QDialog):
     _themed_caption = False
+    _pause_legacy_blur_during_move = False
 
     def __init__(self, parent=None, effect="liquid", accent_color=None, *, dark: bool | None = None):
         super().__init__(parent)
         self.effect = effect
         self.dark = dark
+        self._legacy_blur_paused = False
         self._accent_color = accent_color
         self.setObjectName("glassDialog")
         app = QApplication.instance()
@@ -481,6 +491,8 @@ class GlassDialog(QDialog):
     def paintEvent(self, event):
         painter = QPainter(self)
         is_frameless = bool(self.windowFlags() & Qt.WindowType.FramelessWindowHint)
+        if self._legacy_blur_paused:
+            painter.fillRect(self.rect(), QColor("#202227" if _current_app_dark(self.dark) else "#e5e8ec"))
         paint_glass(
             painter,
             self.rect(),
@@ -492,11 +504,35 @@ class GlassDialog(QDialog):
 
     def showEvent(self, event):
         super().showEvent(event)
+        self._legacy_blur_paused = False
         self._refresh_native_backdrop()
 
+    def nativeEvent(self, event_type, message):
+        if self._pause_legacy_blur_during_move and os.name == "nt" and event_type == b"windows_generic_MSG":
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message in (_WM_ENTERSIZEMOVE, _WM_EXITSIZEMOVE) and sys.getwindowsversion().build < 22000:
+                self._set_legacy_blur_paused(msg.message == _WM_ENTERSIZEMOVE, msg.hWnd)
+        return super().nativeEvent(event_type, message)
+
+    def _set_legacy_blur_paused(self, paused: bool, handle: int) -> None:
+        if paused == self._legacy_blur_paused:
+            return
+        if paused:
+            if not self.native_backdrop_enabled or not _is_frosted_effect(self.effect):
+                return
+            if not _apply_win32_accent_blur(handle, False, is_dark=_current_app_dark(self.dark)):
+                return
+        self._legacy_blur_paused = paused
+        if paused:
+            self.repaint()
+        else:
+            self._refresh_native_backdrop()
+            self.update()
+
     def _refresh_native_backdrop(self):
+        effect = "solid" if self._legacy_blur_paused else self.effect
         self.native_backdrop_enabled = apply_native_backdrop(
-            self, self.effect, dark=self.dark, themed_caption=self._themed_caption,
+            self, effect, dark=self.dark, themed_caption=self._themed_caption,
         )
 
 
