@@ -9,6 +9,7 @@ import hashlib
 from io import BytesIO
 import json
 import logging
+import math
 import re
 from threading import Event
 import time
@@ -18,10 +19,11 @@ import urllib.parse
 import urllib.request
 import uuid
 
-from PySide6.QtCore import QBuffer, QIODevice, QObject, QThread, Qt, Signal, Slot
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QBuffer, QIODevice, QObject, QRect, QSize, QThread, Qt, Signal, Slot
+from PySide6.QtGui import QFont, QImage, QPainter
 from urllib3 import PoolManager, ProxyManager, Timeout, make_headers
 from urllib3.exceptions import HTTPError as PooledHTTPError
+from urllib3.filepost import encode_multipart_formdata
 
 from core.geometry import PixelRect
 from core.network_proxy import (
@@ -29,16 +31,18 @@ from core.network_proxy import (
     _build_http_proxy_url,
     _Socks5HTTPHandler,
     _Socks5HTTPSHandler,
-    make_proxy_http_open,
     parse_network_proxy,
 )
-from core.ocr import OcrLine, OcrResult, encode_qimage_png_bytes
-from core.ocr_backend import recognize_text as recognize_image_ocr
+from core.ocr import OcrLine, OcrResult, encode_qimage_png_bytes, normalize_ocr_line_text
+from core.ocr_backend import recognize_text
 from core.ocr_text import located_ocr_paragraphs
+from core.translation_memory import TranslationMemory
 from utils.settings import Settings
 from utils.ssl_compat import shared_ssl_context
 
 log = logging.getLogger(__name__)
+_OCR_MEMORY = TranslationMemory[OcrResult](max_entries=12, byte_budget=4 * 1024 * 1024)
+_TEXT_MEMORY = TranslationMemory[tuple[str, ...]](max_entries=256, byte_budget=4 * 1024 * 1024)
 
 SOURCE_LANGUAGES: tuple[tuple[str, str], ...] = (
     ("auto", "自动检测"),
@@ -89,19 +93,18 @@ _BAIDU_ERROR_MESSAGES: dict[str, str] = {
     "54001": "百度翻译签名校验失败，请检查密钥 (Secret Key) 是否填写正确",
     "54003": "访问频率受限，请降低调用频率或在百度翻译控制台升级为高级版",
     "54004": "百度翻译账户余额或当月免费字符额度不足",
-    "54005": "长文本请求过于频繁，请稍后重试",
     "58000": "客户端 IP 非法：请在百度翻译开放平台后台清空「服务器地址」IP 白名单",
     "58001": "百度翻译不支持当前目标语言方向",
-    "58002": "通用文本翻译服务已关闭，请前往百度翻译管理控制台开启",
+    "58002": "图片翻译服务不可用，请在百度翻译开放平台确认已开通",
     "90107": "百度翻译实名认证尚未通过或未生效",
 }
 
 _YOUDAO_ERROR_MESSAGES: dict[str, str] = {
     "101": "缺少必填参数",
     "102": "不支持的语言类型",
-    "103": "翻译文本过长",
+    "103": "提交的图片过大",
     "108": "有道智云应用 ID (APP ID) 无效，请核对设置",
-    "110": "当前应用未绑定有道文本翻译服务实例",
+    "110": "当前应用未绑定有道图片翻译服务实例",
     "111": "开发者账号无效",
     "113": "待翻译内容不能为空",
     "202": "有道签名校验失败，请检查应用密钥 (Secret Key) 是否填写正确",
@@ -129,12 +132,13 @@ class TranslatedBlock:
 
 @dataclass(frozen=True)
 class TranslationOutcome:
-    provider: str           # "local" | "youdao" | "ai"
+    provider: str
     engine_label: str       # e.g. "有道翻译" / "AI · deepseek-chat"
     source_lang: str
     target_lang: str
     blocks: tuple[TranslatedBlock, ...]
     elapsed_ms: float
+    rendered_image: QImage | None = None
 
     @property
     def source_text(self) -> str:
@@ -255,161 +259,193 @@ def build_youdao_v3_payload(
 
 
 
-class YoudaoTranslator:
-    """Youdao official OpenAPI v3, using only user-supplied credentials."""
-
-    OPENAPI_URL = "https://openapi.youdao.com/api"
-
-    def __init__(
-        self,
-        *,
-        use_custom_key: bool = False,
-        app_key: str = "",
-        app_secret: str = "",
-        http_open: Callable[[urllib.request.Request, float], bytes] = _default_http_open,
-        timeout: float = 12.0,
-    ) -> None:
-        self.use_custom_key = bool(use_custom_key)
-        self.app_key = (app_key or "").strip()
-        self.app_secret = (app_secret or "").strip()
-        self.http_open = http_open
-        self.timeout = timeout
-
-    def translate_lines(
-        self,
-        lines: Sequence[str],
-        source_lang: str = "auto",
-        target_lang: str = "zh-CHS",
-    ) -> list[str]:
-        non_empty = [" ".join(line.splitlines()).strip() for line in lines if line and line.strip()]
-        if not non_empty:
-            return []
-        joined = "\n".join(non_empty)
-        if not self.app_key or not self.app_secret:
-            raise ValueError("有道翻译需要配置有道智云 APP ID 与应用密钥 (Secret Key)；免费离线翻译可选择本地 Ollama")
-        return self._translate_openapi_v3(non_empty, joined, source_lang, target_lang)
-
-    def _translate_openapi_v3(
-        self,
-        lines: Sequence[str],
-        joined: str,
-        source_lang: str,
-        target_lang: str,
-    ) -> list[str]:
-        form = build_youdao_v3_payload(joined, source_lang, target_lang, self.app_key, self.app_secret)
-        encoded = urllib.parse.urlencode(form).encode("utf-8")
-        req = urllib.request.Request(
-            self.OPENAPI_URL,
-            data=encoded,
-            headers={"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"},
-            method="POST",
-        )
-        raw = self._execute(req)
-        data = json.loads(raw.decode("utf-8", errors="replace"))
-        err_code = str(data.get("errorCode", "0"))
-        if err_code != "0":
-            reason = _YOUDAO_ERROR_MESSAGES.get(err_code, f"错误码 {err_code}")
-            raise RuntimeError(f"有道智云接口返回错误：{reason}")
-        trans_list = data.get("translation") or []
-        combined = "\n".join(str(item) for item in trans_list)
-        split_lines = [seg.strip() for seg in combined.splitlines() if seg.strip()]
-        return _align_line_count(lines, split_lines)
-
-    def _execute(self, req: urllib.request.Request) -> bytes:
-        try:
-            return self.http_open(req, self.timeout)
-        except urllib.error.HTTPError as exc:
-            raise RuntimeError(f"有道翻译网络请求失败 (HTTP {exc.code})") from exc
-        except urllib.error.URLError as exc:
-            raise RuntimeError(f"无法连接有道翻译服务：{exc.reason}") from exc
-
-
-def build_baidu_payload(
-    query: str,
-    source_lang: str,
-    target_lang: str,
-    app_id: str,
-    app_secret: str,
-    *,
-    salt: str | None = None,
+def build_baidu_picture_query(
+    picture: bytes, source_lang: str, target_lang: str, app_id: str, app_secret: str,
+    *, salt: str | None = None,
 ) -> dict[str, str]:
-    salt_val = salt or str(uuid.uuid4().int % 1_000_000_000 + 100_000_000)
-    raw_sign = f"{app_id}{query}{salt_val}{app_secret}"
-    sign = hashlib.md5(raw_sign.encode("utf-8")).hexdigest()
-    from_code = _BAIDU_LANG_MAP.get(source_lang or "auto", source_lang or "auto")
-    to_code = _BAIDU_LANG_MAP.get(target_lang or "zh-CHS", target_lang or "zh")
+    salt = salt or str(uuid.uuid4().int % 1_000_000_000)
+    cuid, mac = "APICUID", "mac"
+    digest = hashlib.md5(picture).hexdigest()
+    signature = hashlib.md5(f"{app_id}{digest}{salt}{cuid}{mac}{app_secret}".encode()).hexdigest()
     return {
-        "q": query,
-        "from": from_code,
-        "to": to_code,
-        "appid": app_id,
-        "salt": salt_val,
-        "sign": sign,
+        "appid": app_id, "salt": salt, "cuid": cuid, "mac": mac, "sign": signature,
+        "from": _BAIDU_LANG_MAP.get(source_lang, source_lang),
+        "to": _BAIDU_LANG_MAP.get(target_lang, target_lang),
+        "paste": "1", "version": "3",
     }
 
 
-class BaiduTranslator:
-    """Baidu Fanyi Open Platform VIP API, using user-supplied APP ID and Secret Key."""
+@dataclass(frozen=True)
+class _PictureUpload:
+    data: bytes
+    size: QSize
+    content: PixelRect
+    source_size: QSize
 
-    OPENAPI_URL = "https://fanyi-api.baidu.com/api/trans/vip/translate"
+    def map_rect(self, rect):
+        clipped = self.content.intersection(rect)
+        if clipped is None:
+            return None
+        x_scale = self.source_size.width() / self.content.width
+        y_scale = self.source_size.height() / self.content.height
+        x = math.floor((clipped.x - self.content.x) * x_scale)
+        y = math.floor((clipped.y - self.content.y) * y_scale)
+        right = min(self.source_size.width(), math.ceil((clipped.right - self.content.x) * x_scale))
+        bottom = min(self.source_size.height(), math.ceil((clipped.bottom - self.content.y) * y_scale))
+        return PixelRect(x, y, right - x, bottom - y)
 
-    def __init__(
-        self,
-        *,
-        app_id: str = "",
-        app_secret: str = "",
-        http_open: Callable[[urllib.request.Request, float], bytes] = _default_http_open,
-        timeout: float = 12.0,
-    ) -> None:
-        self.app_id = (app_id or "").strip()
-        self.app_secret = (app_secret or "").strip()
-        self.http_open = http_open
-        self.timeout = timeout
-
-    def translate_lines(
-        self,
-        lines: Sequence[str],
-        source_lang: str = "auto",
-        target_lang: str = "zh-CHS",
-    ) -> list[str]:
-        non_empty = [" ".join(line.splitlines()).strip() for line in lines if line and line.strip()]
-        if not non_empty:
-            return []
-        if not self.app_id or not self.app_secret:
-            raise ValueError("百度翻译需要填写百度翻译开放平台 APP ID 与密钥 (Secret Key)")
-        joined = "\n".join(non_empty)
-        form = build_baidu_payload(joined, source_lang, target_lang, self.app_id, self.app_secret)
-        encoded = urllib.parse.urlencode(form).encode("utf-8")
-        req = urllib.request.Request(
-            self.OPENAPI_URL,
-            data=encoded,
-            headers={"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"},
-            method="POST",
-        )
-        raw = self._execute(req)
-        data = json.loads(raw.decode("utf-8", errors="replace"))
-        err_code = str(data.get("error_code", "") or "")
-        if err_code and err_code != "52000":
-            err_msg = str(data.get("error_msg") or "").strip()
-            reason = _BAIDU_ERROR_MESSAGES.get(err_code) or (
-                f"错误码 {err_code} ({err_msg})" if err_msg else f"错误码 {err_code}"
-            )
-            raise RuntimeError(f"百度翻译接口返回错误：{reason}")
-        trans_items = data.get("trans_result") or []
-        split_lines = [
-            str(item.get("dst", "")).strip()
-            for item in trans_items
-            if isinstance(item, dict) and str(item.get("dst", "")).strip()
-        ]
-        return _align_line_count(non_empty, split_lines)
-
-    def _execute(self, req: urllib.request.Request) -> bytes:
+    def map_image(self, encoded):
+        if not isinstance(encoded, str) or not encoded:
+            return None
+        if encoded.startswith(("data:image/jpeg;base64,", "data:image/png;base64,")):
+            encoded = encoded.partition(",")[2]
         try:
-            return self.http_open(req, self.timeout)
-        except urllib.error.HTTPError as exc:
-            raise RuntimeError(f"百度翻译网络请求失败 (HTTP {exc.code})") from exc
-        except urllib.error.URLError as exc:
-            raise RuntimeError(f"无法连接百度翻译服务：{exc.reason}") from exc
+            data = base64.b64decode(encoded, validate=True)
+        except ValueError:
+            return None
+        translated = QImage.fromData(data)
+        if translated.isNull() or translated.size() != self.size:
+            return None
+        rect = self.content
+        cropped = translated.copy(rect.x, rect.y, rect.width, rect.height)
+        if cropped.size() != self.source_size:
+            cropped = cropped.scaled(self.source_size, Qt.AspectRatioMode.IgnoreAspectRatio,
+                                    Qt.TransformationMode.SmoothTransformation)
+        return cropped
+
+
+def _picture_upload(image: QImage, *, baidu: bool) -> _PictureUpload:
+    if image.isNull():
+        raise ValueError("待翻译截图为空")
+    source = image
+    longest = max(image.width(), image.height())
+    if longest > 4096:
+        width = max(1, image.width() * 4096 // longest)
+        height = max(1, image.height() * 4096 // longest)
+        source = image.scaled(width, height, Qt.AspectRatioMode.IgnoreAspectRatio,
+                              Qt.TransformationMode.SmoothTransformation)
+    while True:
+        width, height = source.width(), source.height()
+        padded_width = max(width, 30, math.ceil(height / 3)) if baidu else width
+        padded_height = max(height, 30, math.ceil(width / 3)) if baidu else height
+        # Draw in physical coordinates even when the selected rectangle came from HiDPI.
+        content = PixelRect(0, 0, width, height)
+        canvas = QImage(padded_width, padded_height, QImage.Format.Format_RGB32)
+        canvas.fill(Qt.GlobalColor.white)
+        painter = QPainter(canvas)
+        painter.drawImage(QRect(0, 0, width, height), source, source.rect())
+        painter.end()
+        data = _encode_jpeg(canvas, 80)
+        if len(data) <= 3_000_000:
+            return _PictureUpload(data, canvas.size(), content, image.size())
+        source = source.scaled(max(1, 3 * width // 4), max(1, 3 * height // 4),
+                               Qt.AspectRatioMode.IgnoreAspectRatio,
+                               Qt.TransformationMode.SmoothTransformation)
+
+
+def _picture_rect(value):
+    if isinstance(value, str):
+        value = value.split(",")
+    if not isinstance(value, (list, tuple)) or len(value) != 4:
+        return None
+    try:
+        return PixelRect(*(int(round(float(part))) for part in value))
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+def _picture_region(entry, upload):
+    if not isinstance(entry, dict):
+        return None
+    rect = _picture_rect(entry.get("boundingBox") or entry.get("rect"))
+    source = str(entry.get("context") or entry.get("src") or "").strip()
+    translation = str(entry.get("tranContent") or entry.get("dst") or "").strip()
+    if not source and not translation:
+        return None
+    return TranslatedBlock(source, translation, upload.map_rect(rect) if rect else None)
+
+
+def _cloud_picture_response(request, settings, http_open, timeout, label):
+    max_size = 24 * 1024 * 1024
+    try:
+        if http_open is not _default_http_open:
+            raw = http_open(request, timeout)
+        else:
+            proxy = parse_network_proxy(getattr(settings, "network_proxy", ""))
+            with _open_translation_response(request, timeout, proxy) as response:
+                status = getattr(response, "status", 200)
+                if status >= 300:
+                    raise RuntimeError(f"{label}请求失败 (HTTP {status})")
+                raw = response.read(max_size + 1)
+    except urllib.error.HTTPError as exc:
+        with exc:
+            raise RuntimeError(f"{label}请求失败 (HTTP {exc.code})") from None
+    except (urllib.error.URLError, PooledHTTPError, OSError):
+        raise RuntimeError(f"无法连接{label}服务，请检查网络或代理配置") from None
+    if len(raw) > max_size:
+        raise RuntimeError(f"{label}返回的图片结果过大")
+    try:
+        data = json.loads(raw)
+    except (UnicodeError, ValueError):
+        raise RuntimeError(f"{label}返回了无法读取的响应") from None
+    if not isinstance(data, dict):
+        raise RuntimeError(f"{label}返回了无效的图片结果")
+    return data
+
+
+def _cloud_picture_translation(image, settings, source_lang, target_lang, http_open, timeout=12.0):
+    provider = settings.translate_provider
+    baidu = provider == "baidu"
+    label = "百度图片翻译" if baidu else "有道图片翻译"
+    app_id, secret = (
+        (settings.baidu_app_id.strip(), settings.baidu_app_secret.strip()) if baidu else
+        (settings.youdao_app_key.strip(), settings.youdao_app_secret.strip())
+    )
+    if not app_id or not secret:
+        raise ValueError(f"{label}需要配置已开通图片翻译的 APP ID 与密钥")
+    upload = _picture_upload(image, baidu=baidu)
+    if baidu:
+        query = build_baidu_picture_query(upload.data, source_lang, target_lang, app_id, secret)
+        url = "https://fanyi-api.baidu.com/api/trans/sdk/picture?" + urllib.parse.urlencode(query)
+        body, content_type = encode_multipart_formdata({"image": ("image.jpg", upload.data, "image/jpeg")})
+    else:
+        url = "https://openapi.youdao.com/ocrtransapi/v2"
+        encoded = base64.b64encode(upload.data).decode("ascii")
+        form = build_youdao_v3_payload(encoded, source_lang, target_lang, app_id, secret)
+        form.update(type="1", docType="json", render="1")
+        body = urllib.parse.urlencode(form).encode("utf-8")
+        content_type = "application/x-www-form-urlencoded; charset=utf-8"
+    request = urllib.request.Request(url, data=body, headers={"Content-Type": content_type}, method="POST")
+    data = _cloud_picture_response(request, settings, http_open, timeout, label)
+    error_field = "error_code" if baidu else "errorCode"
+    errors = _BAIDU_ERROR_MESSAGES if baidu else _YOUDAO_ERROR_MESSAGES
+    code = str(data.get(error_field) or "0")
+    if code not in (("0", "52000") if baidu else ("0",)):
+        reason = errors.get(code, f"错误码 {code}" if code.isascii() and code.isdigit() else "服务错误")
+        raise RuntimeError(f"{label}接口返回错误：{reason}")
+    result = data.get("data", data) if baidu else data
+    if isinstance(result, str):
+        try:
+            result = json.loads(result)
+        except ValueError:
+            result = None
+    if not isinstance(result, dict):
+        raise RuntimeError(f"{label}返回了无效的图片结果")
+    language = result.get("from" if baidu else "lanFrom")
+    if isinstance(language, str) and language:
+        if baidu:
+            language = next((name for name, key in _BAIDU_LANG_MAP.items() if key == language), language)
+        source_lang = language
+    entries = result.get("content" if baidu else "resRegions") or result.get("resRegions") or []
+    if not isinstance(entries, list):
+        raise RuntimeError(f"{label}返回了无效的译文区域")
+    blocks = tuple(block for entry in entries if (block := _picture_region(entry, upload)) is not None)
+    rendered = upload.map_image(result.get("pasteImg"))
+    if rendered is not None:
+        rendered.setDevicePixelRatio(image.devicePixelRatio())
+    if rendered is None and not any(block.translation for block in blocks):
+        raise RuntimeError(f"{label}未返回可用的译图或译文")
+    return label, source_lang, blocks, rendered
 
 
 def _strip_llm_wrappers(content: str) -> str:
@@ -439,9 +475,13 @@ def _vision_image(image: QImage) -> bytes:
             Qt.AspectRatioMode.KeepAspectRatio,
             Qt.TransformationMode.SmoothTransformation,
         )
+    return _encode_jpeg(image, _VISION_JPEG_QUALITY)
+
+
+def _encode_jpeg(image: QImage, quality: int) -> bytes:
     buffer = QBuffer()
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    if not image.save(buffer, "JPEG", _VISION_JPEG_QUALITY):
+    if not image.save(buffer, "JPEG", quality):
         raise ValueError("无法编码翻译所需的截图")
     return bytes(buffer.data())
 
@@ -470,7 +510,7 @@ def _proxy_connections(proxy_url):
 
 
 @contextmanager
-def _open_ai_response(request, timeout, proxy):
+def _open_translation_response(request, timeout, proxy):
     url = request.full_url
     target = urllib.parse.urlsplit(url)
     manager = _direct_ai_connections()
@@ -849,7 +889,7 @@ class AiLlmTranslator:
                 if raw.lstrip().startswith((b"data:", b":")):
                     return _stream_content(BytesIO(raw), on_delta, cancelled)
             else:
-                with _open_ai_response(req, self.timeout, self.proxy) as response:
+                with _open_translation_response(req, self.timeout, self.proxy) as response:
                     if response.status >= 300:
                         raise _AiRequestError(response.status, response.read(8192))
                     content_type = response.headers.get("Content-Type", "").lower()
@@ -890,6 +930,86 @@ def _extract_json_substring(text: str) -> str:
     return ""
 
 
+def recognize_image_ocr(image, source_lang):
+    return recognize_text(image, source_lang, normalize_text=False)
+
+
+def _screenshot_ocr_key(image: QImage, language: str) -> bytes:
+    dimensions = (image.width(), image.height(), image.bytesPerLine(), image.format().value, language)
+    digest = hashlib.sha256(_compact_json(dimensions).encode())
+    digest.update(image.constBits())
+    return digest.digest()
+
+
+def _ocr_cost(result: OcrResult) -> int:
+    return 256 + sum(
+        256 + len(line.text) * 4 + len(line.polygon) * 96
+        + sum(256 + len(word.text) * 4 + len(word.polygon) * 96 for word in line.words)
+        for line in result.lines
+    )
+
+
+def _text_batch_ranges(paragraphs: Sequence[str]):
+    """Prioritize complete opening paragraphs and limit additional HTTP round trips."""
+    length = len(paragraphs)
+    if length == 0:
+        return
+    if length <= 12 and sum(map(len, paragraphs)) <= 3000:
+        yield 0, length
+        return
+
+    start = 0
+    while start < length:
+        max_rows, max_chars = (4, 900) if start == 0 else (28, 4600)
+        end = start + 1
+        char_count = len(paragraphs[start])
+        while end < length and end - start < max_rows:
+            next_count = char_count + len(paragraphs[end])
+            if next_count > max_chars:
+                break
+            char_count = next_count
+            end += 1
+        yield start, end
+        start = end
+
+
+def _translate_text_batches(ai, paragraphs, source_lang, target_lang, on_row, cancelled):
+    # Preserve the surrounding paragraph context in each cached result.
+    namespace = (ai.endpoint, ai.model, hashlib.sha256(ai.api_key.encode()).hexdigest(),
+                 source_lang, target_lang)
+    translated = []
+    requests = hits = 0
+    for start, end in _text_batch_ranges(paragraphs):
+        _check_cancelled(cancelled)
+        batch = paragraphs[start:end]
+        key = hashlib.sha256(_compact_json((namespace, batch)).encode()).digest()
+        cached = _TEXT_MEMORY.get(key) if ai.http_open is _default_http_open else None
+        reported = {}
+
+        def report(index, value):
+            if on_row is not None and reported.get(index) != value:
+                _check_cancelled(cancelled)
+                reported[index] = value
+                on_row(start + index, value)
+
+        if cached is None:
+            requests += 1
+            result = ai.translate_lines(
+                batch, source_lang=source_lang, target_lang=target_lang,
+                on_row=report if on_row is not None else None, cancelled=cancelled,
+            )
+            _check_cancelled(cancelled)
+            if ai.http_open is _default_http_open:
+                _TEXT_MEMORY.store(key, tuple(result), 128 + sum(48 + len(row) * 4 for row in result))
+        else:
+            hits += 1
+            result = cached
+        for index, value in enumerate(result):
+            report(index, value)
+        translated.extend(result)
+    return translated, requests, hits
+
+
 def translate_screenshot(
     image: QImage,
     settings: Settings,
@@ -897,17 +1017,48 @@ def translate_screenshot(
     ocr_fn: Callable[[QImage, str], OcrResult] = recognize_image_ocr,
     http_open: Callable[[urllib.request.Request, float], bytes] = _default_http_open,
     cached_ocr: OcrResult | None = None,
+    on_ocr_ready: Callable[[OcrResult], None] | None = None,
     on_progress: Callable[[TranslationOutcome, OcrResult], None] | None = None,
     cancelled: Callable[[], bool] | None = None,
 ) -> tuple[TranslationOutcome, OcrResult]:
-    """Run in-memory OCR + selected translation provider (Youdao or Custom AI LLM) and return aligned blocks."""
+    """Translate a screenshot and provide the corresponding source OCR for selection."""
     started = time.perf_counter()
     provider = settings.translate_provider
     source_lang = settings.translate_source_lang or "auto"
     _check_cancelled(cancelled)
+    target_lang = settings.translate_target_lang or "zh-CHS"
+    fallback_lang = settings.translate_fallback_lang or "en"
+    enable_fallback = bool(getattr(settings, "translate_enable_fallback", True))
+    if provider in ("baidu", "youdao"):
+        if source_lang != "auto":
+            target_lang = resolve_effective_target_lang(
+                "", source_lang, target_lang, fallback_lang, enable_fallback=enable_fallback,
+            )
+        label, source_lang, blocks, rendered = _cloud_picture_translation(
+            image, settings, source_lang, target_lang, http_open,
+        )
+        _check_cancelled(cancelled)
+        ocr_result = OcrResult(
+            tuple(OcrLine(block.source, block.rect) for block in blocks if block.source and block.rect),
+            engine_language=source_lang, recognition_size=(image.width(), image.height()), engine_name=label,
+        )
+        if on_ocr_ready is not None and ocr_result.lines:
+            on_ocr_ready(ocr_result)
+        return TranslationOutcome(
+            provider, label, source_lang, target_lang, blocks,
+            round((time.perf_counter() - started) * 1000.0, 1), rendered,
+        ), ocr_result
+
+    if provider not in ("ai", "local"):
+        raise ValueError("不支持的截图翻译服务")
 
     ocr_result = cached_ocr
     ocr_error: Exception | None = None
+    ocr_key = None
+    if ocr_result is None and ocr_fn is recognize_image_ocr and not image.isNull():
+        ocr_key = _screenshot_ocr_key(image, source_lang)
+        ocr_result = _OCR_MEMORY.get(ocr_key)
+    reused_ocr = ocr_result is not None
     if ocr_result is None:
         try:
             ocr_result = ocr_fn(image, source_lang)
@@ -915,8 +1066,16 @@ def translate_screenshot(
             ocr_error = exc
             ocr_result = OcrResult(lines=())
     _check_cancelled(cancelled)
+    if ocr_key is not None and not reused_ocr and ocr_result.lines:
+        _OCR_MEMORY.store(ocr_key, ocr_result, _ocr_cost(ocr_result))
+    ocr_finished = time.perf_counter()
+    if on_ocr_ready is not None and ocr_error is None:
+        on_ocr_ready(ocr_result)
 
-    paragraphs = located_ocr_paragraphs(ocr_result)
+    normalized = replace(ocr_result, lines=tuple(
+        replace(line, text=normalize_ocr_line_text(line.text)) for line in ocr_result.lines
+    ))
+    paragraphs = located_ocr_paragraphs(normalized)
     source_texts = [paragraph.text for paragraph in paragraphs]
     use_ai_vision = provider in ("ai", "local") and settings.ai_use_vision
 
@@ -929,9 +1088,9 @@ def translate_screenshot(
     effective_target = resolve_effective_target_lang(
         sample_text,
         source_lang,
-        settings.translate_target_lang or "zh-CHS",
-        settings.translate_fallback_lang or "en",
-        enable_fallback=bool(getattr(settings, "translate_enable_fallback", True)),
+        target_lang,
+        fallback_lang,
+        enable_fallback=enable_fallback,
     )
 
     network_proxy = getattr(settings, "network_proxy", "")
@@ -950,79 +1109,70 @@ def translate_screenshot(
         paragraph = paragraphs[index]
         return TranslatedBlock(paragraph.text, translation, paragraph.rect, paragraph.line_height)
 
-    if provider in ("ai", "local"):
-        ai = AiLlmTranslator(
-            base_url="http://127.0.0.1:11434/v1" if provider == "local" else settings.ai_api_base_url,
-            api_key="" if provider == "local" else settings.ai_api_key,
-            model=settings.local_model if provider == "local" else settings.ai_model,
-            http_open=http_open,
-            network_proxy=network_proxy,
-        )
-        engine_label = f"本地 · {settings.local_model}" if provider == "local" else f"AI · {settings.ai_model.strip()}"
-        partial = []
+    ai = AiLlmTranslator(
+        base_url="http://127.0.0.1:11434/v1" if provider == "local" else settings.ai_api_base_url,
+        api_key="" if provider == "local" else settings.ai_api_key,
+        model=settings.local_model if provider == "local" else settings.ai_model,
+        http_open=http_open,
+        network_proxy=network_proxy,
+    )
+    engine_label = f"本地 · {settings.local_model}" if provider == "local" else f"AI · {settings.ai_model.strip()}"
+    partial: dict[int, TranslatedBlock] = {}
+    first_block = None
+    requests = 1
+    hits = 0
 
-        def publish(block):
-            if block.translation:
-                partial.append(block)
-                on_progress(outcome_for(partial), ocr_result)
+    def publish(index, block):
+        nonlocal first_block
+        if block.translation:
+            if first_block is None:
+                first_block = time.perf_counter()
+            partial[index] = block
+            if on_progress is not None:
+                on_progress(outcome_for(partial.values()), ocr_result)
 
-        def report_block(_index, source, translated):
-            publish(TranslatedBlock(source, translated))
+    def report_block(index, source, translated):
+        publish(index, TranslatedBlock(source, translated))
 
-        def report_row(index, translated):
-            publish(positioned_block(index, translated))
+    def report_row(index, translated):
+        publish(index, positioned_block(index, translated))
 
-        on_row = report_row if on_progress is not None else None
-        if use_ai_vision:
-            # Preserve local vision-only compatibility for already small images.
-            if (
-                provider == "local" and not paragraphs
-                and max(image.width(), image.height()) <= _VISION_MAX_SIDE
-            ):
-                image_bytes = encode_qimage_png_bytes(image)
-            else:
-                image_bytes = _vision_image(image)
-            source_texts, translations = ai.translate_image_vision(
-                image_bytes,
-                source_lang=source_lang,
-                target_lang=effective_target,
-                ocr_lines=source_texts,
-                on_row=on_row,
-                on_block=report_block if on_progress is not None else None,
-                cancelled=cancelled,
-            )
+    on_row = report_row if on_progress is not None else None
+    if use_ai_vision:
+        # Preserve local vision-only compatibility for already small images.
+        if (
+            provider == "local" and not paragraphs
+            and max(image.width(), image.height()) <= _VISION_MAX_SIDE
+        ):
+            image_bytes = encode_qimage_png_bytes(image)
         else:
-            translations = ai.translate_lines(
-                source_texts, source_lang=source_lang, target_lang=effective_target,
-                on_row=on_row, cancelled=cancelled,
-            )
-    elif provider == "baidu":
-        baidu = BaiduTranslator(
-            app_id=getattr(settings, "baidu_app_id", ""),
-            app_secret=getattr(settings, "baidu_app_secret", ""),
-            http_open=make_proxy_http_open(network_proxy) if http_open is _default_http_open else http_open,
-        )
-        engine_label = "百度翻译 API"
-        translations = baidu.translate_lines(
-            source_texts, source_lang=source_lang, target_lang=effective_target,
+            image_bytes = _vision_image(image)
+        source_texts, translations = ai.translate_image_vision(
+            image_bytes,
+            source_lang=source_lang,
+            target_lang=effective_target,
+            ocr_lines=source_texts,
+            on_row=on_row,
+            on_block=report_block if on_progress is not None else None,
+            cancelled=cancelled,
         )
     else:
-        youdao = YoudaoTranslator(
-            use_custom_key=settings.youdao_use_custom_key,
-            app_key=settings.youdao_app_key,
-            app_secret=settings.youdao_app_secret,
-            http_open=make_proxy_http_open(network_proxy) if http_open is _default_http_open else http_open,
+        translations, requests, hits = _translate_text_batches(
+            ai, source_texts, source_lang, effective_target, report_row, cancelled,
         )
-        engine_label = "有道翻译 API"
-        translations = youdao.translate_lines(
-            source_texts, source_lang=source_lang, target_lang=effective_target,
-        )
-
     _check_cancelled(cancelled)
     if paragraphs:
         blocks = tuple(positioned_block(index, translation) for index, translation in enumerate(translations))
     else:
         blocks = tuple(TranslatedBlock(source, translation) for source, translation in zip(source_texts, translations))
+    finished = time.perf_counter()
+    first_visible = first_block or finished
+    log.info(
+        "AI screenshot translation: ocr_ms=%.1f ocr_reused=%s first_block_ms=%.1f "
+        "remaining_ms=%.1f total_ms=%.1f batches=%d cache_hits=%d",
+        1000 * (ocr_finished - started), reused_ocr, 1000 * (first_visible - started),
+        1000 * (finished - first_visible), 1000 * (finished - started), requests, hits,
+    )
     return outcome_for(blocks), ocr_result
 
 
@@ -1033,7 +1183,6 @@ def verify_translation_service(
 ) -> tuple[str, float]:
     """Verify connectivity & credentials for the selected translation provider (REA 0x140053110 Verification)."""
     started = time.perf_counter()
-    probe = ["Hello, PixelPin!"]
     network_proxy = getattr(settings, "network_proxy", "")
     if settings.translate_provider in ("ai", "local"):
         local = settings.translate_provider == "local"
@@ -1045,26 +1194,24 @@ def verify_translation_service(
             timeout=18.0,
             network_proxy=network_proxy,
         )
-        out = ai.translate_lines(probe, source_lang="en", target_lang="zh-CHS")
-    elif settings.translate_provider == "baidu":
-        bd = BaiduTranslator(
-            app_id=getattr(settings, "baidu_app_id", ""),
-            app_secret=getattr(settings, "baidu_app_secret", ""),
-            http_open=make_proxy_http_open(network_proxy) if http_open is _default_http_open else http_open,
-            timeout=10.0,
-        )
-        out = bd.translate_lines(probe, source_lang="en", target_lang="zh-CHS")
+        out = ai.translate_lines(["Hello, PixelPin!"], source_lang="en", target_lang="zh-CHS")
+        sample = out[0] if out else ""
     else:
-        yd = YoudaoTranslator(
-            use_custom_key=settings.youdao_use_custom_key,
-            app_key=settings.youdao_app_key,
-            app_secret=settings.youdao_app_secret,
-            http_open=make_proxy_http_open(network_proxy) if http_open is _default_http_open else http_open,
-            timeout=10.0,
+        picture = QImage(240, 96, QImage.Format.Format_RGB32)
+        picture.fill(Qt.GlobalColor.white)
+        painter = QPainter(picture)
+        font = QFont("Segoe UI")
+        font.setPixelSize(26)
+        painter.setFont(font)
+        painter.drawText(picture.rect(), Qt.AlignmentFlag.AlignCenter, "Hello, PixelPin!")
+        painter.end()
+        _, _, blocks, rendered = _cloud_picture_translation(
+            picture, settings, "en", "zh-CHS", http_open, timeout=12.0,
         )
-        out = yd.translate_lines(probe, source_lang="en", target_lang="zh-CHS")
+        sample = next((block.translation for block in blocks if block.translation), "")
+        if not sample and rendered is not None:
+            sample = "图片服务已返回译图"
     elapsed_ms = round((time.perf_counter() - started) * 1000.0, 1)
-    sample = out[0] if out else ""
     if not sample.strip():
         raise RuntimeError("接口返回了空译文，请检查模型或服务状态")
     return sample.strip(), elapsed_ms
@@ -1073,6 +1220,7 @@ def verify_translation_service(
 class _TranslateJobWorker(QObject):
     finished = Signal(int, object, object)
     progressed = Signal(int, object, object)
+    ocr_ready = Signal(int, object)
     failed = Signal(int, str)
 
     @Slot(int, object, object, object, object)
@@ -1094,6 +1242,7 @@ class _TranslateJobWorker(QObject):
                 image,
                 settings,
                 cached_ocr=cached_ocr if isinstance(cached_ocr, OcrResult) else None,
+                on_ocr_ready=lambda ocr: self.ocr_ready.emit(request_id, ocr),
                 on_progress=lambda current, ocr: self.progressed.emit(request_id, current, ocr),
                 cancelled=cancelled,
             )
@@ -1128,6 +1277,7 @@ class AsyncTranslateRunner(QObject):
 
     completed = Signal(int, object, object)
     progressed = Signal(int, object, object)
+    ocr_ready = Signal(int, object)
     failed = Signal(int, str)
     _dispatch = Signal(int, object, object, object, object)
     _verify = Signal(int, object)
@@ -1145,6 +1295,7 @@ class AsyncTranslateRunner(QObject):
         self._dispatch.connect(self._worker.run_job)
         self._worker.finished.connect(self.completed)
         self._worker.progressed.connect(self.progressed)
+        self._worker.ocr_ready.connect(self.ocr_ready)
         self._worker.failed.connect(self.failed)
         self._verify.connect(self._worker.verify)
         self._worker.verified.connect(self.verified)

@@ -4092,6 +4092,11 @@ class PinWindow(QWidget):
     def replace_image(self, image: QImage):
         if image is None or image.isNull():
             raise ValueError("无法替换为无效图片")
+        translation = getattr(self, "translation", None)
+        if translation is not None:
+            translation.close()
+            self.translation = None
+            self.set_translation_status("")
         self.commit_mark_text_editor()
         self._cancel_mark_drawing()
         self.annotations.reset()

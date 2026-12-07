@@ -18,6 +18,8 @@ def bilingual_html(outcome):
 
 def render_inplace_translation(image, outcome):
     """Require image coordinates; never replace in-place output with a new layout."""
+    if outcome.rendered_image is not None and outcome.rendered_image.size() == image.size():
+        return QImage(outcome.rendered_image)
     translated = [block for block in outcome.blocks if block.translation.strip()]
     if not translated:
         raise ValueError("翻译结果为空，已保留原图。")
@@ -31,6 +33,8 @@ def render_inplace_translation(image, outcome):
 
 
 def render_translation_image(image, outcome, mode):
+    if mode == "overlay" and outcome.rendered_image is not None and outcome.rendered_image.size() == image.size():
+        return QImage(outcome.rendered_image)
     if mode == "overlay" and outcome.has_boxes:
         result = image.convertToFormat(QImage.Format.Format_ARGB32)
         pixel_ratio = result.devicePixelRatio()

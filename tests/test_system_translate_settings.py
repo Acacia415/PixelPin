@@ -65,6 +65,7 @@ class _StubHotkeys(QObject):
 
 class _StubTranslateRunner(QObject):
     completed = Signal(int, object, object)
+    ocr_ready = Signal(int, object)
     failed = Signal(int, str)
     verified = Signal(int, str, float)
 
@@ -268,11 +269,21 @@ class SystemTranslateUiAndControllerTests(unittest.TestCase):
         img.fill(QColor("#263238"))
 
         # Default translate_mode == 2 -> creates in-place PinWindow without opening TranslateWindow
-        res_pin = self.controller.show_translation(img, origin_rect=PixelRect(30, 40, 140, 80))
+        with patch.object(PinWindow, "maybe_start_default_ocr") as default_ocr:
+            res_pin = self.controller.show_translation(img, origin_rect=PixelRect(30, 40, 140, 80))
+            default_ocr.assert_not_called()
+            self.controller.pin_image(img)
+            default_ocr.assert_called_once()
         self.app.processEvents()
         self.assertIsInstance(res_pin, PinWindow)
         self.assertEqual(len(self.controller.translate_windows), 0)
         self.assertIsNotNone(res_pin.translation)
+        source = OcrResult((OcrLine("Source text", PixelRect(2, 2, 75, 20)),))
+        res_pin.translation._runner.ocr_ready.emit(0, source)
+        self.assertIsNone(res_pin.ocr_result)
+        res_pin.translation._runner.ocr_ready.emit(1, source)
+        self.assertIs(res_pin.ocr_result, source)
+        self.assertTrue(res_pin.translation.is_translating)
 
         # Switch translate_mode == 1 -> opens TranslateWindow (Image to Text) and syncs live setting updates
         self.controller.apply_settings(replace(self.controller.settings, translate_mode=1, translate_target_lang="ja"))

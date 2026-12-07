@@ -1,9 +1,11 @@
 """Light, grouped nonmodal configuration; existing fields stay compatible."""
 from __future__ import annotations
 
+import ctypes
+from ctypes import wintypes
 from dataclasses import replace
 
-from PySide6.QtCore import QSize, Qt, Signal, QSignalBlocker
+from PySide6.QtCore import QEvent, QSize, Qt, Signal, QSignalBlocker
 from PySide6.QtGui import QFontDatabase,QColor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QHBoxLayout,QGridLayout,
                                QLabel, QLineEdit, QListWidget, QListWidgetItem, QSpinBox,
@@ -15,6 +17,7 @@ from core.magnifier import MagnifierContent, current_color_format, parse_color_f
 from core.tray_actions import TRAY_ACTION_CHOICES
 from core.desktop_tools import MODE_CHOICES
 from ui.glass import GlassDialog, GlassCard, glass_stylesheet
+from ui.settings_frame import SettingsCaption, client_resize_hit, needs_client_caption
 from ui.settings_layout import SettingsCheckBox, SettingsFields, SettingsFlags,SettingsPage, navigation_icon
 from ui.theme import THEME_MODE_CHOICES, resolve_effective_dark_mode
 from utils.settings import Settings,data_directory
@@ -136,9 +139,20 @@ class SettingsDialog(GlassDialog):
         self.setWindowTitle("PixelPin 配置")
         self.setWindowFlag(Qt.WindowType.WindowMinMaxButtonsHint, True)
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
+        self._client_caption = None
         self.resize(883, 795)
         self.setMinimumSize(768, 600)
-        root = QHBoxLayout(self)
+        if needs_client_caption():
+            self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+            self._client_caption = SettingsCaption(self)
+            window_layout = QVBoxLayout(self)
+            window_layout.setContentsMargins(0, 0, 0, 0)
+            window_layout.setSpacing(0)
+            window_layout.addWidget(self._client_caption)
+            root = QHBoxLayout()
+            window_layout.addLayout(root, 1)
+        else:
+            root = QHBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
         sidebar = QWidget(self)
@@ -534,8 +548,8 @@ class SettingsDialog(GlassDialog):
         translation = self._page_widgets["系统"].add_group("翻译")
         self.provider = combo(
             (
-                ("有道翻译（Youdao 智云 API）", "youdao"),
-                ("百度翻译（Baidu 翻译开放平台）", "baidu"),
+                ("有道图片翻译（有道智云）", "youdao"),
+                ("百度图片翻译（百度翻译开放平台）", "baidu"),
                 ("AI 大模型翻译（GPT / DeepSeek 等）", "ai"),
                 ("本地 Ollama（离线免费）", "local"),
             ),
@@ -597,7 +611,7 @@ class SettingsDialog(GlassDialog):
         youdao.addRow(self.youdao_custom)
         youdao.addRow("APP ID", self.youdao_key)
         youdao.addRow("Secret Key", self.youdao_secret)
-        youdao_hint = QLabel("填写有道智云控制台创建的「文本翻译」应用 APP ID 与应用密钥。")
+        youdao_hint = QLabel("请为有道智云应用开通「图片翻译」并填写 APP ID 与密钥。截图时提交所选图像，连通性测试提交内置小图。")
         youdao_hint.setWordWrap(True)
         youdao_hint.setStyleSheet("color:#888888;font-size:12px;")
         youdao.addRow(youdao_hint)
@@ -611,7 +625,7 @@ class SettingsDialog(GlassDialog):
             field.setEchoMode(QLineEdit.EchoMode.Password)
         baidu.addRow("APP ID", self.baidu_key)
         baidu.addRow("密钥 (Secret Key)", self.baidu_secret)
-        baidu_hint = QLabel("填写百度翻译开放平台通用文本翻译 APP ID 与密钥（控制台「服务器地址」留空即可本机直连）。")
+        baidu_hint = QLabel("请在百度翻译开放平台开通「图片翻译」并填写 APP ID 与密钥。截图时提交所选图像，连通性测试提交内置小图。")
         baidu_hint.setWordWrap(True)
         baidu_hint.setStyleSheet("color:#888888;font-size:12px;")
         baidu.addRow(baidu_hint)
@@ -1269,6 +1283,24 @@ class SettingsDialog(GlassDialog):
     def reject(self):
         if self.persist():
             super().reject()
+
+    def _glass_corner_radius(self):
+        return 0
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        caption = getattr(self, "_client_caption", None)
+        if caption is not None and event.type() == QEvent.Type.WindowStateChange:
+            caption.sync_maximize_button()
+
+    def nativeEvent(self, event_type, message):
+        if getattr(self, "_client_caption", None) is not None and event_type == b"windows_generic_MSG":
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message == 0x0084 and not self.isMaximized():  # WM_NCHITTEST
+                hit = client_resize_hit(msg, max(1, round(self.devicePixelRatioF() * 6)))
+                if hit:
+                    return True, hit
+        return super().nativeEvent(event_type, message)
 
     def closeEvent(self, event):
         if self.persist():

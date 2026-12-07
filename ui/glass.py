@@ -488,16 +488,18 @@ class GlassDialog(QDialog):
         self.setStyleSheet(glass_stylesheet(accent_color, dark=dark, effect=effect))
         self.native_backdrop_enabled = False
 
+    def _glass_corner_radius(self):
+        return 12 if self.windowFlags() & Qt.WindowType.FramelessWindowHint else 0
+
     def paintEvent(self, event):
         painter = QPainter(self)
-        is_frameless = bool(self.windowFlags() & Qt.WindowType.FramelessWindowHint)
         if self._legacy_blur_paused:
             painter.fillRect(self.rect(), QColor("#202227" if _current_app_dark(self.dark) else "#e5e8ec"))
         paint_glass(
             painter,
             self.rect(),
             self.effect,
-            radius=12 if is_frameless else 0,
+            radius=self._glass_corner_radius(),
             dark=self.dark,
         )
         painter.end()

@@ -45,7 +45,10 @@ class TranslateWindow(GlassDialog):
         root.addWidget(heading)
         controls = QHBoxLayout()
         self.engine = QComboBox()
-        for label, value in (("本地 Ollama", "local"), ("有道智云", "youdao"), ("自有 AI 接口", "ai")):
+        for label, value in (
+            ("本地 Ollama", "local"), ("有道图片翻译", "youdao"),
+            ("百度图片翻译", "baidu"), ("自有 AI 接口", "ai"),
+        ):
             self.engine.addItem(label, value)
         self.engine.setCurrentIndex(self.engine.findData(settings.translate_provider))
         self.engine.setAccessibleName("翻译引擎")
@@ -156,7 +159,9 @@ class TranslateWindow(GlassDialog):
         if self._closing or request_id != self._request_id:
             return
         self._clear_progress()
-        self.outcome, self.cached_ocr = outcome, ocr_result
+        self.outcome = outcome
+        if outcome.provider in ("ai", "local"):
+            self.cached_ocr = ocr_result
         self.set_busy(False)
         self.status.setText(f"{outcome.engine_label} · {LANGUAGE_NAMES.get(outcome.target_lang, outcome.target_lang)}")
         self.render_result()
@@ -173,7 +178,7 @@ class TranslateWindow(GlassDialog):
         outcome = self.outcome if self.outcome is not None else self._partial
         if outcome is None:
             return
-        overlay = self.mode.currentData() == "overlay" and outcome.has_boxes
+        overlay = self.mode.currentData() == "overlay" and (outcome.has_boxes or outcome.rendered_image is not None)
         if overlay:
             image = render_translation_image(self.image, outcome, "overlay")
             self.preview.setPixmap(QPixmap.fromImage(image).scaledToWidth(
@@ -194,6 +199,8 @@ class TranslateWindow(GlassDialog):
             self.pin_requested.emit(render_translation_image(self.image, self.outcome, self.mode.currentData()))
 
     def update_settings(self, settings):
+        if self.settings.translate_source_lang != settings.translate_source_lang:
+            self.cached_ocr = None
         self.settings = replace(settings)
         blockers = [QSignalBlocker(control) for control in (self.engine, self.target, self.mode)]
         self.engine.setCurrentIndex(self.engine.findData(settings.translate_provider))

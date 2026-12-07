@@ -13,13 +13,14 @@ from unittest.mock import patch
 import urllib.error
 from io import BytesIO
 
-from PySide6.QtCore import QEvent, QObject, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication
 from shiboken6 import isValid
 
 from core.geometry import PixelRect
 from core.ocr import OcrLine, OcrResult
+from core.translation_memory import TranslationMemory
 from core.translator import (
     AiLlmTranslator, AsyncTranslateRunner, TranslatedBlock, TranslationOutcome,
     translate_screenshot,
@@ -198,6 +199,71 @@ class TranslationSpeedTests(unittest.TestCase):
         self.assertEqual(saw_first_before_finish, [True])
         self.assertEqual(rows, [(0, "一"), (1, "二")])
         self.assertEqual(ports[0], ports[1])
+
+    def test_text_and_ocr_memory_reuse_only_matching_capture_and_configuration(self):
+        requests = []
+
+        def reply(handler, payload):
+            requests.append(payload)
+            sources = json.loads(payload["messages"][1]["content"])
+            _send(handler, _json_content(json.dumps([f"translated {row}" for row in sources])))
+
+        changed = self.image.copy()
+        changed.setPixelColor(0, 0, QColor("#abcdef"))
+        with _http_server(reply) as endpoint, patch("core.translator.recognize_text", return_value=self.ocr) as ocr:
+            options = Settings(translate_provider="ai", ai_api_base_url=endpoint, ai_model="translation-memory-test",
+                               ai_api_key="account-one", translate_source_lang="fr", translate_target_lang="zh-CHS")
+            first, _ = translate_screenshot(self.image, options)
+            repeated, _ = translate_screenshot(self.image.copy(), options)
+            self.assertEqual(first.blocks, repeated.blocks)
+            self.assertEqual(len(requests), 1)
+            self.assertEqual(ocr.call_count, 1)
+
+            translate_screenshot(changed, options)
+            self.assertEqual(ocr.call_count, 2)
+            self.assertEqual(len(requests), 1)
+            translate_screenshot(self.image, replace(options, ai_api_key="account-two"))
+            translate_screenshot(self.image, replace(options, ai_model="other-model"))
+            translate_screenshot(self.image, replace(options, translate_target_lang="en"))
+            self.assertEqual(len(requests), 4)
+            translate_screenshot(self.image, replace(options, translate_source_lang="de"))
+            self.assertEqual(ocr.call_count, 3)
+            self.assertEqual(len(requests), 5)
+
+    def test_long_json_translation_renders_opening_batch_before_requesting_the_rest(self):
+        lines = tuple(OcrLine(f"paragraph {row}", PixelRect(5, 5 + row * 65, 180, 20))
+                      for row in range(18))
+        tall = QImage(200, 1200, QImage.Format.Format_RGB32)
+        tall.fill(Qt.GlobalColor.white)
+        batches = []
+        previews = []
+
+        def respond(request, _timeout):
+            text = json.loads(json.loads(request.data)["messages"][1]["content"])
+            if batches:
+                self.assertEqual(previews[-1], tuple(line.rect for line in lines[:4]))
+            batches.append(text)
+            return _json_content(json.dumps([f"translated {row}" for row in text]))
+
+        def track_preview(outcome, _ocr):
+            previews.append(tuple(block.rect for block in outcome.blocks))
+
+        outcome, _ = translate_screenshot(
+            tall, Settings(), cached_ocr=OcrResult(lines), http_open=respond, on_progress=track_preview,
+        )
+        self.assertEqual([len(batch) for batch in batches], [4, 14])
+        self.assertEqual(tuple(block.rect for block in outcome.blocks), tuple(line.rect for line in lines))
+        self.assertEqual(previews[-1], tuple(line.rect for line in lines))
+
+    def test_translation_memory_evicts_least_recent_and_rejects_oversized_values(self):
+        memory = TranslationMemory(max_entries=2, byte_budget=10)
+        memory.store(b"a", "a", 4)
+        memory.store(b"b", "b", 4)
+        self.assertEqual(memory.get(b"a"), "a")
+        memory.store(b"c", "c", 5)
+        self.assertIsNone(memory.get(b"b"))
+        memory.store(b"c", "oversized", 11)
+        self.assertEqual(memory.get(b"c"), "c")
 
     def test_optional_parameter_fallback_does_not_replay_other_failures(self):
         payloads = []

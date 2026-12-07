@@ -1379,6 +1379,7 @@ class Controller(QObject):
         activate=True,
         hidden=False,
         group_key: str | None = None,
+        auto_ocr: bool = True,
     ) -> PinWindow:
         pin.multi_select_manager = self.pin_multi_select
         pin.set_preferences(self.settings)
@@ -1429,17 +1430,17 @@ class Controller(QObject):
             pin.activateWindow()
             self.pin_multi_select.record_active_pin(pin, holding_multi_modifier=False)
         self._write_open_pin(pin)
-        if entry is None:
+        if entry is None and auto_ocr:
             pin.maybe_start_default_ocr()
         self.refresh_pin_controls()
         return pin
 
-    def pin_image(self, image, origin_rect=None, mappings=None):
+    def pin_image(self, image, origin_rect=None, mappings=None, *, auto_ocr=True):
         pin = PinWindow(image, origin_rect=origin_rect, mappings=mappings,preferences=self.settings)
         pin.set_always_on_top(self.settings.pin_default_topmost)
         if not self.settings.pin_keep_hidden_on_new:
             self._reveal_hidden_pins()
-        self._register_pin(pin)
+        self._register_pin(pin, auto_ocr=auto_ocr)
         log.info("Pin opened: %sx%s origin=%s", image.width(), image.height(), origin_rect)
         return pin
 
@@ -1722,7 +1723,7 @@ class Controller(QObject):
             window.raise_()
             window.activateWindow()
             return window
-        pin = self.pin_image(image, origin_rect=origin_rect, mappings=mappings)
+        pin = self.pin_image(image, origin_rect=origin_rect, mappings=mappings, auto_ocr=False)
         pin.translation = PinTranslation(pin, self.settings)
         pin.translation.failed.connect(lambda message: self.notify(message, True))
         pin.translation.start()

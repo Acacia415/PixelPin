@@ -1,4 +1,7 @@
 """Synthetic OCR, mock HTTP and offscreen UI; no external requests or desktop input."""
+import base64
+from email import policy
+from email.parser import BytesParser
 import hashlib
 import json
 import os
@@ -8,6 +11,7 @@ import threading
 import time
 import unittest
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QEvent, QObject, Signal, Qt
@@ -17,8 +21,8 @@ from PySide6.QtWidgets import QApplication, QDialog, QLineEdit, QMessageBox
 from core.annotations import AnnotationStack, MosaicAnnotation, render_annotations_on_image
 from core.geometry import PixelRect
 from core.ocr import OcrLine, OcrResult, encode_qimage_png_bytes
-from core.translator import (AsyncTranslateRunner, BaiduTranslator, TranslatedBlock, TranslationOutcome,
-    YoudaoTranslator, build_baidu_payload, build_youdao_v3_payload, redact_translation_error,
+from core.translator import (AsyncTranslateRunner, TranslatedBlock, TranslationOutcome,
+    build_baidu_picture_query, build_youdao_v3_payload, redact_translation_error,
     translate_screenshot, verify_translation_service, _TranslateJobWorker)
 from ui.settings_panel import SettingsDialog
 from ui.translate_window import TranslateWindow
@@ -36,6 +40,7 @@ def sample_outcome(boxes=True):
 
 class FakeRunner(QObject):
     completed = Signal(int, object, object)
+    ocr_ready = Signal(int, object)
     failed = Signal(int, str)
     verified = Signal(int, str, float)
 
@@ -81,40 +86,85 @@ class TranslationTests(unittest.TestCase):
         expected = hashlib.sha256(b"test-appabcdefghij26qrstuvwxyzsalt123test-secret").hexdigest()
         self.assertEqual(payload["sign"], expected)
         calls = []
-        translator = YoudaoTranslator(http_open=lambda *args: calls.append(args))
         with self.assertRaises(ValueError):
-            translator.translate_lines(["Hello"])
+            translate_screenshot(self.image, Settings(translate_provider="youdao"),
+                                 http_open=lambda *args: calls.append(args))
         self.assertEqual(calls, [])
+
+    def test_youdao_posts_one_picture_and_reuses_service_ocr_for_pin(self):
+        settings = Settings(translate_provider="youdao", youdao_app_key="app", youdao_app_secret="secret")
+        results = []
+
+        def fake_http(request, _timeout):
+            self.assertEqual(request.full_url, "https://openapi.youdao.com/ocrtransapi/v2")
+            form = {name: values[0] for name, values in parse_qs(request.data.decode()).items()}
+            self.assertEqual((form["type"], form["render"]), ("1", "1"))
+            jpeg = base64.b64decode(form["q"])
+            self.assertTrue(jpeg.startswith(b"\xff\xd8"))
+            self.assertEqual(QImage.fromData(jpeg).size(), self.image.size())
+            signed = build_youdao_v3_payload(form["q"], "auto", "zh-CHS", "app", "secret",
+                                             salt=form["salt"], curtime=form["curtime"])
+            self.assertEqual(form["sign"], signed["sign"])
+            return json.dumps({
+                "errorCode": "0", "lanFrom": "en", "resRegions": [
+                    {"context": "A menu", "tranContent": "菜单", "boundingBox": "5,8,70,20"},
+                ],
+            }).encode()
+
+        outcome, ocr = translate_screenshot(
+            self.image, settings, http_open=fake_http,
+            ocr_fn=lambda *_: self.fail("cloud picture must not perform local OCR"),
+            on_ocr_ready=results.append,
+        )
+        self.assertEqual(results, [ocr])
+        self.assertEqual(ocr.lines[0].text, "A menu")
+        self.assertEqual(ocr.lines[0].rect, PixelRect(5, 8, 70, 20))
+        self.assertEqual(outcome.blocks[0].rect, ocr.lines[0].rect)
+        self.assertNotEqual(render_inplace_translation(self.image, outcome), self.image)
 
     def test_baidu_md5_signing_language_mapping_errors_and_secret_stripping(self):
         from core.settings_transfer import export_settings
 
-        payload = build_baidu_payload("Hello\nWorld", "en", "ja", "20260001", "my-bd-sec", salt="778899")
-        expected_md5 = hashlib.md5("20260001Hello\nWorld778899my-bd-sec".encode("utf-8")).hexdigest()
+        payload = build_baidu_picture_query(b"picture", "en", "ja", "20260001", "my-bd-sec", salt="778899")
+        digest = hashlib.md5(b"picture").hexdigest()
+        expected_md5 = hashlib.md5(f"20260001{digest}778899APICUIDmacmy-bd-sec".encode()).hexdigest()
         self.assertEqual(payload["sign"], expected_md5)
         self.assertEqual((payload["from"], payload["to"]), ("en", "jp"))
 
         # Missing credentials rejected before network
-        no_cred = BaiduTranslator(http_open=lambda *_a: self.fail("must not call HTTP"))
         with self.assertRaises(ValueError):
-            no_cred.translate_lines(["Hello"])
+            translate_screenshot(self.image, Settings(translate_provider="baidu"),
+                                 http_open=lambda *_a: self.fail("must not call HTTP"))
 
-        # End-to-end screenshot + verify_translation_service with Baidu
-        ocr = OcrResult((OcrLine("First line", PixelRect(4, 4, 60, 18)), OcrLine("Second line", PixelRect(4, 90, 70, 18))))
+        rendered = QImage(self.image.size(), QImage.Format.Format_RGB32)
+        rendered.fill(QColor("#abcdef"))
+        render_base64 = base64.b64encode(encode_qimage_png_bytes(rendered)).decode()
+        queries = []
 
         def fake_baidu_http(req, timeout):
-            body = req.data.decode("utf-8")
-            self.assertIn("appid=bd-id-123", body)
-            if "PixelPin" in body:
-                return json.dumps({"from": "en", "to": "zh", "trans_result": [{"src": "Hello, PixelPin!", "dst": "你好，PixelPin！"}]}).encode("utf-8")
+            url = urlsplit(req.full_url)
+            self.assertEqual(url.path, "/api/trans/sdk/picture")
+            query = {name: values[0] for name, values in parse_qs(url.query).items()}
+            queries.append(query)
+            self.assertEqual((query["appid"], query["paste"], query["version"]), ("bd-id-123", "1", "3"))
+            envelope = b"Content-Type: " + req.get_header("Content-type").encode() + b"\r\n\r\n"
+            message = BytesParser(policy=policy.default).parsebytes(envelope + req.data)
+            jpeg = next(message.iter_parts()).get_payload(decode=True)
+            self.assertTrue(jpeg.startswith(b"\xff\xd8"))
+            self.assertEqual(query["sign"], build_baidu_picture_query(
+                jpeg, query["from"], query["to"], "bd-id-123", "bd-secret-xyz", salt=query["salt"],
+            )["sign"])
+            if QImage.fromData(jpeg).width() == 240:
+                return json.dumps({"data": {"from": "en", "content": [
+                    {"src": "Hello, PixelPin!", "dst": "你好，PixelPin！", "rect": "5,5,180,30"},
+                ]}}).encode()
             return json.dumps({
-                "from": "en",
-                "to": "zh",
-                "trans_result": [
-                    {"src": "First line", "dst": "第一行"},
-                    {"src": "Second line", "dst": "第二行"},
-                ],
-            }).encode("utf-8")
+                "error_code": "0",
+                "data": {"from": "en", "pasteImg": render_base64, "content": [
+                    {"src": "First line", "dst": "第一行", "rect": "4,4,60,18"},
+                    {"src": "Second line", "dst": "第二行", "rect": "4,90,70,18"},
+                ]},
+            }).encode()
 
         bd_settings = Settings(
             translate_provider="baidu",
@@ -122,16 +172,20 @@ class TranslationTests(unittest.TestCase):
             baidu_app_secret="bd-secret-xyz",
             translate_target_lang="zh-CHS",
         )
-        outcome, _ = translate_screenshot(self.image, bd_settings, ocr_fn=lambda *_a: ocr, http_open=fake_baidu_http)
+        outcome, ocr = translate_screenshot(self.image, bd_settings, http_open=fake_baidu_http,
+                                            ocr_fn=lambda *_: self.fail("cloud picture must skip local OCR"))
         self.assertEqual(outcome.provider, "baidu")
         self.assertEqual([b.translation for b in outcome.blocks], ["第一行", "第二行"])
+        self.assertEqual(ocr.lines[1].rect, PixelRect(4, 90, 70, 10))
+        self.assertEqual(render_inplace_translation(self.image, outcome).pixelColor(0, 0), QColor("#abcdef"))
         sample, _ = verify_translation_service(bd_settings, http_open=fake_baidu_http)
         self.assertEqual(sample, "你好，PixelPin！")
+        self.assertEqual(len(queries), 2)
 
         # Error 58000 surfaces clear IP-whitelist guidance and redacts secrets
         err_http = lambda *_a: json.dumps({"error_code": "58000", "error_msg": "INVALID_CLIENT_IP bd-secret-xyz"}).encode("utf-8")
         with self.assertRaisesRegex(RuntimeError, "IP 白名单"):
-            BaiduTranslator(app_id="bd-id-123", app_secret="bd-secret-xyz", http_open=err_http).translate_lines(["Hi"])
+            translate_screenshot(self.image, bd_settings, http_open=err_http)
         redacted = redact_translation_error("err bd-id-123 bd-secret-xyz", bd_settings)
         self.assertNotIn("bd-id-123", redacted)
         self.assertNotIn("bd-secret-xyz", redacted)
@@ -162,10 +216,15 @@ class TranslationTests(unittest.TestCase):
     def test_local_ocr_alignment_fallback_and_memory_png(self):
         ocr = OcrResult((OcrLine("你好", PixelRect(8, 8, 50, 20)),))
         requests = []
+        recognition = []
         def http(request, timeout):
+            self.assertEqual(recognition, [ocr])
             requests.append(request)
             return json.dumps({"choices": [{"message": {"content": '{"translations":["Hello"]}'}}]}).encode()
-        outcome, cached = translate_screenshot(self.image, Settings(), ocr_fn=lambda *args: ocr, http_open=http)
+        outcome, cached = translate_screenshot(
+            self.image, Settings(), ocr_fn=lambda *args: ocr, http_open=http,
+            on_ocr_ready=recognition.append,
+        )
         self.assertIs(cached, ocr)
         self.assertEqual(outcome.target_lang, "en")
         self.assertEqual(outcome.blocks[0].rect, ocr.lines[0].rect)

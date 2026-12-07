@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QApplication, QDialog
 from core.settings_transfer import export_settings, import_settings
 from ui import glass
 from ui.glass import GlassCard, glass_stylesheet, paint_glass
+from ui.settings_frame import client_resize_hit
 from ui.settings_panel import SettingsDialog
 from ui.theme import (
     THEME_MODE_CHOICES,
@@ -187,6 +188,52 @@ class AppearanceThemeModeTests(unittest.TestCase):
                 else:
                     self.assertEqual(calls, [(0, 0, 0, 0)])
                     accent.assert_called_with(1, True, is_dark=False)
+
+    def test_win10_configuration_puts_caption_inside_glass_and_keeps_window_controls(self):
+        with patch("ui.settings_panel.needs_client_caption", return_value=True):
+            dialog = SettingsDialog(Settings(theme_mode=0, glass_effect="liquid"))
+        self.widgets.append(dialog)
+        dialog.show()
+        caption = dialog._client_caption
+        self.assertTrue(dialog.windowFlags() & Qt.WindowType.FramelessWindowHint)
+        self.assertEqual(dialog._glass_corner_radius(), 0)
+        self.assertEqual(caption.geometry().top(), 0)
+        self.assertEqual(caption.width(), dialog.width())
+        self.assertLess(caption.geometry().bottom(), dialog.navigation.mapTo(dialog, dialog.navigation.rect().topLeft()).y())
+        self.assertEqual(dialog.effect, "liquid")
+        self.assertFalse(caption._icon.pixmap().isNull())
+
+        caption.maximize.click()
+        self.assertTrue(dialog.isMaximized())
+        self.assertEqual(caption.maximize.accessibleName(), "还原")
+        caption.maximize.click()
+        self.assertFalse(dialog.isMaximized())
+        self.assertEqual(caption.maximize.accessibleName(), "最大化")
+
+    def test_client_frame_resize_corners_use_signed_native_pixels(self):
+        def screen_to_client(_handle, pointer):
+            pointer._obj.x += 2000
+            pointer._obj.y += 500
+            return 1
+
+        def client_rect(_handle, pointer):
+            pointer._obj.right = 800
+            pointer._obj.bottom = 600
+            return 1
+
+        user32 = SimpleNamespace(ScreenToClient=screen_to_client, GetClientRect=client_rect)
+        expectations = (
+            (-1999, -499, 13), (-1201, -499, 14),
+            (-1999, 99, 16), (-1201, 99, 17),
+            (-1999, -300, 10), (-1201, -300, 11),
+            (-1800, -499, 12), (-1800, 99, 15),
+            (-1800, -300, 0), (-2001, -499, 0),
+        )
+        with patch("ctypes.windll", SimpleNamespace(user32=user32), create=True):
+            for x, y, expected in expectations:
+                with self.subTest(x=x, y=y):
+                    packed = (x & 0xFFFF) | ((y & 0xFFFF) << 16)
+                    self.assertEqual(client_resize_hit(SimpleNamespace(hWnd=1, lParam=packed), 6), expected)
 
     def test_settings_pauses_and_restores_win10_legacy_glass_through_native_drag(self):
         dialog = SettingsDialog(Settings(theme_mode=0, glass_effect="liquid"))
