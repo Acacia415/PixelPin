@@ -1,4 +1,5 @@
 """Offscreen unit & synthetic-event tests for the shared annotation toolbar, SubBar, items, and undo/redo stack."""
+from dataclasses import replace
 import os
 import unittest
 from unittest.mock import patch
@@ -174,13 +175,12 @@ class AnnotationEngineAndToolbarTests(unittest.TestCase):
         self.assertNotEqual(blended, QColor("#f59e0b"))
         self.assertGreater(blended.red(), QColor("#204060").red() + 60)
 
-    def test_serial_auto_increment_undo_reuse_and_double_click_safety(self):
+    def test_serial_auto_increment_undo_reuse(self):
         session, window = self.make_session()
         session.set_active_tool("serial")
         self.send_overlay_mouse(window, QEvent.Type.MouseButtonPress, (120, 120))
         self.send_overlay_mouse(window, QEvent.Type.MouseButtonRelease, (120, 120))
-        # Rapid second click arriving as MouseButtonDblClick must place badge #2, NOT close capture!
-        self.send_overlay_mouse(window, QEvent.Type.MouseButtonDblClick, (160, 120))
+        self.send_overlay_mouse(window, QEvent.Type.MouseButtonPress, (160, 120))
         self.send_overlay_mouse(window, QEvent.Type.MouseButtonRelease, (160, 120))
         self.assertTrue(session.active)
         self.assertEqual([item.number for item in session.annotations.items], [1, 2])
@@ -191,6 +191,65 @@ class AnnotationEngineAndToolbarTests(unittest.TestCase):
         self.send_overlay_mouse(window, QEvent.Type.MouseButtonPress, (200, 120))
         self.send_overlay_mouse(window, QEvent.Type.MouseButtonRelease, (200, 120))
         self.assertEqual([item.number for item in session.annotations.items], [1, 2])
+
+    def test_continuous_drawing_from_existing_annotation_and_double_click_copy(self):
+        tools = (
+            ("pencil", {"pencil_mode": "pencil"}),
+            ("pencil", {"pencil_mode": "marker"}),
+            ("arrow", {"arrow_mode": "arrow"}),
+            ("arrow", {"arrow_mode": "line"}),
+            ("geometry", {"geometry_shape": "rect", "geometry_filled": True}),
+            ("geometry", {"geometry_shape": "ellipse"}),
+            ("spotlight", {"spotlight_mode": "magnifier"}),
+            ("mosaic", {"mosaic_draw_mode": "rect"}),
+            ("mosaic", {"mosaic_draw_mode": "ellipse"}),
+            ("mosaic", {"mosaic_draw_mode": "brush"}),
+        )
+        for tool, settings in tools:
+            with self.subTest(tool=tool, settings=settings):
+                session, window = self.make_session()
+                session.set_active_tool(tool)
+                session.set_annotation_style(AnnotationStyle(**settings))
+
+                def drag(start, end):
+                    self.send_overlay_mouse(window, QEvent.Type.MouseButtonPress, start)
+                    self.send_overlay_mouse(window, QEvent.Type.MouseMove, end)
+                    self.send_overlay_mouse(window, QEvent.Type.MouseButtonRelease, end)
+
+                drag((100, 110), (160, 150))
+                first_item, = session.annotations.items
+                drag((160, 150), (205, 190))
+                self.assertEqual(len(session.annotations.items), 2)
+                self.assertIs(session.annotations.items[0], first_item)
+
+                before = session.annotations.items
+                completed = []
+                session.completed.connect(lambda image, rect, action: completed.append(action))
+                self.send_overlay_mouse(window, QEvent.Type.MouseButtonPress, (260, 230))
+                self.send_overlay_mouse(window, QEvent.Type.MouseButtonRelease, (260, 230))
+                self.send_overlay_mouse(window, QEvent.Type.MouseButtonDblClick, (260, 230))
+                self.assertEqual(completed, ["copy"])
+                self.assertFalse(session.active)
+                self.assertEqual(session.annotations.items, before)
+
+    def test_double_click_on_stroke_uses_configured_action_without_exporting_dot(self):
+        session, window = self.make_session()
+        session.preferences = replace(session.preferences, capture_double_action=2)
+        session.set_active_tool("pencil")
+        session.set_annotation_style(AnnotationStyle(color="#ff0000", pencil_mode="pencil"))
+        self.send_overlay_mouse(window, QEvent.Type.MouseButtonPress, (100, 110))
+        self.send_overlay_mouse(window, QEvent.Type.MouseMove, (160, 110))
+        self.send_overlay_mouse(window, QEvent.Type.MouseButtonRelease, (160, 110))
+        before = session.annotations.items
+
+        completed = []
+        session.completed.connect(lambda image, rect, action: completed.append(action))
+        self.send_overlay_mouse(window, QEvent.Type.MouseButtonPress, (135, 110))
+        self.send_overlay_mouse(window, QEvent.Type.MouseButtonRelease, (135, 110))
+        self.assertEqual(len(session.annotations.items), 2)
+        self.send_overlay_mouse(window, QEvent.Type.MouseButtonDblClick, (135, 110))
+        self.assertEqual(completed, ["pin"])
+        self.assertEqual(session.annotations.items, before)
 
     def test_inline_text_editor_isolates_escape_and_ctrl_z_and_commits_on_export(self):
         session, window = self.make_session(fill="#111827")

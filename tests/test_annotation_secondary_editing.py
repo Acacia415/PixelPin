@@ -267,18 +267,22 @@ class AnnotationSecondaryEditingTests(unittest.TestCase):
         self.assertEqual(session._focused_item_index, 0)
         self.assertEqual(session.annotations.items[0].rect, PixelRect(100, 100, 121, 81))
 
-        # Hover SE corner -> cursor changes to SizeFDiagCursor
+        # Hold Alt to edit the rectangle while the drawing tool is still selected.
+        alt = Qt.KeyboardModifier.AltModifier
         se_x = session.annotations.items[0].rect.x + session.annotations.items[0].rect.width
         se_y = session.annotations.items[0].rect.y + session.annotations.items[0].rect.height
-        self._send_overlay_mouse(window, QEvent.Type.MouseMove, (se_x, se_y), button=Qt.MouseButton.NoButton)
+        self._send_overlay_mouse(
+            window, QEvent.Type.MouseMove, (se_x, se_y),
+            button=Qt.MouseButton.NoButton, modifiers=alt,
+        )
         self.assertEqual(window.cursor().shape(), Qt.CursorShape.SizeFDiagCursor)
 
         # Drag SE handle to (260, 210)
-        self._drag_overlay(window, (se_x, se_y), (260, 210))
+        self._drag_overlay(window, (se_x, se_y), (260, 210), modifiers=alt)
         self.assertEqual(session.annotations.items[0].rect, PixelRect(100, 100, 160, 110))
 
         # Drag top border midpoint-offset (140, 100) by (+30, +20) -> moves rectangle to (130, 120, 160, 110)
-        self._drag_overlay(window, (140, 100), (170, 120))
+        self._drag_overlay(window, (140, 100), (170, 120), modifiers=alt)
         self.assertEqual(session.annotations.items[0].rect, PixelRect(130, 120, 160, 110))
 
         # Live SubBar style mutation on focused rectangle: change color & fill -> updates item in place & is undoable!
@@ -293,7 +297,7 @@ class AnnotationSecondaryEditingTests(unittest.TestCase):
         session.set_annotation_style(replace(session.annotation_style, color="#f59e0b", arrow_mode="arrow"))
         self._drag_overlay(window, (100, 280), (240, 280))
         self.assertEqual(session._focused_item_index, 1)
-        self._drag_overlay(window, (240, 280), (300, 320))
+        self._drag_overlay(window, (240, 280), (300, 320), modifiers=alt)
         self.assertEqual(session.annotations.items[1].end, (300, 320))
 
         # 3) Deselect active tool (None -> pointer mode): click & drag rect 0, then verify SubBar style synced back to #22c55e!

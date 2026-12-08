@@ -28,6 +28,7 @@ from core.annotations import (
     SHIFT_DIGIT_BINDINGS,
     STROKE_WIDTHS,
     TOOL_SLOTS,
+    AnnotationItem,
     AnnotationStack,
     AnnotationStyle,
     AutoMosaicAnnotation,
@@ -1311,8 +1312,11 @@ class CaptureSession(QObject):
                 return idx
         return None
 
-    def hit_arrow_curve_control_point(self, point: tuple[int, int]) -> int | None:
+    def hit_arrow_curve_control_point(self, point: tuple[int, int], *, for_drag: bool = False) -> int | None:
         if bool(getattr(self.preferences, "arrow_disable_curve_control_point", False)):
+            return None
+        drawing = for_drag and self.active_tool is not None and not self.alt_down
+        if drawing and self.active_tool != "arrow":
             return None
         items = self.annotations.items
         candidates: list[int] = []
@@ -1330,6 +1334,8 @@ class CaptureSession(QObject):
             if 0 <= idx < len(items):
                 item = items[idx]
                 if isinstance(item, LineAnnotation) and item.mode == "arrow":
+                    if drawing and point in (item.start, item.end):
+                        continue
                     is_active = (idx == self._focused_arrow_index) or (idx == self._hovered_arrow_index) or hit_test_annotation(item, point, radius=10.0)
                     if is_active:
                         mx, my = compute_arrow_mid_control_point(item)
@@ -1435,6 +1441,9 @@ class CaptureSession(QObject):
             return None
         if self.active_tool == "eraser" or self.is_auto_mosaic_active():
             return None
+        # In drawing mode, searching old items is an explicit Alt gesture.
+        if self.active_tool in ("arrow", "geometry", "mosaic", "pencil", "spotlight") and not self.alt_down:
+            return None
         if self.active_tool == "text" and self.annotation_style.text_mode == "watermark":
             return None
         self._sync_focused_geometry_index()
@@ -1530,6 +1539,8 @@ class CaptureSession(QObject):
 
     def hit_focused_corner_control_point(self, point: tuple[int, int]) -> bool:
         if int(getattr(self.preferences, "geometry_control_point_display", 2)) == 0:
+            return False
+        if self.active_tool not in (None, "geometry", "spotlight") and not self.alt_down:
             return False
         item = self.focused_rect_annotation()
         if item is None:
@@ -1961,7 +1972,7 @@ class CaptureSession(QObject):
                 self.set_toolbar_hidden("annotation-drag", True)
                 return True
         if not self._polyline_points:
-            arrow_c_idx = self.hit_arrow_curve_control_point(clamped)
+            arrow_c_idx = self.hit_arrow_curve_control_point(clamped, for_drag=True)
             if arrow_c_idx is not None and 0 <= arrow_c_idx < len(self.annotations.items):
                 arrow_item = self.annotations.items[arrow_c_idx]
                 if isinstance(arrow_item, LineAnnotation) and arrow_item.mode == "arrow":
@@ -3507,6 +3518,8 @@ class ScreenOverlay(QWidget):
         self._last_tips_signature: tuple[object, ...] | None = None
         self.manual_toolbar_position = None
         self._pencil_cursor_cache: tuple[object, object] | None = None
+        self._annotation_press: tuple[tuple[int, int], tuple[AnnotationItem, ...]] | None = None
+        self._annotation_tap: tuple[QPointF, tuple[AnnotationItem, ...]] | None = None
         self._info_font = label_font(10)
         self._info_metrics = QFontMetricsF(self._info_font)
         self._bright_pixmap = QPixmap.fromImage(frame.image)
@@ -4208,6 +4221,8 @@ class ScreenOverlay(QWidget):
             self.update()
 
     def mousePressEvent(self, event):
+        self._annotation_press = None
+        self._annotation_tap = None
         if self.session.modal_open:
             return
         if self.session.text_editor is not None:
@@ -4228,6 +4243,7 @@ class ScreenOverlay(QWidget):
             point = self.event_physical_point(event)
             if self.session.selection is not None and self.session.active_tool is not None:
                 if self.session.selection.contains(point):
+                    self._annotation_press = (point, self.session.annotations.items)
                     self.session.begin_annotation(point, owner=self)
                     return
                 if self.session.selection_handle(point) is not None:
@@ -4273,7 +4289,8 @@ class ScreenOverlay(QWidget):
             self.session.configured_click(self.event_physical_point(event),self.session.preferences.capture_middle_action)
 
     def mouseDoubleClickEvent(self, event):
-        if self.session.modal_open or self.session.text_editor is not None:
+        tap, self._annotation_tap = self._annotation_tap, None
+        if not self.session.active or self.session.modal_open or self.session.text_editor is not None:
             return
         if event.button() == Qt.MouseButton.LeftButton:
             if self.information_hit(event):
@@ -4286,21 +4303,32 @@ class ScreenOverlay(QWidget):
             if self.session._polyline_points:
                 self.session.finish_polyline(point)
                 return
-            if self.session.selection is not None and self.session.active_tool is not None:
+            action = self.session.preferences.capture_double_action
+            if self.session.selection is not None:
+                inside = self.session.selection.contains(point)
+                if inside and tap is not None and action != 16:
+                    position, items = tap
+                    delta = event.position() - position
+                    if (
+                        items is self.session.annotations.items
+                        and max(abs(delta.x()), abs(delta.y()))
+                        <= QApplication.styleHints().mouseDoubleClickDistance()
+                    ):
+                        # Qt delivers the first press and release before the double-click event.
+                        self.session.undo_annotation()
                 if self.session.edit_arrow_comment_at(point, owner=self):
                     return
                 if self.session.edit_text_annotation_at(point, owner=self):
                     return
+                if inside and action != 16:
+                    self.session.configured_click(point, action)
+                    return
+            if self.session.active_tool is not None:
                 canvas = self.session._annotation_canvas_rect()
                 if canvas is not None and canvas.contains(point):
                     self.session.begin_annotation(point, owner=self)
                 return
-            if self.session.selection is not None and self.session.active_tool is None:
-                if self.session.edit_arrow_comment_at(point, owner=self):
-                    return
-                if self.session.edit_text_annotation_at(point, owner=self):
-                    return
-            self.session.configured_click(point,self.session.preferences.capture_double_action)
+            self.session.configured_click(point, action)
 
     def _active_tool_cursor(self):
         if self.session.active_tool == "text":
@@ -4342,13 +4370,14 @@ class ScreenOverlay(QWidget):
             self.setCursor(self._active_tool_cursor())
 
     def mouseMoveEvent(self, event):
-        if self.session.dragging or self.session.annotation_dragging:
-            self.session.sync_modifiers(event.modifiers())
+        self.session.sync_modifiers(event.modifiers())
+        point = self.event_physical_point(event)
+        if self._annotation_press is not None and point != self._annotation_press[0]:
+            self._annotation_press = None
         if self.session.annotation_dragging:
-            self.session.update_annotation(self.event_physical_point(event))
+            self.session.update_annotation(point)
             return
         self.update_information_hover(event.position())
-        point = self.event_physical_point(event)
         qr_hit = self._qrcode_hit_index_at(event.position())
         if qr_hit != self.session._hovered_qrcode_index:
             self.session._hovered_qrcode_index = qr_hit
@@ -4399,7 +4428,7 @@ class ScreenOverlay(QWidget):
             return
         if (
             self.session.hit_focused_corner_control_point(point)
-            or self.session.hit_arrow_curve_control_point(point) is not None
+            or self.session.hit_arrow_curve_control_point(point, for_drag=True) is not None
         ):
             self.setCursor(Qt.CursorShape.PointingHandCursor)
             return
@@ -4448,10 +4477,17 @@ class ScreenOverlay(QWidget):
         self.setCursor(shape)
 
     def mouseReleaseEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and self.session.annotation_dragging:
-            self.session.sync_modifiers(event.modifiers())
-            self.session.end_annotation(self.event_physical_point(event))
-            return
+        if event.button() == Qt.MouseButton.LeftButton:
+            press, self._annotation_press = self._annotation_press, None
+            point = self.event_physical_point(event)
+            was_annotating = self.session.annotation_dragging
+            if was_annotating:
+                self.session.sync_modifiers(event.modifiers())
+                self.session.end_annotation(point)
+            if press is not None and point == press[0] and self.session.annotations.items is not press[1]:
+                self._annotation_tap = (event.position(), self.session.annotations.items)
+            if was_annotating:
+                return
         if self.session.dragging and not self.session._external_drag_release and event.button() in (
             Qt.MouseButton.LeftButton,
             self.session._active_drag_button,

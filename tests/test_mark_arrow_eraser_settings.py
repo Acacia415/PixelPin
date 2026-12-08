@@ -185,6 +185,7 @@ class MarkArrowEraserSettingsTests(unittest.TestCase):
         self._send_mouse(win_off, QEvent.Type.MouseButtonRelease, (300, 160))
         self._send_mouse(win_off, QEvent.Type.MouseButtonDblClick, (220, 160))
         self.assertIsNone(sess_off.text_editor)
+        self.assertFalse(sess_off.active)
 
     def test_arrow_curve_control_point_drag_right_click_reset_and_hide_option(self):
         # 1) Curve control point visible by default -> drag midpoint upward -> curve bends -> right-click resets straight

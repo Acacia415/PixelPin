@@ -197,9 +197,10 @@ class MarkSecondaryAndButtonsTests(unittest.TestCase):
         self._send_mouse(w0, QEvent.Type.MouseButtonRelease, (350, 160))
         self.assertEqual(s0._focused_geometry_index, 1)
 
-        # Clicking border of first (blurred) rect does NOT re-focus it under mode 0
-        self._send_mouse(w0, QEvent.Type.MouseButtonPress, (70, 110))
-        self._send_mouse(w0, QEvent.Type.MouseButtonRelease, (70, 110))
+        # Alt-clicking the blurred rectangle keeps it locked under mode 0.
+        alt = Qt.KeyboardModifier.AltModifier
+        self._send_mouse(w0, QEvent.Type.MouseButtonPress, (70, 110), modifiers=alt)
+        self._send_mouse(w0, QEvent.Type.MouseButtonRelease, (70, 110), modifiers=alt)
         self.assertIsNone(s0._focused_geometry_index)
 
         # 3) Mode 4 (Only Text Annotation Available): blurred text re-edits, blurred arrow does not
@@ -239,10 +240,10 @@ class MarkSecondaryAndButtonsTests(unittest.TestCase):
         s1.text_editor.setText("待删除")
         s1.commit_text_editor()
 
-        # Re-select blurred rect 0
+        # Alt-click the blurred rectangle while the drawing tool is selected.
         s1.set_active_tool("geometry")
-        self._send_mouse(w1, QEvent.Type.MouseButtonPress, (70, 110))
-        self._send_mouse(w1, QEvent.Type.MouseButtonRelease, (70, 110))
+        self._send_mouse(w1, QEvent.Type.MouseButtonPress, (70, 110), modifiers=alt)
+        self._send_mouse(w1, QEvent.Type.MouseButtonRelease, (70, 110), modifiers=alt)
         self.assertEqual(s1._focused_geometry_index, 0)
 
         # Re-open text & clear to empty -> deletes text item cleanly
