@@ -77,6 +77,10 @@ class ScreenRecorderTranscodeTests(unittest.TestCase):
         selected = iter((None, self.root / "retry.webp"))
         picker = Mock(side_effect=lambda *_args, **_kwargs: next(selected))
         window = self.make_window(save_path_picker=picker)
+        for button in (window.record_btn, window.pause_btn, window.save_btn, window.close_btn, window.options_button):
+            self.assertEqual(button.text(), "")
+            self.assertTrue(button.accessibleName())
+            self.assertFalse(button.icon().isNull())
         saved = []
         errors = []
         window.exported.connect(lambda *values: saved.append(values))

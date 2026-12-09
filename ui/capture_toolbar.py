@@ -4,8 +4,8 @@ from __future__ import annotations
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFontDatabase, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFontDatabase, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLayout,
+    QPushButton,
     QSlider,
     QSpinBox,
     QVBoxLayout,
@@ -248,7 +249,70 @@ class CaptureActionButton(QAbstractButton):
             path.lineTo(11.8, 10.8)
             path.closeSubpath()
             painter.drawPath(path)
-        elif self.action == "undo":
+        elif self.action == "record_start":
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor("#dc2626") if enabled else fg)
+            painter.drawEllipse(QRectF(3, 3, 12, 12))
+        elif self.action == "stop":
+            painter.drawRoundedRect(QRectF(4, 4, 10, 10), 1, 1)
+        elif self.action == "play":
+            painter.drawPolygon(QPolygonF([QPointF(5, 3), QPointF(14, 9), QPointF(5, 15)]))
+        elif self.action == "pause":
+            for x in (6, 12):
+                painter.drawLine(QPointF(x, 4), QPointF(x, 14))
+        elif self.action == "keyboard":
+            painter.drawRoundedRect(QRectF(1.5, 4, 15, 10), 2, 2)
+            for y in (7, 10):
+                for x in (5, 9, 13):
+                    painter.drawPoint(QPointF(x, y))
+        elif self.action == "speaker":
+            points = [(2, 6), (5, 6), (9, 3), (9, 15), (5, 12), (2, 12)]
+            painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in points]))
+            painter.drawArc(QRectF(7, 4, 9, 10), -60 * 16, 120 * 16)
+        elif self.action == "mic":
+            painter.drawRoundedRect(QRectF(6, 2, 6, 10), 3, 3)
+            painter.drawArc(QRectF(3, 4, 12, 11), 180 * 16, 180 * 16)
+            painter.drawLine(QPointF(9, 15), QPointF(9, 17))
+        elif self.action == "camera":
+            painter.drawRoundedRect(QRectF(2, 5, 14, 10), 2, 2)
+            painter.drawEllipse(QRectF(6, 7, 6, 6))
+            painter.drawLine(QPointF(6, 3), QPointF(10, 3))
+        elif self.action == "crop":
+            for points in (((5, 2), (5, 13), (16, 13)), ((2, 5), (13, 5), (13, 16))):
+                painter.drawPolyline(QPolygonF([QPointF(x, y) for x, y in points]))
+        elif self.action in ("refresh", "rotate_ccw"):
+            if self.action == "rotate_ccw":
+                painter.translate(18, 0)
+                painter.scale(-1, 1)
+            painter.drawArc(QRectF(3.5, 3.5, 11, 11), 5 * 16, 300 * 16)
+            painter.drawPolyline(QPolygonF([QPointF(14.5, 10), QPointF(14.5, 5), QPointF(10, 5)]))
+        elif self.action in ("crop_horizontal", "crop_vertical", "flip_horizontal", "flip_vertical"):
+            if self.action in ("crop_horizontal", "flip_vertical"):
+                painter.translate(9, 9)
+                painter.rotate(90)
+                painter.translate(-9, -9)
+            if self.action.startswith("crop"):
+                painter.drawRect(QRectF(2.5, 3.5, 13, 11))
+                for x in (6.5, 11.5):
+                    painter.drawLine(QPointF(x, 4), QPointF(x, 14))
+            else:
+                painter.drawLine(QPointF(9, 2), QPointF(9, 16))
+                for x, direction in ((3.0, 1), (15.0, -1)):
+                    painter.drawPolygon(QPolygonF([QPointF(x, 5), QPointF(x, 13), QPointF(x + 3 * direction, 9)]))
+        elif self.action == "resize":
+            painter.drawPolyline(QPolygonF([QPointF(3, 8), QPointF(3, 3), QPointF(8, 3)]))
+            painter.drawPolyline(QPolygonF([QPointF(10, 15), QPointF(15, 15), QPointF(15, 10)]))
+            painter.drawLine(QPointF(3, 3), QPointF(15, 15))
+        elif self.action == "padding":
+            painter.drawRect(QRectF(2.5, 2.5, 13, 13))
+            painter.drawRect(QRectF(6.5, 6.5, 5, 5))
+        elif self.action == "find":
+            painter.drawEllipse(QRectF(2.5, 2.5, 9.5, 9.5))
+            painter.drawLine(QPointF(11, 11), QPointF(16, 16))
+        elif self.action in ("undo", "redo"):
+            if self.action == "redo":
+                painter.translate(18, 0)
+                painter.scale(-1, 1)
             painter.drawLine(QPointF(7.5, 4.2), QPointF(3.8, 7.5))
             painter.drawLine(QPointF(3.8, 7.5), QPointF(7.5, 10.8))
             path = QPainterPath(QPointF(4.2, 7.5))
@@ -332,7 +396,7 @@ class CaptureActionButton(QAbstractButton):
         painter.end()
 
 
-def render_capture_action_pixmap(action: str, size: int = 20) -> QPixmap:
+def render_capture_action_pixmap(action: str, size: int = 20, *, transparent: bool = False) -> QPixmap:
     """Render crisp vector glyph for a screenshot function action (`ActionIcon` in `EditButtonsDialog`)."""
     span = max(16, int(size))
     probe_host = QWidget()
@@ -340,11 +404,31 @@ def render_capture_action_pixmap(action: str, size: int = 20) -> QPixmap:
     btn.resize(span + 8, span + 8)
     full = QPixmap(btn.size())
     full.fill(Qt.GlobalColor.transparent)
-    btn.render(full)
+    if transparent:
+        btn.setProperty("BtnActionArea", _MAIN_ACTION_AREA)
+        btn.render(full, QPoint(), renderFlags=QWidget.RenderFlag.DrawChildren)
+    else:
+        btn.render(full)
     probe_host.deleteLater()
+    if transparent:
+        return full.copy((full.width() - span) // 2, (full.height() - span) // 2, span, span)
     # Crop inner icon region cleanly so editor rows have transparent icon backgrounds
     inset = 4
     return full.copy(inset, inset, span, span)
+
+
+def set_capture_button_icon(button: QAbstractButton, action: str, label: str, *, tooltip: str = "") -> None:
+    button.setText("")
+    button.setAccessibleName(label)
+    button.setToolTip(tooltip or label)
+    button.setIcon(QIcon(render_capture_action_pixmap(action, transparent=True)))
+    button.setIconSize(QSize(20, 20))
+
+
+def capture_icon_button(action: str, label: str, parent=None, *, tooltip: str = "") -> QPushButton:
+    button = QPushButton(parent)
+    set_capture_button_icon(button, action, label, tooltip=tooltip)
+    return button
 
 
 def render_annotation_tool_pixmap(

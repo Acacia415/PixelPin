@@ -372,10 +372,15 @@ class LongScreenshotTests(unittest.TestCase):
                 initial_frame=f0,
             )
             self.widgets.append(bar_m)
+            for button in (*bar_m._terminal_buttons, bar_m.close_btn, bar_m.start_stop_btn):
+                self.assertEqual(button.text(), "")
+                self.assertTrue(button.accessibleName())
+                self.assertFalse(button.icon().isNull())
             self.assertFalse(bar_m.start_stop_btn.isHidden())
             self.assertFalse(bar_m.is_capturing)
             bar_m.toggle_start_stop()
             self.assertTrue(bar_m.is_capturing)
+            self.assertEqual(bar_m.start_stop_btn.accessibleName(), "停止")
             bar_m.toggle_start_stop()
             self.assertFalse(bar_m.is_capturing)
 

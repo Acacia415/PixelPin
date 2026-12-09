@@ -19,6 +19,7 @@ from core.qrcode_detector import (
     QRCodeDetectMode, browser_url, detect_qrcodes_in_image, initial_qrcode_layer_enabled,
 )
 from core.ocr_languages import FOLLOW_SOFTWARE, resolve_ocr_language, resolve_ocr_language_for_settings
+from ui.capture_toolbar import capture_icon_button
 from ui.glass import GlassCard, GlassDialog, GLASS_STYLE
 from ui.selection_info import Switch
 from ui.settings_layout import SettingsCheckBox
@@ -187,13 +188,13 @@ class OcrWindow(GlassDialog):
         title.setSpacing(8)
         title.addWidget(QLabel('PixelPin 文字识别'))
         title.addStretch()
-        self.layout_button = QPushButton('布局')
-        self.options_button = QPushButton('设置')
+        self.layout_button = capture_icon_button("image_edit", '布局')
+        self.options_button = capture_icon_button("more", '设置')
         self.show_original = SettingsCheckBox('显示原图')
         self.show_original.setChecked(self.preferences.show_original)
         for widget in (self.layout_button,self.options_button,self.show_original):
             title.addWidget(widget)
-        self.topmost_button = QPushButton('置顶')
+        self.topmost_button = capture_icon_button("pin", '置顶')
         self.topmost_button.setCheckable(True)
         self.topmost_button.setChecked(self.preferences.topmost)
         self.topmost_button.toggled.connect(self.set_topmost)
@@ -213,7 +214,7 @@ class OcrWindow(GlassDialog):
         source_heading = QHBoxLayout()
         source_heading.addWidget(QLabel('原始图像'))
         source_heading.addStretch()
-        self.qr_button = QPushButton('识别二维码')
+        self.qr_button = capture_icon_button("qrcode", '识别二维码')
         self.qr_button.setVisible(self._has_source_image and settings.capture_qrcode_detect == QRCodeDetectMode.MANUAL)
         self.qr_button.clicked.connect(self._start_qr_scan)
         source_heading.addWidget(self.qr_button)
@@ -235,7 +236,7 @@ class OcrWindow(GlassDialog):
         self.status_label.setStyleSheet('font-size:12px;color:#777;')
         heading.addStretch()
         heading.addWidget(self.status_label)
-        self.find_button = QPushButton('查找')
+        self.find_button = capture_icon_button("find", '查找')
         self.find_button.clicked.connect(self.open_find)
         heading.addWidget(self.find_button)
         results.addLayout(heading)
@@ -277,7 +278,7 @@ class OcrWindow(GlassDialog):
         self.progress.setTextVisible(False)
         self.progress.setFixedHeight(3)
         status_body.addWidget(self.progress)
-        self.retry = QPushButton('重新识别')
+        self.retry = capture_icon_button("refresh", '重新识别')
         self.retry.clicked.connect(self.start_recognition)
         status_body.addWidget(self.retry,0,Qt.AlignmentFlag.AlignCenter)
         status_body.addStretch()
@@ -286,7 +287,7 @@ class OcrWindow(GlassDialog):
         copy_row = QHBoxLayout()
         copy_row.addWidget(QLabel('可编辑'))
         copy_row.addStretch()
-        self.copy_button = QPushButton('复制文本')
+        self.copy_button = capture_icon_button("copy", '复制文本')
         self.copy_button.setObjectName('primary')
         self.copy_button.clicked.connect(self.copy_text)
         copy_row.addWidget(self.copy_button)

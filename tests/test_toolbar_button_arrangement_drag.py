@@ -194,21 +194,27 @@ class ToolbarButtonArrangementDragTests(unittest.TestCase):
         self.assertIsNotNone(first_row.findChild(QLabel, "ActionIcon"))
         self.assertFalse(first_row.action_icon.pixmap().isNull())
 
-        # Start row drag -> creates DragPlaceholder with exact REA rgba(0, 120, 215, 0.3) style
+        # The original row remains visible and keeps its drag handle alive.
         start_gp = first_row.mapToGlobal(QPoint(10, 10))
         dlg._on_row_drag_started(first_row, start_gp)
-        self.assertIsNotNone(dlg._drag_placeholder)
-        self.assertEqual(dlg._drag_placeholder.styleSheet(), DRAG_PLACEHOLDER_STYLESHEET)
-        self.assertTrue(first_row.isHidden())
+        self.assertIs(dlg._dragged_row, first_row)
+        self.assertIn(DRAG_PLACEHOLDER_STYLESHEET, first_row.styleSheet())
+        self.assertTrue(first_row.isVisible())
+        dlg._on_row_drag_finished(first_row)
+        self.assertIs(dlg._row_widgets[0], first_row)
+        self.assertTrue(first_row.isVisible())
 
         # Move below row 3 -> shifts placeholder index and finishes at new order
         third_gp = dlg._row_widgets[3].mapToGlobal(QPoint(10, dlg._row_widgets[3].height() + 6))
+        dlg._on_row_drag_started(first_row, start_gp)
         dlg._on_row_drag_moved(first_row, third_gp)
         self.assertGreater(dlg._drag_placeholder_index, 0)
         moved_action = first_row.action
         dlg._on_row_drag_finished(first_row)
-        self.assertIsNone(dlg._drag_placeholder)
+        self.assertIsNone(dlg._dragged_row)
         self.assertNotEqual(dlg.entries()[0][0], moved_action)
+        self.assertIn(first_row, dlg._row_widgets)
+        self.assertTrue(all(row.isVisible() for row in dlg._row_widgets))
 
 
 if __name__ == "__main__":

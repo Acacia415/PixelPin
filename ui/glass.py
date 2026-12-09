@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import ctypes
-from ctypes import wintypes
 import os
 from pathlib import Path
 import sys
@@ -17,6 +16,7 @@ from PySide6.QtGui import (
     QPainterPath,
     QPalette,
     QPen,
+    QPixmap,
     QRadialGradient,
 )
 from PySide6.QtWidgets import QApplication, QDialog, QFrame, QWidget
@@ -28,8 +28,7 @@ try:
 except Exception:  # pragma: no cover - optional runtime fallback
     cv2 = None
 
-_WM_ENTERSIZEMOVE = 0x0231
-_WM_EXITSIZEMOVE = 0x0232
+_legacy_noise: QPixmap | None = None
 
 
 GLASS_STYLE_TEMPLATE = """
@@ -399,7 +398,9 @@ def _apply_win32_accent_blur(handle: int, enabled: bool, *, is_dark: bool) -> bo
 
         # GradientColor is 0xAABBGGRR; non-zero alpha activates Win10/11 Gaussian Acrylic blur.
         tint = 0x3824201E if is_dark else 0x22FCFBF9
-        for accent_state in (4, 3):  # 4 = ACCENT_ENABLE_ACRYLICBLURBEHIND, 3 = ACCENT_ENABLE_BLURBEHIND
+        # The legacy Acrylic path stalls the Win10 system move/resize loop.
+        states = (3,) if sys.getwindowsversion().build < 22000 else (4, 3)
+        for accent_state in states:
             policy = AccentPolicy(accent_state, 2, tint if accent_state == 4 else 0, 0)
             data = WindowCompositionAttribData(
                 19,
@@ -473,13 +474,11 @@ def apply_native_backdrop(widget, effect, *, dark: bool | None = None, themed_ca
 
 class GlassDialog(QDialog):
     _themed_caption = False
-    _pause_legacy_blur_during_move = False
 
     def __init__(self, parent=None, effect="liquid", accent_color=None, *, dark: bool | None = None):
         super().__init__(parent)
         self.effect = effect
         self.dark = dark
-        self._legacy_blur_paused = False
         self._accent_color = accent_color
         self.setObjectName("glassDialog")
         app = QApplication.instance()
@@ -493,48 +492,42 @@ class GlassDialog(QDialog):
 
     def paintEvent(self, event):
         painter = QPainter(self)
-        if self._legacy_blur_paused:
-            painter.fillRect(self.rect(), QColor("#202227" if _current_app_dark(self.dark) else "#e5e8ec"))
+        app = QApplication.instance()
+        legacy_frosted = (
+            os.name == "nt" and app is not None and app.platformName() != "offscreen"
+            and sys.getwindowsversion().build < 22000 and _is_frosted_effect(self.effect)
+        )
+        radius = self._glass_corner_radius()
+        if legacy_frosted:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            clip = QPainterPath()
+            clip.addRoundedRect(QRectF(self.rect()), radius, radius)
+            painter.fillPath(clip, QColor(32, 34, 39, 84) if _current_app_dark(self.dark) else QColor(245, 248, 252, 84))
         paint_glass(
             painter,
             self.rect(),
             self.effect,
-            radius=self._glass_corner_radius(),
+            radius=radius,
             dark=self.dark,
         )
+        if legacy_frosted:
+            global _legacy_noise
+            if _legacy_noise is None:
+                pixels = np.random.default_rng(0).integers(0, 256, (128, 128), dtype=np.uint8)
+                image = QImage(pixels.data, 128, 128, 128, QImage.Format.Format_Grayscale8)
+                _legacy_noise = QPixmap.fromImage(image.copy())
+            painter.setClipPath(clip)
+            painter.setOpacity(0.03)
+            painter.drawTiledPixmap(self.rect(), _legacy_noise)
         painter.end()
 
     def showEvent(self, event):
         super().showEvent(event)
-        self._legacy_blur_paused = False
         self._refresh_native_backdrop()
 
-    def nativeEvent(self, event_type, message):
-        if self._pause_legacy_blur_during_move and os.name == "nt" and event_type == b"windows_generic_MSG":
-            msg = wintypes.MSG.from_address(int(message))
-            if msg.message in (_WM_ENTERSIZEMOVE, _WM_EXITSIZEMOVE) and sys.getwindowsversion().build < 22000:
-                self._set_legacy_blur_paused(msg.message == _WM_ENTERSIZEMOVE, msg.hWnd)
-        return super().nativeEvent(event_type, message)
-
-    def _set_legacy_blur_paused(self, paused: bool, handle: int) -> None:
-        if paused == self._legacy_blur_paused:
-            return
-        if paused:
-            if not self.native_backdrop_enabled or not _is_frosted_effect(self.effect):
-                return
-            if not _apply_win32_accent_blur(handle, False, is_dark=_current_app_dark(self.dark)):
-                return
-        self._legacy_blur_paused = paused
-        if paused:
-            self.repaint()
-        else:
-            self._refresh_native_backdrop()
-            self.update()
-
     def _refresh_native_backdrop(self):
-        effect = "solid" if self._legacy_blur_paused else self.effect
         self.native_backdrop_enabled = apply_native_backdrop(
-            self, effect, dark=self.dark, themed_caption=self._themed_caption,
+            self, self.effect, dark=self.dark, themed_caption=self._themed_caption,
         )
 
 

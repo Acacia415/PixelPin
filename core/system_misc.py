@@ -19,7 +19,7 @@ from PySide6.QtWidgets import QApplication
 from core.system_integration import LocalSystemStateStore
 from utils.settings import data_directory
 
-APP_VERSION = "1.0.9"
+APP_VERSION = "1.0.10"
 
 APP_LANGUAGE_CHOICES: tuple[tuple[str, str], ...] = (
     ("跟随系统", "auto"),

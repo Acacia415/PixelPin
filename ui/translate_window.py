@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QHBoxLayout, QLabel, QPr
                                QPushButton, QScrollArea, QStackedWidget, QTextBrowser, QVBoxLayout)
 
 from core.translator import AsyncTranslateRunner, TARGET_LANGUAGES, LANGUAGE_NAMES
+from ui.capture_toolbar import capture_icon_button
 from ui.glass import GlassDialog
 from ui.translation_rendering import bilingual_html, render_translation_image
 
@@ -64,7 +65,7 @@ class TranslateWindow(GlassDialog):
         self.mode.setAccessibleName("译文显示方式")
         for widget in (self.engine, self.target, self.mode):
             controls.addWidget(widget)
-        self.retry_button = QPushButton("重新翻译")
+        self.retry_button = capture_icon_button("refresh", "重新翻译")
         self.retry_button.clicked.connect(self.start_translation)
         controls.addWidget(self.retry_button)
         root.addLayout(controls)
@@ -95,9 +96,9 @@ class TranslateWindow(GlassDialog):
         config.clicked.connect(self.settings_requested)
         footer.addWidget(config)
         footer.addStretch()
-        self.copy_button = QPushButton("复制译文")
+        self.copy_button = capture_icon_button("copy", "复制译文")
         self.copy_button.clicked.connect(self.copy_translation)
-        self.pin_button = QPushButton("转为桌面贴图")
+        self.pin_button = capture_icon_button("pin", "转为桌面贴图")
         self.pin_button.clicked.connect(self.pin_translation)
         footer.addWidget(self.copy_button)
         footer.addWidget(self.pin_button)

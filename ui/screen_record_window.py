@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QProgressBar,
-    QPushButton,
     QToolButton,
     QWidget,
 )
@@ -54,6 +53,7 @@ from core.screen_recorder import (
     recording_audio_endpoints,
     resolve_quick_recording_output_path,
 )
+from ui.capture_toolbar import capture_icon_button, set_capture_button_icon
 from ui.glass import apply_native_backdrop, paint_glass
 from utils.settings import Settings, data_directory
 
@@ -394,7 +394,6 @@ class ScreenRecordWindow(QWidget):
             "QMenu { background:#ffffff; border:1px solid #d4d8dd; }"
             "QPushButton { padding:4px 8px; border:1px solid #d4d8dd; border-radius:4px; background:#f8f9fa; }"
             "QPushButton:checked { background:#e6f0ff; border-color:#3388ff; color:#1d4ed8; }"
-            "QPushButton#PixRecordButton { color:#ffffff; background:#ef4444; border-color:#dc2626; font-weight:600; }"
         )
         row = QHBoxLayout(self)
         row.setContentsMargins(8, 6, 8, 6)
@@ -421,28 +420,28 @@ class ScreenRecordWindow(QWidget):
         self.format_combo.setCurrentIndex(max(0, self.format_combo.findData(self.engine.fmt)))
         row.addWidget(self.format_combo)
 
-        self.record_btn = QPushButton("开始录制", self)
+        self.record_btn = capture_icon_button("record_start", "开始录制", self)
         self.record_btn.setObjectName("PixRecordButton")
         row.addWidget(self.record_btn)
 
-        self.pause_btn = QPushButton("暂停", self)
+        self.pause_btn = capture_icon_button("pause", "暂停", self)
         self.pause_btn.setObjectName("PixRecordPauseButton")
         self.pause_btn.setEnabled(False)
         row.addWidget(self.pause_btn)
 
-        self.key_mouse_btn = QPushButton("键鼠显示", self)
+        self.key_mouse_btn = capture_icon_button("keyboard", "键鼠显示", self)
         self.key_mouse_btn.setObjectName("KeyboardMouseCtrlButton")
         self.key_mouse_btn.setCheckable(True)
         self.key_mouse_btn.setChecked(self.engine.show_key_mouse)
         row.addWidget(self.key_mouse_btn)
 
-        self.system_audio_btn = QPushButton("系统声音", self)
-        self.microphone_btn = QPushButton("麦克风", self)
+        self.system_audio_btn = capture_icon_button("speaker", "系统声音", self)
+        self.microphone_btn = capture_icon_button("mic", "麦克风", self)
         for button in (self.system_audio_btn, self.microphone_btn):
             button.setCheckable(True)
             row.addWidget(button)
 
-        self.camera_btn = QPushButton("摄像头", self)
+        self.camera_btn = capture_icon_button("record", "摄像头", self)
         self.camera_btn.setObjectName("CameraCtrlButton")
         self.camera_btn.setCheckable(True)
         row.addWidget(self.camera_btn)
@@ -456,7 +455,7 @@ class ScreenRecordWindow(QWidget):
         row.addWidget(self.camera_size_combo)
 
         self.options_button = QToolButton(self)
-        self.options_button.setText("录制选项")
+        set_capture_button_icon(self.options_button, "more", "录制选项")
         self.options_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         options = QMenu(self.options_button)
         self.options_button.setMenu(options)
@@ -489,12 +488,12 @@ class ScreenRecordWindow(QWidget):
             self._device_menus[loopback] = menu
         row.addWidget(self.options_button)
 
-        self.rerecord_btn = QPushButton("重录", self)
+        self.rerecord_btn = capture_icon_button("refresh", "重录", self)
         self.rerecord_btn.setObjectName("ReRecordButton")
         self.rerecord_btn.setEnabled(False)
         row.addWidget(self.rerecord_btn)
 
-        self.save_btn = QPushButton("保存录制", self)
+        self.save_btn = capture_icon_button("save", "保存录制", self)
         self.save_btn.setEnabled(False)
         row.addWidget(self.save_btn)
 
@@ -504,11 +503,11 @@ class ScreenRecordWindow(QWidget):
         self.encode_progress.hide()
         row.addWidget(self.encode_progress)
 
-        self.cancel_encode_btn = QPushButton("取消转码", self)
+        self.cancel_encode_btn = capture_icon_button("stop", "取消转码", self)
         self.cancel_encode_btn.hide()
         row.addWidget(self.cancel_encode_btn)
 
-        self.close_btn = QPushButton("关闭", self)
+        self.close_btn = capture_icon_button("cancel", "关闭", self)
         row.addWidget(self.close_btn)
 
         self.fps_combo.currentIndexChanged.connect(self._on_fps_changed)
@@ -580,7 +579,7 @@ class ScreenRecordWindow(QWidget):
     def _select_audio_device(self, endpoint: AudioEndpoint) -> None:
         self._audio_devices[endpoint.loopback] = endpoint
         button = self.system_audio_btn if endpoint.loopback else self.microphone_btn
-        button.setToolTip(endpoint.name)
+        button.setToolTip(f"{button.accessibleName()} · {endpoint.name}")
 
     def _sync_record_options(self):
         busy = self._closed or self._exporting or self._save_dialog_open
@@ -667,7 +666,7 @@ class ScreenRecordWindow(QWidget):
             return
         if self.countdown_seconds:
             self._countdown_deadline = self._clock() + self.countdown_seconds
-            self.record_btn.setText("取消倒计时")
+            set_capture_button_icon(self.record_btn, "cancel", "取消倒计时")
             self._sync_record_options()
             self._tick_countdown()
             self._countdown_timer.start()
@@ -687,7 +686,7 @@ class ScreenRecordWindow(QWidget):
         self._countdown_timer.stop()
         self._countdown_deadline = None
         self.border_overlay.set_countdown(0)
-        self.record_btn.setText("开始录制")
+        set_capture_button_icon(self.record_btn, "record_start", "开始录制")
         self._sync_record_options()
 
     def _begin_recording(self):
@@ -701,9 +700,9 @@ class ScreenRecordWindow(QWidget):
             )
         self.engine.start()
         self._sync_record_options()
-        self.record_btn.setText("停止录制")
+        set_capture_button_icon(self.record_btn, "stop", "停止录制")
         self.pause_btn.setEnabled(True)
-        self.pause_btn.setText("暂停")
+        set_capture_button_icon(self.pause_btn, "pause", "暂停")
         self.rerecord_btn.setEnabled(False)
         self.save_btn.setEnabled(False)
         self.border_overlay.set_recording_state(recording=True, paused=False)
@@ -716,11 +715,11 @@ class ScreenRecordWindow(QWidget):
             return
         if self.engine.is_paused:
             self.engine.resume()
-            self.pause_btn.setText("暂停")
+            set_capture_button_icon(self.pause_btn, "pause", "暂停")
             self.border_overlay.set_recording_state(recording=True, paused=False)
         else:
             self.engine.pause()
-            self.pause_btn.setText("继续")
+            set_capture_button_icon(self.pause_btn, "play", "继续")
             self.border_overlay.set_recording_state(recording=True, paused=True)
         self._refresh_time_label()
 
@@ -733,9 +732,9 @@ class ScreenRecordWindow(QWidget):
         self.engine.stop()
         self._sync_record_options()
         self._refresh_time_label()
-        self.record_btn.setText("开始录制")
+        set_capture_button_icon(self.record_btn, "record_start", "开始录制")
         self.pause_btn.setEnabled(False)
-        self.pause_btn.setText("暂停")
+        set_capture_button_icon(self.pause_btn, "pause", "暂停")
         self.border_overlay.set_recording_state(recording=False, paused=False)
         if self.engine.frame_count == 0:
             return None

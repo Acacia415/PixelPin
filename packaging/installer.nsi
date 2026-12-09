@@ -70,6 +70,9 @@ VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "MIT License"
 
 Var PortableTestMode
 Var DetectedAutorun
+Var UpdatePid
+
+!include "update_transaction.nsh"
 
 ; Check whether $R3 (settings.json path) contains `"run_after_boot": true` or `"run_after_boot":true`.
 ; Sets $DetectedAutorun = "1" when matched.
@@ -136,16 +139,49 @@ FunctionEnd
 Section "!${APP_NAME} 主程序 (必选)" SecCore
   SectionIn RO
 
-  ; Gracefully stop running PixelPin instance before overwriting binaries
-  ${If} $PortableTestMode == "0"
+  ${If} $UpdatePid > 0
+    ; Wait for the requesting instance to flush and close its files.
+    System::Call 'kernel32::OpenProcess(i 0x00100000, i 0, i $UpdatePid) p .r0 ?e'
+    Pop $1
+    ${If} $0 != 0
+      System::Call 'kernel32::WaitForSingleObject(p r0, i 120000) i .r1'
+      System::Call 'kernel32::CloseHandle(p r0)'
+      ${If} $1 != 0
+        SetErrorLevel 2
+        Abort
+      ${EndIf}
+    ${ElseIf} $1 != 87
+      SetErrorLevel 2
+      Abort
+    ${EndIf}
+    Call PrepareAppUpdate
+  ${ElseIf} $PortableTestMode == "0"
     nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
     Pop $0
     Pop $1
     Sleep 400
   ${EndIf}
 
+  ClearErrors
   SetOutPath "$INSTDIR"
-  File /r "${DIST_SOURCE_DIR}\*.*"
+  File "${DIST_SOURCE_DIR}\${APP_EXE}"
+  SetOutPath "$INSTDIR\_internal"
+  File /r "${DIST_SOURCE_DIR}\_internal\*.*"
+  ${If} $UpdatePrepared == 1
+    ${If} ${Errors}
+      Call RestoreAppUpdate
+      Abort
+    ${EndIf}
+    SetOutPath "$INSTDIR"
+    Call CheckUpdatedStartup
+    ${If} $2 != 1
+      Call RestoreAppUpdate
+      Abort
+    ${EndIf}
+    StrCpy $UpdatePrepared 0
+    RMDir /r "$UpdateBackup"
+    Delete "$INSTDIR\.pixelpin-update-failed"
+  ${EndIf}
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
@@ -174,6 +210,7 @@ SectionEnd
 
 Section "创建桌面快捷方式" SecDesktop
   ${If} $PortableTestMode == "0"
+  ${AndIf} $UpdatePid == 0
     CreateShortcut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "--tray" "$INSTDIR\${APP_EXE}" 0
   ${EndIf}
 SectionEnd
@@ -184,6 +221,9 @@ Section /o "开机自动启动" SecAutorun
 SectionEnd
 
 Section -SyncAutorun
+  ${If} $UpdatePid > 0
+    Return
+  ${EndIf}
   ${If} ${SectionIsSelected} ${SecAutorun}
     ${If} $PortableTestMode == "0"
       WriteRegStr HKCU "${RUN_KEY}" "${APP_NAME}" "$\"$INSTDIR\${APP_EXE}$\" --tray"
@@ -218,11 +258,21 @@ Function .onInit
   StrCpy $PortableTestMode "0"
   StrCpy $DetectedAutorun "0"
   ${GetParameters} $R0
+  StrCpy $UpdatePid "0"
+  StrCpy $UpdatePrepared "0"
+  ClearErrors
+  ${GetOptions} $R0 "/UPDATE=" $R1
+  ${IfNot} ${Errors}
+    IntOp $UpdatePid $R1 + 0
+  ${EndIf}
 
   ClearErrors
   ${GetOptions} $R0 "/PORTABLETEST" $R1
   ${IfNot} ${Errors}
     StrCpy $PortableTestMode "1"
+  ${EndIf}
+  ${If} $UpdatePid > 0
+    Return
   ${EndIf}
 
   ; Explicit CLI override (/AUTORUN=1 or /AUTORUN=0) takes highest precedence

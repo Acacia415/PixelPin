@@ -92,7 +92,7 @@ class _ActionItemRow(QFrame):
     drag_moved = Signal(object, QPoint)
     drag_finished = Signal(object)
 
-    def __init__(self, action: str, vis: int, idx: int, total: int, editor: "FunctionButtonsEditorDialog", parent: QWidget) -> None:
+    def __init__(self, action: str, editor: "FunctionButtonsEditorDialog", parent: QWidget) -> None:
         super().__init__(parent)
         self.action = action
         self._press_global: QPoint | None = None
@@ -123,7 +123,7 @@ class _ActionItemRow(QFrame):
         up_btn.setObjectName("BtnMoveUp")
         up_btn.setToolTip("上移")
         up_btn.setFixedWidth(28)
-        up_btn.setEnabled(idx > 0)
+        self.up_button = up_btn
         up_btn.clicked.connect(lambda _=False, a=action: editor.move_action(a, -1))
         row_layout.addWidget(up_btn)
 
@@ -131,7 +131,7 @@ class _ActionItemRow(QFrame):
         down_btn.setObjectName("BtnMoveDown")
         down_btn.setToolTip("下移")
         down_btn.setFixedWidth(28)
-        down_btn.setEnabled(idx < total - 1)
+        self.down_button = down_btn
         down_btn.clicked.connect(lambda _=False, a=action: editor.move_action(a, 1))
         row_layout.addWidget(down_btn)
 
@@ -141,12 +141,16 @@ class _ActionItemRow(QFrame):
         self.combo.setMaxVisibleItems(3)
         for label, code in FUNCTION_BUTTON_VISIBILITY_CHOICES:
             self.combo.addItem(label, code)
-        with QSignalBlocker(self.combo):
-            self.combo.setCurrentIndex(max(0, self.combo.findData(vis)))
         self.combo.currentIndexChanged.connect(
             lambda _i=0, cb=self.combo, a=action: editor.set_action_visibility(a, int(cb.currentData()))
         )
         row_layout.addWidget(self.combo)
+
+    def sync_entry(self, visibility: int, index: int, total: int) -> None:
+        with QSignalBlocker(self.combo):
+            self.combo.setCurrentIndex(self.combo.findData(visibility))
+        self.up_button.setEnabled(index > 0)
+        self.down_button.setEnabled(index < total - 1)
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
@@ -206,9 +210,6 @@ class FunctionButtonsEditorDialog(GlassDialog):
         self._dragged_row: _ActionItemRow | None = None
         self._drag_origin_index: int = -1
         self._drag_placeholder_index: int = -1
-        self._drag_placeholder: QWidget | None = None
-        self._drag_floating_label: QLabel | None = None
-        self._drag_grab_offset = QPoint(10, 14)
 
         root = QVBoxLayout(self)
         root.setContentsMargins(16, 16, 16, 14)
@@ -255,7 +256,14 @@ class FunctionButtonsEditorDialog(GlassDialog):
         footer_layout.addWidget(self.close_button)
         root.addWidget(footer)
 
-        self._rebuild_rows()
+        for action, _ in self._entries:
+            row = _ActionItemRow(action, self, self._rows_host)
+            row.drag_started.connect(self._on_row_drag_started)
+            row.drag_moved.connect(self._on_row_drag_moved)
+            row.drag_finished.connect(self._on_row_drag_finished)
+            self._row_widgets.append(row)
+            self._rows_layout.addWidget(row)
+        self._sync_rows()
 
     def value(self) -> str:
         return format_capture_function_buttons(self._entries)
@@ -273,7 +281,7 @@ class FunctionButtonsEditorDialog(GlassDialog):
         parsed = list(parse_capture_function_buttons(raw))
         if parsed != self._entries:
             self._entries = parsed
-            self._rebuild_rows()
+            self._sync_rows()
 
     def drag_move_action(self, action: str, target_index: int) -> bool:
         """Move `action` directly to `target_index` (matching `0x1401e47c0` `FUN_1401e5880`)."""
@@ -285,7 +293,7 @@ class FunctionButtonsEditorDialog(GlassDialog):
             return False
         item = self._entries.pop(idx)
         self._entries.insert(clamped, item)
-        self._rebuild_rows()
+        self._sync_rows()
         self._rows_view.ensureWidgetVisible(self._row_widgets[clamped])
         self.buttons_changed.emit(self.value())
         return True
@@ -317,24 +325,17 @@ class FunctionButtonsEditorDialog(GlassDialog):
         default_entries = list(parse_capture_function_buttons(DEFAULT_CAPTURE_FUNCTION_BUTTONS))
         if self._entries != default_entries:
             self._entries = default_entries
-            self._rebuild_rows()
+            self._sync_rows()
             self.buttons_changed.emit(self.value())
 
     def _cleanup_drag_visuals(self) -> None:
-        if self._drag_floating_label is not None:
-            self._drag_floating_label.hide()
-            self._drag_floating_label.deleteLater()
-            self._drag_floating_label = None
-        if self._drag_placeholder is not None:
-            self._rows_layout.removeWidget(self._drag_placeholder)
-            self._drag_placeholder.hide()
-            self._drag_placeholder.deleteLater()
-            self._drag_placeholder = None
+        if self._dragged_row is not None:
+            self._dragged_row.setStyleSheet("")
         self._dragged_row = None
         self._drag_origin_index = -1
         self._drag_placeholder_index = -1
 
-    def _on_row_drag_started(self, row: _ActionItemRow, global_pos: QPoint) -> None:
+    def _on_row_drag_started(self, row: _ActionItemRow, _global_pos: QPoint) -> None:
         if row not in self._row_widgets:
             return
         self._cleanup_drag_visuals()
@@ -342,31 +343,12 @@ class FunctionButtonsEditorDialog(GlassDialog):
         self._dragged_row = row
         self._drag_origin_index = idx
         self._drag_placeholder_index = idx
-        self._drag_grab_offset = row.mapFromGlobal(global_pos)
-
-        snap = row.grab()
-        floating = QLabel(None, Qt.WindowType.ToolTip | Qt.WindowType.FramelessWindowHint)
-        floating.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        floating.setPixmap(snap)
-        floating.setWindowOpacity(0.9)
-        floating.move(global_pos - self._drag_grab_offset)
-        floating.show()
-        self._drag_floating_label = floating
-
-        placeholder = QWidget(self._rows_host)
-        placeholder.setObjectName("DragPlaceholder")
-        placeholder.setFixedHeight(max(28, row.height()))
-        placeholder.setStyleSheet(DRAG_PLACEHOLDER_STYLESHEET)
-        self._drag_placeholder = placeholder
-
-        row.hide()
-        self._rows_layout.insertWidget(idx, placeholder)
+        # Keep the mouse-grabbing handle visible while the row moves in the layout.
+        row.setStyleSheet(f"QFrame#{row.objectName()} {{ {DRAG_PLACEHOLDER_STYLESHEET} }}")
 
     def _on_row_drag_moved(self, row: _ActionItemRow, global_pos: QPoint) -> None:
-        if row is not self._dragged_row or self._drag_placeholder is None:
+        if row is not self._dragged_row:
             return
-        if self._drag_floating_label is not None:
-            self._drag_floating_label.move(global_pos - self._drag_grab_offset)
 
         local_y = self._rows_host.mapFromGlobal(global_pos).y()
         other_rows = [w for w in self._row_widgets if w is not row]
@@ -379,16 +361,9 @@ class FunctionButtonsEditorDialog(GlassDialog):
 
         if insert_idx != self._drag_placeholder_index:
             self._drag_placeholder_index = insert_idx
-            while self._rows_layout.count():
-                self._rows_layout.takeAt(0)
-            pos = 0
-            for w in other_rows:
-                if pos == insert_idx:
-                    self._rows_layout.addWidget(self._drag_placeholder)
-                self._rows_layout.addWidget(w)
-                pos += 1
-            if insert_idx >= len(other_rows):
-                self._rows_layout.addWidget(self._drag_placeholder)
+            self._rows_layout.removeWidget(row)
+            self._rows_layout.insertWidget(insert_idx, row)
+            self._rows_layout.activate()
 
     def _on_row_drag_finished(self, row: _ActionItemRow) -> None:
         if row is not self._dragged_row:
@@ -396,49 +371,34 @@ class FunctionButtonsEditorDialog(GlassDialog):
         target_idx = self._drag_placeholder_index
         origin_idx = self._drag_origin_index
         action = row.action
-        row.show()
-        self._cleanup_drag_visuals()
         if target_idx >= 0 and target_idx != origin_idx:
             self.drag_move_action(action, target_idx)
         else:
-            self._rebuild_rows()
+            self._sync_rows()
 
     def closeEvent(self, event) -> None:
-        self._cleanup_drag_visuals()
+        self._sync_rows()
         super().closeEvent(event)
 
-    @staticmethod
-    def _clear_layout(layout) -> None:
-        while layout.count():
-            item = layout.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.hide()
-                widget.deleteLater()
-
-    def _rebuild_rows(self) -> None:
+    def _sync_rows(self) -> None:
         self._cleanup_drag_visuals()
-        self._row_widgets.clear()
-        self._clear_layout(self._rows_layout)
+        rows = {row.action: row for row in self._row_widgets}
+        self._row_widgets = [rows[action] for action, _ in self._entries]
         total = len(self._entries)
-        for idx, (action, vis) in enumerate(self._entries):
-            row = _ActionItemRow(action, vis, idx, total, self, self._rows_host)
-            row.drag_started.connect(self._on_row_drag_started)
-            row.drag_moved.connect(self._on_row_drag_moved)
-            row.drag_finished.connect(self._on_row_drag_finished)
-            self._row_widgets.append(row)
-            self._rows_layout.addWidget(row)
-
+        for idx, (row, (_, vis)) in enumerate(zip(self._row_widgets, self._entries)):
+            if self._rows_layout.indexOf(row) != idx:
+                self._rows_layout.removeWidget(row)
+                self._rows_layout.insertWidget(idx, row)
+            row.sync_entry(vis, idx, total)
         self.restore_button.setEnabled(self.value() != DEFAULT_CAPTURE_FUNCTION_BUTTONS)
-        minimum_row_width = max(row.minimumSizeHint().width() for row in self._row_widgets)
-        self._rows_view.setMinimumWidth(
-            minimum_row_width + self._rows_view.verticalScrollBar().sizeHint().width()
-        )
-        screen = self.screen()
-        if screen is not None:
-            height = max(100, screen.availableGeometry().height() - 150)
-            self._rows_view.setFixedHeight(min(height, self._rows_layout.sizeHint().height()))
-        self.adjustSize()
+        width = max(row.minimumSizeHint().width() for row in self._row_widgets)
+        width += self._rows_view.verticalScrollBar().sizeHint().width()
+        height_limit = max(100, self.screen().availableGeometry().height() - 150)
+        height = min(height_limit, self._rows_layout.sizeHint().height())
+        if (width, height) != (self._rows_view.minimumWidth(), self._rows_view.minimumHeight()):
+            self._rows_view.setMinimumWidth(width)
+            self._rows_view.setFixedHeight(height)
+            self.adjustSize()
 
 
 class FunctionButtonsConfigButton(QWidget):

@@ -6,7 +6,6 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import ctypes
-from ctypes import wintypes
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -14,7 +13,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from shiboken6 import isValid
-from PySide6.QtCore import QByteArray, QEvent, QRect, Qt
+from PySide6.QtCore import QEvent, QRect, Qt
 from PySide6.QtGui import QColor, QImage, QPainter, QPalette
 from PySide6.QtWidgets import QApplication, QDialog
 
@@ -235,37 +234,34 @@ class AppearanceThemeModeTests(unittest.TestCase):
                     packed = (x & 0xFFFF) | ((y & 0xFFFF) << 16)
                     self.assertEqual(client_resize_hit(SimpleNamespace(hWnd=1, lParam=packed), 6), expected)
 
-    def test_settings_pauses_and_restores_win10_legacy_glass_through_native_drag(self):
+    def test_win10_requests_only_legacy_blur_even_if_the_call_fails(self):
+        for build, outcome, states in (
+            (19045, True, [3]), (19045, False, [3]), (22631, False, [4, 3]),
+        ):
+            with self.subTest(build=build, outcome=outcome):
+                recorded = []
+
+                def set_attribute(_handle, pointer):
+                    policy = pointer._obj
+                    recorded.append(ctypes.c_int.from_address(policy.pvData).value)
+                    return int(outcome)
+
+                user32 = SimpleNamespace(SetWindowCompositionAttribute=Mock(side_effect=set_attribute))
+                with (
+                    patch("ui.glass.sys.getwindowsversion", return_value=SimpleNamespace(build=build), create=True),
+                    patch("ctypes.WinDLL", return_value=user32, create=True),
+                ):
+                    self.assertEqual(glass._apply_win32_accent_blur(1, True, is_dark=False), outcome)
+                self.assertEqual(recorded, states)
+
+    def test_unrelated_settings_do_not_reapply_the_native_material(self):
         dialog = SettingsDialog(Settings(theme_mode=0, glass_effect="liquid"))
         self.widgets.append(dialog)
-        dialog.native_backdrop_enabled = True
-        message = wintypes.MSG(hWnd=1, message=0x0231)
-        native_type = QByteArray(b"windows_generic_MSG")
-        address = ctypes.addressof(message)
-        with (
-            patch("ui.glass.os.name", "nt"),
-            patch("ui.glass.sys.getwindowsversion", return_value=SimpleNamespace(build=19045), create=True),
-            patch.object(QDialog, "nativeEvent", return_value=(False, 0)),
-            patch.object(glass, "_apply_win32_accent_blur", return_value=True) as accent,
-            patch.object(glass, "apply_native_backdrop", return_value=True) as backdrop,
-        ):
-            self.assertEqual(dialog.nativeEvent(native_type, address), (False, 0))
-            dialog.nativeEvent(native_type, address)
-            self.assertTrue(dialog._legacy_blur_paused)
-            self.assertEqual(dialog.effect, "liquid")
-            accent.assert_called_once_with(1, False, is_dark=False)
+        dialog.show()
+        with patch.object(dialog, "_refresh_native_backdrop") as backdrop:
+            dialog.extra_controls["quick_set_mark_rect"].setCurrentIndex(0)
+            self.assertEqual(dialog._applied.quick_set_mark_rect, 0)
             backdrop.assert_not_called()
-
-            message.message = 0x0232
-            dialog.nativeEvent(native_type, address)
-            self.assertFalse(dialog._legacy_blur_paused)
-            backdrop.assert_called_once_with(dialog, "liquid", dark=False, themed_caption=True)
-
-            message.message = 0x0231
-            dialog.effect = "solid"
-            dialog.nativeEvent(native_type, address)
-            self.assertFalse(dialog._legacy_blur_paused)
-            self.assertEqual(accent.call_count, 1)
 
 
 if __name__ == "__main__":

@@ -36,6 +36,7 @@ from core.builtin_shortcuts import builtin_shortcut_key, match_builtin_shortcut
 from core.color_picker_state import configure_qt_color_storage
 from core.image_edit import StripDeleteMode, StripEditHistory, apply_strip_delete, flip_image, pad_image, rotate_image_90
 from core.image_resize import ImageResizeState, resize_image, validate_edit_size
+from ui.capture_toolbar import capture_icon_button
 from ui.color_picker import ModernColorDialog, color_icon
 from ui.glass import GLASS_STYLE, GlassDialog
 from utils.settings import Settings
@@ -505,11 +506,11 @@ class ImageEditWindow(GlassDialog):
         t_row.addWidget(title_lbl)
         t_row.addSpacing(12)
 
-        self.horiz_btn = QPushButton("横向条带裁切")
+        self.horiz_btn = capture_icon_button("crop_horizontal", "横向条带裁切")
         self.horiz_btn.setCheckable(True)
         self.horiz_btn.setChecked(True)
         self.horiz_btn.setToolTip("拖拽框选一段水平区域，抽掉中间横条并上下无缝拼合")
-        self.vert_btn = QPushButton("纵向条带裁切")
+        self.vert_btn = capture_icon_button("crop_vertical", "纵向条带裁切")
         self.vert_btn.setCheckable(True)
         self.vert_btn.setToolTip("拖拽框选一段垂直区域，抽掉中间纵条并左右无缝拼合")
         self.mode_group = QButtonGroup(self)
@@ -519,20 +520,20 @@ class ImageEditWindow(GlassDialog):
         t_row.addWidget(self.horiz_btn)
         t_row.addWidget(self.vert_btn)
 
-        self.undo_btn = QPushButton("撤销")
+        self.undo_btn = capture_icon_button("undo", "撤销")
         self.undo_btn.setToolTip("撤销上一次图像编辑 (Ctrl+Z)")
         self.undo_btn.clicked.connect(self.undo)
-        self.redo_btn = QPushButton("重做")
+        self.redo_btn = capture_icon_button("redo", "重做")
         self.redo_btn.setToolTip("重做图像编辑 (Ctrl+Y)")
         self.redo_btn.clicked.connect(self.redo)
-        self.reset_btn = QPushButton("还原原图")
+        self.reset_btn = capture_icon_button("refresh", "还原原图")
         self.reset_btn.clicked.connect(self.reset_image)
         t_row.addWidget(self.undo_btn)
         t_row.addWidget(self.redo_btn)
         t_row.addWidget(self.reset_btn)
         t_row.addStretch()
 
-        self.topmost_btn = QPushButton("置顶")
+        self.topmost_btn = capture_icon_button("pin", "置顶")
         self.topmost_btn.setCheckable(True)
         self.topmost_btn.setChecked(True)
         self.topmost_btn.toggled.connect(self.set_topmost)
@@ -566,7 +567,7 @@ class ImageEditWindow(GlassDialog):
             ("flip_vertical", "垂直翻转", lambda: self.flip_current(horizontal=False)),
             ("padding", "扩边", self._open_padding),
         ):
-            button = QPushButton(label)
+            button = capture_icon_button("refresh" if key == "rotate_cw" else key, label)
             button.clicked.connect(callback)
             self.transform_buttons[key] = button
             tools.addWidget(button)

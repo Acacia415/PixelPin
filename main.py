@@ -144,12 +144,15 @@ from core.system_integration import (
     is_current_process_admin,
 )
 from core.system_misc import (
+    APP_VERSION,
     LocalCrashDiagnosticsRecorder,
     LocalUpdateCoordinator,
     apply_qt_application_language,
     localized_context_menu_title,
     localized_tray_strings,
 )
+from core.update_health import acknowledge_update, rolled_back_version
+from ui.release_updates import ReleaseUpdates
 from core.tray_actions import HISTORY_TRAY_COMMANDS, TrayAction
 from core.translator import shutdown_translation_workers, translation_workers_running
 from core.ocr_runner import shutdown_ocr_workers, ocr_workers_running
@@ -222,6 +225,16 @@ class Controller(QObject):
             state_store=self.system_state,
         )
         self.update_coordinator.on_upgrade_type_changed(settings.upgrade_type)
+        self.release_updates = ReleaseUpdates(
+            self, self.update_coordinator.manifest_path.parent,
+            self.system_state.get_skip_upgrade_version,
+            lambda: not (self.session or self.long_shot_session or self.record_session or self.busy or self.exit_pending),
+            self.system_state.set_skip_upgrade_version,
+        )
+        self.release_updates.status.connect(self._show_update_status)
+        self.release_updates.available.connect(self._show_update_available)
+        self.release_updates.install_started.connect(self.request_quit)
+        self.release_updates.configure(settings.upgrade_mode, settings.upgrade_type)
         self.crash_recorder = LocalCrashDiagnosticsRecorder(
             archive_root,
             enabled=settings.upload_crash_information,
@@ -411,8 +424,10 @@ class Controller(QObject):
         if archive_root is not None:
             self._load_pin_archive(archive_root)
         self._sync_system_integration()
-        if self.settings.upgrade_mode != 0:
+        if self.settings.upgrade_mode != 0 and self.update_coordinator.manifest_path.is_file():
             self.update_coordinator.check_for_updates(self.settings.upgrade_type)
+        elif self.settings.upgrade_mode != 0:
+            QTimer.singleShot(900, self.release_updates.check_automatically)
         self._pin_ipc_queue = PinFileIpcQueue(archive_root)
         self._pin_ipc_timer = QTimer(self)
         self._pin_ipc_timer.setInterval(250)
@@ -2295,11 +2310,23 @@ class Controller(QObject):
             log.warning("Failed to synchronize system integration: %s", exc)
 
     def check_for_updates(self):
+        if self.app.platformName() != "offscreen" and not self.update_coordinator.manifest_path.is_file():
+            self.release_updates.check()
+            return None
         result = self.update_coordinator.check_for_updates(self.settings.upgrade_type)
-        if self.settings_dialog is not None:
-            self.settings_dialog.upgrade_config.set_new_version_available(result.has_update)
-            self.settings_dialog.show_status(result.message)
+        self._show_update_available(result.has_update)
+        self._show_update_status(result.message)
         return result
+
+    def _show_update_status(self, message):
+        if self.settings_dialog is not None:
+            self.settings_dialog.show_status(message)
+        else:
+            self.notify(message)
+
+    def _show_update_available(self, available):
+        if self.settings_dialog is not None:
+            self.settings_dialog.upgrade_config.set_new_version_available(available)
 
     def record_unhandled_exception(self, exc_type, exc_value, exc_tb):
         return self.crash_recorder.record_exception(
@@ -2350,6 +2377,8 @@ class Controller(QObject):
                 dialog.upgrade_config.set_new_version_available(
                     self.update_coordinator.last_result.has_update
                 )
+            elif self.release_updates.has_update:
+                dialog.upgrade_config.set_new_version_available(True)
             dialog.finished.connect(lambda _: self.settings_dialog_closed(dialog))
             self.settings_dialog = dialog
         if isinstance(category, str) and category:
@@ -2469,6 +2498,8 @@ class Controller(QObject):
             self.update_coordinator.on_upgrade_type_changed(settings.upgrade_type)
             if self.settings_dialog is not None:
                 self.settings_dialog.upgrade_config.set_new_version_available(False)
+        if (previous.upgrade_type, previous.upgrade_mode) != (settings.upgrade_type, settings.upgrade_mode):
+            self.release_updates.configure(settings.upgrade_mode, settings.upgrade_type)
         if previous.upload_crash_information != settings.upload_crash_information:
             self.crash_recorder.enabled = bool(settings.upload_crash_information)
         if (
@@ -2618,6 +2649,7 @@ class Controller(QObject):
         if self._shut_down:
             return
         self._shut_down = True
+        self.release_updates.shutdown()
         if hasattr(self, "_pin_ipc_timer"):
             self._pin_ipc_timer.stop()
         self._last_capture_frames = []
@@ -2679,6 +2711,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="PixelPin Phase 2 Windows prototype")
     parser.add_argument("--tray", action="store_true", help="只显示系统托盘")
     parser.add_argument("--diagnose", action="store_true", help="输出当前显示器坐标信息后退出")
+    parser.add_argument("--update-health", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--pin-file", action="append", default=[], help="将本地文件贴图到桌面")
     args = parser.parse_args(argv)
     if os.name != "nt":
@@ -2737,6 +2770,16 @@ def main(argv=None):
             controller.open_settings()
         if settings_error:
             controller.notify(f"配置读取失败，暂用默认设置：{settings_error}", True)
+        if args.update_health and not settings_error:
+            def mark_healthy():
+                try:
+                    acknowledge_update(APP_VERSION)
+                except (OSError, ValueError):
+                    log.exception("Could not confirm startup to the installer")
+
+            QTimer.singleShot(1000, mark_healthy)
+        elif not args.update_health and (failed_version := rolled_back_version()):
+            controller.notify(f"v{failed_version} 启动未通过检查，已恢复上一版本。", True)
         log.info("Application started; displays=%s", [asdict(m) for m in screen_mappings(app)])
         result = app.exec()
         lock.unlock()

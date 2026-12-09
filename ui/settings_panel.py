@@ -98,7 +98,6 @@ BASE_BINDINGS={
 
 class SettingsDialog(GlassDialog):
     _themed_caption = True
-    _pause_legacy_blur_during_move = True
     settings_changed = Signal(object)
     restart_as_admin_requested = Signal()
     check_updates_requested = Signal()
@@ -963,13 +962,14 @@ class SettingsDialog(GlassDialog):
                     nav_item = self.navigation.item(idx)
                     if nav_item is not None:
                         nav_item.setIcon(navigation_icon(nav_item.text(), candidate.theme_color, dark=new_dark))
-            for group in self.findChildren(GlassCard):
-                group.effect = self.effect
-                group.dark = self.dark
-                group.update()
-            if self.isVisible():
-                self._refresh_native_backdrop()
-            self.update()
+            if candidate.glass_effect != prev_effect or dark_changed:
+                for group in self.findChildren(GlassCard):
+                    group.effect = self.effect
+                    group.dark = self.dark
+                    group.update()
+                if self.isVisible():
+                    self._refresh_native_backdrop()
+                self.update()
             self.show_status("")
             self.settings_changed.emit(candidate)
         return True

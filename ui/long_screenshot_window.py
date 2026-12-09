@@ -22,7 +22,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QLabel,
-    QPushButton,
     QSlider,
     QVBoxLayout,
     QWidget,
@@ -43,6 +42,7 @@ from core.long_screenshot import (
     compute_auto_scroll_step,
     is_shift_key_down,
 )
+from ui.capture_toolbar import capture_icon_button, set_capture_button_icon
 from ui.glass import paint_glass
 from ui.settings_layout import SettingsCheckBox
 from utils.settings import Settings
@@ -370,21 +370,21 @@ class LongScreenshotControlBar(QWidget):
         self.direction_combo.setCurrentIndex(self.direction_combo.findData(int(init_dir)))
         row.addWidget(self.direction_combo)
 
-        self.auto_scroll_btn = QPushButton("自动滚动", self)
+        self.auto_scroll_btn = capture_icon_button("long_shot", "自动滚动", self)
         self.auto_scroll_btn.setCheckable(True)
         row.addWidget(self.auto_scroll_btn)
 
-        self.manual_frame_btn = QPushButton("手动拍帧", self)
+        self.manual_frame_btn = capture_icon_button("camera", "手动拍帧", self)
         self.manual_frame_btn.setToolTip("暂停自动取帧，采集当前选区")
-        self.undo_frame_btn = QPushButton("撤回上一帧", self)
+        self.undo_frame_btn = capture_icon_button("undo", "撤回上一帧", self)
         self.undo_frame_btn.setEnabled(False)
         row.addWidget(self.manual_frame_btn)
         row.addWidget(self.undo_frame_btn)
 
-        self.crop_btn = QPushButton("裁剪", self)
+        self.crop_btn = capture_icon_button("crop", "裁剪", self)
         row.addWidget(self.crop_btn)
 
-        self.start_stop_btn = QPushButton("开始", self)
+        self.start_stop_btn = capture_icon_button("play", "开始", self)
         self.start_stop_btn.setObjectName("StartStopButton")
         show_start_stop = init_action in (
             int(LongShotInitAction.DO_NOT_START_AUTO),
@@ -393,13 +393,13 @@ class LongScreenshotControlBar(QWidget):
         self.start_stop_btn.setVisible(show_start_stop)
         row.addWidget(self.start_stop_btn)
 
-        self.edit_btn = QPushButton("编辑", self)
-        self.ocr_btn = QPushButton("识字复制", self)
-        self.pin_btn = QPushButton("贴图", self)
-        self.save_btn = QPushButton("保存", self)
-        self.quick_save_btn = QPushButton("快速保存", self)
-        self.close_btn = QPushButton("关闭", self)
-        self.copy_btn = QPushButton("复制并关闭", self)
+        self.edit_btn = capture_icon_button("image_edit", "编辑", self)
+        self.ocr_btn = capture_icon_button("ocr", "识字复制", self)
+        self.pin_btn = capture_icon_button("pin", "贴图", self)
+        self.save_btn = capture_icon_button("save", "保存", self)
+        self.quick_save_btn = capture_icon_button("quick_save", "快速保存", self)
+        self.close_btn = capture_icon_button("cancel", "关闭", self)
+        self.copy_btn = capture_icon_button("copy", "复制并关闭", self)
 
         self._terminal_buttons = (
             self.edit_btn,
@@ -469,7 +469,7 @@ class LongScreenshotControlBar(QWidget):
         if self._closed:
             return
         self._capturing = True
-        self.start_stop_btn.setText("停止")
+        set_capture_button_icon(self.start_stop_btn, "stop", "停止")
         with self._stitch_lock:
             has_img = self.stitcher.has_image
         if not has_img and not self._use_async_worker:
@@ -481,7 +481,7 @@ class LongScreenshotControlBar(QWidget):
     def stop_capture_loop(self) -> None:
         self._capturing = False
         self._timer.stop()
-        self.start_stop_btn.setText("开始")
+        set_capture_button_icon(self.start_stop_btn, "play", "开始")
 
     def set_auto_scroll(self, enabled: bool) -> None:
         self._auto_scroll = bool(enabled)

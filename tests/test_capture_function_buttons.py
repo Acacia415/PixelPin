@@ -194,10 +194,12 @@ class CaptureFunctionButtonsTests(unittest.TestCase):
         editor: FunctionButtonsEditorDialog = cfg_btn.open_editor()
         self.widgets.append(editor)
         self.assertFalse(editor.restore_button.isEnabled())
+        original_rows = {row.action: row for row in editor._row_widgets}
 
         # Move 'ocr' to top and switch it to Always Show (0)
         self.assertTrue(editor.move_action("ocr", -len(editor.entries())))
         self.assertEqual(editor.entries()[0][0], "ocr")
+        self.assertIs(editor._row_widgets[0], original_rows["ocr"])
         ocr_row = editor.findChild(QWidget, "ActionItemWidget_ocr")
         ocr_combo = ocr_row.findChild(QComboBox, "VisibilityCombo")
         ocr_combo.setCurrentIndex(ocr_combo.findData(int(FunctionButtonVisibility.ALWAYS_SHOW)))
