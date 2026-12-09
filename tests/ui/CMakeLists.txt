@@ -1,0 +1,39 @@
+add_executable(test_ui_foundation_and_desktop
+    test_ui_foundation_and_desktop.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_foundation_and_desktop PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_foundation_and_desktop PRIVATE
+    pixelpin_ui_foundation
+    pixelpin_ui_desktop
+    pixelpin_fakes
+    Qt6::Test
+)
+add_test(NAME UiFoundationAndDesktopSuite COMMAND test_ui_foundation_and_desktop)
+set_tests_properties(UiFoundationAndDesktopSuite PROPERTIES
+    LABELS "ui;m1"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+add_executable(test_ui_overlay_m1
+    test_ui_overlay_m1.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_overlay_m1 PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_overlay_m1 PRIVATE
+    pixelpin_ui_overlay
+    pixelpin_ui_foundation
+    pixelpin_fakes
+    Qt6::Test
+)
+add_test(NAME UiOverlayM1Suite COMMAND test_ui_overlay_m1)
+set_tests_properties(UiOverlayM1Suite PROPERTIES
+    LABELS "ui;m1"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)

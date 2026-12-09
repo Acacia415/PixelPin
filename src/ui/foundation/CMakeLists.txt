@@ -1,0 +1,34 @@
+add_library(pixelpin_ui_foundation STATIC
+    theme_manager.hpp
+    theme_manager.cpp
+    dwm_glass_helper.hpp
+    dwm_glass_helper.cpp
+    color_picker_controls.hpp
+    color_picker_controls.cpp
+    modern_color_picker.hpp
+    modern_color_picker.cpp
+    foundation_icons.qrc
+)
+
+set_target_properties(pixelpin_ui_foundation PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+    AUTOUIC ON
+)
+
+target_include_directories(pixelpin_ui_foundation PUBLIC
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_link_libraries(pixelpin_ui_foundation PUBLIC
+    pixelpin_contracts
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Svg
+)
+
+if(WIN32)
+    target_link_libraries(pixelpin_ui_foundation PRIVATE advapi32 dwmapi user32)
+endif()
