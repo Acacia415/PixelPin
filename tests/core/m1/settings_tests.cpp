@@ -1,0 +1,231 @@
+#include <gtest/gtest.h>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QTemporaryDir>
+
+#include "pixelpin/contracts/core_factories.hpp"
+
+namespace {
+
+using namespace pixelpin;
+using Path = std::filesystem::path;
+
+Path pathFromQt(const QString& path) {
+#ifdef _WIN32
+    return Path(path.toStdWString());
+#else
+    return Path(path.toStdString());
+#endif
+}
+
+QByteArray readFile(const QString& name) {
+    QFile file(name);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return file.readAll();
+}
+
+class SettingsTest : public testing::Test {
+protected:
+    void SetUp() override {
+        ASSERT_TRUE(dir_.isValid());
+        qputenv("PIXELPIN_DATA_DIR", dir_.path().toUtf8());
+        settings_ = core::createSettingsStore();
+    }
+
+    void TearDown() override {
+        if (previous_.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+        else qputenv("PIXELPIN_DATA_DIR", previous_);
+    }
+
+    Path path(const QString& name) const { return pathFromQt(dir_.filePath(name)); }
+
+    void writeFile(const QString& name, const QByteArray& bytes) {
+        QFile file(dir_.filePath(name));
+        ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+        ASSERT_EQ(file.write(bytes), bytes.size());
+    }
+
+    QByteArray contents(const QString& name) const { return readFile(dir_.filePath(name)); }
+
+    const QByteArray previous_ = qgetenv("PIXELPIN_DATA_DIR");
+    QTemporaryDir dir_{QDir(QDir::tempPath()).filePath("pixelpin-m1-XXXXXX")};
+    std::unique_ptr<contracts::ISettingsStore> settings_;
+};
+
+TEST_F(SettingsTest, DefaultSnapshotMatchesAll231PythonFields) {
+    ASSERT_TRUE(settings_->load().ok);
+    EXPECT_EQ(settings_->current(), settings_->defaults());
+    const auto saved = settings_->save(settings_->defaults());
+    ASSERT_TRUE(saved.ok) << saved.errorMessage;
+    EXPECT_TRUE(saved.warnings.empty());
+    const auto actual = QJsonDocument::fromJson(contents("settings.json")).object();
+    const auto expected = QJsonDocument::fromJson(readFile(PIXELPIN_DEFAULTS_FILE)).object();
+    ASSERT_EQ(expected.size(), 231);
+    EXPECT_EQ(actual, expected);
+}
+
+TEST_F(SettingsTest, MigratesLegacyBooleanAndKeepsUnrecognizedSettings) {
+    writeFile("settings.json", R"({"element_detection":true,"save_quality":123,"run_after_boot":true,
+        "theme_font":"Microsoft YaHei UI","later":{"value":7},"pin_default_opacity":"invalid"})");
+    const auto loaded = settings_->load();
+    ASSERT_TRUE(loaded.ok);
+    EXPECT_EQ(loaded.warnings.size(), 2u);
+    auto data = settings_->current();
+    EXPECT_EQ(data.element_detection, 2);
+    EXPECT_EQ(data.save_quality, 100);
+    EXPECT_TRUE(data.run_after_boot);
+    EXPECT_EQ(data.pin_default_opacity, 100);
+    data.save_quality = 0;
+    EXPECT_TRUE(settings_->save(data).ok);
+    const auto saved = QJsonDocument::fromJson(contents("settings.json")).object();
+    EXPECT_EQ(saved.value("later").toObject().value("value").toInt(), 7);
+    EXPECT_EQ(saved.value("save_quality").toInt(-1), 0);
+    EXPECT_EQ(QDir(dir_.path()).entryList(QDir::Files | QDir::Hidden).size(), 1);
+}
+
+TEST_F(SettingsTest, ImportRestoresDefaultsAndProtectsLocalValues) {
+    auto data = settings_->defaults();
+    data.theme_mode = 1;
+    data.save_quality = 80;
+    data.run_after_boot = true;
+    data.capture_directory = path("captures").string();
+    data.ai_api_key = "local-secret";
+    ASSERT_TRUE(settings_->save(data).ok);
+    writeFile("old.pixconf", R"({
+        "Appearance.ThemeMode":{"t":10},
+        "Appearance.Theme Color":{"t":10,"v":"4279312947"},
+        "Appearance.ThemeFont":{"v":"Arial"},
+        "Appearance.ThemeFont#s.win":{"v":"Segoe UI"},
+        "Appearance.ThemeFont#s.mac":{"v":"Ignored"},
+        "capture_directory":{"v":"outside"},
+        "System.Run After Boot":{"v":false},
+        "ai_api_key":{"v":"incoming-secret"}
+    })");
+    const auto result = settings_->importPixconf(path("old.pixconf"));
+    ASSERT_TRUE(result.ok) << result.errorMessage;
+    const auto updated = settings_->current();
+    EXPECT_EQ(updated.theme_mode, 0);
+    EXPECT_EQ(updated.theme_color, "#ff112233");
+    EXPECT_EQ(updated.theme_font, "Segoe UI");
+    EXPECT_EQ(updated.save_quality, 80);
+    EXPECT_EQ(updated.capture_directory, data.capture_directory);
+    EXPECT_TRUE(updated.run_after_boot);
+    EXPECT_EQ(updated.ai_api_key, "local-secret");
+    EXPECT_FALSE(contents("settings-before-import.json").contains("local-secret"));
+    EXPECT_FALSE(contents("settings.json").isEmpty());
+}
+
+TEST_F(SettingsTest, ExportRedactsSecretAndPortableFieldsRoundTrip) {
+    auto data = settings_->defaults();
+    data.record_fps = 60;
+    data.save_quality = 35;
+    data.ai_api_key = "test-secret";
+    data.network_proxy = R"({"type":3,"host":"example.test","port":8080,"username":"u","password":"proxy-secret"})";
+    data.run_after_boot = true;
+    ASSERT_TRUE(settings_->save(data).ok);
+    ASSERT_TRUE(settings_->exportPixconf(path("portable.pixconf")).ok);
+    const auto portable = contents("portable.pixconf");
+    EXPECT_FALSE(portable.contains("test-secret"));
+    EXPECT_FALSE(portable.contains("proxy-secret"));
+    EXPECT_FALSE(portable.contains("System.Run After Boot"));
+
+    ASSERT_TRUE(settings_->exportPixconf(path("local.pixconf"), {.includeSystemLocal = true}).ok);
+    const auto local = contents("local.pixconf");
+    EXPECT_TRUE(local.contains("example.test"));
+    EXPECT_FALSE(local.contains("proxy-secret"));
+    EXPECT_TRUE(local.contains("System.Run After Boot"));
+
+    ASSERT_TRUE(settings_->save(settings_->defaults()).ok);
+    ASSERT_TRUE(settings_->importPixconf(path("portable.pixconf")).ok);
+    EXPECT_EQ(settings_->current().record_fps, 60);
+    EXPECT_EQ(settings_->current().save_quality, 35);
+    EXPECT_FALSE(settings_->current().run_after_boot);
+    ASSERT_TRUE(settings_->importPixconf(path("local.pixconf"), {.applySystemLocal = true}).ok);
+    EXPECT_TRUE(settings_->current().run_after_boot);
+    EXPECT_EQ(settings_->current().network_proxy.find("proxy-secret"), std::string::npos);
+}
+
+TEST_F(SettingsTest, InvalidImportLeavesFileAndStoreUnchanged) {
+    auto data = settings_->defaults();
+    data.save_quality = 80;
+    ASSERT_TRUE(settings_->save(data).ok);
+    const auto before = contents("settings.json");
+    for (const auto* invalid : {
+        R"({"Appearance.ThemeMode":{"t":1,"v":1},"Appearance.ThemeMode":{"v":2}})",
+        R"({"Appearance.ThemeMode":{"v":1,"\u0076":2}})",
+        R"({"Appearance.ThemeMode":{"v":999}})",
+        R"({"Appearance.ThemeMode":{"v":"2"}})",
+        R"({"schema":"pixelpin-settings","version":2,"settings":{}})"}) {
+        writeFile("invalid.pixconf", invalid);
+        EXPECT_FALSE(settings_->importPixconf(path("invalid.pixconf")).ok);
+        EXPECT_EQ(settings_->current(), data);
+        EXPECT_EQ(contents("settings.json"), before);
+        EXPECT_FALSE(QFile::exists(dir_.filePath("settings-before-import.json")));
+    }
+}
+
+TEST_F(SettingsTest, ProjectJsonExportKeepsPreviousVersionCompatible) {
+    writeFile("old.json", R"({"schema":"pixelpin-settings","version":1,"settings":{
+        "save_quality":72,"global_shortcut_actions":"","builtin_shortcut_overrides":"{\"capture.copy\":\"Ctrl+Alt+F7\"}"}})");
+    const auto imported = settings_->importPixconf(path("old.json"));
+    ASSERT_TRUE(imported.ok) << imported.errorMessage;
+    const auto data = settings_->current();
+    ASSERT_TRUE(settings_->exportPixconf(path("project.json")).ok);
+    EXPECT_FALSE(settings_->exportPixconf(path("settings.json")).ok);
+    const auto project = QJsonDocument::fromJson(contents("project.json")).object();
+    EXPECT_EQ(project.value("schema").toString(), QStringLiteral("pixelpin-settings"));
+    EXPECT_EQ(project.value("settings").toObject().value("save_quality").toInt(), 72);
+    EXPECT_TRUE(project.value("settings").toObject().value("builtin_shortcut_overrides").toString().contains("F7"));
+    ASSERT_TRUE(settings_->save(settings_->defaults()).ok);
+    ASSERT_TRUE(settings_->importPixconf(path("project.json")).ok);
+    EXPECT_EQ(settings_->current(), data);
+}
+
+TEST_F(SettingsTest, InvalidCompoundSettingsAreReportedByField) {
+    auto data = settings_->defaults();
+    data.mark_toolbar_buttons = "geometry+geometry";
+    data.capture_function_buttons = "translate:3";
+    data.save_manual_template = "out/%api_key%.png";
+    std::vector<std::string> warnings;
+    EXPECT_EQ(settings_->validate(data, &warnings), settings_->defaults());
+    EXPECT_EQ(warnings.size(), 3u);
+    writeFile("old.json", R"({"schema":"pixelpin-settings","version":1,
+                            "settings":{"builtin_shortcut_overrides":"{\"capture.copy\":\"Ctrl+S\"}"}})");
+    EXPECT_FALSE(settings_->importPixconf(path("old.json")).ok);
+    writeFile("old.json", R"({"schema":"pixelpin-settings","version":1,
+                            "settings":{"global_shortcut_actions":"[{\"id\":\"test\",\"name\":\"Test\",\"shortcut\":\"F1\",\"command\":\"pin\"}]"}})");
+    EXPECT_FALSE(settings_->importPixconf(path("old.json")).ok);
+}
+
+TEST_F(SettingsTest, DrivePolicyRejectsAnotherDriveAndRequiresAbsoluteOnRequest) {
+    EXPECT_TRUE(settings_->isStoragePathAllowed(path("new/nested/file.json"), true));
+    EXPECT_FALSE(settings_->isStoragePathAllowed("relative.json", true));
+    EXPECT_FALSE(settings_->isStoragePathAllowed({}));
+#ifdef _WIN32
+    const auto expectedDrive = settings_->storagePolicy().enforcedDrive;
+    if (!expectedDrive) GTEST_SKIP() << "Run with a drive sandbox";
+    const auto other = Path((*expectedDrive == "C:" ? "D:" : "C:") + std::string("\\Windows\\win.ini"));
+    EXPECT_FALSE(settings_->isStoragePathAllowed(other));
+    EXPECT_FALSE(settings_->exportPixconf(other).ok);
+#endif
+}
+
+TEST_F(SettingsTest, SandboxSystemIntegrationSyncsWithoutTouchingRegistry) {
+    auto system = core::createSystemIntegration();
+    ASSERT_TRUE(system->setAutorunEnabled(true));
+    ASSERT_TRUE(system->syncInstallerAutorun());
+    ASSERT_TRUE(settings_->load().ok);
+    EXPECT_TRUE(settings_->current().run_after_boot);
+    EXPECT_TRUE(system->setExplorerContextMenuMode(1));
+    EXPECT_EQ(system->explorerContextMenuMode(), 1);
+    EXPECT_TRUE(system->setExplorerContextMenuMode(2));
+    EXPECT_FALSE(system->setExplorerContextMenuMode(3));
+    EXPECT_EQ(system->explorerContextMenuMode(), 2);
+    EXPECT_TRUE(system->setExplorerContextMenuMode(0));
+    EXPECT_EQ(system->explorerContextMenuMode(), 0);
+    EXPECT_FALSE(system->requestRestartAsAdmin());
+}
+
+}  // namespace

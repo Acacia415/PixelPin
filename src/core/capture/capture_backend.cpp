@@ -1,0 +1,89 @@
+#include "capture_internal.hpp"
+
+#include <chrono>
+#include <limits>
+#include <mutex>
+
+#include "pixelpin/contracts/core_factories.hpp"
+
+namespace pixelpin::core {
+namespace {
+
+using namespace capture;
+
+bool safeBounds(const PixelRect& rect) {
+    return rect.isValid() && static_cast<int64_t>(rect.x) + rect.width <= std::numeric_limits<int32_t>::max() &&
+           static_cast<int64_t>(rect.y) + rect.height <= std::numeric_limits<int32_t>::max();
+}
+
+class CaptureBackend final : public ICaptureBackend {
+public:
+    std::vector<DisplayGeometry> enumerateDisplays() const override {
+        std::vector<DisplayGeometry> displays;
+        for (auto& display : displayTopology()) displays.push_back(std::move(display.geometry));
+        return displays;
+    }
+
+    CaptureSnapshot captureAllDisplays(CaptureBackendKind preferred, HdrToneMapFilter filter) override {
+        const std::scoped_lock lock(mutex_);
+        CaptureSnapshot result;
+        const auto topology = displayTopology();
+        std::vector<PixelRect> bounds;
+        if (preferred == CaptureBackendKind::GdiFallback) duplicator_.retainDisplays({});
+        else duplicator_.retainDisplays(topology);
+        for (const auto& display : topology) {
+            bounds.push_back(display.geometry.physical);
+            ScreenFrame frame;
+            frame.display = display.geometry;
+            if (preferred != CaptureBackendKind::GdiFallback) {
+                frame.image = duplicator_.capture(display, filter, frame.wasHdrToneMapped);
+                frame.usedBackend = CaptureBackendKind::DxgiDuplication;
+            }
+            if (frame.image.empty()) {
+                frame.image = captureGdi(display);
+                frame.usedBackend = CaptureBackendKind::GdiFallback;
+                frame.wasHdrToneMapped = false;
+            }
+            if (!frame.image.empty()) result.frames.push_back(std::move(frame));
+        }
+        result.virtualBounds = PixelRect::unionOf(bounds).value_or(PixelRect{});
+        result.timestampMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                 std::chrono::system_clock::now().time_since_epoch()).count();
+        return result;
+    }
+
+    ImageBuffer composeSelection(const CaptureSnapshot& snapshot, const PixelRect& selection) const override {
+        constexpr int64_t maxPixels = 200000000;
+        if (snapshot.empty() || !safeBounds(selection) ||
+            static_cast<int64_t>(selection.width) * selection.height > maxPixels) return {};
+
+        ImageBuffer canvas(selection.width, selection.height);
+        for (const auto& frame : snapshot.frames) {
+            auto available = frame.display.physical;
+            available.width = std::min(available.width, frame.image.width());
+            available.height = std::min(available.height, frame.image.height());
+            if (!safeBounds(available)) continue;
+            const auto overlap = selection.intersection(available);
+            if (!overlap) continue;
+            const auto fromX = static_cast<std::size_t>(overlap->x - available.x) * 4;
+            const auto toX = static_cast<std::size_t>(overlap->x - selection.x) * 4;
+            const auto bytes = static_cast<std::size_t>(overlap->width) * 4;
+            for (int y = overlap->y; y < overlap->bottom(); ++y) {
+                std::memcpy(canvas.rowPtr(y - selection.y) + toX, frame.image.rowPtr(y - available.y) + fromX, bytes);
+            }
+        }
+        return canvas;
+    }
+
+private:
+    std::mutex mutex_;
+    DesktopDuplicator duplicator_;
+};
+
+}  // namespace
+
+std::unique_ptr<contracts::ICaptureBackend> createCaptureBackend() {
+    return std::make_unique<CaptureBackend>();
+}
+
+}  // namespace pixelpin::core

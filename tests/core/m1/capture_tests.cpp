@@ -1,0 +1,122 @@
+#include <gtest/gtest.h>
+
+#include "../../../src/core/capture/capture_internal.hpp"
+#include "pixelpin/contracts/core_factories.hpp"
+
+namespace {
+
+using namespace pixelpin::contracts;
+using pixelpin::core::createCaptureBackend;
+using pixelpin::core::createImageCodec;
+using pixelpin::core::capture::Display;
+using pixelpin::core::capture::HdrPixelTransform;
+
+TEST(CaptureTest, CrossScreenNegativeCoordinatesPreserveTransparentGaps) {
+    ScreenFrame left;
+    left.display = {"left", "", {-3, 0, 3, 2}, {-3, 0, 2, 1}, 1.5};
+    left.image = ImageBuffer(3, 2);
+    left.image.fillRgba(20, 30, 40, 255);
+    ScreenFrame right;
+    right.display = {"right", "", {0, 1, 2, 2}, {0, 1, 2, 2}, 1};
+    right.image = ImageBuffer(2, 2);
+    right.image.fillRgba(50, 60, 70, 255);
+    const CaptureSnapshot snapshot{{left, right}, {-3, 0, 5, 3}};
+    const auto capture = createCaptureBackend();
+    const auto image = capture->composeSelection(snapshot, {-2, 0, 3, 3});
+    ASSERT_FALSE(image.empty());
+    EXPECT_EQ(image.width(), 3);
+    EXPECT_EQ(image.rowPtr(0)[0], 20);
+    EXPECT_EQ(image.rowPtr(0)[11], 0);
+    EXPECT_EQ(image.rowPtr(1)[8], 50);
+    EXPECT_EQ(image.rowPtr(2)[3], 0);
+    EXPECT_EQ(left.display.localToPhysical({0, 0}), (PixelPoint{-3, 0}));
+    EXPECT_DOUBLE_EQ(left.display.physicalToLocal({0, 2}).x, 2.0);
+}
+
+TEST(CaptureTest, MalformedFrameCannotReadPastItsImage) {
+    ScreenFrame frame;
+    frame.display.physical = {0, 0, 10, 10};
+    frame.image = ImageBuffer(1, 1);
+    frame.image.fillRgba(1, 2, 3, 4);
+    const auto capture = createCaptureBackend();
+    const CaptureSnapshot snapshot{{frame}, frame.display.physical};
+    const auto img = capture->composeSelection(snapshot, {0, 0, 2, 2});
+    ASSERT_FALSE(img.empty());
+    EXPECT_EQ(img.rowPtr(0)[3], 4);
+    EXPECT_EQ(img.rowPtr(0)[7], 0);
+    EXPECT_TRUE(capture->composeSelection(snapshot, {INT32_MAX, 0, 2, 2}).empty());
+    EXPECT_TRUE(capture->composeSelection(snapshot, {0, 0, 30000, 30000}).empty());
+}
+
+TEST(CaptureTest, HdrFloatWhitePointAndNonfinitePixels) {
+    Display display;
+    display.geometry.isHdrActive = true;
+    display.geometry.sdrWhiteLevelNits = 240;
+    const HdrPixelTransform standard(display, HdrToneMapFilter::SdrWhiteClamp);
+    const HdrPixelTransform aces(display, HdrToneMapFilter::AcesFilmic);
+    const uint16_t white[]{0x4200, 0x4200, 0x4200, 0x3c00};
+    uint8_t channels[4]{};
+    standard.scRgb(white, channels);
+    EXPECT_EQ(channels[0], 255);
+    aces.scRgb(white, channels);
+    EXPECT_NEAR(channels[0], 232, 1);
+    const uint16_t invalid[]{0x7c00, 0xffff, 0xbc00, 0x3c00};
+    standard.scRgb(invalid, channels);
+    EXPECT_EQ(channels[0], 0);
+    EXPECT_EQ(channels[1], 0);
+    EXPECT_EQ(channels[2], 0);
+}
+
+TEST(CaptureTest, PngPreservesAlphaAndJpegDecodesOpaque) {
+    ImageBuffer input(16, 16, 96);
+    input.fillRgba(28, 110, 202, 140);
+    const auto codec = createImageCodec();
+    const auto png = codec->encode(input);
+    ASSERT_GE(png.size(), 4u);
+    EXPECT_EQ(png[0], 0x89);
+    ASSERT_EQ(png[1], 'P');
+    const auto pngImage = codec->decode(png);
+    ASSERT_TRUE(pngImage);
+    EXPECT_EQ(pngImage->width(), input.width());
+    EXPECT_EQ(pngImage->height(), input.height());
+    EXPECT_EQ(std::memcmp(pngImage->rowPtr(10), input.rowPtr(10), 64), 0);
+
+    input.fillRgba(28, 110, 202, 255);
+    const auto jpeg = codec->encode(input, EncodedImageFormat::Jpeg, 95);
+    ASSERT_GE(jpeg.size(), 4u);
+    EXPECT_EQ(jpeg[0], 0xff);
+    EXPECT_EQ(jpeg[1], 0xd8);
+    const auto jpegImage = codec->decode(jpeg);
+    ASSERT_TRUE(jpegImage);
+    EXPECT_EQ(jpegImage->height(), input.height());
+    const auto* row = jpegImage->rowPtr(0);
+    EXPECT_NEAR(row[0], 28, 3);
+    EXPECT_NEAR(row[1], 110, 3);
+    EXPECT_NEAR(row[2], 202, 3);
+    EXPECT_EQ(row[3], 255);
+    EXPECT_FALSE(codec->decode(std::array<uint8_t, 4>{1, 2, 3, 4}));
+}
+
+#ifdef _WIN32
+TEST(CaptureTest, NativeDesktopProbeReportsActualBackend) {
+    const auto capture = createCaptureBackend();
+    const auto displays = capture->enumerateDisplays();
+    if (displays.empty()) GTEST_SKIP() << "Windows session has no attached display";
+    EXPECT_TRUE(displays.front().isPrimary);
+    const auto snap = capture->captureAllDisplays(CaptureBackendKind::Auto);
+    if (snap.empty()) GTEST_SKIP() << "Windows session has no capturable desktop";
+    for (const auto& frame : snap.frames) {
+        EXPECT_EQ(frame.image.width(), frame.display.physical.width);
+        EXPECT_EQ(frame.image.height(), frame.display.physical.height);
+        EXPECT_GT(frame.display.dpr, 0.0);
+        std::cout << frame.display.name
+                  << (frame.usedBackend == CaptureBackendKind::DxgiDuplication ? " DXGI" : " GDI")
+                  << (frame.wasHdrToneMapped ? " HDR" : "") << '\n';
+    }
+    const auto fallback = capture->captureAllDisplays(CaptureBackendKind::GdiFallback);
+    ASSERT_FALSE(fallback.empty());
+    for (const auto& frame : fallback.frames) EXPECT_EQ(frame.usedBackend, CaptureBackendKind::GdiFallback);
+}
+#endif
+
+}  // namespace
