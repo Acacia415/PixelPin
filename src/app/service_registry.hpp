@@ -1,0 +1,43 @@
+#pragma once
+
+#include <memory>
+
+#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
+#include "pixelpin/contracts/i_annotation_engine.hpp"
+#include "pixelpin/contracts/i_capture_backend.hpp"
+#include "pixelpin/contracts/i_element_detector.hpp"
+#include "pixelpin/contracts/i_global_input.hpp"
+#include "pixelpin/contracts/i_longshot_stitcher.hpp"
+#include "pixelpin/contracts/i_ocr_engine.hpp"
+#include "pixelpin/contracts/i_screen_recorder.hpp"
+#include "pixelpin/contracts/i_settings_store.hpp"
+#include "pixelpin/contracts/i_translator_service.hpp"
+#include "pixelpin/contracts/image_buffer.hpp"
+
+namespace pixelpin::app {
+
+struct ServiceRegistry {
+    std::unique_ptr<contracts::ISettingsStore> settings;
+    std::unique_ptr<contracts::IImageCodec> imageCodec;
+    std::unique_ptr<contracts::ICaptureBackend> capture;
+    std::unique_ptr<contracts::IElementDetector> elementDetector;
+    std::unique_ptr<contracts::IGlobalInputManager> globalInput;
+    std::unique_ptr<contracts::IAnnotationEngine> annotations;
+    std::unique_ptr<contracts::IOcrEngine> ocr;
+    std::unique_ptr<contracts::ITranslatorService> translator;
+    std::unique_ptr<contracts::ILongShotStitcher> longShot;
+    std::unique_ptr<contracts::IScreenRecorder> recorder;
+    std::unique_ptr<contracts::IAiToolboxService> aiToolbox;
+    std::unique_ptr<contracts::IPinArchiveStore> pinArchive;
+    std::unique_ptr<contracts::ISystemIntegration> systemIntegration;
+    std::unique_ptr<contracts::IUpdateCoordinator> updater;
+
+    bool usingFakeConfig = true;
+    bool usingFakeCapture = true;
+    bool usingFakeOcr = true;
+
+    [[nodiscard]] bool allInitialized() const noexcept;
+    [[nodiscard]] static ServiceRegistry createDefault(bool forceFakes = false);
+};
+
+}  // namespace pixelpin::app

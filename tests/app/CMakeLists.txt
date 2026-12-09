@@ -1,0 +1,39 @@
+if(TARGET GTest::gtest_main)
+    add_executable(test_contracts_and_fakes
+        test_contracts_and_fakes.cpp
+    )
+    target_link_libraries(test_contracts_and_fakes PRIVATE
+        pixelpin_contracts
+        pixelpin_fakes
+        GTest::gtest_main
+    )
+    add_test(NAME ContractsAndFakesSuite COMMAND test_contracts_and_fakes)
+    set_tests_properties(ContractsAndFakesSuite PROPERTIES LABELS "contracts;core;smoke")
+endif()
+
+add_executable(test_app_tray_smoke
+    test_app_tray_smoke.cpp
+)
+set_target_properties(test_app_tray_smoke PROPERTIES AUTOMOC ON)
+target_link_libraries(test_app_tray_smoke PRIVATE
+    pixelpin_app_shell
+    Qt6::Test
+)
+add_test(NAME AppTrayOffscreenSmoke COMMAND test_app_tray_smoke)
+set_tests_properties(AppTrayOffscreenSmoke PROPERTIES
+    LABELS "app;ui;smoke"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+if(TARGET PixelPin)
+    add_test(NAME PixelPinExeSmokeSelfCheck COMMAND $<TARGET_FILE:PixelPin> --smoke-selfcheck)
+    set_tests_properties(PixelPinExeSmokeSelfCheck PROPERTIES
+        LABELS "app;ui;smoke"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+    add_test(NAME PixelPinExeAutorunSyncCheck COMMAND $<TARGET_FILE:PixelPin> --internal-sync-installer-autorun)
+    set_tests_properties(PixelPinExeAutorunSyncCheck PROPERTIES
+        LABELS "app;smoke"
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+    )
+endif()

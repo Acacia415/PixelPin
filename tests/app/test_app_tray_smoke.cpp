@@ -1,0 +1,84 @@
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QSignalSpy>
+#include <QtTest>
+#include <QUuid>
+
+#include "app_controller.hpp"
+#include "pixelpin/fakes/fake_global_input.hpp"
+#include "service_registry.hpp"
+#include "single_instance_ipc.hpp"
+
+class AppTraySmokeTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() {
+        Q_INIT_RESOURCE(assets);
+        Q_INIT_RESOURCE(config);
+    }
+
+    void testDefaultsJsonResourceParity() {
+        QFile f(QStringLiteral(":/pixelpin/config/defaults.json"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
+        QVERIFY(doc.isObject());
+        const QJsonObject obj = doc.object();
+        QCOMPARE(obj.size(), 231);
+
+        const pixelpin::contracts::SettingsData def{};
+        QCOMPARE(obj.value(QStringLiteral("capture_hotkey")).toString(), QString::fromStdString(def.capture_hotkey));
+        QCOMPARE(obj.value(QStringLiteral("pin_hotkey")).toString(), QString::fromStdString(def.pin_hotkey));
+        QCOMPARE(obj.value(QStringLiteral("theme_color")).toString(), QString::fromStdString(def.theme_color));
+        QCOMPARE(obj.value(QStringLiteral("record_fps")).toInt(), def.record_fps);
+        QCOMPARE(obj.value(QStringLiteral("global_mouse_shot_and_copy")).toInteger(), def.global_mouse_shot_and_copy);
+    }
+
+    void testServiceRegistryAndTrayController() {
+        auto services = pixelpin::app::ServiceRegistry::createDefault(true);
+        QVERIFY(services.allInitialized());
+
+        auto* fakeInput = dynamic_cast<pixelpin::fakes::FakeGlobalInputManager*>(services.globalInput.get());
+        QVERIFY(fakeInput != nullptr);
+
+        pixelpin::app::AppController controller(std::move(services));
+        QVERIFY(!controller.appIcon().isNull());
+        QVERIFY(controller.initializeTray(false));
+        QVERIFY(controller.trayMenu() != nullptr);
+        QVERIFY(controller.trayMenu()->actions().size() >= 8);
+
+        const QImage preview = controller.capturePrimaryPreview();
+        QVERIFY(!preview.isNull());
+        QCOMPARE(preview.width(), 640);
+        QCOMPARE(preview.height(), 360);
+
+        QSignalSpy captureSpy(&controller, &pixelpin::app::AppController::captureRequested);
+        fakeInput->simulateHotkey(pixelpin::contracts::GlobalActionId::Capture);
+        QCOMPARE(captureSpy.count(), 1);
+        QCOMPARE(controller.captureTriggerCount(), 1);
+
+        controller.handleCliArguments({QStringLiteral("--capture"), QStringLiteral("--pin")});
+        QCOMPARE(controller.captureTriggerCount(), 2);
+        QCOMPARE(controller.pinTriggerCount(), 1);
+    }
+
+    void testSingleInstanceIpcForwarding() {
+        const QString uniqueKey = QStringLiteral("pixelpin_test_") + QUuid::createUuid().toString(QUuid::Id128);
+        pixelpin::app::SingleInstanceIpc primary(uniqueKey);
+        QVERIFY(primary.acquirePrimary());
+
+        pixelpin::app::SingleInstanceIpc secondary(uniqueKey);
+        QVERIFY(!secondary.acquirePrimary());
+
+        QSignalSpy argsSpy(&primary, &pixelpin::app::SingleInstanceIpc::secondaryArgumentsReceived);
+        QVERIFY(secondary.sendArgumentsToPrimary({QStringLiteral("--capture")}));
+        QVERIFY(argsSpy.count() == 1 || argsSpy.wait(1500));
+        QCOMPARE(argsSpy.count(), 1);
+        const QStringList received = argsSpy.takeFirst().at(0).toStringList();
+        QCOMPARE(received, QStringList{QStringLiteral("--capture")});
+    }
+};
+
+QTEST_MAIN(AppTraySmokeTest)
+#include "test_app_tray_smoke.moc"

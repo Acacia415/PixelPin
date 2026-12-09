@@ -1,0 +1,119 @@
+#include "service_registry.hpp"
+
+#include "pixelpin/contracts/core_factories.hpp"
+#include "pixelpin/fakes/fake_ai_toolbox.hpp"
+#include "pixelpin/fakes/fake_annotation_engine.hpp"
+#include "pixelpin/fakes/fake_capture_backend.hpp"
+#include "pixelpin/fakes/fake_element_detector.hpp"
+#include "pixelpin/fakes/fake_global_input.hpp"
+#include "pixelpin/fakes/fake_image_codec.hpp"
+#include "pixelpin/fakes/fake_longshot_stitcher.hpp"
+#include "pixelpin/fakes/fake_ocr_engine.hpp"
+#include "pixelpin/fakes/fake_screen_recorder.hpp"
+#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "pixelpin/fakes/fake_system_and_archive.hpp"
+#include "pixelpin/fakes/fake_translator_service.hpp"
+
+namespace pixelpin::app {
+
+bool ServiceRegistry::allInitialized() const noexcept {
+    return settings && imageCodec && capture && elementDetector && globalInput &&
+           annotations && ocr && translator && longShot && recorder && aiToolbox &&
+           pinArchive && systemIntegration && updater;
+}
+
+ServiceRegistry ServiceRegistry::createDefault(bool forceFakes) {
+    ServiceRegistry reg;
+
+    if (!forceFakes) {
+#if defined(PIXELPIN_HAS_CORE_CONFIG)
+        reg.settings = core::createSettingsStore();
+        reg.usingFakeConfig = false;
+#endif
+#if defined(PIXELPIN_HAS_CORE_CAPTURE)
+        reg.capture = core::createCaptureBackend();
+        reg.imageCodec = core::createImageCodec();
+        reg.usingFakeCapture = false;
+#endif
+#if defined(PIXELPIN_HAS_CORE_DETECTOR)
+        reg.elementDetector = core::createElementDetector();
+#endif
+#if defined(PIXELPIN_HAS_CORE_INPUT)
+        reg.globalInput = core::createGlobalInputManager();
+#endif
+#if defined(PIXELPIN_HAS_CORE_ANNOTATIONS)
+        reg.annotations = core::createAnnotationEngine();
+#endif
+#if defined(PIXELPIN_HAS_CORE_OCR)
+        reg.ocr = core::createOcrEngine();
+        reg.usingFakeOcr = false;
+#endif
+#if defined(PIXELPIN_HAS_CORE_TRANSLATE)
+        reg.translator = core::createTranslatorService();
+#endif
+#if defined(PIXELPIN_HAS_CORE_LONGSHOT)
+        reg.longShot = core::createLongShotStitcher();
+#endif
+#if defined(PIXELPIN_HAS_CORE_RECORDER)
+        reg.recorder = core::createScreenRecorder();
+#endif
+#if defined(PIXELPIN_HAS_CORE_AITOOLBOX)
+        reg.aiToolbox = core::createAiToolboxService();
+#endif
+#if defined(PIXELPIN_HAS_CORE_SYSTEM)
+        reg.pinArchive = core::createPinArchiveStore();
+        reg.systemIntegration = core::createSystemIntegration();
+        reg.updater = core::createUpdateCoordinator();
+#endif
+    }
+
+    if (!reg.settings) {
+        reg.settings = std::make_unique<fakes::FakeSettingsStore>();
+        reg.usingFakeConfig = true;
+    }
+    if (!reg.imageCodec) {
+        reg.imageCodec = std::make_unique<fakes::FakeImageCodec>();
+    }
+    if (!reg.capture) {
+        reg.capture = std::make_unique<fakes::FakeCaptureBackend>();
+        reg.usingFakeCapture = true;
+    }
+    if (!reg.elementDetector) {
+        reg.elementDetector = std::make_unique<fakes::FakeElementDetector>();
+    }
+    if (!reg.globalInput) {
+        reg.globalInput = std::make_unique<fakes::FakeGlobalInputManager>();
+    }
+    if (!reg.annotations) {
+        reg.annotations = std::make_unique<fakes::FakeAnnotationEngine>();
+    }
+    if (!reg.ocr) {
+        reg.ocr = std::make_unique<fakes::FakeOcrEngine>();
+        reg.usingFakeOcr = true;
+    }
+    if (!reg.translator) {
+        reg.translator = std::make_unique<fakes::FakeTranslatorService>();
+    }
+    if (!reg.longShot) {
+        reg.longShot = std::make_unique<fakes::FakeLongShotStitcher>();
+    }
+    if (!reg.recorder) {
+        reg.recorder = std::make_unique<fakes::FakeScreenRecorder>();
+    }
+    if (!reg.aiToolbox) {
+        reg.aiToolbox = std::make_unique<fakes::FakeAiToolboxService>();
+    }
+    if (!reg.pinArchive) {
+        reg.pinArchive = std::make_unique<fakes::FakePinArchiveStore>();
+    }
+    if (!reg.systemIntegration) {
+        reg.systemIntegration = std::make_unique<fakes::FakeSystemIntegration>();
+    }
+    if (!reg.updater) {
+        reg.updater = std::make_unique<fakes::FakeUpdateCoordinator>();
+    }
+
+    return reg;
+}
+
+}  // namespace pixelpin::app

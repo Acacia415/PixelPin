@@ -28,6 +28,10 @@ function Invoke-PixelPinNativeEnvironment {
     if ($resolvedRoot.StartsWith('D:\', [StringComparison]::OrdinalIgnoreCase)) {
         $overrides['PIXELPIN_ENFORCE_DRIVE'] = 'D:'
     }
+    $qtPluginsDir = Join-Path $resolvedRoot 'runtime\qt6\plugins'
+    if (Test-Path -LiteralPath $qtPluginsDir) {
+        $overrides['QT_PLUGIN_PATH'] = $qtPluginsDir
+    }
     foreach ($k in $Extra.Keys) {
         $overrides[$k] = $Extra[$k]
     }

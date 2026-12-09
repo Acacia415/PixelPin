@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/pixelpin/config">
+        <file alias="defaults.json">defaults.json</file>
+    </qresource>
+</RCC>

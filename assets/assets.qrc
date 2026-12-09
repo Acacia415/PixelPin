@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/pixelpin/icons">
+        <file alias="pixelpin.png">icons/pixelpin.png</file>
+        <file alias="pixelpin.ico">icons/pixelpin.ico</file>
+    </qresource>
+</RCC>

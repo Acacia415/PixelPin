@@ -1,0 +1,41 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <span>
+
+#include "pixelpin/contracts/annotation_types.hpp"
+#include "pixelpin/contracts/image_buffer.hpp"
+
+namespace pixelpin::contracts {
+
+class IAnnotationEngine {
+public:
+    virtual ~IAnnotationEngine() = default;
+
+    [[nodiscard]] virtual std::span<const AnnotationPrimitive> primitives() const = 0;
+    [[nodiscard]] virtual const AnnotationPrimitive* findById(uint64_t id) const = 0;
+
+    virtual uint64_t addPrimitive(const AnnotationPrimitive& primitive) = 0;
+    virtual bool updatePrimitive(uint64_t id, const AnnotationPrimitive& updated) = 0;
+    virtual bool removePrimitive(uint64_t id) = 0;
+    virtual void clear() = 0;
+
+    // Removes accidental single-click dot created immediately prior to a double-click copy gesture.
+    virtual bool discardTransientSinglePointStroke(int32_t maxSpanPx = 3) = 0;
+
+    [[nodiscard]] virtual bool canUndo() const noexcept = 0;
+    [[nodiscard]] virtual bool canRedo() const noexcept = 0;
+    virtual bool undo() = 0;
+    virtual bool redo() = 0;
+
+    [[nodiscard]] virtual HitTestResult hitTest(
+        PixelPoint canvasPoint, int32_t tolerancePx = 6) const = 0;
+
+    [[nodiscard]] virtual std::optional<uint64_t> probeEndpointContinuation(
+        PixelPoint canvasPoint, AnnotationKind toolKind, int32_t tolerancePx = 8) const = 0;
+
+    [[nodiscard]] virtual ImageBuffer rasterize(const ImageBuffer& baseImage) const = 0;
+};
+
+}  // namespace pixelpin::contracts
