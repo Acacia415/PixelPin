@@ -1,0 +1,44 @@
+# C++ / CMake / Ninja / MSVC / Clang build outputs
+build/
+build-*/
+out/
+dist/
+CMakeUserPresets.json
+compile_commands.json
+.cache/
+.vs/
+*.VC.db
+*.VC.opendb
+*.user
+*.suo
+*.aps
+*.ilk
+*.pdb
+*.exp
+*.lib
+*.obj
+*.o
+*.a
+*.dll
+*.exe
+
+# Portable D-drive toolchains, SDKs, caches, and runtime data
+runtime/
+work/
+data/
+captures/
+recordings/
+offline/
+*.log
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Local dual-agent handoff & architecture blueprints (kept local, never pushed to public repo)
+AGENTS.md
+HANDOFF.md
+HANDOFF_CURRENT.md
+handoff.ps1
+docs/
