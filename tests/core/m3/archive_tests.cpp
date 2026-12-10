@@ -1,0 +1,165 @@
+#include <gtest/gtest.h>
+#include <QDir>
+#include <QFile>
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
+#include <QTemporaryDir>
+
+#include "pixelpin/contracts/core_factories.hpp"
+
+namespace {
+
+using namespace pixelpin::contracts;
+using pixelpin::core::createPinArchiveStore;
+
+class ArchiveTest : public testing::Test {
+protected:
+    void SetUp() override {
+        ASSERT_TRUE(temp_.isValid());
+        ASSERT_TRUE(QSqlDatabase::isDriverAvailable("QSQLITE"));
+        qputenv("PIXELPIN_DATA_DIR", temp_.path().toUtf8());
+    }
+    void TearDown() override {
+        if (old_.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+        else qputenv("PIXELPIN_DATA_DIR", old_);
+    }
+    const QByteArray old_ = qgetenv("PIXELPIN_DATA_DIR");
+    const QTemporaryDir temp_{QDir::temp().filePath("pixelpin-m3-XXXXXX")};
+};
+
+PinArchiveItem samplePin(std::string group = "default") {
+    PinArchiveItem item;
+    item.groupId = std::move(group);
+    item.title = "PixelPin";
+    item.screenBounds = {-420, 32, 130, 90};
+    item.scale = 1.5;
+    item.opacityPercent = 67;
+    item.rotationDeg = 90;
+    item.topmost = false;
+    item.thumbnailCollapsed = true;
+    item.createdAtEpochMs = 1796850000000;
+    item.image = ImageBuffer(8, 10);
+    item.image.fillRgba(20, 60, 95, 128);
+    return item;
+}
+
+TEST_F(ArchiveTest, PersistsGroupsImagesAndMetadataAcrossInstances) {
+    auto writer = createPinArchiveStore();
+    ASSERT_EQ(writer->listGroups().size(), 1u);
+    ASSERT_TRUE(writer->upsertGroup({"work", " Work ", true, 1796850000000}));
+    EXPECT_FALSE(writer->upsertGroup({"duplicate", "work", true}));
+    auto pin = samplePin("work");
+    const auto id = writer->savePin(pin);
+    ASSERT_FALSE(id.empty());
+    ASSERT_TRUE(writer->savePin(samplePin("missing")).empty());
+    writer.reset();
+
+    const auto reader = createPinArchiveStore();
+    const auto groups = reader->listGroups();
+    ASSERT_EQ(groups.size(), 2u);
+    EXPECT_FALSE(groups[0].active);
+    EXPECT_TRUE(groups[1].active);
+    EXPECT_EQ(groups[1].name, "Work");
+    EXPECT_EQ(groups[1].updatedAtEpochMs, 1796850000000);
+    auto pins = reader->loadGroupPins("work");
+    ASSERT_EQ(pins.size(), 1u);
+    const auto& restored = pins.front();
+    EXPECT_EQ(restored.id, id);
+    EXPECT_EQ(restored.title, pin.title);
+    EXPECT_EQ(restored.screenBounds, pin.screenBounds);
+    EXPECT_DOUBLE_EQ(restored.scale, pin.scale);
+    EXPECT_EQ(restored.rotationDeg, pin.rotationDeg);
+    EXPECT_EQ(restored.opacityPercent, pin.opacityPercent);
+    EXPECT_EQ(restored.topmost, pin.topmost);
+    EXPECT_EQ(restored.thumbnailCollapsed, pin.thumbnailCollapsed);
+    EXPECT_EQ(restored.createdAtEpochMs, pin.createdAtEpochMs);
+    EXPECT_TRUE(std::ranges::equal(restored.image.bytes(), pin.image.bytes()));
+    EXPECT_TRUE(reader->loadGroupPins("default").empty());
+
+    pin.id = id;
+    pin.groupId = "default";
+    ASSERT_EQ(reader->savePin(pin), id);
+    EXPECT_TRUE(reader->loadGroupPins("work").empty());
+    ASSERT_EQ(reader->loadGroupPins("default").size(), 1u);
+    EXPECT_FALSE(reader->deleteGroup("default"));
+    ASSERT_TRUE(reader->deleteGroup("work"));
+    EXPECT_TRUE(reader->listGroups().front().active);
+    ASSERT_TRUE(reader->removePin(id));
+    EXPECT_TRUE(reader->savePin(pin).empty());
+}
+
+TEST_F(ArchiveTest, GroupDeletionDropsItsPinsAndBlocksStaleSaves) {
+    const auto store = createPinArchiveStore();
+    ASSERT_TRUE(store->upsertGroup({"archive", "Archive", true}));
+    auto pin = samplePin("archive");
+    pin.id = store->savePin(pin);
+    ASSERT_FALSE(pin.id.empty());
+    ASSERT_TRUE(store->deleteGroup("archive"));
+    ASSERT_TRUE(store->upsertGroup({"archive", "Archive", false}));
+    EXPECT_TRUE(store->loadGroupPins("archive").empty());
+    EXPECT_TRUE(store->savePin(pin).empty());
+    EXPECT_TRUE(store->listGroups().front().active);
+}
+
+TEST_F(ArchiveTest, ReadsExistingPythonPinAndKeepsItsCreatedTimestamp) {
+    const auto image = samplePin().image;
+    const auto bytes = pixelpin::core::createImageCodec()->encode(image);
+    const QByteArray png(reinterpret_cast<const char*>(bytes.data()), static_cast<qsizetype>(bytes.size()));
+    const auto dbName = QStringLiteral("legacy-fixture");
+    {
+        auto db = QSqlDatabase::addDatabase("QSQLITE", dbName);
+        db.setDatabaseName(temp_.filePath("pin-history.sqlite3"));
+        ASSERT_TRUE(db.open()) << db.lastError().text().toStdString();
+        QSqlQuery query(db);
+        ASSERT_TRUE(query.exec("CREATE TABLE pins (key TEXT PRIMARY KEY, created INTEGER NOT NULL, closed INTEGER, metadata TEXT NOT NULL, pixels TEXT NOT NULL, image BLOB NOT NULL, display BLOB)"));
+        ASSERT_TRUE(query.prepare("INSERT INTO pins VALUES ('legacy', 1796850000000000000, 1796850001000000000, ?, 'legacy', ?, ?)"));
+        query.addBindValue(QStringLiteral(R"({"version":1,"pos":[-25,12],"zoom":2,"opacity":0.8,"top":true,
+            "locked":true,"thumbnail":false,"normal_zoom":2,"thumb_rect":[0,0,0,0],"thumb_size":[80,80],"dpr":2,"title":"old pin"})"));
+        query.addBindValue(png);
+        query.addBindValue(png);
+        ASSERT_TRUE(query.exec()) << query.lastError().text().toStdString();
+    }
+    QSqlDatabase::removeDatabase(dbName);
+
+    const auto store = createPinArchiveStore();
+    auto pins = store->loadGroupPins("default");
+    ASSERT_EQ(pins.size(), 1u);
+    EXPECT_EQ(pins[0].screenBounds, (PixelRect{-25, 12, 8, 10}));
+    EXPECT_EQ(pins[0].opacityPercent, 80);
+    EXPECT_EQ(pins[0].createdAtEpochMs, 1796850000000);
+    pins[0].title = "renamed";
+    pins[0].createdAtEpochMs = 1896850000000;
+    ASSERT_EQ(store->savePin(pins[0]), "legacy");
+    const auto updated = store->loadGroupPins("default");
+    ASSERT_EQ(updated.size(), 1u);
+    EXPECT_EQ(updated[0].createdAtEpochMs, 1796850000000);
+    EXPECT_EQ(updated[0].title, "renamed");
+    {
+        auto db = QSqlDatabase::addDatabase("QSQLITE", dbName);
+        db.setDatabaseName(temp_.filePath("pin-history.sqlite3"));
+        ASSERT_TRUE(db.open());
+        QSqlQuery query(db);
+        ASSERT_TRUE(query.exec("SELECT closed, display FROM pins WHERE key='legacy'"));
+        ASSERT_TRUE(query.next());
+        EXPECT_EQ(query.value(0).toLongLong(), 1796850001000000000);
+        EXPECT_EQ(query.value(1).toByteArray(), png);
+    }
+    QSqlDatabase::removeDatabase(dbName);
+}
+
+TEST_F(ArchiveTest, CaptureAreasDeduplicateAndKeepMostRecentOnRestart) {
+    auto writer = createPinArchiveStore();
+    writer->recordCaptureArea({-600, 30, 24, 50}, 2);
+    writer->recordCaptureArea({-450, 42, 64, 60}, 2);
+    writer->recordCaptureArea({-450, 42, 64, 60}, 2);
+    writer->recordCaptureArea({70, -600, 12, 8}, 2);
+    writer->recordCaptureArea({INT32_MAX, 0, 2, 3}, 2);
+    writer->recordCaptureArea({20, 32, 2, 3}, 0);
+    writer.reset();
+    const auto reader = createPinArchiveStore();
+    ASSERT_EQ(reader->recentCaptureAreas(), (std::vector<PixelRect>{{-450, 42, 64, 60}, {70, -600, 12, 8}}));
+    EXPECT_TRUE(QFile::exists(temp_.filePath("history_areas.json")));
+}
+
+}  // namespace

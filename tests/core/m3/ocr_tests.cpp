@@ -1,0 +1,129 @@
+#include <gtest/gtest.h>
+
+#include <QFile>
+#include <QTransform>
+
+#include "../../../src/core/ocr/ocr_internal.hpp"
+#include "pixelpin/contracts/core_factories.hpp"
+
+namespace {
+
+using namespace pixelpin::contracts;
+using pixelpin::core::createOcrEngine;
+using pixelpin::core::ocr::assembleText;
+
+TEST(OcrTest, QrCodeIsDecodedWithoutLoadingModels) {
+    static constexpr std::string_view modules[]{
+        "0000000000000000000000000",
+        "0000000000000000000000000",
+        "0011111110110010111111100",
+        "0010000010010010100000100",
+        "0010111010101010101110100",
+        "0010111010100100101110100",
+        "0010111010111100101110100",
+        "0010000010000000100000100",
+        "0011111110101010111111100",
+        "0000000000011110000000000",
+        "0011110010101001001110100",
+        "0001101100111111111000100",
+        "0011010110001000010001100",
+        "0011110000011101011101000",
+        "0010011111111010111100000",
+        "0000000000111000101111100",
+        "0011111110011101011000000",
+        "0010000010001011010110100",
+        "0010111010001100100111000",
+        "0010111010101010111101000",
+        "0010111010101011000110000",
+        "0010000010101010100000100",
+        "0011111110111000110010000",
+        "0000000000000000000000000",
+        "0000000000000000000000000",
+    };
+    ImageBuffer image(250, 250, 1024);
+    image.fillRgba(255, 255, 255);
+    for (std::size_t y = 0; y < std::size(modules); ++y)
+        for (std::size_t x = 0; x < modules[y].size(); ++x) {
+            if (modules[y][x] == '0') continue;
+            for (int dy = 0; dy < 8; ++dy)
+                for (int dx = 0; dx < 8; ++dx) {
+                    auto* pixel = image.rowPtr(25 + int(y) * 8 + dy) + (25 + int(x) * 8 + dx) * 4;
+                    pixel[0] = pixel[1] = pixel[2] = 0;
+                }
+        }
+    auto engine = createOcrEngine();
+    const auto qr = engine->scanQrCodes(image);
+    ASSERT_EQ(qr.size(), 1u);
+    EXPECT_EQ(qr[0].payload, "PixelPin M3 QR");
+    EXPECT_EQ(qr[0].symbology, "QR");
+    EXPECT_NEAR(qr[0].bounds.x, 41, 3);
+    EXPECT_NEAR(qr[0].bounds.width, 168, 3);
+    std::stop_source cancel;
+    cancel.request_stop();
+    EXPECT_TRUE(engine->scanQrCodes(image, cancel.get_token()).empty());
+}
+
+TEST(OcrTest, LayoutKeepsColumnsAndJoinsWrappedWords) {
+    OcrResult result;
+    result.lines = {
+        {"right column.", {200, 5, 115, 18}, {}, 1, {}},
+        {"phrase.", {5, 27, 100, 18}, {}, 1, {}},
+        {"left col-", {5, 5, 110, 18}, {}, 1, {}},
+        {"right below.", {200, 30, 100, 18}, {}, 1, {}},
+    };
+    assembleText(result, OcrOptions{});
+    ASSERT_EQ(result.lines.size(), 4u);
+    EXPECT_EQ(result.lines[0].text, "left col-");
+    ASSERT_EQ(result.paragraphs.size(), 3u);
+    EXPECT_EQ(result.paragraphs[0].text, "left colphrase.");
+    EXPECT_EQ(result.paragraphs[0].bounds, (PixelRect{5, 5, 110, 40}));
+    EXPECT_EQ(result.paragraphs[0].lines.size(), 2u);
+    EXPECT_EQ(result.paragraphs[1].text, "right column.");
+}
+
+TEST(OcrTest, RecognizesTextAndMappedWordGeometryWithPinnedModels) {
+    const auto model = qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx";
+    if (!QFile::exists(model)) GTEST_SKIP() << "Pinned offline model files are unavailable";
+    const auto image = QImage("fixtures/english.png").convertToFormat(QImage::Format_RGBA8888);
+    ASSERT_FALSE(image.isNull());
+    const auto buffer = ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(), image.bytesPerLine());
+    const auto engine = createOcrEngine();
+    const auto result = engine->recognize(buffer, {.language = "en-US", .detectQrCodes = false});
+    ASSERT_TRUE(result.ok) << result.errorMessage;
+    EXPECT_NE(result.fullText.find("PixelPin"), std::string::npos) << result.fullText;
+    EXPECT_NE(result.fullText.find("012345"), std::string::npos) << result.fullText;
+    ASSERT_FALSE(result.lines.empty());
+    EXPECT_TRUE(result.lines[0].bounds.contains({65, 75}));
+    EXPECT_GE(result.lines[0].words.size(), 2u);
+    EXPECT_GT(result.lines[0].confidence, 0.5f);
+    engine->releaseIdleResources();
+    const auto restarted = engine->recognize(buffer, {.language = "en-US", .detectQrCodes = false});
+    EXPECT_EQ(restarted.fullText, result.fullText) << restarted.errorMessage;
+    const auto chinese = QImage("fixtures/chinese.png").convertToFormat(QImage::Format_RGBA8888);
+    ASSERT_FALSE(chinese.isNull());
+    const auto han = engine->recognize(ImageBuffer::fromRaw(chinese.constBits(), chinese.width(), chinese.height(),
+        chinese.bytesPerLine()), {.language = "zh-Hans-CN", .detectQrCodes = false});
+    EXPECT_TRUE(han.ok) << han.errorMessage;
+    EXPECT_EQ(han.fullText, "\u50cf\u7d20\u622a\u56fe");
+    const auto rotated = image.transformed(QTransform().rotate(180)).convertToFormat(QImage::Format_RGBA8888);
+    const auto turned = engine->recognize(ImageBuffer::fromRaw(rotated.constBits(), rotated.width(), rotated.height(),
+        rotated.bytesPerLine()), {.language = "en-US", .detectQrCodes = false});
+    EXPECT_TRUE(turned.ok) << turned.errorMessage;
+    EXPECT_EQ(turned.fullText, result.fullText);
+}
+
+TEST(OcrTest, CancellationAndUnsupportedLanguageReturnExplicitStatus) {
+    const auto engine = createOcrEngine();
+    ImageBuffer image(16, 16);
+    image.fillRgba(255, 255, 255);
+    std::stop_source cancel;
+    cancel.request_stop();
+    auto result = engine->recognize(image, {}, cancel.get_token());
+    EXPECT_FALSE(result.ok);
+    EXPECT_EQ(result.errorMessage, "OCR cancelled");
+    result = engine->recognize(image, {.language = "ja-JP", .detectQrCodes = false});
+    EXPECT_FALSE(result.ok);
+    EXPECT_NE(result.errorMessage.find("offline models"), std::string::npos);
+}
+
+}  // namespace

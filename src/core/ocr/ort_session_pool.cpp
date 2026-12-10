@@ -1,0 +1,249 @@
+#include "ocr_internal.hpp"
+
+#include <chrono>
+#include <mutex>
+#include <stdexcept>
+
+#include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDir>
+#include <QFile>
+#include <QLibrary>
+#include <QStringList>
+
+#include "../config/settings_internal.hpp"
+#include "pixelpin/contracts/core_factories.hpp"
+
+#ifdef PIXELPIN_WITH_ORT
+#include <onnxruntime_cxx_api.h>
+#endif
+
+namespace pixelpin::core::ocr {
+namespace {
+
+#ifdef PIXELPIN_WITH_ORT
+struct ModelFile {
+    const char* name;
+    qsizetype bytes;
+    const char* sha256;
+};
+
+constexpr ModelFile files[]{
+    {"PP-OCRv6_det_small.onnx", 9929594, "090f04abcd9d9a7498bc4ebf677e4cb9bdce1fe4197ddb7e529f1ef44e1ff94f"},
+    {"PP-OCRv6_rec_small.onnx", 21234383, "6f327246b50388f3c176ae304bd95767ea6dc0c9ae92153ef8cbe210b3c14884"},
+    {"ch_ppocr_mobile_v2.0_cls_mobile.onnx", 585532, "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c"},
+};
+
+config::Path modelRoot();
+
+void initializeRuntime() {
+    static std::once_flag initialized;
+    std::call_once(initialized, [] {
+#ifdef _WIN32
+        const auto policy = config::resolveStoragePolicy();
+        const auto override = qEnvironmentVariable("PIXELPIN_ORT_LIBRARY").trimmed();
+        const auto binary = QStringLiteral("onnxruntime.dll");
+        const auto path = config::nativePath(binary);
+        const auto localRuntime = config::Path("onnxruntime") / "lib" / path;
+        const auto candidates = override.isEmpty() ?
+            std::vector<config::Path>{policy.executableDir / path, policy.executableDir / "runtime" / localRuntime,
+                                      modelRoot().parent_path() / localRuntime} :
+            std::vector<config::Path>{config::nativePath(override)};
+        QString selected;
+        for (const auto& candidate : candidates) {
+            const auto allowed = config::permittedPath(policy, candidate, true);
+            if (!allowed.empty() && QFile::exists(config::fileName(allowed))) {
+                selected = config::fileName(allowed);
+                break;
+            }
+        }
+        if (selected.isEmpty()) throw std::runtime_error("ONNX Runtime CPU library is unavailable");
+        QLibrary library(selected);
+#else
+        QLibrary library("onnxruntime");
+#endif
+        library.setLoadHints(QLibrary::PreventUnloadHint);
+        const auto getApiBase = reinterpret_cast<decltype(&OrtGetApiBase)>(library.resolve("OrtGetApiBase"));
+        if (!getApiBase) throw std::runtime_error("ONNX Runtime CPU library is unavailable");
+        const auto* api = getApiBase()->GetApi(ORT_API_VERSION);
+        if (!api) throw std::runtime_error("ONNX Runtime API version is incompatible");
+        Ort::InitApi(api);
+    });
+}
+
+config::Path modelRoot() {
+    const auto explicitPath = qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR").trimmed();
+    if (!explicitPath.isEmpty()) return config::nativePath(explicitPath);
+    const auto base = config::nativePath(QCoreApplication::applicationDirPath());
+    const auto bundled = base / "models";
+    if (QFile::exists(config::fileName(bundled / files[0].name))) return bundled;
+    const auto developerModels = config::nativePath(QDir::current().filePath("runtime/models"));
+    if (qEnvironmentVariableIsSet("PIXELPIN_ENFORCE_DRIVE") &&
+        QFile::exists(config::fileName(developerModels / files[0].name))) return developerModels;
+    return base / "runtime" / "models";
+}
+
+QByteArray checkedWeights(const config::StoragePolicyInfo& policy, const config::Path& root,
+                          const ModelFile& expected) {
+    const auto path = config::permittedPath(policy, root / expected.name, true);
+    QFile file(config::fileName(path));
+    if (path.empty() || !file.open(QIODevice::ReadOnly) || file.size() != expected.bytes)
+        throw std::runtime_error(std::string("Missing or incomplete OCR model: ") + expected.name);
+    const auto weights = file.read(expected.bytes + 1);
+    if (weights.size() != expected.bytes ||
+        QCryptographicHash::hash(weights, QCryptographicHash::Sha256).toHex() != expected.sha256)
+        throw std::runtime_error(std::string("OCR model hash mismatch: ") + expected.name);
+    return weights;
+}
+
+struct Network {
+    Ort::Session session;
+    std::string inputName;
+    std::string outputName;
+
+    Network(Ort::Env& env, const Ort::SessionOptions& options, const QByteArray& weights)
+        : session(env, weights.constData(), static_cast<std::size_t>(weights.size()), options) {
+        if (session.GetInputCount() != 1 || session.GetOutputCount() == 0)
+            throw std::runtime_error("Unexpected OCR model inputs or outputs");
+        Ort::AllocatorWithDefaultOptions allocator;
+        inputName = session.GetInputNameAllocated(0, allocator).get();
+        outputName = session.GetOutputNameAllocated(0, allocator).get();
+    }
+};
+#endif
+
+bool supportedLanguage(std::string_view language) {
+    const auto name = QString::fromUtf8(language).trimmed().toLower();
+    return name.isEmpty() || name == "follow_software" || name == "auto" || name == "zh" || name == "zh-cn" ||
+           name == "zh-hans" || name == "zh-hans-cn" || name == "zh-chs" || name == "en" || name == "en-us" || name == "en-gb";
+}
+
+class OcrEngine final : public IOcrEngine {
+public:
+    OcrResult recognize(const ImageBuffer& image, const OcrOptions& options, std::stop_token stop) override {
+        const auto begin = std::chrono::steady_clock::now();
+        OcrResult result;
+        try {
+            if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
+            if (image.empty()) throw std::runtime_error("OCR requires an image");
+            if (options.detectQrCodes) result.qrCodes = scanQrCodes(image, stop);
+            if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
+            if (!supportedLanguage(options.language))
+                throw std::runtime_error("The installed offline models support Simplified Chinese and English");
+            const auto models = acquire();
+            if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
+            result.lines = recognizeLines(image, *models, stop);
+            if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
+            assembleText(result, options);
+        } catch (const std::exception& error) {
+            result.ok = false;
+            result.errorMessage = stop.stop_requested() ? "OCR cancelled" : error.what();
+            result.lines.clear();
+            result.paragraphs.clear();
+            result.fullText.clear();
+            if (stop.stop_requested()) result.qrCodes.clear();
+        }
+        result.elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - begin).count();
+        return result;
+    }
+
+    std::vector<QrCodeHit> scanQrCodes(const ImageBuffer& image, std::stop_token stop) override {
+        return findQrCodes(image, stop);
+    }
+
+    void releaseIdleResources() override {
+        const std::scoped_lock lock(mutex_);
+        models_.reset();
+    }
+
+private:
+    std::shared_ptr<const Models> acquire() {
+        const std::scoped_lock lock(mutex_);
+        if (!models_) models_ = std::make_shared<Models>();
+        return models_;
+    }
+
+    std::mutex mutex_;
+    std::shared_ptr<const Models> models_;
+};
+
+}  // namespace
+
+struct Models::State {
+#ifdef PIXELPIN_WITH_ORT
+    Ort::Env environment{ORT_LOGGING_LEVEL_ERROR, "PixelPin OCR"};
+    std::vector<Network> networks;
+#endif
+    std::vector<std::string> alphabet;
+};
+
+Models::Models() {
+#ifdef PIXELPIN_WITH_ORT
+    initializeRuntime();
+    auto state = std::make_unique<State>();
+    state->environment.DisableTelemetryEvents();
+    Ort::SessionOptions options;
+    options.SetIntraOpNumThreads(2);
+    options.SetInterOpNumThreads(1);
+    options.DisableCpuMemArena();
+    options.SetGraphOptimizationLevel(ORT_ENABLE_ALL);
+    const auto policy = config::resolveStoragePolicy();
+    const auto root = modelRoot();
+    state->networks.reserve(std::size(files));
+    for (const auto& file : files)
+        state->networks.emplace_back(state->environment, options, checkedWeights(policy, root, file));
+
+    Ort::AllocatorWithDefaultOptions allocator;
+    const auto metadata = state->networks[static_cast<int>(Model::Recognition)].session.GetModelMetadata();
+    const auto characters = metadata.LookupCustomMetadataMapAllocated("character", allocator);
+    if (!characters) throw std::runtime_error("The OCR recognition model has no character dictionary");
+    auto symbols = QString::fromUtf8(characters.get()).split(u'\n');
+    if (!symbols.empty() && symbols.back().isEmpty()) symbols.removeLast();
+    state->alphabet.reserve(static_cast<std::size_t>(symbols.size()) + 2);
+    state->alphabet.emplace_back();  // CTC blank.
+    for (auto& token : symbols) {
+        if (token.endsWith(u'\r')) token.chop(1);
+        state->alphabet.push_back(token.toStdString());
+    }
+    state->alphabet.emplace_back(" ");
+    state_ = std::move(state);
+#else
+    throw std::runtime_error("This build has no ONNX Runtime SDK");
+#endif
+}
+
+Models::~Models() = default;
+
+FloatTensor Models::run(Model model, std::span<float> input, int height, int width, std::stop_token stop) const {
+#ifdef PIXELPIN_WITH_ORT
+    if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
+    auto& network = state_->networks[static_cast<std::size_t>(model)];
+    const int64_t shape[]{1, 3, height, width};
+    const auto memory = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
+    auto tensor = Ort::Value::CreateTensor<float>(memory, input.data(), input.size(), shape, std::size(shape));
+    const char* inputName = network.inputName.c_str();
+    const char* outputName = network.outputName.c_str();
+    Ort::RunOptions options;
+    std::stop_callback cancel(stop, [&] {
+        auto& api = Ort::GetApi();
+        if (auto* status = api.RunOptionsSetTerminate(options)) api.ReleaseStatus(status);
+    });
+    auto outputs = network.session.Run(options, &inputName, &tensor, 1, &outputName, 1);
+    const auto info = outputs.front().GetTensorTypeAndShapeInfo();
+    if (info.GetElementType() != ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT)
+        throw std::runtime_error("Unexpected OCR output tensor type");
+    const auto* data = outputs.front().GetTensorData<float>();
+    return {info.GetShape(), std::vector<float>(data, data + info.GetElementCount())};
+#else
+    return {};
+#endif
+}
+
+const std::vector<std::string>& Models::symbols() const { return state_->alphabet; }
+
+}  // namespace pixelpin::core::ocr
+
+namespace pixelpin::core {
+std::unique_ptr<contracts::IOcrEngine> createOcrEngine() { return std::make_unique<ocr::OcrEngine>(); }
+}  // namespace pixelpin::core
