@@ -1,0 +1,10 @@
+if(TARGET GTest::gtest AND TARGET pixelpin_core_annotations AND TARGET pixelpin_core_detector)
+    add_executable(test_native_m2 main.cpp annotation_document_tests.cpp annotation_render_tests.cpp detector_tests.cpp)
+    target_link_libraries(test_native_m2 PRIVATE pixelpin_core_annotations pixelpin_core_detector GTest::gtest Qt6::Gui)
+    if(WIN32)
+        target_link_libraries(test_native_m2 PRIVATE user32)
+    endif()
+    include(GoogleTest)
+    gtest_discover_tests(test_native_m2 DISCOVERY_MODE PRE_TEST
+        PROPERTIES LABELS core ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

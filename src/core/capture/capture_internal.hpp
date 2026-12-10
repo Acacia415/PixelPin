@@ -5,7 +5,7 @@
 #include "pixelpin/contracts/i_capture_backend.hpp"
 
 #ifdef _WIN32
-#include <windows.h>
+#include "../windows/physical_dpi_context.hpp"
 #endif
 
 namespace pixelpin::core::capture {
@@ -49,15 +49,5 @@ private:
     bool hdr_;
     std::vector<uint8_t> halfToSrgb_;
 };
-
-#ifdef _WIN32
-class PhysicalDpiContext {
-public:
-    PhysicalDpiContext() : previous_(SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2)) {}
-    ~PhysicalDpiContext() { if (previous_) SetThreadDpiAwarenessContext(previous_); }
-private:
-    DPI_AWARENESS_CONTEXT previous_;
-};
-#endif
 
 }  // namespace pixelpin::core::capture
