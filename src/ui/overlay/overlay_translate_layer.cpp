@@ -6,11 +6,14 @@
 #include <QColor>
 #include <QFont>
 #include <QFontMetrics>
+#include <QMetaObject>
 #include <QPainter>
 #include <QPen>
+#include <QPointer>
 #include <QRectF>
 #include <QTextDocument>
 #include <QTextOption>
+#include <QThread>
 
 #include "ui/foundation/theme_manager.hpp"
 
@@ -233,7 +236,15 @@ bool OverlayTranslateLayer::startInPlaceTranslation(
 
     const contracts::TranslationOutcome outcome = translator_->translate(
         req,
-        [this](const contracts::TranslatedBlock& blk) { applyStreamBlock(blk); },
+        [self = QPointer<OverlayTranslateLayer>(this)](const contracts::TranslatedBlock& blk) {
+            if (!self) return;
+            if (QThread::currentThread() == self->thread()) {
+                self->applyStreamBlock(blk);
+            } else {
+                QMetaObject::invokeMethod(
+                    self.data(), [self, blk]() { if (self) self->applyStreamBlock(blk); }, Qt::QueuedConnection);
+            }
+        },
         stopSource_.get_token());
 
     translating_ = false;

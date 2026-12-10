@@ -25,6 +25,23 @@ set_tests_properties(AppTrayOffscreenSmoke PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+add_executable(test_m6_end_to_end_integration
+    test_m6_end_to_end_integration.cpp
+)
+set_target_properties(test_m6_end_to_end_integration PROPERTIES AUTOMOC ON)
+target_compile_definitions(test_m6_end_to_end_integration PRIVATE
+    "PIXELPIN_SOURCE_ROOT=\"${CMAKE_SOURCE_DIR}\""
+)
+target_link_libraries(test_m6_end_to_end_integration PRIVATE
+    pixelpin_app_shell
+    Qt6::Test
+)
+add_test(NAME M6EndToEndIntegrationSuite COMMAND test_m6_end_to_end_integration)
+set_tests_properties(M6EndToEndIntegrationSuite PROPERTIES
+    LABELS "app;core;ui;m6"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
 if(TARGET PixelPin)
     add_test(NAME PixelPinExeSmokeSelfCheck COMMAND $<TARGET_FILE:PixelPin> --smoke-selfcheck)
     set_tests_properties(PixelPinExeSmokeSelfCheck PROPERTIES

@@ -68,6 +68,30 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -A
         Copy-Item -LiteralPath $ortDll -Destination (Join-Path $OutDir 'onnxruntime.dll') -Force
     }
 
+    # Ensure SQLite driver is present for PinArchiveStore while pruning unused SQL plugins
+    $sqlDstDir = Join-Path $OutDir 'sqldrivers'
+    $sqliteSrc = Join-Path $repoRoot 'runtime\qt6\plugins\sqldrivers\qsqlite.dll'
+    if (Test-Path $sqliteSrc) {
+        New-Item -ItemType Directory -Force -Path $sqlDstDir | Out-Null
+        Copy-Item -LiteralPath $sqliteSrc -Destination (Join-Path $sqlDstDir 'qsqlite.dll') -Force
+    }
+    if (Test-Path $sqlDstDir) {
+        Get-ChildItem -Path $sqlDstDir -File | Where-Object { $_.Name -ne 'qsqlite.dll' } | Remove-Item -Force
+    }
+
+    # Bundle offline PP-OCRv6 ONNX models when available in runtime\models
+    $modelsSrc = Join-Path $repoRoot 'runtime\models'
+    if (Test-Path $modelsSrc) {
+        $onnxFiles = Get-ChildItem -Path $modelsSrc -Filter '*.onnx' -File
+        if ($onnxFiles.Count -gt 0) {
+            $modelsDst = Join-Path $OutDir 'models'
+            New-Item -ItemType Directory -Force -Path $modelsDst | Out-Null
+            foreach ($m in $onnxFiles) {
+                Copy-Item -LiteralPath $m.FullName -Destination (Join-Path $modelsDst $m.Name) -Force
+            }
+        }
+    }
+
     # Prune unneeded Qt plugin directories if created by windeployqt
     foreach ($unusedDir in @('qmltooling', 'networkinformation', 'generic')) {
         $candidate = Join-Path $OutDir $unusedDir

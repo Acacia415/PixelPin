@@ -9,10 +9,13 @@
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
+#include <QMetaObject>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
+#include <QPointer>
 #include <QPushButton>
+#include <QThread>
 
 #include "ui/foundation/theme_manager.hpp"
 
@@ -289,12 +292,18 @@ bool RecorderHudWindow::startRecordingNow() {
     if (regionOverlay_) regionOverlay_->show();
     show();
 
-    const bool ok = recorder_->start(cfg, [this](const contracts::RecordStats& st) {
-        lastStats_ = st;
-        timerLabel_->setText(QStringLiteral("%1 · %2 帧")
-                                 .arg(formatDurationMs(st.elapsedMs))
-                                 .arg(st.encodedFrames));
-        emit statsUpdated(st);
+    const bool ok = recorder_->start(cfg, [self = QPointer<RecorderHudWindow>(this)](const contracts::RecordStats& st) {
+        if (!self) return;
+        auto apply = [self, st]() {
+            if (!self) return;
+            self->lastStats_ = st;
+            self->timerLabel_->setText(QStringLiteral("%1 · %2 帧")
+                                           .arg(formatDurationMs(st.elapsedMs))
+                                           .arg(st.encodedFrames));
+            emit self->statsUpdated(st);
+        };
+        if (QThread::currentThread() == self->thread()) apply();
+        else QMetaObject::invokeMethod(self.data(), std::move(apply), Qt::QueuedConnection);
     });
     if (!ok) {
         lastStats_ = recorder_->stats();

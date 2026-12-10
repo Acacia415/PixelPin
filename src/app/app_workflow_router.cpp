@@ -1,0 +1,271 @@
+#include "app_controller.hpp"
+
+#include <algorithm>
+#include <span>
+#include <string>
+#include <utility>
+
+#include <QApplication>
+#include <QClipboard>
+#include <QPlainTextEdit>
+#include <QTimer>
+
+#include "ui/desktop/fixed_toolbar_widget.hpp"
+#include "ui/overlay/capture_session.hpp"
+#include "ui/pin/pin_window.hpp"
+#include "ui/settings/settings_dialog_shell.hpp"
+#include "ui/workflows/history_center_dialog.hpp"
+#include "ui/workflows/image_edit_window.hpp"
+#include "ui/workflows/longshot_preview_hud.hpp"
+#include "ui/workflows/ocr_split_window.hpp"
+#include "ui/workflows/recorder_hud_window.hpp"
+#include "ui/workflows/table_markdown_dialog.hpp"
+
+namespace pixelpin::app {
+
+namespace {
+
+QImage bufferToClipboardImage(const contracts::ImageBuffer& buffer) {
+    if (buffer.empty()) return {};
+    const QImage view(buffer.data(), buffer.width(), buffer.height(), buffer.stride(), QImage::Format_RGBA8888);
+    return view.copy();
+}
+
+}  // namespace
+
+bool AppController::dispatchSelectionAction(
+    const contracts::PixelRect& selection, const contracts::ImageBuffer& image, const QString& action) {
+    const auto cfg = currentSettings();
+    if (action == QStringLiteral("copy")) {
+        if (QClipboard* cb = QApplication::clipboard()) cb->setImage(bufferToClipboardImage(image));
+        if (cfg.save_auto_enabled) (void)quickSaveBuffer(image);
+    } else if (action == QStringLiteral("pin")) {
+        if (cfg.capture_pin_copy && QApplication::clipboard()) {
+            QApplication::clipboard()->setImage(bufferToClipboardImage(image));
+        }
+        if (spawnPinFromBuffer(image, selection, false) == nullptr) return false;
+    } else if (action == QStringLiteral("win_pin")) {
+        if (spawnPinFromBuffer(image, selection, true) == nullptr) return false;
+    } else if (action == QStringLiteral("ocr")) {
+        if (openOcrWindow(image) == nullptr) return false;
+    } else if (action == QStringLiteral("ocr_table")) {
+        if (openAiRecognitionDialog(image, ui::AiRecognitionMode::Table) == nullptr) return false;
+    } else if (action == QStringLiteral("ocr_doc")) {
+        if (openAiRecognitionDialog(image, ui::AiRecognitionMode::Document) == nullptr) return false;
+    } else if (action == QStringLiteral("latex_ocr")) {
+        if (openAiRecognitionDialog(image, ui::AiRecognitionMode::Formula) == nullptr) return false;
+    } else if (action == QStringLiteral("long_shot")) {
+        if (openLongShotHud(selection) == nullptr) return false;
+    } else if (action == QStringLiteral("record")) {
+        if (openRecorderHud(selection) == nullptr) return false;
+    } else if (action == QStringLiteral("image_edit")) {
+        if (openImageEditWindow(image, false) == nullptr) return false;
+    } else if (action == QStringLiteral("print")) {
+        if (openImageEditWindow(image, true) == nullptr) return false;
+    } else if (action == QStringLiteral("quick_save") || action == QStringLiteral("save")) {
+        if (quickSaveBuffer(image).isEmpty()) return false;
+    } else {
+        return false;
+    }
+    emit workflowDispatched(action);
+    return true;
+}
+
+ui::OcrSplitWindow* AppController::openOcrWindow(
+    const contracts::ImageBuffer& image, std::optional<contracts::OcrResult> cachedResult) {
+    if (image.empty()) return nullptr;
+    const bool hadCached = cachedResult.has_value();
+    auto* win = new ui::OcrSplitWindow(image, currentSettings(), services_.ocr.get(), std::move(cachedResult));
+    win->setAttribute(Qt::WA_DeleteOnClose, true);
+    if (!hadCached) {
+        win->runRecognition();
+    }
+    lastOcrWindow_ = win;
+    trackManagedWindow(win);
+    if (interactiveUi_) {
+        win->show();
+        win->raise();
+    }
+    return win;
+}
+
+ui::TableMarkdownDialog* AppController::openAiRecognitionDialog(
+    const contracts::ImageBuffer& image, ui::AiRecognitionMode mode) {
+    if (image.empty()) return nullptr;
+    auto* dlg = new ui::TableMarkdownDialog(
+        image, mode, currentSettings(), services_.aiToolbox.get(), services_.settings.get());
+    dlg->setAttribute(Qt::WA_DeleteOnClose, true);
+    dlg->runRecognition();
+    lastAiDialog_ = dlg;
+    trackManagedWindow(dlg);
+    if (interactiveUi_) {
+        dlg->show();
+        dlg->raise();
+    }
+    return dlg;
+}
+
+ui::LongShotPreviewHud* AppController::openLongShotHud(const contracts::PixelRect& region) {
+    if (activeLongShot_) {
+        activeLongShot_->cancelSession();
+        delete activeLongShot_.data();
+    }
+    auto* hud = new ui::LongShotPreviewHud(
+        region, currentSettings(), services_.longShot.get(), services_.capture.get());
+    hud->setAttribute(Qt::WA_DeleteOnClose, true);
+    connect(hud, &ui::LongShotPreviewHud::finishedWithImage, this,
+            [this, region](const contracts::ImageBuffer& stitched, const QString& act) {
+                dispatchSelectionAction(region, stitched, act);
+            });
+    hud->startSession();
+    activeLongShot_ = hud;
+    trackManagedWindow(hud);
+    if (interactiveUi_) {
+        hud->show();
+        hud->raise();
+    }
+    return hud;
+}
+
+ui::RecorderHudWindow* AppController::openRecorderHud(const contracts::PixelRect& region) {
+    if (activeRecorder_) {
+        activeRecorder_->cancelRecording();
+        delete activeRecorder_.data();
+    }
+    auto* hud = new ui::RecorderHudWindow(
+        region, currentSettings(), services_.recorder.get(), services_.settings.get());
+    hud->setAttribute(Qt::WA_DeleteOnClose, true);
+    activeRecorder_ = hud;
+    trackManagedWindow(hud);
+    if (interactiveUi_) {
+        if (hud->regionOverlay()) hud->regionOverlay()->show();
+        hud->show();
+        hud->raise();
+    }
+    return hud;
+}
+
+ui::ImageEditWindow* AppController::openImageEditWindow(const contracts::ImageBuffer& image, bool autoPrint) {
+    if (image.empty()) return nullptr;
+    auto* editor = new ui::ImageEditWindow(image, currentSettings(), services_.settings.get());
+    editor->setAttribute(Qt::WA_DeleteOnClose, true);
+    connect(editor, &ui::ImageEditWindow::actionCommitted, this,
+            [this](const contracts::ImageBuffer& edited, const QString& act) {
+                const contracts::PixelRect rect = lastSelection_.value_or(
+                    contracts::PixelRect{0, 0, edited.width(), edited.height()});
+                dispatchSelectionAction(rect, edited, act);
+            });
+    lastImageEditor_ = editor;
+    trackManagedWindow(editor);
+    if (interactiveUi_) {
+        editor->show();
+        editor->raise();
+        if (autoPrint) {
+            QTimer::singleShot(0, editor, &ui::ImageEditWindow::openInteractivePrintDialog);
+        }
+    }
+    return editor;
+}
+
+ui::HistoryCenterDialog* AppController::openHistoryCenter() {
+    if (!historyDialog_) {
+        historyDialog_ = std::make_unique<ui::HistoryCenterDialog>(
+            services_.pinArchive.get(), QString::fromStdString(currentSettings().glass_effect));
+        connect(historyDialog_.get(), &ui::HistoryCenterDialog::pinRestoreRequested, this,
+                [this](const contracts::PinArchiveItem& item) {
+                    auto restored = ui::PinWindow::fromArchiveItem(item, currentSettings());
+                    if (!restored) return;
+                    auto* pin = restored.release();
+                    pin->setAttribute(Qt::WA_DeleteOnClose, true);
+                    pin->bindServices(services_.ocr.get(), services_.annotations.get(),
+                                      services_.pinArchive.get(), services_.settings.get());
+                    openPins_.emplace_back(pin);
+                    trackManagedWindow(pin);
+                    if (interactiveUi_) {
+                        pin->show();
+                        pin->raise();
+                    }
+                });
+        connect(historyDialog_.get(), &ui::HistoryCenterDialog::captureAreaRestoreRequested, this,
+                [this](const contracts::PixelRect& area) {
+                    lastSelection_ = area;
+                    if (auto* cap = startCaptureSession(QString{}, interactiveUi_)) {
+                        cap->setSelection(area);
+                    }
+                });
+    }
+    historyDialog_->refresh();
+    if (interactiveUi_) {
+        historyDialog_->show();
+        historyDialog_->raise();
+        historyDialog_->activateWindow();
+    }
+    return historyDialog_.get();
+}
+
+ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage) {
+    if (!settingsDialog_) {
+        settingsDialog_ = std::make_unique<ui::SettingsDialogShell>(
+            currentSettings(),
+            services_.settings.get(),
+            services_.translator.get(),
+            services_.systemIntegration.get(),
+            services_.updater.get());
+        connect(settingsDialog_.get(), &ui::SettingsDialogShell::settingsChanged, this,
+                [this](const contracts::SettingsData& updated) {
+                    applyUpdatedSettings(updated, false);
+                });
+        connect(settingsDialog_.get(), &ui::SettingsDialogShell::restartAsAdminRequested, this,
+                [this]() {
+                    if (services_.systemIntegration) {
+                        const std::string arg = "--tray";
+                        (void)services_.systemIntegration->requestRestartAsAdmin(
+                            std::span<const std::string>(&arg, 1));
+                    }
+                });
+    } else {
+        settingsDialog_->applyExternalSettings(currentSettings());
+    }
+    settingsDialog_->setCurrentPageIndex(initialPage);
+    if (interactiveUi_) {
+        settingsDialog_->show();
+        settingsDialog_->raise();
+        settingsDialog_->activateWindow();
+    }
+    return settingsDialog_.get();
+}
+
+void AppController::trackManagedWindow(QWidget* window) {
+    if (!window) return;
+    managedWindows_.erase(
+        std::remove_if(managedWindows_.begin(), managedWindows_.end(),
+                       [](const QPointer<QWidget>& w) { return w.isNull(); }),
+        managedWindows_.end());
+    managedWindows_.emplace_back(window);
+}
+
+void AppController::closeAllManagedWindows() {
+    if (activeCapture_) {
+        activeCapture_->cancel();
+        activeCapture_.reset();
+    }
+    settingsDialog_.reset();
+    historyDialog_.reset();
+    desktopEntry_.reset();
+    for (auto& w : managedWindows_) {
+        if (!w.isNull()) {
+            w->hide();
+            delete w.data();
+        }
+    }
+    managedWindows_.clear();
+    openPins_.clear();
+}
+
+ui::OcrSplitWindow* AppController::lastOcrWindow() const noexcept { return lastOcrWindow_.data(); }
+ui::TableMarkdownDialog* AppController::lastAiDialog() const noexcept { return lastAiDialog_.data(); }
+ui::LongShotPreviewHud* AppController::activeLongShotHud() const noexcept { return activeLongShot_.data(); }
+ui::RecorderHudWindow* AppController::activeRecorderHud() const noexcept { return activeRecorder_.data(); }
+ui::ImageEditWindow* AppController::lastImageEditor() const noexcept { return lastImageEditor_.data(); }
+
+}  // namespace pixelpin::app

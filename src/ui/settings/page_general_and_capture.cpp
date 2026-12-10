@@ -14,11 +14,11 @@ void SettingsDialogShell::buildPageGeneralAndCapture() {
     bindStrCombo(appearance, "theme_font", QStringLiteral("界面字体"), data_.theme_font,
                  {{QStringLiteral("Microsoft YaHei UI"), "Microsoft YaHei UI"}, {QStringLiteral("Segoe UI"), "Segoe UI"}});
     bindStrCombo(appearance, "glass_effect", QStringLiteral("面板材质"), data_.glass_effect,
-                 {{QStringLiteral("防闪毛玻璃 (Liquid)"), "liquid"}, {QStringLiteral("纯色卡片"), "solid"}});
+                 {{QStringLiteral("防闪毛玻璃 (Liquid)"), "liquid"}, {QStringLiteral("亚克力 (Acrylic)"), "acrylic"}, {QStringLiteral("纯色卡片"), "solid"}});
     bindColor(appearance, "theme_color", QStringLiteral("主题强调色"), data_.theme_color);
     bindColor(appearance, "capture_mask_color", QStringLiteral("截图暗部遮罩色"), data_.capture_mask_color);
     bindStrCombo(appearance, "tray_icon_mode", QStringLiteral("托盘图标样式"), data_.tray_icon_mode,
-                 {{QStringLiteral("原版透明异形图标"), "src"}, {QStringLiteral("单色染色"), "mono"}});
+                 {{QStringLiteral("原版透明异形图标"), "src"}, {QStringLiteral("自动反色"), "auto"}, {QStringLiteral("单色染色"), "color"}});
     bindColor(appearance, "tray_icon_color", QStringLiteral("托盘染色颜色"), data_.tray_icon_color);
     bindIntCombo(appearance, "toolbar_icon_size", QStringLiteral("工具栏图标尺寸"), data_.toolbar_icon_size,
                  {{QStringLiteral("小"), 0}, {QStringLiteral("中"), 1}, {QStringLiteral("大"), 2}});
@@ -27,7 +27,7 @@ void SettingsDialogShell::buildPageGeneralAndCapture() {
     bindIntCombo(appearance, "save_dialog_style", QStringLiteral("保存弹窗样式"), data_.save_dialog_style,
                  {{QStringLiteral("系统经典"), 0}, {QStringLiteral("现代预览卡片"), 1}});
     bindStrCombo(appearance, "app_language", QStringLiteral("界面语言"), data_.app_language,
-                 {{QStringLiteral("自动跟随系统"), "auto"}, {QStringLiteral("简体中文"), "zh-CN"}, {QStringLiteral("English"), "en-US"}});
+                 {{QStringLiteral("自动跟随系统"), "auto"}, {QStringLiteral("简体中文"), "zh-cn"}, {QStringLiteral("English"), "en-us"}});
     bindBool(appearance, "settings_nondefault_plain", QStringLiteral("常规显示已修改配置项"), data_.settings_nondefault_plain);
 
     auto* desktop = addSectionCard(page0, QStringLiteral("桌面悬浮球、固定工具条与托盘动作"));
@@ -54,9 +54,9 @@ void SettingsDialogShell::buildPageGeneralAndCapture() {
     bindIntCombo(cap, "capture_screenshot_mode", QStringLiteral("截图采样模式"), data_.capture_screenshot_mode,
                  {{QStringLiteral("快速冻结"), 0}, {QStringLiteral("实时刷新"), 1}, {QStringLiteral("智能混合"), 2}});
     bindStrCombo(cap, "capture_backend", QStringLiteral("抓屏后端"), data_.capture_backend,
-                 {{QStringLiteral("自动 (DXGI 优先)"), "auto"}, {QStringLiteral("DXGI 桌面复制"), "dxgi"}, {QStringLiteral("GDI 兼容回退"), "gdi"}});
+                 {{QStringLiteral("自动 (DXGI 优先)"), "auto"}, {QStringLiteral("DXGI 桌面复制"), "dxcam"}, {QStringLiteral("GDI 兼容回退"), "qt"}});
     bindIntCombo(cap, "capture_hdr_filter", QStringLiteral("HDR 色调映射滤镜"), data_.capture_hdr_filter,
-                 {{QStringLiteral("原始直通"), 0}, {QStringLiteral("Reinhard 均衡"), 1}, {QStringLiteral("原版 SDR 校准 (滤镜2)"), 2}, {QStringLiteral("高对比鲜艳 (滤镜3)"), 3}});
+                 {{QStringLiteral("原版 SDR 校准 (滤镜2)"), 2}, {QStringLiteral("高对比鲜艳 (滤镜3)"), 3}});
     bindIntCombo(cap, "capture_sound_timing", QStringLiteral("快门音效时机"), data_.capture_sound_timing,
                  {{QStringLiteral("静音"), 0}, {QStringLiteral("按下截图时"), 1}, {QStringLiteral("完成截图时"), 2}});
     bindString(cap, "capture_directory", QStringLiteral("默认截图目录"), data_.capture_directory);
@@ -76,7 +76,7 @@ void SettingsDialogShell::buildPageGeneralAndCapture() {
     bindInt(cap, "capture_auxiliary_lines", QStringLiteral("辅助线内容掩码"), data_.capture_auxiliary_lines, 0, 31);
     bindInt(cap, "capture_border_width", QStringLiteral("选区边框线宽 (px)"), data_.capture_border_width, 1, 16);
     bindStrCombo(cap, "capture_border_color_mode", QStringLiteral("选区边框颜色模式"), data_.capture_border_color_mode,
-                 {{QStringLiteral("自动高对比蓝"), "auto"}, {QStringLiteral("自定义颜色"), "custom"}});
+                 {{QStringLiteral("自动高对比蓝"), "auto"}, {QStringLiteral("自定义颜色"), "color"}});
     bindColor(cap, "capture_border_color", QStringLiteral("自定义选区边框色"), data_.capture_border_color);
     bindIntCombo(cap, "capture_anchor_display", QStringLiteral("8 控制柄锚点显示"), data_.capture_anchor_display,
                  {{QStringLiteral("隐藏"), 0}, {QStringLiteral("四角"), 1}, {QStringLiteral("全部 8 锚点"), 2}});

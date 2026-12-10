@@ -1,16 +1,39 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
+#include <optional>
+#include <vector>
 
 #include <QAction>
 #include <QIcon>
 #include <QImage>
 #include <QMenu>
 #include <QObject>
+#include <QPointer>
+#include <QString>
 #include <QStringList>
 #include <QSystemTrayIcon>
+#include <QWidget>
 
+#include "pixelpin/contracts/geometry.hpp"
+#include "pixelpin/contracts/image_buffer.hpp"
+#include "pixelpin/contracts/settings_data.hpp"
 #include "service_registry.hpp"
+
+namespace pixelpin::ui {
+class CaptureSession;
+class DesktopEntryController;
+class HistoryCenterDialog;
+class ImageEditWindow;
+class LongShotPreviewHud;
+class OcrSplitWindow;
+class PinWindow;
+class RecorderHudWindow;
+class SettingsDialogShell;
+class TableMarkdownDialog;
+enum class AiRecognitionMode : uint8_t;
+}  // namespace pixelpin::ui
 
 namespace pixelpin::app {
 
@@ -22,9 +45,45 @@ public:
     ~AppController() override;
 
     bool initializeTray(bool showTrayIcon = true);
+    void setInteractiveUiEnabled(bool enabled);
+    [[nodiscard]] bool isInteractiveUiEnabled() const noexcept { return interactiveUi_; }
+
     void handleCliArguments(const QStringList& arguments);
+    void applyUpdatedSettings(const contracts::SettingsData& updated, bool persistToStore = true);
+
+    ui::CaptureSession* triggerCapture(const QString& presetAction = {});
+    ui::CaptureSession* startCaptureSession(const QString& presetAction = {}, bool showOverlays = true);
+    ui::PinWindow* triggerPinAction();
+    ui::PinWindow* spawnPinFromImage(
+        const QImage& image,
+        std::optional<contracts::PixelRect> originRect = std::nullopt,
+        bool liveWindowMirror = false);
+    ui::PinWindow* spawnPinFromBuffer(
+        const contracts::ImageBuffer& buffer,
+        std::optional<contracts::PixelRect> originRect = std::nullopt,
+        bool liveWindowMirror = false);
+    ui::PinWindow* spawnPinFromFile(const QString& filePath);
+
+    bool dispatchSelectionAction(
+        const contracts::PixelRect& selection,
+        const contracts::ImageBuffer& image,
+        const QString& action);
+    QString quickSaveBuffer(const contracts::ImageBuffer& image);
+
+    ui::OcrSplitWindow* openOcrWindow(
+        const contracts::ImageBuffer& image,
+        std::optional<contracts::OcrResult> cachedResult = std::nullopt);
+    ui::TableMarkdownDialog* openAiRecognitionDialog(
+        const contracts::ImageBuffer& image,
+        ui::AiRecognitionMode mode);
+    ui::LongShotPreviewHud* openLongShotHud(const contracts::PixelRect& region);
+    ui::RecorderHudWindow* openRecorderHud(const contracts::PixelRect& region);
+    ui::ImageEditWindow* openImageEditWindow(const contracts::ImageBuffer& image, bool autoPrint = false);
+    ui::HistoryCenterDialog* openHistoryCenter();
+    ui::SettingsDialogShell* openSettingsCenter(int initialPage = 0);
 
     [[nodiscard]] QImage capturePrimaryPreview();
+    [[nodiscard]] contracts::SettingsData currentSettings() const;
     [[nodiscard]] const QIcon& appIcon() const noexcept { return appIcon_; }
     [[nodiscard]] QMenu* trayMenu() const noexcept { return trayMenu_.get(); }
     [[nodiscard]] ServiceRegistry& services() noexcept { return services_; }
@@ -32,21 +91,61 @@ public:
     [[nodiscard]] int captureTriggerCount() const noexcept { return captureTriggerCount_; }
     [[nodiscard]] int pinTriggerCount() const noexcept { return pinTriggerCount_; }
 
+    [[nodiscard]] ui::DesktopEntryController* desktopEntry() const noexcept { return desktopEntry_.get(); }
+    [[nodiscard]] ui::CaptureSession* activeCaptureSession() const noexcept { return activeCapture_.get(); }
+    [[nodiscard]] ui::SettingsDialogShell* settingsDialog() const noexcept { return settingsDialog_.get(); }
+    [[nodiscard]] ui::HistoryCenterDialog* historyDialog() const noexcept { return historyDialog_.get(); }
+    [[nodiscard]] ui::OcrSplitWindow* lastOcrWindow() const noexcept;
+    [[nodiscard]] ui::TableMarkdownDialog* lastAiDialog() const noexcept;
+    [[nodiscard]] ui::LongShotPreviewHud* activeLongShotHud() const noexcept;
+    [[nodiscard]] ui::RecorderHudWindow* activeRecorderHud() const noexcept;
+    [[nodiscard]] ui::ImageEditWindow* lastImageEditor() const noexcept;
+    [[nodiscard]] const QString& lastQuickSavedPath() const noexcept { return lastQuickSavedPath_; }
+    [[nodiscard]] std::size_t openPinCount() const noexcept;
+
 signals:
     void captureRequested();
     void pinRequested();
     void quitRequested();
+    void workflowDispatched(const QString& action);
+    void quickSaveCompleted(const QString& filePath);
 
 private:
+    void refreshAppearanceAndIcons();
     void bindConfiguredHotkeys();
     void buildTrayMenu();
+    void setupDesktopEntry();
+    void restoreStartupPinsIfConfigured();
+    void handleDesktopActionKey(const QString& key);
+    void handleGlobalMouseGesture(const contracts::MouseGestureEvent& event);
+    void trackManagedWindow(QWidget* window);
+    void closeAllManagedWindows();
 
     ServiceRegistry services_;
     QIcon appIcon_;
+    QIcon trayVisualIcon_;
     std::unique_ptr<QMenu> trayMenu_;
     std::unique_ptr<QSystemTrayIcon> trayIcon_;
+    std::unique_ptr<ui::DesktopEntryController> desktopEntry_;
+    std::unique_ptr<ui::CaptureSession> activeCapture_;
+    std::unique_ptr<ui::HistoryCenterDialog> historyDialog_;
+    std::unique_ptr<ui::SettingsDialogShell> settingsDialog_;
+
+    std::vector<QPointer<ui::PinWindow>> openPins_;
+    std::vector<QPointer<QWidget>> managedWindows_;
+    QPointer<ui::OcrSplitWindow> lastOcrWindow_;
+    QPointer<ui::TableMarkdownDialog> lastAiDialog_;
+    QPointer<ui::LongShotPreviewHud> activeLongShot_;
+    QPointer<ui::RecorderHudWindow> activeRecorder_;
+    QPointer<ui::ImageEditWindow> lastImageEditor_;
+
+    std::optional<contracts::PixelRect> lastSelection_;
+    QString pendingCaptureAction_;
+    QString lastQuickSavedPath_;
     int captureTriggerCount_ = 0;
     int pinTriggerCount_ = 0;
+    bool interactiveUi_ = false;
+    bool startupPinsRestored_ = false;
 };
 
 }  // namespace pixelpin::app

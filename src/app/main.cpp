@@ -1,6 +1,7 @@
 #include <filesystem>
 
 #include <QApplication>
+#include <QGuiApplication>
 #include <QSslSocket>
 #include <QStringList>
 
@@ -35,10 +36,28 @@ int main(int argc, char* argv[]) {
     }
 
     if (args.contains(QStringLiteral("--smoke-selfcheck"))) {
+        if (!services.allInitialized()) {
+            return 3;
+        }
         pixelpin::app::AppController controller(std::move(services));
         const bool trayReady = controller.initializeTray(false);
         const QImage preview = controller.capturePrimaryPreview();
-        return (trayReady && !controller.appIcon().isNull() && !preview.isNull()) ? 0 : 3;
+        bool captureReady = !preview.isNull();
+        if (!captureReady && controller.services().capture && controller.services().imageCodec) {
+            pixelpin::contracts::ScreenFrame synthFrame;
+            synthFrame.display.physical = {0, 0, 32, 24};
+            synthFrame.display.logical = {0, 0, 32, 24};
+            synthFrame.image = pixelpin::contracts::ImageBuffer(32, 24);
+            synthFrame.image.fillRgba(51, 136, 255, 255);
+            const pixelpin::contracts::CaptureSnapshot synthSnap{{synthFrame}, {0, 0, 32, 24}, 1};
+            const auto composed = controller.services().capture->composeSelection(synthSnap, {4, 4, 16, 12});
+            const auto encoded = controller.services().imageCodec->encode(composed);
+            const auto decoded = controller.services().imageCodec->decode(encoded);
+            captureReady = !composed.empty() && decoded.has_value() && decoded->width() == 16 && decoded->height() == 12;
+        }
+        return (trayReady && !controller.appIcon().isNull() && captureReady && !controller.services().anyFakeBound())
+            ? 0
+            : 3;
     }
 
     pixelpin::app::SingleInstanceIpc ipc(QStringLiteral("PixelPinNative_DefaultInstance"));

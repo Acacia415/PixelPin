@@ -49,7 +49,16 @@ CaptureSession::~CaptureSession() {
 
 bool CaptureSession::start() {
     disposeSession();
-    snapshot_ = captureBackend_.captureAllDisplays();
+    const auto preferred = (settings_.capture_backend == "dxcam" || settings_.capture_backend == "dxgi")
+                             ? contracts::CaptureBackendKind::DxgiDuplication
+                         : (settings_.capture_backend == "qt" || settings_.capture_backend == "gdi")
+                             ? contracts::CaptureBackendKind::GdiFallback
+                             : contracts::CaptureBackendKind::Auto;
+    const auto hdrFilter = (settings_.capture_hdr_filter == 0) ? contracts::HdrToneMapFilter::Raw
+                         : (settings_.capture_hdr_filter == 1) ? contracts::HdrToneMapFilter::StandardReinhard
+                         : (settings_.capture_hdr_filter == 3) ? contracts::HdrToneMapFilter::AcesFilmic
+                                                               : contracts::HdrToneMapFilter::SdrWhiteClamp;
+    snapshot_ = captureBackend_.captureAllDisplays(preferred, hdrFilter);
     if (snapshot_.empty()) {
         emit failed(QStringLiteral("无法捕获显示器画面"));
         return false;

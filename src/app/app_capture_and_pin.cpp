@@ -1,0 +1,307 @@
+#include "app_controller.hpp"
+
+#include <algorithm>
+#include <filesystem>
+#include <utility>
+
+#include <QApplication>
+#include <QClipboard>
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QFontMetrics>
+#include <QMimeData>
+#include <QPainter>
+#include <QTimer>
+#include <QUrl>
+
+#include "ui/desktop/fixed_toolbar_widget.hpp"
+#include "ui/overlay/capture_session.hpp"
+#include "ui/pin/pin_live_window_mirror.hpp"
+#include "ui/pin/pin_window.hpp"
+
+namespace pixelpin::app {
+
+namespace {
+
+QImage toQImageCopy(const contracts::ImageBuffer& buffer) {
+    if (buffer.empty()) return {};
+    const QImage view(buffer.data(), buffer.width(), buffer.height(), buffer.stride(), QImage::Format_RGBA8888);
+    return view.copy();
+}
+
+contracts::EncodedImageFormat resolveSaveFormat(const std::string& raw, QString& extOut) {
+    const QString fmt = QString::fromStdString(raw).trimmed().toLower();
+    if (fmt == QStringLiteral("jpg") || fmt == QStringLiteral("jpeg")) {
+        extOut = QStringLiteral("jpg");
+        return contracts::EncodedImageFormat::Jpeg;
+    }
+    if (fmt == QStringLiteral("webp")) {
+        extOut = QStringLiteral("webp");
+        return contracts::EncodedImageFormat::Webp;
+    }
+    extOut = QStringLiteral("png");
+    return contracts::EncodedImageFormat::Png;
+}
+
+QImage renderClipboardTextCard(const QString& text, const QString& fontFamily) {
+    const QString clipped = text.left(2000).trimmed();
+    if (clipped.isEmpty()) return {};
+    const QFont font(fontFamily.isEmpty() ? QStringLiteral("Microsoft YaHei UI") : fontFamily, 11);
+    const QFontMetrics fm(font);
+    const QRect bounds = fm.boundingRect(QRect(0, 0, 560, 1200), Qt::TextWordWrap, clipped);
+    QImage card(std::clamp(bounds.width() + 36, 160, 620), std::clamp(bounds.height() + 32, 64, 1240),
+                QImage::Format_RGBA8888);
+    card.fill(QColor(250, 251, 252));
+    QPainter p(&card);
+    p.setRenderHint(QPainter::Antialiasing, true);
+    p.setPen(QColor(203, 213, 225));
+    p.drawRect(card.rect().adjusted(0, 0, -1, -1));
+    p.setFont(font);
+    p.setPen(QColor(15, 23, 42));
+    p.drawText(card.rect().adjusted(18, 16, -18, -16), Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, clipped);
+    return card;
+}
+
+}  // namespace
+
+ui::CaptureSession* AppController::triggerCapture(const QString& presetAction) {
+    ++captureTriggerCount_;
+    emit captureRequested();
+    if (!interactiveUi_) return nullptr;
+    return startCaptureSession(presetAction, true);
+}
+
+ui::CaptureSession* AppController::startCaptureSession(const QString& presetAction, bool showOverlays) {
+    if (!services_.capture) return nullptr;
+    if (activeCapture_) {
+        activeCapture_->cancel();
+        activeCapture_.reset();
+    }
+    pendingCaptureAction_ = presetAction;
+    const auto cfg = currentSettings();
+    activeCapture_ = std::make_unique<ui::CaptureSession>(
+        *services_.capture, cfg, services_.elementDetector.get(), lastSelection_, this);
+    activeCapture_->bindServices(services_.annotations.get(), services_.settings.get(),
+                                 services_.imageCodec.get(), services_.translator.get(), services_.ocr.get());
+
+    if (desktopEntry_ && cfg.desktop_hide_screenshot) {
+        desktopEntry_->setCaptureActive(true);
+    }
+
+    connect(activeCapture_.get(), &ui::CaptureSession::completed, this,
+            [this](const contracts::PixelRect& sel, const contracts::ImageBuffer& img, const QString& act) {
+                lastSelection_ = sel;
+                if (services_.pinArchive) services_.pinArchive->recordCaptureArea(sel);
+                if (desktopEntry_) {
+                    desktopEntry_->setCaptureActive(false);
+                    desktopEntry_->setHistoryEntryEnabled(true);
+                }
+                dispatchSelectionAction(sel, img, act);
+            });
+    connect(activeCapture_.get(), &ui::CaptureSession::cancelled, this, [this]() {
+        if (desktopEntry_) desktopEntry_->setCaptureActive(false);
+    });
+    connect(activeCapture_.get(), &ui::CaptureSession::failed, this, [this](const QString&) {
+        if (desktopEntry_) desktopEntry_->setCaptureActive(false);
+    });
+    connect(activeCapture_.get(), &ui::CaptureSession::functionButtonsChanged, this,
+            [this](const QString& serialized) {
+                if (!services_.settings) return;
+                auto next = services_.settings->current();
+                next.capture_function_buttons = serialized.toStdString();
+                (void)services_.settings->save(next);
+            });
+    connect(activeCapture_.get(), &ui::CaptureSession::selectionChanged, this,
+            [this](const std::optional<contracts::PixelRect>& sel) {
+                if (pendingCaptureAction_.isEmpty() || !activeCapture_ || activeCapture_->isDragging()) return;
+                if (!sel.has_value() || sel->width < 4 || sel->height < 4) return;
+                const QString preset = std::exchange(pendingCaptureAction_, QString{});
+                if (preset == QStringLiteral("translate")) {
+                    activeCapture_->startInPlaceTranslation();
+                } else if (preset == QStringLiteral("save")) {
+                    activeCapture_->openSaveDialog();
+                } else {
+                    const QPointer<ui::CaptureSession> cap(activeCapture_.get());
+                    QTimer::singleShot(0, this, [cap, preset]() {
+                        if (cap && cap->isActive()) cap->commit(preset);
+                    });
+                }
+            });
+
+    if (!activeCapture_->start()) {
+        if (desktopEntry_) desktopEntry_->setCaptureActive(false);
+        activeCapture_.reset();
+        return nullptr;
+    }
+    if (showOverlays && interactiveUi_) activeCapture_->showOverlays();
+    return activeCapture_.get();
+}
+
+ui::PinWindow* AppController::triggerPinAction() {
+    ++pinTriggerCount_;
+    emit pinRequested();
+    if (!interactiveUi_) return nullptr;
+
+    if (const QClipboard* cb = QApplication::clipboard()) {
+        const QImage img = cb->image();
+        if (!img.isNull()) return spawnPinFromImage(img);
+        if (const QMimeData* mime = cb->mimeData(); mime && mime->hasUrls()) {
+            for (const QUrl& url : mime->urls()) {
+                if (url.isLocalFile()) {
+                    if (auto* pin = spawnPinFromFile(url.toLocalFile())) return pin;
+                }
+            }
+        }
+        const QImage textCard = renderClipboardTextCard(
+            cb->text(), QString::fromStdString(currentSettings().theme_font));
+        if (!textCard.isNull()) return spawnPinFromImage(textCard);
+    }
+    startCaptureSession(QStringLiteral("pin"), true);
+    return nullptr;
+}
+
+ui::PinWindow* AppController::spawnPinFromImage(
+    const QImage& image, std::optional<contracts::PixelRect> originRect, bool liveWindowMirror) {
+    if (image.isNull()) return nullptr;
+    const auto cfg = currentSettings();
+    auto* pin = new ui::PinWindow(image, cfg, originRect);
+    pin->setAttribute(Qt::WA_DeleteOnClose, true);
+    pin->bindServices(services_.ocr.get(), services_.annotations.get(),
+                      services_.pinArchive.get(), services_.settings.get());
+    if (services_.pinArchive) {
+        std::string activeGroup = "default";
+        for (const auto& g : services_.pinArchive->listGroups()) {
+            if (g.active) { activeGroup = g.id; break; }
+        }
+        pin->setGroupId(QString::fromStdString(activeGroup));
+    }
+    connect(pin, &ui::PinWindow::ocrSplitWindowRequested, this,
+            [this](const contracts::ImageBuffer& buf, const contracts::OcrResult& cached) {
+                openOcrWindow(buf, cached);
+            });
+    connect(pin, &ui::PinWindow::closedToArchive, this, [this](const contracts::PinArchiveItem&) {
+        if (desktopEntry_) desktopEntry_->setHistoryEntryEnabled(true);
+    });
+    if (liveWindowMirror && originRect.has_value() && services_.capture) {
+        auto* mirror = new ui::PinLiveWindowMirror(pin, services_.capture.get(), *originRect, pin);
+        if (interactiveUi_) mirror->start(15);
+    }
+    openPins_.emplace_back(pin);
+    trackManagedWindow(pin);
+    if (interactiveUi_) {
+        pin->show();
+        pin->raise();
+    }
+    return pin;
+}
+
+ui::PinWindow* AppController::spawnPinFromBuffer(
+    const contracts::ImageBuffer& buffer, std::optional<contracts::PixelRect> originRect, bool liveWindowMirror) {
+    return spawnPinFromImage(toQImageCopy(buffer), originRect, liveWindowMirror);
+}
+
+ui::PinWindow* AppController::spawnPinFromFile(const QString& filePath) {
+    QFile file(filePath);
+    if (!file.exists()) return nullptr;
+    if (services_.imageCodec && file.open(QIODevice::ReadOnly)) {
+        const QByteArray raw = file.readAll();
+        const auto decoded = services_.imageCodec->decode(
+            std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(raw.constData()),
+                                     static_cast<std::size_t>(raw.size())));
+        if (decoded.has_value() && !decoded->empty()) {
+            return spawnPinFromBuffer(*decoded);
+        }
+    }
+    const QImage fallback(filePath);
+    return fallback.isNull() ? nullptr : spawnPinFromImage(fallback);
+}
+
+QString AppController::quickSaveBuffer(const contracts::ImageBuffer& image) {
+    if (image.empty() || !services_.imageCodec) return {};
+    const auto cfg = currentSettings();
+    QString targetDir = QString::fromStdString(cfg.capture_directory).trimmed();
+    if (targetDir.isEmpty() && services_.settings) {
+        const auto fallbackDir = services_.settings->storagePolicy().dataDirectory / "captures";
+        targetDir = QString::fromStdWString(fallbackDir.wstring());
+    }
+    if (targetDir.isEmpty()) targetDir = QDir::tempPath();
+
+    QString ext;
+    const auto fmt = resolveSaveFormat(cfg.save_format, ext);
+    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss_zzz"));
+    const QString outPath = QDir(targetDir).filePath(QStringLiteral("PixelPin_%1.%2").arg(stamp, ext));
+    const std::filesystem::path fsOut(outPath.toStdWString());
+    if (services_.settings && !services_.settings->isStoragePathAllowed(fsOut, true)) return {};
+    QDir().mkpath(QFileInfo(outPath).absolutePath());
+    const auto encoded = services_.imageCodec->encode(image, fmt, cfg.save_quality);
+    if (encoded.empty()) return {};
+    QFile f(outPath);
+    if (!f.open(QIODevice::WriteOnly)) return {};
+    if (f.write(reinterpret_cast<const char*>(encoded.data()), static_cast<qint64>(encoded.size())) <= 0) return {};
+    f.close();
+    lastQuickSavedPath_ = outPath;
+    emit quickSaveCompleted(outPath);
+    return outPath;
+}
+
+void AppController::restoreStartupPinsIfConfigured() {
+    startupPinsRestored_ = true;
+    const auto cfg = currentSettings();
+    if (!cfg.pin_restore_on_startup || !services_.pinArchive) return;
+    std::string activeGroup = "default";
+    for (const auto& g : services_.pinArchive->listGroups()) {
+        if (g.active) { activeGroup = g.id; break; }
+    }
+    for (const auto& item : services_.pinArchive->loadGroupPins(activeGroup)) {
+        auto restored = ui::PinWindow::fromArchiveItem(item, cfg);
+        if (!restored) continue;
+        auto* pin = restored.release();
+        pin->setAttribute(Qt::WA_DeleteOnClose, true);
+        pin->bindServices(services_.ocr.get(), services_.annotations.get(),
+                          services_.pinArchive.get(), services_.settings.get());
+        openPins_.emplace_back(pin);
+        trackManagedWindow(pin);
+        if (interactiveUi_) pin->show();
+    }
+}
+
+void AppController::handleGlobalMouseGesture(const contracts::MouseGestureEvent& event) {
+    if (event.phase != contracts::MouseGesturePhase::Completed) return;
+    const int32_t x = std::min(event.startPoint.x, event.currentPoint.x);
+    const int32_t y = std::min(event.startPoint.y, event.currentPoint.y);
+    const int32_t w = std::abs(event.currentPoint.x - event.startPoint.x);
+    const int32_t h = std::abs(event.currentPoint.y - event.startPoint.y);
+    if (w < 4 || h < 4 || !services_.capture) return;
+
+    const auto snap = services_.capture->captureAllDisplays();
+    const contracts::PixelRect region{x, y, w, h};
+    const auto buf = services_.capture->composeSelection(snap, region);
+    if (buf.empty()) return;
+
+    QString act = QStringLiteral("copy");
+    if (event.action == contracts::GlobalActionId::PinClipboard) act = QStringLiteral("pin");
+    else if (event.action == contracts::GlobalActionId::OcrCapture) act = QStringLiteral("ocr");
+    else if (event.action == contracts::GlobalActionId::QuickSaveCapture) act = QStringLiteral("quick_save");
+    else if (event.action == contracts::GlobalActionId::EditCapture) act = QStringLiteral("image_edit");
+    else if (event.action == contracts::GlobalActionId::SaveCapture) act = QStringLiteral("save");
+    else if (event.action == contracts::GlobalActionId::TranslateCapture) {
+        if (auto* cap = startCaptureSession(QString{}, interactiveUi_)) {
+            cap->setSelection(region);
+            cap->startInPlaceTranslation();
+        }
+        return;
+    }
+    dispatchSelectionAction(region, buf, act);
+}
+
+std::size_t AppController::openPinCount() const noexcept {
+    std::size_t count = 0;
+    for (const auto& p : openPins_) {
+        if (!p.isNull()) ++count;
+    }
+    return count;
+}
+
+}  // namespace pixelpin::app

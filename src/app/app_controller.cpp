@@ -1,10 +1,21 @@
 #include "app_controller.hpp"
 
+#include <algorithm>
+#include <utility>
 #include <vector>
 
 #include <QApplication>
-#include <QDir>
+#include <QColor>
 #include <QFileInfo>
+#include <QTimer>
+
+#include "ui/desktop/fixed_toolbar_widget.hpp"
+#include "ui/foundation/theme_manager.hpp"
+#include "ui/overlay/capture_session.hpp"
+#include "ui/pin/pin_window.hpp"
+#include "ui/settings/settings_dialog_shell.hpp"
+#include "ui/workflows/history_center_dialog.hpp"
+#include "ui/workflows/table_markdown_dialog.hpp"
 
 static void ensurePixelPinResourcesInitialized() {
     static const bool initialized = []() {
@@ -21,13 +32,12 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     : QObject(parent),
       services_(std::move(services)) {
     ensurePixelPinResourcesInitialized();
-    appIcon_ = QIcon(QStringLiteral(":/pixelpin/icons/pixelpin.png"));
-    if (appIcon_.isNull()) {
-        appIcon_ = QIcon(QStringLiteral(":/pixelpin/icons/pixelpin.ico"));
-    }
+    ui::ensureFoundationIconsInitialized();
     if (services_.settings) {
         services_.settings->load();
     }
+    refreshAppearanceAndIcons();
+    setupDesktopEntry();
     bindConfiguredHotkeys();
 }
 
@@ -38,19 +48,66 @@ AppController::~AppController() {
     if (trayIcon_) {
         trayIcon_->hide();
     }
+    closeAllManagedWindows();
+}
+
+contracts::SettingsData AppController::currentSettings() const {
+    return services_.settings ? services_.settings->current() : contracts::SettingsData{};
+}
+
+void AppController::refreshAppearanceAndIcons() {
+    const auto cfg = currentSettings();
+    const QColor accent(QString::fromStdString(cfg.theme_color));
+    const QColor trayCustom(QString::fromStdString(cfg.tray_icon_color));
+
+    if (auto* app = qobject_cast<QApplication*>(QCoreApplication::instance())) {
+        ui::applyTheme(*app, cfg);
+    }
+
+    appIcon_ = ui::appIcon(accent.isValid() ? accent : QColor(QStringLiteral("#3388ff")));
+    if (appIcon_.isNull()) {
+        appIcon_ = QIcon(QStringLiteral(":/pixelpin/icons/pixelpin.png"));
+    }
+    if (appIcon_.isNull()) {
+        appIcon_ = QIcon(QStringLiteral(":/pixelpin/icons/pixelpin.ico"));
+    }
+
+    trayVisualIcon_ = ui::buildTrayIcon(
+        QString::fromStdString(cfg.tray_icon_mode),
+        trayCustom.isValid() ? trayCustom : QColor(QStringLiteral("#ffffffff")),
+        accent.isValid() ? accent : QColor(QStringLiteral("#ff3388ff")),
+        cfg.shortcuts_disabled);
+    if (trayVisualIcon_.isNull()) {
+        trayVisualIcon_ = appIcon_;
+    }
+    if (trayIcon_) {
+        trayIcon_->setIcon(trayVisualIcon_);
+    }
+}
+
+void AppController::setInteractiveUiEnabled(bool enabled) {
+    interactiveUi_ = enabled;
+    if (desktopEntry_) {
+        desktopEntry_->setHiddenReason(QStringLiteral("headless"), !interactiveUi_);
+    }
+    if (interactiveUi_ && !startupPinsRestored_) {
+        restoreStartupPinsIfConfigured();
+    }
 }
 
 bool AppController::initializeTray(bool showTrayIcon) {
+    setInteractiveUiEnabled(showTrayIcon);
     buildTrayMenu();
-    trayIcon_ = std::make_unique<QSystemTrayIcon>(appIcon_, this);
+    trayIcon_ = std::make_unique<QSystemTrayIcon>(trayVisualIcon_.isNull() ? appIcon_ : trayVisualIcon_, this);
     trayIcon_->setToolTip(QStringLiteral("PixelPin (Native C++20)"));
     trayIcon_->setContextMenu(trayMenu_.get());
 
     connect(trayIcon_.get(), &QSystemTrayIcon::activated, this,
             [this](QSystemTrayIcon::ActivationReason reason) {
                 if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) {
-                    ++captureTriggerCount_;
-                    emit captureRequested();
+                    triggerCapture();
+                } else if (reason == QSystemTrayIcon::MiddleClick) {
+                    triggerPinAction();
                 }
             });
 
@@ -60,21 +117,109 @@ bool AppController::initializeTray(bool showTrayIcon) {
     return trayMenu_ != nullptr && !trayMenu_->actions().isEmpty();
 }
 
+void AppController::setupDesktopEntry() {
+    desktopEntry_ = std::make_unique<ui::DesktopEntryController>(currentSettings());
+    desktopEntry_->setHiddenReason(QStringLiteral("headless"), !interactiveUi_);
+    if (services_.pinArchive) {
+        const bool hasHistory = !services_.pinArchive->loadGroupPins("default").empty() ||
+                                !services_.pinArchive->recentCaptureAreas().empty();
+        desktopEntry_->setHistoryEntryEnabled(hasHistory);
+    }
+
+    connect(desktopEntry_.get(), &ui::DesktopEntryController::actionRequested,
+            this, &AppController::handleDesktopActionKey);
+    connect(desktopEntry_.get(), &ui::DesktopEntryController::configurationRequested,
+            this, [this]() { openSettingsCenter(2); });
+    connect(desktopEntry_.get(), &ui::DesktopEntryController::settingsUpdated,
+            this, [this](const contracts::SettingsData& updated) { applyUpdatedSettings(updated, true); });
+    connect(desktopEntry_.get(), &ui::DesktopEntryController::filesDroppedForPin,
+            this, [this](const QStringList& paths) {
+                for (const QString& p : paths) {
+                    spawnPinFromFile(p);
+                }
+            });
+    connect(desktopEntry_.get(), &ui::DesktopEntryController::imageDroppedForPin,
+            this, [this](const QImage& img) {
+                if (!img.isNull()) {
+                    ++pinTriggerCount_;
+                    emit pinRequested();
+                    spawnPinFromImage(img);
+                }
+            });
+}
+
+void AppController::handleDesktopActionKey(const QString& key) {
+    if (key == QStringLiteral("screenshot")) {
+        triggerCapture();
+    } else if (key == QStringLiteral("delayScreenshot")) {
+        QTimer::singleShot(2500, this, [this]() { triggerCapture(); });
+    } else if (key == QStringLiteral("pin")) {
+        triggerPinAction();
+    } else if (key == QStringLiteral("ocr")) {
+        triggerCapture(QStringLiteral("ocr"));
+    } else if (key == QStringLiteral("translate")) {
+        triggerCapture(QStringLiteral("translate"));
+    } else if (key == QStringLiteral("longScreenshot")) {
+        triggerCapture(QStringLiteral("long_shot"));
+    } else if (key == QStringLiteral("gif")) {
+        triggerCapture(QStringLiteral("record"));
+    } else if (key == QStringLiteral("tableRecognition")) {
+        triggerCapture(QStringLiteral("ocr_table"));
+    } else if (key == QStringLiteral("documentRecognition")) {
+        triggerCapture(QStringLiteral("ocr_doc"));
+    } else if (key == QStringLiteral("formulaRecognition")) {
+        triggerCapture(QStringLiteral("latex_ocr"));
+    } else if (key == QStringLiteral("history")) {
+        openHistoryCenter();
+    }
+}
+
+void AppController::applyUpdatedSettings(const contracts::SettingsData& updated, bool persistToStore) {
+    if (persistToStore && services_.settings) {
+        (void)services_.settings->save(updated);
+    }
+    refreshAppearanceAndIcons();
+    bindConfiguredHotkeys();
+    if (desktopEntry_) {
+        desktopEntry_->applySettings(updated);
+    }
+    if (trayMenu_) {
+        buildTrayMenu();
+        if (trayIcon_) {
+            trayIcon_->setContextMenu(trayMenu_.get());
+        }
+    }
+}
+
 void AppController::handleCliArguments(const QStringList& arguments) {
     for (int i = 0; i < arguments.size(); ++i) {
         const QString& arg = arguments[i];
         if (arg == QStringLiteral("--capture")) {
-            ++captureTriggerCount_;
-            emit captureRequested();
+            triggerCapture();
         } else if (arg == QStringLiteral("--pin")) {
-            ++pinTriggerCount_;
-            emit pinRequested();
+            triggerPinAction();
         } else if (arg == QStringLiteral("--pin-file") && (i + 1) < arguments.size()) {
-            const QFileInfo fi(arguments[++i]);
+            const QString filePath = arguments[++i];
+            const QFileInfo fi(filePath);
             if (fi.exists()) {
                 ++pinTriggerCount_;
                 emit pinRequested();
+                if (interactiveUi_) {
+                    spawnPinFromFile(fi.absoluteFilePath());
+                }
             }
+        } else if (arg == QStringLiteral("--ocr")) {
+            triggerCapture(QStringLiteral("ocr"));
+        } else if (arg == QStringLiteral("--translate")) {
+            triggerCapture(QStringLiteral("translate"));
+        } else if (arg == QStringLiteral("--longshot")) {
+            triggerCapture(QStringLiteral("long_shot"));
+        } else if (arg == QStringLiteral("--record")) {
+            triggerCapture(QStringLiteral("record"));
+        } else if (arg == QStringLiteral("--settings")) {
+            openSettingsCenter(0);
+        } else if (arg == QStringLiteral("--history")) {
+            openHistoryCenter();
         }
     }
 }
@@ -98,10 +243,10 @@ QImage AppController::capturePrimaryPreview() {
 }
 
 void AppController::bindConfiguredHotkeys() {
-    if (!services_.globalInput || !services_.settings) {
+    if (!services_.globalInput) {
         return;
     }
-    const auto cfg = services_.settings->current();
+    const auto cfg = currentSettings();
     std::vector<contracts::HotkeyBinding> bindings;
     if (!cfg.capture_hotkey.empty()) {
         bindings.push_back({contracts::GlobalActionId::Capture, cfg.capture_hotkey, !cfg.shortcuts_disabled});
@@ -112,48 +257,69 @@ void AppController::bindConfiguredHotkeys() {
     if (!cfg.translate_hotkey.empty()) {
         bindings.push_back({contracts::GlobalActionId::TranslateCapture, cfg.translate_hotkey, !cfg.shortcuts_disabled});
     }
+
+    std::vector<std::pair<contracts::GlobalActionId, uint64_t>> dragMasks;
+    auto pushMask = [&dragMasks](contracts::GlobalActionId id, int64_t rawMask) {
+        if (rawMask > 0) {
+            dragMasks.emplace_back(id, static_cast<uint64_t>(rawMask));
+        }
+    };
+    pushMask(contracts::GlobalActionId::PinClipboard, cfg.global_mouse_shot_and_pin);
+    pushMask(contracts::GlobalActionId::Capture, cfg.global_mouse_shot_and_copy);
+    pushMask(contracts::GlobalActionId::OcrCapture, cfg.global_mouse_shot_and_ocr);
+    pushMask(contracts::GlobalActionId::QuickSaveCapture, cfg.global_mouse_shot_and_quick_save);
+    pushMask(contracts::GlobalActionId::TranslateCapture, cfg.global_mouse_shot_and_translate);
+    pushMask(contracts::GlobalActionId::EditCapture, cfg.global_mouse_shot_and_edit);
+    pushMask(contracts::GlobalActionId::SaveCapture, cfg.global_mouse_shot_and_save);
+
     services_.globalInput->setGlobalShortcutsEnabled(!cfg.shortcuts_disabled);
     services_.globalInput->setFullscreenGameDnd(cfg.shortcuts_disable_fullscreen_game);
     services_.globalInput->setHotkeyCallback([this](contracts::GlobalActionId action) {
         if (action == contracts::GlobalActionId::Capture) {
-            ++captureTriggerCount_;
-            emit captureRequested();
+            triggerCapture();
         } else if (action == contracts::GlobalActionId::PinClipboard) {
-            ++pinTriggerCount_;
-            emit pinRequested();
+            triggerPinAction();
+        } else if (action == contracts::GlobalActionId::TranslateCapture) {
+            triggerCapture(QStringLiteral("translate"));
+        } else if (action == contracts::GlobalActionId::OcrCapture) {
+            triggerCapture(QStringLiteral("ocr"));
+        } else if (action == contracts::GlobalActionId::LongShot) {
+            triggerCapture(QStringLiteral("long_shot"));
+        } else if (action == contracts::GlobalActionId::RecordScreen) {
+            triggerCapture(QStringLiteral("record"));
         }
     });
+    services_.globalInput->setGestureCallback([this](const contracts::MouseGestureEvent& ev) {
+        handleGlobalMouseGesture(ev);
+    });
     services_.globalInput->registerHotkeys(bindings);
+    services_.globalInput->setWinDragBindings(dragMasks, cfg.global_mouse_ignore_processes);
 }
 
 void AppController::buildTrayMenu() {
     trayMenu_ = std::make_unique<QMenu>();
-    const auto cfg = services_.settings ? services_.settings->current() : contracts::SettingsData{};
+    const auto cfg = currentSettings();
 
-    QAction* actCapture = trayMenu_->addAction(
-        QStringLiteral("截图 (%1)").arg(QString::fromStdString(cfg.capture_hotkey)));
-    connect(actCapture, &QAction::triggered, this, [this]() {
-        ++captureTriggerCount_;
-        emit captureRequested();
-    });
+    auto addItem = [this](const QString& title, auto&& handler) {
+        QAction* act = trayMenu_->addAction(title);
+        connect(act, &QAction::triggered, this, std::forward<decltype(handler)>(handler));
+        return act;
+    };
 
-    QAction* actPin = trayMenu_->addAction(
-        QStringLiteral("贴图 (%1)").arg(QString::fromStdString(cfg.pin_hotkey)));
-    connect(actPin, &QAction::triggered, this, [this]() {
-        ++pinTriggerCount_;
-        emit pinRequested();
-    });
-
-    trayMenu_->addAction(QStringLiteral("OCR 文字识别"));
-    trayMenu_->addAction(QStringLiteral("截图翻译"));
-    trayMenu_->addAction(QStringLiteral("长截图"));
-    trayMenu_->addAction(QStringLiteral("区域录屏"));
+    addItem(QStringLiteral("截图 (%1)").arg(QString::fromStdString(cfg.capture_hotkey)),
+            [this]() { triggerCapture(); });
+    addItem(QStringLiteral("贴图 (%1)").arg(QString::fromStdString(cfg.pin_hotkey)),
+            [this]() { triggerPinAction(); });
+    addItem(QStringLiteral("OCR 文字识别"), [this]() { triggerCapture(QStringLiteral("ocr")); });
+    addItem(QStringLiteral("截图翻译"), [this]() { triggerCapture(QStringLiteral("translate")); });
+    addItem(QStringLiteral("长截图"), [this]() { triggerCapture(QStringLiteral("long_shot")); });
+    addItem(QStringLiteral("区域录屏"), [this]() { triggerCapture(QStringLiteral("record")); });
     trayMenu_->addSeparator();
-    trayMenu_->addAction(QStringLiteral("设置..."));
+    addItem(QStringLiteral("打开历史中心..."), [this]() { openHistoryCenter(); });
+    addItem(QStringLiteral("设置..."), [this]() { openSettingsCenter(0); });
     trayMenu_->addSeparator();
 
-    QAction* actQuit = trayMenu_->addAction(QStringLiteral("退出"));
-    connect(actQuit, &QAction::triggered, this, [this]() {
+    addItem(QStringLiteral("退出"), [this]() {
         emit quitRequested();
         if (auto* app = QApplication::instance()) {
             app->quit();

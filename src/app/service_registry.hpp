@@ -37,6 +37,7 @@ struct ServiceRegistry {
     bool usingFakeOcr = true;
 
     [[nodiscard]] bool allInitialized() const noexcept;
+    [[nodiscard]] bool anyFakeBound() const noexcept;
     [[nodiscard]] static ServiceRegistry createDefault(bool forceFakes = false);
 };
 

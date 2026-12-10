@@ -22,6 +22,23 @@ bool ServiceRegistry::allInitialized() const noexcept {
            pinArchive && systemIntegration && updater;
 }
 
+bool ServiceRegistry::anyFakeBound() const noexcept {
+    return dynamic_cast<const fakes::FakeSettingsStore*>(settings.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeImageCodec*>(imageCodec.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeCaptureBackend*>(capture.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeElementDetector*>(elementDetector.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeGlobalInputManager*>(globalInput.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeAnnotationEngine*>(annotations.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeOcrEngine*>(ocr.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeTranslatorService*>(translator.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeLongShotStitcher*>(longShot.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeScreenRecorder*>(recorder.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeAiToolboxService*>(aiToolbox.get()) != nullptr ||
+           dynamic_cast<const fakes::FakePinArchiveStore*>(pinArchive.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeSystemIntegration*>(systemIntegration.get()) != nullptr ||
+           dynamic_cast<const fakes::FakeUpdateCoordinator*>(updater.get()) != nullptr;
+}
+
 ServiceRegistry ServiceRegistry::createDefault(bool forceFakes) {
     ServiceRegistry reg;
 

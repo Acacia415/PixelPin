@@ -52,6 +52,8 @@ Function PrepareAppUpdate
     Rename "$INSTDIR\styles" "$UpdateBackup\runtime_snapshot\styles"
   IfFileExists "$INSTDIR\printsupport\*.*" 0 +2
     Rename "$INSTDIR\printsupport" "$UpdateBackup\runtime_snapshot\printsupport"
+  IfFileExists "$INSTDIR\sqldrivers\*.*" 0 +2
+    Rename "$INSTDIR\sqldrivers" "$UpdateBackup\runtime_snapshot\sqldrivers"
   IfFileExists "$INSTDIR\tls\*.*" 0 +2
     Rename "$INSTDIR\tls" "$UpdateBackup\runtime_snapshot\tls"
   IfFileExists "$INSTDIR\models\*.*" 0 +2
@@ -90,6 +92,7 @@ Function RestoreAppUpdate
   RMDir /r "$INSTDIR\iconengines"
   RMDir /r "$INSTDIR\styles"
   RMDir /r "$INSTDIR\printsupport"
+  RMDir /r "$INSTDIR\sqldrivers"
   RMDir /r "$INSTDIR\tls"
   RMDir /r "$INSTDIR\models"
 
@@ -104,6 +107,8 @@ Function RestoreAppUpdate
     Rename "$UpdateBackup\runtime_snapshot\styles" "$INSTDIR\styles"
   IfFileExists "$UpdateBackup\runtime_snapshot\printsupport\*.*" 0 +2
     Rename "$UpdateBackup\runtime_snapshot\printsupport" "$INSTDIR\printsupport"
+  IfFileExists "$UpdateBackup\runtime_snapshot\sqldrivers\*.*" 0 +2
+    Rename "$UpdateBackup\runtime_snapshot\sqldrivers" "$INSTDIR\sqldrivers"
   IfFileExists "$UpdateBackup\runtime_snapshot\tls\*.*" 0 +2
     Rename "$UpdateBackup\runtime_snapshot\tls" "$INSTDIR\tls"
   IfFileExists "$UpdateBackup\runtime_snapshot\models\*.*" 0 +2
