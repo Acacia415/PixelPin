@@ -9,6 +9,10 @@ add_library(pixelpin_ui_workflows STATIC
     image_edit_window.hpp
     image_edit_canvas.cpp
     image_edit_window.cpp
+    recorder_hud_window.hpp
+    recorder_hud_window.cpp
+    table_markdown_dialog.hpp
+    table_markdown_dialog.cpp
 )
 
 set_target_properties(pixelpin_ui_workflows PROPERTIES
@@ -32,5 +36,6 @@ target_link_libraries(pixelpin_ui_workflows PUBLIC
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
+    Qt6::Svg
     Qt6::PrintSupport
 )
