@@ -266,6 +266,7 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
     if (!sel.has_value()) return;
     const int flags = session_->magnifierOptions().content;
     if ((flags & MagnifierContent::Annotations) != 0) {
+        session_->translateLayer().paintInPlaceBlocks(painter, *sel);
         session_->canvasBridge().paintAnnotations(painter, *sel, session_->cleanSelectionImage());
     }
     const bool drawOutline = (flags & MagnifierContent::SelectionBorder) != 0;
@@ -297,6 +298,7 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
         painter.drawPixmap(targetRect, brightPixmap_, QRectF(brightPixmap_.rect()));
         painter.scale(scaleX, scaleY);
         painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
+        session_->translateLayer().paintInPlaceBlocks(painter, *dispSel);
         session_->canvasBridge().paintAnnotations(painter, *dispSel, session_->cleanSelectionImage());
         painter.restore();
 

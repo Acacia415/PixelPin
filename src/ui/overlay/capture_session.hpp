@@ -18,6 +18,7 @@
 #include "ui/overlay/magnifier_hud.hpp"
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
+#include "ui/overlay/overlay_translate_layer.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
 #include "ui/overlay/selection_rect_controller.hpp"
 #include "ui/toolbar/toolbar_customizer_dialog.hpp"
@@ -32,18 +33,15 @@ class CaptureSession final : public QObject {
     Q_OBJECT
 
 public:
-    explicit CaptureSession(
-        contracts::ICaptureBackend& captureBackend,
-        const contracts::SettingsData& settings = {},
-        contracts::IElementDetector* elementDetector = nullptr,
-        std::optional<contracts::PixelRect> lastSelection = std::nullopt,
-        QObject* parent = nullptr);
+    explicit CaptureSession(contracts::ICaptureBackend& captureBackend, const contracts::SettingsData& settings = {},
+                            contracts::IElementDetector* elementDetector = nullptr,
+                            std::optional<contracts::PixelRect> lastSelection = std::nullopt, QObject* parent = nullptr);
     ~CaptureSession() override;
 
-    void bindServices(
-        contracts::IAnnotationEngine* annotationEngine,
-        contracts::ISettingsStore* settingsStore = nullptr,
-        contracts::IImageCodec* imageCodec = nullptr);
+    void bindServices(contracts::IAnnotationEngine* annotationEngine, contracts::ISettingsStore* settingsStore = nullptr,
+                      contracts::IImageCodec* imageCodec = nullptr, contracts::ITranslatorService* translatorService = nullptr,
+                      contracts::IOcrEngine* ocrEngine = nullptr);
+    bool startInPlaceTranslation();
 
     bool start();
     void showOverlays();
@@ -69,6 +67,8 @@ public:
 
     [[nodiscard]] OverlayCanvasBridge& canvasBridge() noexcept { return canvasBridge_; }
     [[nodiscard]] const OverlayCanvasBridge& canvasBridge() const noexcept { return canvasBridge_; }
+    [[nodiscard]] OverlayTranslateLayer& translateLayer() noexcept { return translateLayer_; }
+    [[nodiscard]] const OverlayTranslateLayer& translateLayer() const noexcept { return translateLayer_; }
     [[nodiscard]] const QImage& cleanSelectionImage() const;
     [[nodiscard]] contracts::ImageBuffer currentAnnotatedSelectionImage() const;
 
@@ -147,6 +147,7 @@ private:
     std::vector<std::unique_ptr<OverlayScreenWidget>> windows_;
 
     OverlayCanvasBridge canvasBridge_;
+    OverlayTranslateLayer translateLayer_;
     mutable QImage cachedCleanSelection_;
     mutable std::optional<contracts::PixelRect> cachedCleanRect_;
 

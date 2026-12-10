@@ -4,6 +4,11 @@ add_library(pixelpin_ui_workflows STATIC
     ocr_split_window.cpp
     history_center_dialog.hpp
     history_center_dialog.cpp
+    longshot_preview_hud.hpp
+    longshot_preview_hud.cpp
+    image_edit_window.hpp
+    image_edit_canvas.cpp
+    image_edit_window.cpp
 )
 
 set_target_properties(pixelpin_ui_workflows PROPERTIES
@@ -27,4 +32,5 @@ target_link_libraries(pixelpin_ui_workflows PUBLIC
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
+    Qt6::PrintSupport
 )

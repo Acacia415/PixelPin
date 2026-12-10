@@ -9,6 +9,8 @@ add_library(pixelpin_ui_overlay STATIC
     selection_info_bar.cpp
     overlay_save_dialog.hpp
     overlay_save_dialog.cpp
+    overlay_translate_layer.hpp
+    overlay_translate_layer.cpp
     overlay_canvas_bridge.hpp
     overlay_canvas_bridge.cpp
     overlay_canvas_render.cpp

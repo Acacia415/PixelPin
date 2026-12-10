@@ -10,10 +10,31 @@ namespace pixelpin::ui {
 void CaptureSession::bindServices(
     contracts::IAnnotationEngine* annotationEngine,
     contracts::ISettingsStore* settingsStore,
-    contracts::IImageCodec* imageCodec) {
+    contracts::IImageCodec* imageCodec,
+    contracts::ITranslatorService* translatorService,
+    contracts::IOcrEngine* ocrEngine) {
     canvasBridge_.setExternalEngine(annotationEngine);
+    translateLayer_.setServices(translatorService, ocrEngine);
     settingsStore_ = settingsStore;
     imageCodec_ = imageCodec;
+}
+
+bool CaptureSession::startInPlaceTranslation() {
+    if (!active_) return false;
+    const auto sel = selection_.has_value() ? selection_ : displaySelection();
+    if (!sel.has_value() || !sel->isValid()) return false;
+    if (!selection_.has_value()) setSelection(*sel);
+    if (translateLayer_.hasTranslatedBlocks() && translateLayer_.isVisibleOverlay()) {
+        translateLayer_.setVisibleOverlay(false);
+        return true;
+    }
+    if (translateLayer_.hasTranslatedBlocks() && !translateLayer_.isVisibleOverlay()) {
+        translateLayer_.setVisibleOverlay(true);
+        return true;
+    }
+    const contracts::ImageBuffer raw = captureBackend_.composeSelection(snapshot_, *sel);
+    if (raw.empty()) return false;
+    return translateLayer_.startInPlaceTranslation(raw, settings_);
 }
 
 const QImage& CaptureSession::cleanSelectionImage() const {
@@ -42,7 +63,8 @@ contracts::ImageBuffer CaptureSession::currentAnnotatedSelectionImage() const {
     if (!sel.has_value() || !sel->isValid()) return {};
     const contracts::ImageBuffer raw = captureBackend_.composeSelection(snapshot_, *sel);
     if (raw.empty()) return {};
-    return canvasBridge_.composeAnnotatedSelection(raw, *sel);
+    const contracts::ImageBuffer translated = translateLayer_.composeTranslatedSelection(raw, *sel);
+    return canvasBridge_.composeAnnotatedSelection(translated, *sel);
 }
 
 OverlayScreenWidget* CaptureSession::toolbarOwner(const contracts::PixelRect& rect) const {
@@ -100,6 +122,10 @@ void CaptureSession::dispatchToolbarAction(const QString& action, OverlayScreenW
     }
     if (action == QStringLiteral("save")) {
         openSaveDialog(owner);
+        return;
+    }
+    if (action == QStringLiteral("translate")) {
+        startInPlaceTranslation();
         return;
     }
     commit(action);

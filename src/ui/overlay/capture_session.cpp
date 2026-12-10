@@ -20,6 +20,7 @@ CaptureSession::CaptureSession(
       settings_(settings),
       detector_(settings.element_detection > 0 ? elementDetector : nullptr),
       canvasBridge_(nullptr, settings, this),
+      translateLayer_(nullptr, nullptr, this),
       measurementOptions_(MeasurementOptions::fromSettings(settings)),
       magnifierOptions_(MagnifierOptions::fromSettings(settings)),
       hoverTransition_(this),
@@ -36,6 +37,9 @@ CaptureSession::CaptureSession(
     });
     connect(&canvasBridge_, &OverlayCanvasBridge::styleSyncedFromFocus, this, [this](const ToolbarUiStyle&) {
         syncAllToolbars();
+    });
+    connect(&translateLayer_, &OverlayTranslateLayer::translationUpdated, this, [this]() {
+        refreshAllOverlays(true);
     });
 }
 
@@ -54,6 +58,7 @@ bool CaptureSession::start() {
         canvasBridge_.setActiveToolSlot(QString{});
     }
     canvasBridge_.resetForSelection(std::nullopt);
+    translateLayer_.clear();
     cachedCleanRect_.reset();
     manualToolbarOwner_ = nullptr;
     manualToolbarPos_.reset();
@@ -138,7 +143,8 @@ bool CaptureSession::commit(const QString& action) {
         emit failed(QStringLiteral("选区图像合成失败"));
         return false;
     }
-    const contracts::ImageBuffer composed = canvasBridge_.composeAnnotatedSelection(raw, *targetSel);
+    const contracts::ImageBuffer translated = translateLayer_.composeTranslatedSelection(raw, *targetSel);
+    const contracts::ImageBuffer composed = canvasBridge_.composeAnnotatedSelection(translated, *targetSel);
     const contracts::PixelRect finalRect = *targetSel;
     lastSelection_ = finalRect;
     disposeSession();
@@ -162,6 +168,7 @@ void CaptureSession::setSelection(const std::optional<contracts::PixelRect>& rec
     if (selection_ == fitted) return;
     const bool cleared = !fitted.has_value();
     selection_ = fitted;
+    translateLayer_.clear();
     cachedCleanRect_.reset();
     if (cleared) {
         canvasBridge_.resetForSelection(std::nullopt);

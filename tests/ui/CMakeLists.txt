@@ -81,3 +81,27 @@ set_tests_properties(UiPinAndWorkflowsM3Suite PROPERTIES
     LABELS "ui;m3"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
+
+add_executable(test_ui_translate_and_longshot_m4
+    test_ui_translate_and_longshot_m4.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_translate_and_longshot_m4 PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_translate_and_longshot_m4 PRIVATE
+    pixelpin_ui_workflows
+    pixelpin_ui_pin
+    pixelpin_ui_overlay
+    pixelpin_ui_toolbar
+    pixelpin_ui_foundation
+    pixelpin_fakes
+    Qt6::PrintSupport
+    Qt6::Test
+)
+add_test(NAME UiTranslateAndLongshotM4Suite COMMAND test_ui_translate_and_longshot_m4)
+set_tests_properties(UiTranslateAndLongshotM4Suite PROPERTIES
+    LABELS "ui;m4"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
