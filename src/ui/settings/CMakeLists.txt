@@ -1,0 +1,34 @@
+add_library(pixelpin_ui_settings STATIC
+    settings_dialog_shell.hpp
+    settings_dialog_shell.cpp
+    page_general_and_capture.cpp
+    page_pin_and_mark.cpp
+    page_toolbar_and_shortcuts.cpp
+    page_ocr_and_translate.cpp
+    page_longshot_and_record.cpp
+    page_system_proxy_update.cpp
+)
+
+set_target_properties(pixelpin_ui_settings PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+    AUTOUIC ON
+)
+
+target_include_directories(pixelpin_ui_settings PUBLIC
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_link_libraries(pixelpin_ui_settings PUBLIC
+    pixelpin_ui_workflows
+    pixelpin_ui_pin
+    pixelpin_ui_overlay
+    pixelpin_ui_toolbar
+    pixelpin_ui_foundation
+    pixelpin_contracts
+    pixelpin_fakes
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+)

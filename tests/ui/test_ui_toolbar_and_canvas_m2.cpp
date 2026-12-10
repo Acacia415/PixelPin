@@ -1,0 +1,352 @@
+#include <algorithm>
+
+#include <QComboBox>
+#include <QFileInfo>
+#include <QImage>
+#include <QLineEdit>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "pixelpin/fakes/fake_annotation_engine.hpp"
+#include "pixelpin/fakes/fake_capture_backend.hpp"
+#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "ui/overlay/capture_session.hpp"
+#include "ui/overlay/overlay_save_dialog.hpp"
+#include "ui/overlay/overlay_screen_widget.hpp"
+#include "ui/toolbar/annotation_subbar.hpp"
+#include "ui/toolbar/capture_main_toolbar.hpp"
+#include "ui/toolbar/toolbar_customizer_dialog.hpp"
+#include "ui/toolbar/vector_icon_atlas.hpp"
+
+class ToolbarAndCanvasM2SuiteTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void initTestCase() {
+        Q_INIT_RESOURCE(assets);
+    }
+
+    void testToolbarFrostedSurfaceCaretSubmodesAndFontSizeDropdown() {
+        QImage backdrop(640, 140, QImage::Format_RGBA8888);
+        for (int y = 0; y < backdrop.height(); ++y) {
+            for (int x = 0; x < backdrop.width(); ++x) {
+                backdrop.setPixelColor(x, y, QColor((x * 3) % 255, (y * 5) % 255, 180, 255));
+            }
+        }
+
+        QWidget host;
+        host.resize(640, 140);
+        auto* toolbar = new pixelpin::ui::CaptureMainToolbar(&host, 1);
+        toolbar->setBackdropImage(backdrop);
+        toolbar->move(16, 12);
+        host.show();
+        toolbar->show();
+
+        // Main bar buttons have inMainBar=true (continuous frosted bar), secondary buttons have inMainBar=false
+        auto* copyBtn = toolbar->actionButton(QStringLiteral("copy"));
+        auto* ocrBtn = toolbar->actionButton(QStringLiteral("ocr"));
+        QVERIFY(copyBtn != nullptr);
+        QVERIFY(ocrBtn != nullptr);
+        QVERIFY(copyBtn->isInMainBar());
+        QVERIFY(!ocrBtn->isInMainBar());
+
+        const QPixmap mainGrab = toolbar->grab();
+        QVERIFY(!mainGrab.isNull());
+
+        // Unified vector icons render non-empty transparent pixmaps
+        for (const QString& act : {QStringLiteral("long_shot"), QStringLiteral("record"), QStringLiteral("copy")}) {
+            const QPixmap iconPm = pixelpin::ui::renderCaptureActionPixmap(act, 22, true);
+            QVERIFY(!iconPm.isNull());
+        }
+
+        // Toggle "更多功能" secondary bar
+        QVERIFY(toolbar->secondaryBar()->isHidden());
+        toolbar->moreButton()->click();
+        QVERIFY(!toolbar->secondaryBar()->isHidden());
+        toolbar->moreButton()->click();
+        QVERIFY(toolbar->secondaryBar()->isHidden());
+
+        // Click right-side thin V caret on geometry, pencil, and arrow buttons to cycle submodes
+        auto* geomBtn = toolbar->toolButton(QStringLiteral("geometry"));
+        auto* pencilBtn = toolbar->toolButton(QStringLiteral("pencil"));
+        auto* arrowBtn = toolbar->toolButton(QStringLiteral("arrow"));
+        QVERIFY(geomBtn && geomBtn->hasSubmodeCaret());
+        QCOMPARE(toolbar->uiStyle().geometryKind, pixelpin::contracts::AnnotationKind::Rectangle);
+        QTest::mouseClick(geomBtn, Qt::LeftButton, Qt::NoModifier, geomBtn->caretHitRect().center().toPoint());
+        QCOMPARE(toolbar->activeToolSlot(), QStringLiteral("geometry"));
+        QCOMPARE(toolbar->uiStyle().geometryKind, pixelpin::contracts::AnnotationKind::Ellipse);
+
+        QTest::mouseClick(pencilBtn, Qt::LeftButton, Qt::NoModifier, pencilBtn->caretHitRect().center().toPoint());
+        QCOMPARE(toolbar->uiStyle().pencilKind, pixelpin::contracts::AnnotationKind::Highlighter);
+
+        QTest::mouseClick(arrowBtn, Qt::LeftButton, Qt::NoModifier, arrowBtn->caretHitRect().center().toPoint());
+        QCOMPARE(toolbar->uiStyle().arrowKind, pixelpin::contracts::AnnotationKind::Line);
+        QTest::mouseClick(arrowBtn, Qt::LeftButton, Qt::NoModifier, arrowBtn->caretHitRect().center().toPoint());
+        QCOMPARE(toolbar->uiStyle().arrowKind, pixelpin::contracts::AnnotationKind::Polyline);
+
+        // Select "text" tool and verify clickable font-size dropdown selector in AnnotationSubBar
+        auto* textBtn = toolbar->toolButton(QStringLiteral("text"));
+        QVERIFY(textBtn != nullptr);
+        textBtn->click();
+        QCOMPARE(toolbar->activeToolSlot(), QStringLiteral("text"));
+        QVERIFY(!toolbar->subBar()->isHidden());
+
+        QComboBox* fontCombo = toolbar->subBar()->fontSizeCombo();
+        QVERIFY(fontCombo != nullptr);
+        QVERIFY(!fontCombo->isHidden());
+        QCOMPARE(fontCombo->objectName(), QStringLiteral("textAnnotationSizeCombo"));
+
+        QSignalSpy styleSpy(toolbar, &pixelpin::ui::CaptureMainToolbar::styleChanged);
+        const int idx36 = fontCombo->findText(QStringLiteral("36"));
+        QVERIFY(idx36 >= 0);
+        fontCombo->setCurrentIndex(idx36);
+        QCOMPARE(toolbar->uiStyle().coreStyle.fontSize, 36);
+        QVERIFY(styleSpy.count() >= 1);
+    }
+
+    void testToolbarCustomizerDragReorderVisibilityAndWhiteScreenProtection() {
+        pixelpin::fakes::FakeCaptureBackend fakeCapture;
+        pixelpin::fakes::FakeSettingsStore fakeStore;
+        pixelpin::contracts::SettingsData cfg{};
+        cfg.element_detection = 0;
+
+        pixelpin::ui::CaptureSession session(fakeCapture, cfg, nullptr);
+        session.bindServices(nullptr, &fakeStore, nullptr);
+        session.showOverlays();
+        session.setSelection(pixelpin::contracts::PixelRect{60, 50, 280, 180});
+
+        auto* primaryOverlay = session.screenWindows()[0].get();
+        QVERIFY(primaryOverlay->toolbar()->isVisible());
+
+        auto* dlg = session.openToolbarCustomizer(primaryOverlay, QStringLiteral("ocr"));
+        QVERIFY(dlg != nullptr);
+        QVERIFY(session.isModalOpen());
+
+        // Offscreen render & white-screen protection audit (dialog must not render pure blank white)
+        const QImage snap = dlg->grab().toImage();
+        QVERIFY(!snap.isNull());
+        int nonWhiteSamples = 0;
+        for (int y = 8; y < snap.height() - 8; y += 16) {
+            for (int x = 8; x < snap.width() - 8; x += 24) {
+                const QColor c = snap.pixelColor(x, y);
+                if (c.red() < 252 || c.green() < 252 || c.blue() < 252) ++nonWhiteSamples;
+            }
+        }
+        QVERIFY(nonWhiteSamples > 10);
+
+        // Adaptive dropdown width and three visibility options
+        QVERIFY(!dlg->rowWidgets().empty());
+        QComboBox* firstCombo = dlg->rowWidgets().front()->visibilityCombo();
+        QVERIFY(firstCombo->minimumWidth() >= 136);
+        QCOMPARE(firstCombo->count(), 3);
+
+        // Drag-reorder "ocr" to index 0 and promote it to main bar (0), hide "record" (2)
+        QSignalSpy cfgSpy(&session, &pixelpin::ui::CaptureSession::functionButtonsChanged);
+        QVERIFY(dlg->dragMoveAction(QStringLiteral("ocr"), 0));
+        QVERIFY(dlg->setActionVisibility(QStringLiteral("ocr"), 0));
+        QVERIFY(dlg->setActionVisibility(QStringLiteral("record"), 2));
+        QVERIFY(cfgSpy.count() >= 3);
+        QVERIFY(fakeStore.saveCount() >= 3);
+
+        QCOMPARE(dlg->entries().front().first, QStringLiteral("ocr"));
+        QCOMPARE(dlg->entries().front().second, 0);
+        QVERIFY(primaryOverlay->toolbar()->actionButton(QStringLiteral("ocr"))->isInMainBar());
+        QVERIFY(primaryOverlay->toolbar()->actionButton(QStringLiteral("record"))->isHidden());
+
+        // Restore defaults
+        dlg->restoreDefaults();
+        QCOMPARE(dlg->serializedValue(), QLatin1StringView(pixelpin::ui::kDefaultCaptureFunctionButtons));
+        dlg->accept();
+        session.cancel();
+    }
+
+    void testCanvasPrimitivesUndoRedoAndStrokeEdgeContinuation() {
+        pixelpin::fakes::FakeCaptureBackend fakeCapture;
+        pixelpin::fakes::FakeAnnotationEngine fakeEngine;
+        pixelpin::contracts::SettingsData cfg{};
+        cfg.element_detection = 0;
+
+        pixelpin::ui::CaptureSession session(fakeCapture, cfg, nullptr);
+        session.bindServices(&fakeEngine, nullptr, nullptr);
+        session.showOverlays();
+        session.setSelection(pixelpin::contracts::PixelRect{80, 60, 260, 180});
+
+        auto* overlay = session.screenWindows()[0].get();
+        QVERIFY(overlay->toolbar()->isVisible());
+
+        // Activate geometry tool via Shift+1 shortcut and draw a rectangle inside selection
+        QKeyEvent shift1(QEvent::KeyPress, Qt::Key_1, Qt::ShiftModifier);
+        QVERIFY(session.handleKeyPress(&shift1));
+        QCOMPARE(session.canvasBridge().activeToolSlot(), QStringLiteral("geometry"));
+
+        QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(100, 80));
+        QTest::mouseMove(overlay, QPoint(170, 130));
+        QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(170, 130));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
+        QCOMPARE(fakeEngine.primitives()[0].kind, pixelpin::contracts::AnnotationKind::Rectangle);
+
+        // Undo & Redo via Ctrl+Z / Ctrl+Y
+        QKeyEvent ctrlZ(QEvent::KeyPress, Qt::Key_Z, Qt::ControlModifier);
+        QVERIFY(session.handleKeyPress(&ctrlZ));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(0));
+        QKeyEvent ctrlY(QEvent::KeyPress, Qt::Key_Y, Qt::ControlModifier);
+        QVERIFY(session.handleKeyPress(&ctrlY));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
+
+        // Switch to pencil tool and test endpoint stroke continuation (within 8px)
+        overlay->toolbar()->toolButton(QStringLiteral("pencil"))->click();
+        QCOMPARE(session.canvasBridge().activeToolSlot(), QStringLiteral("pencil"));
+
+        QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(180, 100));
+        QTest::mouseMove(overlay, QPoint(210, 120));
+        QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(230, 135));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(2));
+        const uint64_t strokeId = fakeEngine.primitives()[1].id;
+        const std::size_t initialPts = fakeEngine.primitives()[1].points.size();
+
+        // Start second stroke 4px from previous endpoint (230, 135) -> continues same strokeId!
+        QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(233, 137));
+        QTest::mouseMove(overlay, QPoint(280, 150));
+        // End right at the right selection border (80 + 260 - 1 = 339)
+        QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(337, 155));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(2));
+        QCOMPARE(fakeEngine.primitives()[1].id, strokeId);
+        QVERIFY(fakeEngine.primitives()[1].points.size() > initialPts);
+
+        // Selection-edge continuation: start 14px lower along the right selection border (beyond 8px endpoint tol, within 28px border tol)
+        const std::size_t beforeEdgePts = fakeEngine.primitives()[1].points.size();
+        QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(338, 169));
+        QTest::mouseMove(overlay, QPoint(300, 190));
+        QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(270, 205));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(2));
+        QVERIFY(fakeEngine.primitives()[1].points.size() > beforeEdgePts);
+
+        // Wheel adjusts stroke width when annotation tool is active
+        const int prevWidth = session.canvasBridge().uiStyle().coreStyle.strokeWidth;
+        QVERIFY(session.handleWheel({200, 120}, 120));
+        QCOMPARE(session.canvasBridge().uiStyle().coreStyle.strokeWidth, prevWidth + 1);
+
+        // Commit "copy" rasterizes annotations onto output ImageBuffer
+        const pixelpin::contracts::ImageBuffer rawBefore =
+            fakeCapture.composeSelection(session.snapshot(), *session.selection());
+        QSignalSpy doneSpy(&session, &pixelpin::ui::CaptureSession::completed);
+        QVERIFY(session.commit(QStringLiteral("copy")));
+        QCOMPARE(doneSpy.count(), 1);
+        const auto outImg = doneSpy.takeFirst().at(1).value<pixelpin::contracts::ImageBuffer>();
+        QCOMPARE(outImg.width(), 260);
+        QCOMPARE(outImg.height(), 180);
+        QVERIFY(!std::ranges::equal(outImg.bytes(), rawBefore.bytes()));
+    }
+
+    void testAltSecondaryEditingInlineTextAndDoubleClickDotRemoval() {
+        pixelpin::fakes::FakeCaptureBackend fakeCapture;
+        pixelpin::fakes::FakeAnnotationEngine fakeEngine;
+        pixelpin::contracts::SettingsData cfg{};
+        cfg.element_detection = 0;
+        cfg.capture_double_action = 1;  // Double-click => copy
+
+        pixelpin::ui::CaptureSession session(fakeCapture, cfg, nullptr);
+        session.bindServices(&fakeEngine, nullptr, nullptr);
+        session.showOverlays();
+        session.setSelection(pixelpin::contracts::PixelRect{80, 60, 280, 200});
+        auto* overlay = session.screenWindows()[0].get();
+
+        // 1. Draw a rectangle at world (100, 80) -> (180, 140) => canvas bounds (20, 20, 81, 61)
+        session.canvasBridge().setActiveToolSlot(QStringLiteral("geometry"));
+        QTest::mousePress(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(100, 80));
+        QTest::mouseMove(overlay, QPoint(180, 140));
+        QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(180, 140));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
+        QCOMPARE(fakeEngine.primitives()[0].bounds, (pixelpin::contracts::PixelRect{20, 20, 81, 61}));
+
+        // 2. Switch to "pencil", hold Alt, and drag inside the rectangle body by (+30, +20) => moves rectangle!
+        session.canvasBridge().setActiveToolSlot(QStringLiteral("pencil"));
+        QTest::mousePress(overlay, Qt::LeftButton, Qt::AltModifier, QPoint(130, 105));
+        QTest::mouseMove(overlay, QPoint(160, 125));
+        QTest::mouseRelease(overlay, Qt::LeftButton, Qt::AltModifier, QPoint(160, 125));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
+        QCOMPARE(fakeEngine.primitives()[0].bounds, (pixelpin::contracts::PixelRect{50, 40, 81, 61}));
+
+        // Live color update on focused primitive + Delete key removal
+        auto blueStyle = session.canvasBridge().uiStyle();
+        blueStyle.setQStrokeColor(QColor(0, 120, 255));
+        session.canvasBridge().setUiStyle(blueStyle);
+        QCOMPARE(fakeEngine.primitives()[0].style.strokeColor.b, uint8_t(255));
+
+        QKeyEvent delEv(QEvent::KeyPress, Qt::Key_Delete, Qt::NoModifier);
+        QVERIFY(session.handleKeyPress(&delEv));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(0));
+
+        // 3. Inline text annotation
+        session.canvasBridge().setActiveToolSlot(QStringLiteral("text"));
+        QTest::mouseClick(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(120, 100));
+        QVERIFY(session.canvasBridge().hasInlineTextEditor());
+        session.canvasBridge().inlineTextEditor()->setPlainText(QStringLiteral("PixelPin M2"));
+        QKeyEvent enterEv(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
+        QVERIFY(session.handleKeyPress(&enterEv));
+        QVERIFY(!session.canvasBridge().hasInlineTextEditor());
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
+        QCOMPARE(fakeEngine.primitives()[0].kind, pixelpin::contracts::AnnotationKind::FeatheredText);
+
+        // 4. Double-click copy with "pencil" active must strip the initial single-click dot!
+        session.canvasBridge().setActiveToolSlot(QStringLiteral("pencil"));
+        QSignalSpy doneSpy(&session, &pixelpin::ui::CaptureSession::completed);
+        QTest::mouseDClick(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(240, 180));
+
+        QCOMPARE(doneSpy.count(), 1);
+        QCOMPARE(doneSpy.first().at(2).toString(), QStringLiteral("copy"));
+        // Only the committed FeatheredText primitive remains; zero transient Brush dots!
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
+        QCOMPARE(fakeEngine.primitives()[0].kind, pixelpin::contracts::AnnotationKind::FeatheredText);
+    }
+
+    void testOverlaySaveDialogExportAndDriveSandbox() {
+        QTemporaryDir tempDir;
+        QVERIFY(tempDir.isValid());
+
+        pixelpin::fakes::FakeCaptureBackend fakeCapture;
+        pixelpin::fakes::FakeAnnotationEngine fakeEngine;
+        pixelpin::fakes::FakeSettingsStore fakeStore;
+        pixelpin::contracts::SettingsData cfg{};
+        cfg.element_detection = 0;
+        cfg.capture_directory = tempDir.path().toStdString();
+
+        pixelpin::ui::CaptureSession session(fakeCapture, cfg, nullptr);
+        session.bindServices(&fakeEngine, &fakeStore, nullptr);
+        session.showOverlays();
+        session.setSelection(pixelpin::contracts::PixelRect{40, 30, 160, 120});
+        auto* overlay = session.screenWindows()[0].get();
+
+        // Draw one serial number badge before saving
+        session.canvasBridge().setActiveToolSlot(QStringLiteral("serial"));
+        QTest::mouseClick(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(90, 80));
+        QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
+
+        // Trigger "save" action from toolbar
+        QSignalSpy savedSpy(&session, &pixelpin::ui::CaptureSession::imageSaved);
+        QSignalSpy doneSpy(&session, &pixelpin::ui::CaptureSession::completed);
+        overlay->toolbar()->actionButton(QStringLiteral("save"))->click();
+        QVERIFY(session.isModalOpen());
+
+        auto* saveDlg = overlay->findChild<pixelpin::ui::OverlaySaveDialog*>();
+        QVERIFY(saveDlg != nullptr);
+        saveDlg->filenameEdit()->setText(QStringLiteral("m2_export_test.png"));
+        QVERIFY(saveDlg->saveToTargetPath());
+
+        QCOMPARE(savedSpy.count(), 1);
+        QCOMPARE(doneSpy.count(), 1);
+        QCOMPARE(doneSpy.first().at(2).toString(), QStringLiteral("save"));
+
+        const QString savedFile = savedSpy.first().at(0).toString();
+        QVERIFY(QFileInfo::exists(savedFile));
+        const QImage loaded(savedFile);
+        QVERIFY(!loaded.isNull());
+        QCOMPARE(loaded.size(), QSize(160, 120));
+    }
+};
+
+QTEST_MAIN(ToolbarAndCanvasM2SuiteTest)
+#include "test_ui_toolbar_and_canvas_m2.moc"

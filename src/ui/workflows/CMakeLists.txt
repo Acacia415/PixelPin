@@ -1,0 +1,41 @@
+add_library(pixelpin_ui_workflows STATIC
+    ocr_split_window.hpp
+    ocr_image_pane.cpp
+    ocr_split_window.cpp
+    history_center_dialog.hpp
+    history_center_dialog.cpp
+    longshot_preview_hud.hpp
+    longshot_preview_hud.cpp
+    image_edit_window.hpp
+    image_edit_canvas.cpp
+    image_edit_window.cpp
+    recorder_hud_window.hpp
+    recorder_hud_window.cpp
+    table_markdown_dialog.hpp
+    table_markdown_dialog.cpp
+)
+
+set_target_properties(pixelpin_ui_workflows PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+    AUTOUIC ON
+)
+
+target_include_directories(pixelpin_ui_workflows PUBLIC
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_link_libraries(pixelpin_ui_workflows PUBLIC
+    pixelpin_ui_pin
+    pixelpin_ui_overlay
+    pixelpin_ui_toolbar
+    pixelpin_ui_foundation
+    pixelpin_contracts
+    pixelpin_fakes
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Svg
+    Qt6::PrintSupport
+)

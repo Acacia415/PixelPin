@@ -1,0 +1,112 @@
+param(
+    [ValidateSet('Release', 'RelWithDebInfo')]
+    [string]$Config = 'Release',
+    [string]$AppVersion = '2.0.0',
+    [string]$BuildDir = '',
+    [string]$OutDir = '',
+    [switch]$SkipBuild,
+    [switch]$BuildInstaller
+)
+$ErrorActionPreference = 'Stop'
+$repoRoot = Split-Path -Parent $PSScriptRoot
+. (Join-Path $repoRoot 'scripts\project-environment.ps1')
+
+$leaf = Split-Path -Leaf $repoRoot
+$agentTag = if ($leaf -match 'codex$') { 'codex' } elseif ($leaf -match 'agy$') { 'agy' } else { 'shared' }
+
+if (-not $BuildDir) {
+    $BuildDir = Join-Path $repoRoot ("build-" + $Config.ToLowerInvariant())
+}
+if (-not $OutDir) {
+    $OutDir = Join-Path $repoRoot 'dist\PixelPin'
+}
+
+if (-not $SkipBuild) {
+    & (Join-Path $repoRoot 'scripts\build.ps1') -Config $Config -BuildDir $BuildDir
+}
+
+Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -Action {
+    $exeSource = Join-Path $BuildDir 'src\app\PixelPin.exe'
+    if (-not (Test-Path $exeSource)) {
+        throw "PixelPin.exe not found at $exeSource"
+    }
+
+    if (Test-Path $OutDir) {
+        Remove-Item -Recurse -Force $OutDir
+    }
+    New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+    $stagedExe = Join-Path $OutDir 'PixelPin.exe'
+    Copy-Item -LiteralPath $exeSource -Destination $stagedExe -Force
+
+    # Strip unneeded symbol table sections on Release binary for compact native footprint
+    $llvmStrip = Join-Path $repoRoot 'runtime\llvm-mingw\bin\llvm-strip.exe'
+    if (Test-Path $llvmStrip) {
+        & $llvmStrip --strip-unneeded $stagedExe
+    }
+
+    # Minimal Qt6 runtime deployment via windeployqt (stripping translations, software OpenGL, D3D compiler, and QML bloat)
+    $windeployqt = Join-Path $repoRoot 'runtime\qt6\bin\windeployqt.exe'
+    if (Test-Path $windeployqt) {
+        & $windeployqt --no-translations --no-opengl-sw --no-system-d3d-compiler --no-compiler-runtime $stagedExe
+        if ($LASTEXITCODE -ne 0) {
+            throw "windeployqt failed with exit code $LASTEXITCODE"
+        }
+    }
+
+    # Copy minimal LLVM-MinGW C++20 UCRT runtime DLLs
+    $mingwBin = Join-Path $repoRoot 'runtime\llvm-mingw\bin'
+    foreach ($dllName in @('libc++.dll', 'libunwind.dll', 'libwinpthread-1.dll')) {
+        $dllPath = Join-Path $mingwBin $dllName
+        if (Test-Path $dllPath) {
+            Copy-Item -LiteralPath $dllPath -Destination (Join-Path $OutDir $dllName) -Force
+        }
+    }
+
+    # Copy ONNX Runtime shared library if present
+    $ortDll = Join-Path $repoRoot 'runtime\onnxruntime\lib\onnxruntime.dll'
+    if (Test-Path $ortDll) {
+        Copy-Item -LiteralPath $ortDll -Destination (Join-Path $OutDir 'onnxruntime.dll') -Force
+    }
+
+    # Prune unneeded Qt plugin directories if created by windeployqt
+    foreach ($unusedDir in @('qmltooling', 'networkinformation', 'generic')) {
+        $candidate = Join-Path $OutDir $unusedDir
+        if (Test-Path $candidate) {
+            Remove-Item -Recurse -Force $candidate
+        }
+    }
+
+    # Generate SHA-256 manifest for staged files
+    $manifestLines = Get-ChildItem -Path $OutDir -Recurse -File | Sort-Object FullName | ForEach-Object {
+        $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        $rel = $_.FullName.Substring($OutDir.Length).TrimStart('\', '/').Replace('\', '/')
+        "$hash  $rel"
+    }
+    $manifestPath = Join-Path (Split-Path -Parent $OutDir) 'SHA256SUMS.txt'
+    [System.IO.File]::WriteAllLines($manifestPath, $manifestLines)
+
+    if ($BuildInstaller) {
+        $makensisCandidates = @(
+            (Join-Path $repoRoot 'runtime\nsis\makensis.exe'),
+            'makensis.exe'
+        )
+        $makensis = $null
+        foreach ($cand in $makensisCandidates) {
+            if (Get-Command $cand -ErrorAction SilentlyContinue) {
+                $makensis = (Get-Command $cand).Source
+                break
+            }
+        }
+        if (-not $makensis) {
+            throw "makensis.exe not found; staged directory is ready at $OutDir"
+        }
+        $nsiScript = Join-Path $PSScriptRoot 'installer.nsi'
+        $installerOut = Join-Path (Split-Path -Parent $OutDir) ("PixelPin-Setup-" + $AppVersion + "-x64.exe")
+        & $makensis "/DAPP_VERSION=$AppVersion" "/DDIST_SOURCE_DIR=$OutDir" "/DOUTPUT_INSTALLER=$installerOut" $nsiScript
+        if ($LASTEXITCODE -ne 0) {
+            throw "NSIS compilation failed with exit code $LASTEXITCODE"
+        }
+    }
+
+    Write-Output "Staged minimal native release at: $OutDir"
+}
