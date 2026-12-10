@@ -3,6 +3,7 @@
 #include <QColor>
 #include <QFont>
 #include <QFontMetricsF>
+#include <QImage>
 #include <QPixmap>
 #include <QPointF>
 #include <QRectF>
@@ -14,6 +15,7 @@
 
 namespace pixelpin::ui {
 
+class CaptureMainToolbar;
 class CaptureSession;
 
 class OverlayScreenWidget final : public QWidget {
@@ -29,11 +31,13 @@ public:
 
     [[nodiscard]] MagnifierHud* magnifierHud() const noexcept { return magnifier_; }
     [[nodiscard]] InformationOptionsPanel* infoOptionsPanel() const noexcept { return infoOptions_; }
+    [[nodiscard]] CaptureMainToolbar* toolbar() const noexcept { return toolbar_; }
     [[nodiscard]] QRectF currentInfoPillRect() const;
     [[nodiscard]] QRectF currentMagnifierRect() const noexcept { return magnifierRect_; }
 
     [[nodiscard]] bool shouldShowMagnifier() const;
     [[nodiscard]] bool isCursorOverOverlayUi(const QPointF& localPoint) const;
+    void syncToolbarPlacement();
     void syncMagnifierPlacement();
     void ensureMagnifierHighestZOrder();
     void updateInfoOptionsHover(const QPointF& localPoint);
@@ -60,6 +64,7 @@ private:
 
     CaptureSession* session_ = nullptr;
     contracts::ScreenFrame frame_;
+    QImage backdropImage_;
     QPixmap brightPixmap_;
     QPixmap dimmedPixmap_;
     qreal crossDpr_ = 1.0;
@@ -70,6 +75,7 @@ private:
     QRectF magnifierRect_;
 
     InformationOptionsPanel* infoOptions_ = nullptr;
+    CaptureMainToolbar* toolbar_ = nullptr;
     MagnifierHud* magnifier_ = nullptr;
 };
 

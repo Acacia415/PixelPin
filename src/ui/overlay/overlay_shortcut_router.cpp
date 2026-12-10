@@ -6,6 +6,24 @@
 
 namespace pixelpin::ui {
 
+namespace {
+
+QString slotForShiftedDigit(int key) {
+    switch (key) {
+        case Qt::Key_1: case Qt::Key_Exclam: return QStringLiteral("geometry");
+        case Qt::Key_3: case Qt::Key_NumberSign: return QStringLiteral("arrow");
+        case Qt::Key_4: case Qt::Key_Dollar: return QStringLiteral("serial");
+        case Qt::Key_5: case Qt::Key_Percent: return QStringLiteral("pencil");
+        case Qt::Key_7: case Qt::Key_Ampersand: return QStringLiteral("mosaic");
+        case Qt::Key_8: case Qt::Key_Asterisk: return QStringLiteral("text");
+        case Qt::Key_9: case Qt::Key_ParenLeft: return QStringLiteral("eraser");
+        case Qt::Key_0: case Qt::Key_ParenRight: return QStringLiteral("spotlight");
+        default: return {};
+    }
+}
+
+}  // namespace
+
 bool CaptureSession::nudgeSelection(int32_t dx, int32_t dy, SelectionNudgeMode mode) {
     if (!active_ || !selection_.has_value() || dragging_) return false;
     const contracts::PixelRect updated = computeNudgeRect(*selection_, dx, dy, mode, snapshot_.virtualBounds);
@@ -15,7 +33,7 @@ bool CaptureSession::nudgeSelection(int32_t dx, int32_t dy, SelectionNudgeMode m
 }
 
 bool CaptureSession::handleWheel(contracts::PixelPoint point, int delta) {
-    if (!active_ || dragging_ || isModalOpen() || delta == 0) return false;
+    if (!active_ || dragging_ || canvasBridge_.isAnnotationDragging() || isModalOpen() || delta == 0) return false;
     if (!selection_.has_value()) {
         if (settings_.element_detection < 2 || !(settings_.capture_wheel_functions & 1) || hoverStack_.empty()) {
             return false;
@@ -37,6 +55,9 @@ bool CaptureSession::handleWheel(contracts::PixelPoint point, int delta) {
         refreshAllOverlays(true);
         return true;
     }
+    if (canvasBridge_.adjustStyleByWheel(delta)) {
+        return true;
+    }
     if (!(settings_.capture_wheel_functions & 2)) return false;
     const contracts::PixelRect updated = computeWheelResizeRect(*selection_, delta, snapshot_.virtualBounds);
     if (updated == *selection_) return false;
@@ -47,8 +68,19 @@ bool CaptureSession::handleWheel(contracts::PixelPoint point, int delta) {
 void CaptureSession::handleRightClick(contracts::PixelPoint /*point*/) {
     if (!active_ || isModalOpen()) return;
     if (selection_.has_value()) {
+        if (canvasBridge_.handleRightClick(*selection_)) {
+            return;
+        }
+        if (!canvasBridge_.activeToolSlot().isEmpty()) {
+            canvasBridge_.setActiveToolSlot(QString{});
+            return;
+        }
         selection_.reset();
         lockedAspectRatio_.reset();
+        cachedCleanRect_.reset();
+        canvasBridge_.resetForSelection(std::nullopt);
+        manualToolbarOwner_ = nullptr;
+        manualToolbarPos_.reset();
         probeHoverElement(cursor_);
         refreshAllOverlays(true);
         emit selectionChanged(std::nullopt);
@@ -66,7 +98,7 @@ void CaptureSession::triggerConfiguredClickAction(contracts::PixelPoint point, i
     if (!selection_.has_value()) return;
     if (actionCode == 1) commit(QStringLiteral("copy"));
     else if (actionCode == 2) commit(QStringLiteral("pin"));
-    else if (actionCode == 3) commit(QStringLiteral("save"));
+    else if (actionCode == 3) openSaveDialog();
 }
 
 const contracts::ScreenFrame* CaptureSession::cursorScreenFrame() const noexcept {
@@ -132,6 +164,19 @@ bool CaptureSession::copyMagnifierColorToClipboard() {
 bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (!active_ || !event) return false;
     syncKeyboardModifiers(event->modifiers());
+
+    if (canvasBridge_.handleKeyPress(event, selection_)) {
+        return true;
+    }
+
+    if (selection_.has_value() && event->modifiers() == Qt::ShiftModifier) {
+        if (const QString slot = slotForShiftedDigit(event->key()); !slot.isEmpty()) {
+            shiftTapArmed_ = false;
+            canvasBridge_.setActiveToolSlot(canvasBridge_.activeToolSlot() == slot ? QString{} : slot);
+            return true;
+        }
+    }
+
     switch (event->key()) {
         case Qt::Key_Escape:
             cancel();
@@ -143,11 +188,14 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
             if (!event->isAutoRepeat()) setSpaceDown(true);
             return true;
         case Qt::Key_Shift:
-            if (!event->isAutoRepeat()) shiftTapArmed_ = !dragging_;
+            if (!event->isAutoRepeat()) shiftTapArmed_ = !dragging_ && !canvasBridge_.isAnnotationDragging();
             return true;
         case Qt::Key_Alt:
-            if (!event->isAutoRepeat() && !dragging_) toggleAuxiliary();
+            if (!event->isAutoRepeat() && !dragging_ && !canvasBridge_.isAnnotationDragging()) toggleAuxiliary();
             return true;
+        case Qt::Key_S:
+            if (event->modifiers().testFlag(Qt::ControlModifier)) return openSaveDialog() != nullptr;
+            break;
         case Qt::Key_C:
             if (event->modifiers() == Qt::NoModifier) return copyMagnifierColorToClipboard();
             if (event->modifiers().testFlag(Qt::ControlModifier)) return commit(QStringLiteral("copy"));
@@ -179,7 +227,7 @@ bool CaptureSession::handleKeyRelease(QKeyEvent* event) {
         return true;
     }
     if (event->key() == Qt::Key_Shift && !event->isAutoRepeat()) {
-        const bool shouldSwitch = shiftTapArmed_ && !dragging_;
+        const bool shouldSwitch = shiftTapArmed_ && !dragging_ && !canvasBridge_.isAnnotationDragging();
         shiftTapArmed_ = false;
         if (shouldSwitch) return switchMagnifierColorFormat();
     }

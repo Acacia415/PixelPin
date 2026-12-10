@@ -6,9 +6,11 @@
 
 #include <QColor>
 #include <QCursor>
+#include <QImage>
 #include <QPointF>
 #include <QRectF>
 
+#include "pixelpin/contracts/annotation_types.hpp"
 #include "pixelpin/contracts/geometry.hpp"
 
 class QPainter;
@@ -47,5 +49,11 @@ void paintCaptureAuxiliaryGuides(
     int auxiliaryMask,
     qreal borderWidth,
     const QColor& color);
+
+void paintAnnotationPrimitive(
+    QPainter& painter,
+    const contracts::AnnotationPrimitive& item,
+    const contracts::PixelRect& selection,
+    const QImage& baseImg);
 
 }  // namespace pixelpin::ui

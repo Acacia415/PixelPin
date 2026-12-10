@@ -4,20 +4,23 @@
 #include <memory>
 #include <optional>
 #include <vector>
-
 #include <QColor>
+#include <QImage>
 #include <QObject>
+#include <QPoint>
 #include <QPointer>
 #include <QString>
-
 #include "pixelpin/contracts/geometry.hpp"
 #include "pixelpin/contracts/i_capture_backend.hpp"
 #include "pixelpin/contracts/i_element_detector.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/overlay/magnifier_hud.hpp"
+#include "ui/overlay/overlay_canvas_bridge.hpp"
+#include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
 #include "ui/overlay/selection_rect_controller.hpp"
+#include "ui/toolbar/toolbar_customizer_dialog.hpp"
 
 class QKeyEvent;
 
@@ -37,6 +40,11 @@ public:
         QObject* parent = nullptr);
     ~CaptureSession() override;
 
+    void bindServices(
+        contracts::IAnnotationEngine* annotationEngine,
+        contracts::ISettingsStore* settingsStore = nullptr,
+        contracts::IImageCodec* imageCodec = nullptr);
+
     bool start();
     void showOverlays();
     void cancel();
@@ -44,7 +52,9 @@ public:
 
     [[nodiscard]] bool isActive() const noexcept { return active_; }
     [[nodiscard]] bool isDragging() const noexcept { return dragging_; }
-    [[nodiscard]] bool isModalOpen() const noexcept { return !coordinateEditor_.isNull(); }
+    [[nodiscard]] bool isModalOpen() const noexcept {
+        return !coordinateEditor_.isNull() || !customizerDialog_.isNull() || !saveDialog_.isNull();
+    }
     [[nodiscard]] bool showCaptureMask() const noexcept { return showCaptureMask_; }
     [[nodiscard]] bool showAuxiliary() const noexcept { return showAuxiliary_; }
 
@@ -57,6 +67,11 @@ public:
     [[nodiscard]] std::optional<contracts::PixelRect> displayInformationSelection() const;
     [[nodiscard]] std::optional<double> lockedAspectRatio() const noexcept { return lockedAspectRatio_; }
 
+    [[nodiscard]] OverlayCanvasBridge& canvasBridge() noexcept { return canvasBridge_; }
+    [[nodiscard]] const OverlayCanvasBridge& canvasBridge() const noexcept { return canvasBridge_; }
+    [[nodiscard]] const QImage& cleanSelectionImage() const;
+    [[nodiscard]] contracts::ImageBuffer currentAnnotatedSelectionImage() const;
+
     [[nodiscard]] const MeasurementOptions& measurementOptions() const noexcept { return measurementOptions_; }
     [[nodiscard]] const MagnifierOptions& magnifierOptions() const noexcept { return magnifierOptions_; }
     [[nodiscard]] const std::vector<std::unique_ptr<OverlayScreenWidget>>& screenWindows() const noexcept { return windows_; }
@@ -68,6 +83,8 @@ public:
 
     void syncKeyboardModifiers(Qt::KeyboardModifiers modifiers);
     void setSpaceDown(bool pressed);
+    [[nodiscard]] bool isAltDown() const noexcept { return altDown_; }
+    [[nodiscard]] bool isShiftDown() const noexcept { return shiftDown_; }
     void moveCursor(contracts::PixelPoint point);
     [[nodiscard]] SelectionHandle selectionHandleAt(contracts::PixelPoint point) const noexcept;
 
@@ -80,8 +97,16 @@ public:
     void triggerConfiguredClickAction(contracts::PixelPoint point, int actionCode);
 
     [[nodiscard]] OverlayScreenWidget* informationOwner(const contracts::PixelRect& rect) const;
+    [[nodiscard]] OverlayScreenWidget* toolbarOwner(const contracts::PixelRect& rect) const;
+    [[nodiscard]] std::optional<QPoint> manualToolbarPosition(const OverlayScreenWidget* win) const noexcept;
+    void setManualToolbarPosition(OverlayScreenWidget* owner, const QPoint& localPos);
+    void resetToolbarPosition();
+    void dispatchToolbarAction(const QString& action, OverlayScreenWidget* owner = nullptr);
+
     [[nodiscard]] QString informationText(const contracts::PixelRect& rect) const;
     SelectionCoordinateDialog* openCoordinateEditor(OverlayScreenWidget* owner = nullptr);
+    ToolbarCustomizerDialog* openToolbarCustomizer(OverlayScreenWidget* owner = nullptr, const QString& focusedAction = {});
+    OverlaySaveDialog* openSaveDialog(OverlayScreenWidget* owner = nullptr);
 
     [[nodiscard]] MagnifierCoordinateInfo magnifierCoordinates() const noexcept;
     [[nodiscard]] QString magnifierColorText(std::optional<QColor> colorOverride = std::nullopt) const;
@@ -101,48 +126,48 @@ signals:
     void measurementOptionsChanged(const MeasurementOptions& options);
     void magnifierOptionsChanged(const MagnifierOptions& options);
     void colorCopied(const QString& formattedColor);
+    void functionButtonsChanged(const QString& serialized);
+    void imageSaved(const QString& filePath);
 
 private:
     [[nodiscard]] std::optional<double> effectiveAspectRatio() const noexcept;
     [[nodiscard]] const contracts::ScreenFrame* cursorScreenFrame() const noexcept;
     void probeHoverElement(contracts::PixelPoint point);
+    void syncAllToolbars();
     void refreshAllOverlays(bool syncMagnifiers = true);
     void disposeSession();
 
     contracts::ICaptureBackend& captureBackend_;
     contracts::SettingsData settings_;
     contracts::IElementDetector* detector_ = nullptr;
+    contracts::ISettingsStore* settingsStore_ = nullptr;
+    contracts::IImageCodec* imageCodec_ = nullptr;
     contracts::CaptureSnapshot snapshot_;
     std::vector<contracts::DisplayGeometry> displayList_;
     std::vector<std::unique_ptr<OverlayScreenWidget>> windows_;
+
+    OverlayCanvasBridge canvasBridge_;
+    mutable QImage cachedCleanSelection_;
+    mutable std::optional<contracts::PixelRect> cachedCleanRect_;
 
     MeasurementOptions measurementOptions_;
     MagnifierOptions magnifierOptions_;
     HoverTransitionController hoverTransition_;
     QPointer<SelectionCoordinateDialog> coordinateEditor_;
+    QPointer<ToolbarCustomizerDialog> customizerDialog_;
+    QPointer<OverlaySaveDialog> saveDialog_;
+    OverlayScreenWidget* manualToolbarOwner_ = nullptr;
+    std::optional<QPoint> manualToolbarPos_;
 
-    contracts::PixelPoint cursor_{0, 0};
-    contracts::PixelPoint dragStart_{0, 0};
-    contracts::PixelPoint lastDragPoint_{0, 0};
-    std::optional<contracts::PixelRect> selection_;
-    std::optional<contracts::PixelRect> originalSelection_;
-    std::optional<contracts::PixelRect> lastSelection_;
-    std::optional<contracts::PixelRect> hoverRawRect_;
-    std::optional<contracts::PixelRect> clickCandidate_;
+    contracts::PixelPoint cursor_{0, 0}, dragStart_{0, 0}, lastDragPoint_{0, 0};
+    std::optional<contracts::PixelRect> selection_, originalSelection_, lastSelection_, hoverRawRect_, clickCandidate_;
     contracts::ElementHitStack hoverStack_;
     std::optional<double> lockedAspectRatio_;
 
     SelectionHandle dragHandle_ = SelectionHandle::None;
-    bool active_ = false;
-    bool dragging_ = false;
-    bool hoverClickPending_ = false;
-    bool showCaptureMask_ = true;
-    bool showAuxiliary_ = false;
-    bool shiftDown_ = false;
-    bool altDown_ = false;
-    bool spaceDown_ = false;
-    bool spacePanned_ = false;
-    bool shiftTapArmed_ = false;
+    bool active_ = false, dragging_ = false, hoverClickPending_ = false;
+    bool showCaptureMask_ = true, showAuxiliary_ = false;
+    bool shiftDown_ = false, altDown_ = false, spaceDown_ = false, spacePanned_ = false, shiftTapArmed_ = false;
 };
 
 }  // namespace pixelpin::ui

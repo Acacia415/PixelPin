@@ -1,0 +1,138 @@
+#pragma once
+
+#include <cstdint>
+#include <memory>
+#include <optional>
+#include <vector>
+
+#include <QImage>
+#include <QObject>
+#include <QPlainTextEdit>
+#include <QPointer>
+#include <QString>
+
+#include "pixelpin/contracts/annotation_types.hpp"
+#include "pixelpin/contracts/geometry.hpp"
+#include "pixelpin/contracts/i_annotation_engine.hpp"
+#include "pixelpin/contracts/image_buffer.hpp"
+#include "pixelpin/contracts/settings_data.hpp"
+#include "pixelpin/fakes/fake_annotation_engine.hpp"
+#include "ui/toolbar/vector_icon_atlas.hpp"
+
+class QKeyEvent;
+class QPainter;
+class QWidget;
+
+namespace pixelpin::ui {
+
+class OverlayCanvasBridge final : public QObject {
+    Q_OBJECT
+
+public:
+    explicit OverlayCanvasBridge(
+        contracts::IAnnotationEngine* externalEngine = nullptr,
+        const contracts::SettingsData& settings = {},
+        QObject* parent = nullptr);
+    ~OverlayCanvasBridge() override;
+
+    [[nodiscard]] contracts::IAnnotationEngine& engine() noexcept { return *engine_; }
+    [[nodiscard]] const contracts::IAnnotationEngine& engine() const noexcept { return *engine_; }
+    void setExternalEngine(contracts::IAnnotationEngine* externalEngine);
+
+    void setSettings(const contracts::SettingsData& settings);
+    void setActiveToolSlot(const QString& slotOrEmpty);
+    [[nodiscard]] const QString& activeToolSlot() const noexcept { return activeSlot_; }
+
+    void setUiStyle(const ToolbarUiStyle& style);
+    [[nodiscard]] const ToolbarUiStyle& uiStyle() const noexcept { return uiStyle_; }
+
+    [[nodiscard]] bool isAnnotationDragging() const noexcept { return dragging_; }
+    [[nodiscard]] bool hasInlineTextEditor() const noexcept { return !textEditor_.isNull(); }
+    [[nodiscard]] QPlainTextEdit* inlineTextEditor() const noexcept { return textEditor_.data(); }
+    [[nodiscard]] std::optional<uint64_t> focusedPrimitiveId() const noexcept { return focusedId_; }
+    [[nodiscard]] bool canUndo() const noexcept { return engine_->canUndo(); }
+    [[nodiscard]] bool canRedo() const noexcept { return engine_->canRedo(); }
+
+    void resetForSelection(const std::optional<contracts::PixelRect>& selection);
+
+    bool beginPointerInteraction(
+        contracts::PixelPoint worldPoint,
+        const contracts::PixelRect& selection,
+        bool altPressed,
+        bool shiftPressed,
+        QWidget* overlayHost = nullptr);
+
+    void updatePointerInteraction(
+        contracts::PixelPoint worldPoint,
+        const contracts::PixelRect& selection,
+        bool shiftPressed);
+
+    bool endPointerInteraction(
+        contracts::PixelPoint worldPoint,
+        const contracts::PixelRect& selection,
+        bool shiftPressed);
+
+    bool handleRightClick(const contracts::PixelRect& selection);
+    bool prepareForDoubleClickCommit();
+    bool commitInlineTextEditor(const contracts::PixelRect& selection);
+    void cancelInlineTextEditor();
+
+    bool undo();
+    bool redo();
+    void clearAll();
+    bool deleteFocusedPrimitive();
+    bool adjustStyleByWheel(int delta);
+
+    bool handleKeyPress(QKeyEvent* event, const std::optional<contracts::PixelRect>& selection);
+
+    void paintAnnotations(
+        QPainter& worldPainter,
+        const contracts::PixelRect& selection,
+        const QImage& cleanSelectionImage) const;
+
+    [[nodiscard]] contracts::ImageBuffer composeAnnotatedSelection(
+        const contracts::ImageBuffer& cleanSelectionBuffer,
+        const contracts::PixelRect& selection) const;
+
+signals:
+    void canvasChanged();
+    void styleSyncedFromFocus(const ToolbarUiStyle& style);
+
+private:
+    [[nodiscard]] contracts::PixelPoint toCanvasPoint(
+        contracts::PixelPoint worldPoint, const contracts::PixelRect& selection) const noexcept;
+    [[nodiscard]] std::optional<uint64_t> probeStrokeOrEdgeContinuation(
+        contracts::PixelPoint canvasPt,
+        contracts::AnnotationKind kind,
+        const contracts::PixelRect& selection) const;
+    [[nodiscard]] contracts::AnnotationPrimitive buildDraftPrimitive(
+        contracts::PixelPoint currentCanvasPt, bool shiftPressed) const;
+    void openInlineTextEditor(
+        contracts::PixelPoint canvasPt, const contracts::PixelRect& selection, QWidget* overlayHost);
+
+    std::unique_ptr<fakes::FakeAnnotationEngine> fallbackEngine_;
+    contracts::IAnnotationEngine* engine_ = nullptr;
+    contracts::SettingsData settings_{};
+    QString activeSlot_;
+    ToolbarUiStyle uiStyle_{};
+
+    bool dragging_ = false;
+    bool secondaryEditing_ = false;
+    bool continuingExistingStroke_ = false;
+    int32_t nextSerialNumber_ = 1;
+    std::optional<uint64_t> lastSingleTapPrimitiveId_;
+    contracts::PixelPoint lastSingleTapCanvasPt_{0, 0};
+
+    contracts::PixelPoint startCanvasPt_{0, 0};
+    std::vector<contracts::PixelPoint> draftPoints_;
+    std::optional<contracts::AnnotationPrimitive> draftPreview_;
+    std::optional<uint64_t> focusedId_;
+    std::optional<uint64_t> activeEditId_;
+    contracts::HandleRole activeEditHandle_ = contracts::HandleRole::None;
+    contracts::AnnotationPrimitive editOriginalPrimitive_{};
+
+    QPointer<QPlainTextEdit> textEditor_;
+    contracts::PixelPoint textCanvasAnchor_{0, 0};
+};
+
+}  // namespace pixelpin::ui

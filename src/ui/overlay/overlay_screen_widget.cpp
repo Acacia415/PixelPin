@@ -3,16 +3,15 @@
 #include <algorithm>
 #include <cmath>
 
-#include <QImage>
-#include <QKeyEvent>
-#include <QMouseEvent>
+#include <QPaintEvent>
 #include <QPainter>
-#include <QWheelEvent>
+#include <QPlainTextEdit>
 
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_frame_painter.hpp"
 #include "ui/overlay/selection_rect_controller.hpp"
+#include "ui/toolbar/capture_main_toolbar.hpp"
 
 namespace pixelpin::ui {
 
@@ -38,6 +37,39 @@ OverlayScreenWidget::OverlayScreenWidget(CaptureSession* session, const contract
     connect(infoOptions_, &InformationOptionsPanel::optionsChanged, session_, &CaptureSession::setMeasurementOptions);
     connect(infoOptions_, &InformationOptionsPanel::cancelCaptureRequested, session_, &CaptureSession::cancel);
 
+    const auto& cfg = session_->settings();
+    toolbar_ = new CaptureMainToolbar(this, cfg.toolbar_icon_size);
+    toolbar_->setGlassEffect(QString::fromStdString(cfg.glass_effect));
+    toolbar_->setVisibleToolSlots(QString::fromStdString(cfg.mark_toolbar_buttons));
+    toolbar_->setFunctionButtonsConfig(QString::fromStdString(cfg.capture_function_buttons), cfg.capture_display_secondary_buttons);
+    toolbar_->setBackdropImage(backdropImage_);
+    toolbar_->hide();
+
+    connect(toolbar_, &CaptureMainToolbar::actionRequested, this, [this](const QString& act) {
+        if (session_) session_->dispatchToolbarAction(act, this);
+    });
+    connect(toolbar_, &CaptureMainToolbar::customizeRequested, this, [this](const QString& focused) {
+        if (session_) session_->openToolbarCustomizer(this, focused);
+    });
+    connect(toolbar_, &CaptureMainToolbar::toolSelected, this, [this](const QString& slot) {
+        if (session_) session_->canvasBridge().setActiveToolSlot(slot);
+    });
+    connect(toolbar_, &CaptureMainToolbar::styleChanged, this, [this](const ToolbarUiStyle& style) {
+        if (session_) session_->canvasBridge().setUiStyle(style);
+    });
+    connect(toolbar_, &CaptureMainToolbar::undoRequested, this, [this]() {
+        if (session_) session_->canvasBridge().undo();
+    });
+    connect(toolbar_, &CaptureMainToolbar::clearAnnotationsRequested, this, [this]() {
+        if (session_) session_->canvasBridge().clearAll();
+    });
+    connect(toolbar_->gripWidget(), &ToolbarGripWidget::positionRequested, this, [this](const QPoint& pos) {
+        if (session_) session_->setManualToolbarPosition(this, pos);
+    });
+    connect(toolbar_->gripWidget(), &ToolbarGripWidget::automaticPositionRequested, this, [this]() {
+        if (session_) session_->resetToolbarPosition();
+    });
+
     magnifier_ = new MagnifierHud(this);
     ensureMagnifierHighestZOrder();
 }
@@ -54,14 +86,20 @@ void OverlayScreenWidget::rebuildFramePixmaps() {
         brightPixmap_ = QPixmap(std::max(1, width()), std::max(1, height()));
         brightPixmap_.fill(Qt::black);
         dimmedPixmap_ = brightPixmap_;
+        backdropImage_ = brightPixmap_.toImage();
+        if (toolbar_) toolbar_->setBackdropImage(backdropImage_);
         return;
     }
     const QImage view(
         frame_.image.data(), frame_.image.width(), frame_.image.height(),
         frame_.image.stride(), QImage::Format_RGBA8888);
-    brightPixmap_ = QPixmap::fromImage(view.copy());
+    const QImage rawCopy = view.copy();
+    brightPixmap_ = QPixmap::fromImage(rawCopy);
+    backdropImage_ = (rawCopy.size() == size()) ? rawCopy : rawCopy.scaled(size(), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    if (toolbar_) toolbar_->setBackdropImage(backdropImage_);
+
     if (session_ && session_->showCaptureMask()) {
-        QImage dimmed = view.copy();
+        QImage dimmed = rawCopy;
         QPainter dimPainter(&dimmed);
         QColor maskColor(QString::fromStdString(session_->settings().capture_mask_color));
         if (!maskColor.isValid()) maskColor = QColor(0, 0, 0, 120);
@@ -74,12 +112,12 @@ void OverlayScreenWidget::rebuildFramePixmaps() {
 }
 
 QColor OverlayScreenWidget::selectionBorderColor() const {
-    if (!session_) return QColor(QLatin1StringView(kSelectionBlueHex));
+    if (!session_) return QColor{QLatin1StringView(kSelectionBlueHex)};
     if (session_->settings().capture_border_color_mode != "auto") {
         QColor custom(QString::fromStdString(session_->settings().capture_border_color));
         if (custom.isValid()) return custom;
     }
-    return QColor(QLatin1StringView(kSelectionBlueHex));
+    return QColor{QLatin1StringView(kSelectionBlueHex)};
 }
 
 QRectF OverlayScreenWidget::currentInfoPillRect() const {
@@ -94,11 +132,59 @@ bool OverlayScreenWidget::isCursorOverOverlayUi(const QPointF& localPoint) const
     if (infoOptions_ && infoOptions_->isVisible() && QRectF(infoOptions_->geometry()).contains(localPoint)) {
         return true;
     }
+    if (toolbar_ && toolbar_->isVisible() && toolbar_->containsLocalPoint(localPoint - QPointF(toolbar_->pos()))) {
+        return true;
+    }
+    if (session_) {
+        if (auto* ed = session_->canvasBridge().inlineTextEditor();
+            ed && ed->parentWidget() == this && ed->isVisible() && QRectF(ed->geometry()).contains(localPoint)) {
+            return true;
+        }
+    }
     if (session_ && session_->selection().has_value() && !session_->isDragging()
         && currentInfoPillRect().contains(localPoint)) {
         return true;
     }
     return false;
+}
+
+void OverlayScreenWidget::syncToolbarPlacement() {
+    if (!toolbar_) return;
+    const bool showTb = session_ && session_->isActive() && session_->selection().has_value()
+        && !session_->isDragging() && !session_->canvasBridge().isAnnotationDragging()
+        && session_->toolbarOwner(*session_->selection()) == this;
+    if (!showTb) {
+        if (toolbar_->isVisible()) toolbar_->hide();
+        return;
+    }
+    toolbar_->adjustSize();
+    QPoint targetPos;
+    if (const auto manualPos = session_->manualToolbarPosition(this); manualPos.has_value()) {
+        targetPos = *manualPos;
+    } else {
+        const auto localSel = frame_.display.localRect(*session_->selection());
+        const contracts::PixelRect primary{
+            static_cast<int32_t>(std::lround(localSel.x)),
+            static_cast<int32_t>(std::lround(localSel.y)),
+            std::max<int32_t>(1, static_cast<int32_t>(std::lround(localSel.width))),
+            std::max<int32_t>(1, static_cast<int32_t>(std::lround(localSel.height)))};
+        std::optional<contracts::PixelRect> secondary;
+        const QRectF infoR = currentInfoPillRect();
+        if (!infoR.isEmpty()) {
+            secondary = contracts::PixelRect{
+                static_cast<int32_t>(std::lround(infoR.left())),
+                static_cast<int32_t>(std::lround(infoR.top())),
+                static_cast<int32_t>(std::lround(infoR.width())),
+                static_cast<int32_t>(std::lround(infoR.height()))};
+        }
+        targetPos = computeFloatingToolbarPosition(
+            primary, toolbar_->size(), contracts::PixelRect{0, 0, width(), height()}, secondary, 8);
+    }
+    if (toolbar_->pos() != targetPos) toolbar_->move(targetPos);
+    if (!toolbar_->isVisible()) toolbar_->show();
+    toolbar_->raise();
+    ensureMagnifierHighestZOrder();
+    toolbar_->update();
 }
 
 bool OverlayScreenWidget::shouldShowMagnifier() const {
@@ -124,39 +210,25 @@ void OverlayScreenWidget::syncMagnifierPlacement() {
     const QPoint pos = computeMagnifierLocalPosition(QPointF(local.x, local.y), panelSize, size());
     magnifierRect_ = QRectF(pos, panelSize);
     const QRect target(pos, panelSize);
-    if (magnifier_->geometry() != target) {
-        magnifier_->setGeometry(target);
-    }
-    if (!magnifier_->isVisible()) {
-        magnifier_->show();
-    }
+    if (magnifier_->geometry() != target) magnifier_->setGeometry(target);
+    if (!magnifier_->isVisible()) magnifier_->show();
     ensureMagnifierHighestZOrder();
     magnifier_->update();
 }
 
 void OverlayScreenWidget::ensureMagnifierHighestZOrder() {
-    if (magnifier_) {
-        magnifier_->raise();
-    }
+    if (magnifier_) magnifier_->raise();
 }
 
 void OverlayScreenWidget::registerOverlayHudChild(QWidget* childHud) {
-    if (childHud && childHud->parentWidget() != this) {
-        childHud->setParent(this);
-    }
+    if (childHud && childHud->parentWidget() != this) childHud->setParent(this);
     ensureMagnifierHighestZOrder();
 }
 
 void OverlayScreenWidget::placeInfoOptionsPanel() {
-    if (!session_ || !session_->selection().has_value()) {
-        infoOptions_->hide();
-        return;
-    }
+    if (!session_ || !session_->selection().has_value()) { infoOptions_->hide(); return; }
     const QRectF anchor = currentInfoPillRect();
-    if (anchor.isEmpty()) {
-        infoOptions_->hide();
-        return;
-    }
+    if (anchor.isEmpty()) { infoOptions_->hide(); return; }
     infoOptions_->adjustSize();
     const int x = std::clamp(static_cast<int>(std::lround(anchor.left())), 0, std::max(0, width() - infoOptions_->width()));
     int y = static_cast<int>(std::lround(anchor.top())) - infoOptions_->height() - 4;
@@ -170,12 +242,9 @@ void OverlayScreenWidget::placeInfoOptionsPanel() {
 void OverlayScreenWidget::updateInfoOptionsHover(const QPointF& localPoint) {
     const bool wasVisible = infoOptions_->isVisible();
     if (!session_ || !session_->isActive() || !session_->selection().has_value()
-        || session_->isDragging() || session_->isModalOpen()) {
+        || session_->isDragging() || session_->canvasBridge().isAnnotationDragging() || session_->isModalOpen()) {
         infoOptions_->hide();
-        if (wasVisible) {
-            syncMagnifierPlacement();
-            update();
-        }
+        if (wasVisible) { syncMagnifierPlacement(); update(); }
         return;
     }
     const QRectF anchor = currentInfoPillRect();
@@ -196,6 +265,9 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
     const auto sel = session_->displaySelection();
     if (!sel.has_value()) return;
     const int flags = session_->magnifierOptions().content;
+    if ((flags & MagnifierContent::Annotations) != 0) {
+        session_->canvasBridge().paintAnnotations(painter, *sel, session_->cleanSelectionImage());
+    }
     const bool drawOutline = (flags & MagnifierContent::SelectionBorder) != 0;
     const int anchorMode = ((flags & MagnifierContent::SelectionHandles) && session_->selection().has_value())
         ? session_->settings().capture_anchor_display : 0;
@@ -208,10 +280,9 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
 void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
     QPainter painter(this);
     const QRectF targetRect(rect());
-    const QRectF sourceRect(dimmedPixmap_.rect());
     painter.save();
     painter.setClipRect(QRectF(event->rect()));
-    painter.drawPixmap(targetRect, dimmedPixmap_, sourceRect);
+    painter.drawPixmap(targetRect, dimmedPixmap_, QRectF(dimmedPixmap_.rect()));
     painter.restore();
 
     if (!session_) return;
@@ -224,6 +295,9 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
         painter.save();
         painter.setClipRect(QRectF(localR.x, localR.y, localR.width, localR.height));
         painter.drawPixmap(targetRect, brightPixmap_, QRectF(brightPixmap_.rect()));
+        painter.scale(scaleX, scaleY);
+        painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
+        session_->canvasBridge().paintAnnotations(painter, *dispSel, session_->cleanSelectionImage());
         painter.restore();
 
         if (session_->showAuxiliary()) {
@@ -266,116 +340,6 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
             painter.restore();
         }
     }
-}
-
-contracts::PixelPoint OverlayScreenWidget::mapEventToPhysical(const QPointF& localPos) const noexcept {
-    if (!frame_.display.physical.isValid() || !frame_.display.logical.isValid()) {
-        return {static_cast<int32_t>(std::lround(localPos.x())), static_cast<int32_t>(std::lround(localPos.y()))};
-    }
-    return frame_.display.localToPhysical({localPos.x(), localPos.y()});
-}
-
-void OverlayScreenWidget::refreshSurfaceCursor(contracts::PixelPoint physicalPoint, const QPointF& localPos) {
-    if (!session_) return;
-    if (session_->selection().has_value() && !session_->isDragging() && currentInfoPillRect().contains(localPos)) {
-        setCursor(Qt::PointingHandCursor);
-        return;
-    }
-    const SelectionHandle handle = session_->selectionHandleAt(physicalPoint);
-    if (handle != SelectionHandle::None) {
-        setCursor(cursorShapeForHandle(handle));
-        return;
-    }
-    if (session_->selection().has_value() && session_->selection()->contains(physicalPoint)) {
-        setCursor(Qt::SizeAllCursor);
-        return;
-    }
-    setCursor(buildCaptureCrossCursor(crossDpr_));
-}
-
-void OverlayScreenWidget::mousePressEvent(QMouseEvent* event) {
-    if (!session_ || session_->isModalOpen()) return;
-    const QPointF localPos = event->position();
-    const contracts::PixelPoint pt = mapEventToPhysical(localPos);
-    session_->syncKeyboardModifiers(event->modifiers());
-    if (event->button() == Qt::LeftButton) {
-        if (session_->selection().has_value() && !session_->isDragging() && currentInfoPillRect().contains(localPos)) {
-            session_->openCoordinateEditor(this);
-            event->accept();
-            return;
-        }
-        const bool manual = !session_->selection().has_value() && event->modifiers().testFlag(Qt::ShiftModifier);
-        session_->beginDrag(pt, manual);
-        event->accept();
-        return;
-    }
-    if (event->button() == Qt::RightButton) {
-        session_->handleRightClick(pt);
-        event->accept();
-        return;
-    }
-    if (event->button() == Qt::MiddleButton) {
-        session_->triggerConfiguredClickAction(pt, session_->settings().capture_middle_action);
-        event->accept();
-    }
-}
-
-void OverlayScreenWidget::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (!session_ || session_->isModalOpen()) return;
-    if (event->button() == Qt::LeftButton && !currentInfoPillRect().contains(event->position())) {
-        session_->triggerConfiguredClickAction(mapEventToPhysical(event->position()), session_->settings().capture_double_action);
-        event->accept();
-        return;
-    }
-    QWidget::mouseDoubleClickEvent(event);
-}
-
-void OverlayScreenWidget::mouseMoveEvent(QMouseEvent* event) {
-    if (!session_) return;
-    session_->syncKeyboardModifiers(event->modifiers());
-    const QPointF localPos = event->position();
-    const contracts::PixelPoint pt = mapEventToPhysical(localPos);
-    session_->moveCursor(pt);
-    updateInfoOptionsHover(localPos);
-    refreshSurfaceCursor(pt, localPos);
-    event->accept();
-}
-
-void OverlayScreenWidget::mouseReleaseEvent(QMouseEvent* event) {
-    if (!session_) return;
-    if (event->button() == Qt::LeftButton && session_->isDragging()) {
-        session_->syncKeyboardModifiers(event->modifiers());
-        session_->endDrag(mapEventToPhysical(event->position()));
-        refreshSurfaceCursor(mapEventToPhysical(event->position()), event->position());
-        event->accept();
-    }
-}
-
-void OverlayScreenWidget::wheelEvent(QWheelEvent* event) {
-    if (!session_ || !session_->isActive() || session_->isModalOpen() || session_->isDragging()) return;
-    if (event->phase() == Qt::ScrollMomentum) { event->accept(); return; }
-    if (isCursorOverOverlayUi(event->position())) return;
-    const QPoint angle = event->angleDelta();
-    const int delta = (std::abs(angle.y()) >= std::abs(angle.x())) ? angle.y() : angle.x();
-    if (delta != 0 && session_->handleWheel(mapEventToPhysical(event->position()), delta)) {
-        event->accept();
-    }
-}
-
-void OverlayScreenWidget::keyPressEvent(QKeyEvent* event) {
-    if (session_ && session_->handleKeyPress(event)) {
-        event->accept();
-        return;
-    }
-    QWidget::keyPressEvent(event);
-}
-
-void OverlayScreenWidget::keyReleaseEvent(QKeyEvent* event) {
-    if (session_ && session_->handleKeyRelease(event)) {
-        event->accept();
-        return;
-    }
-    QWidget::keyReleaseEvent(event);
 }
 
 }  // namespace pixelpin::ui

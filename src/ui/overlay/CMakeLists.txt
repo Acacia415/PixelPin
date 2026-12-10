@@ -7,10 +7,17 @@ add_library(pixelpin_ui_overlay STATIC
     magnifier_hud.cpp
     selection_info_bar.hpp
     selection_info_bar.cpp
+    overlay_save_dialog.hpp
+    overlay_save_dialog.cpp
+    overlay_canvas_bridge.hpp
+    overlay_canvas_bridge.cpp
+    overlay_canvas_render.cpp
     overlay_screen_widget.hpp
     overlay_screen_widget.cpp
+    overlay_screen_input.cpp
     capture_session.hpp
     capture_session.cpp
+    capture_toolbar_controller.cpp
     overlay_shortcut_router.cpp
 )
 
@@ -26,8 +33,10 @@ target_include_directories(pixelpin_ui_overlay PUBLIC
 )
 
 target_link_libraries(pixelpin_ui_overlay PUBLIC
+    pixelpin_ui_toolbar
     pixelpin_ui_foundation
     pixelpin_contracts
+    pixelpin_fakes
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets

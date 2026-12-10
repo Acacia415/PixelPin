@@ -37,3 +37,24 @@ set_tests_properties(UiOverlayM1Suite PROPERTIES
     LABELS "ui;m1"
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
+
+add_executable(test_ui_toolbar_and_canvas_m2
+    test_ui_toolbar_and_canvas_m2.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_toolbar_and_canvas_m2 PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_toolbar_and_canvas_m2 PRIVATE
+    pixelpin_ui_overlay
+    pixelpin_ui_toolbar
+    pixelpin_ui_foundation
+    pixelpin_fakes
+    Qt6::Test
+)
+add_test(NAME UiToolbarAndCanvasM2Suite COMMAND test_ui_toolbar_and_canvas_m2)
+set_tests_properties(UiToolbarAndCanvasM2Suite PROPERTIES
+    LABELS "ui;m2"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)

@@ -1,0 +1,359 @@
+#include "ui/overlay/overlay_canvas_bridge.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace pixelpin::ui {
+
+namespace {
+
+contracts::PixelRect boundingBoxOfPoints(const std::vector<contracts::PixelPoint>& pts) noexcept {
+    if (pts.empty()) return {};
+    int32_t minX = pts[0].x, maxX = pts[0].x, minY = pts[0].y, maxY = pts[0].y;
+    for (const auto& p : pts) {
+        minX = std::min(minX, p.x); maxX = std::max(maxX, p.x);
+        minY = std::min(minY, p.y); maxY = std::max(maxY, p.y);
+    }
+    return contracts::PixelRect{minX, minY, (maxX - minX) + 1, (maxY - minY) + 1};
+}
+
+bool nearSelectionBorder(contracts::PixelPoint pt, int32_t w, int32_t h, int32_t tol) noexcept {
+    return pt.x <= tol || pt.y <= tol || pt.x >= (w - 1 - tol) || pt.y >= (h - 1 - tol);
+}
+
+}  // namespace
+
+OverlayCanvasBridge::OverlayCanvasBridge(
+    contracts::IAnnotationEngine* externalEngine,
+    const contracts::SettingsData& settings,
+    QObject* parent)
+    : QObject(parent),
+      settings_(settings),
+      nextSerialNumber_(settings.serial_start_from_zero ? 0 : 1) {
+    setExternalEngine(externalEngine);
+}
+
+OverlayCanvasBridge::~OverlayCanvasBridge() { cancelInlineTextEditor(); }
+
+void OverlayCanvasBridge::setExternalEngine(contracts::IAnnotationEngine* externalEngine) {
+    if (externalEngine) {
+        engine_ = externalEngine;
+        fallbackEngine_.reset();
+    } else {
+        if (!fallbackEngine_) fallbackEngine_ = std::make_unique<fakes::FakeAnnotationEngine>();
+        engine_ = fallbackEngine_.get();
+    }
+}
+
+void OverlayCanvasBridge::setSettings(const contracts::SettingsData& settings) { settings_ = settings; }
+
+void OverlayCanvasBridge::setActiveToolSlot(const QString& slotOrEmpty) {
+    if (activeSlot_ == slotOrEmpty) return;
+    cancelInlineTextEditor();
+    activeSlot_ = slotOrEmpty;
+    draftPoints_.clear();
+    draftPreview_.reset();
+    dragging_ = false;
+    emit canvasChanged();
+}
+
+void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
+    uiStyle_ = style;
+    if (focusedId_.has_value()) {
+        if (const auto* existing = engine_->findById(*focusedId_)) {
+            contracts::AnnotationPrimitive updated = *existing;
+            updated.style = uiStyle_.coreStyle;
+            engine_->updatePrimitive(*focusedId_, updated);
+        }
+    }
+    emit canvasChanged();
+}
+
+void OverlayCanvasBridge::resetForSelection(const std::optional<contracts::PixelRect>& /*selection*/) {
+    cancelInlineTextEditor();
+    engine_->clear();
+    dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
+    lastSingleTapPrimitiveId_.reset();
+    draftPoints_.clear();
+    draftPreview_.reset();
+    focusedId_.reset();
+    activeEditId_.reset();
+    nextSerialNumber_ = settings_.serial_start_from_zero ? 0 : 1;
+    emit canvasChanged();
+}
+
+contracts::PixelPoint OverlayCanvasBridge::toCanvasPoint(
+    contracts::PixelPoint worldPoint, const contracts::PixelRect& selection) const noexcept {
+    int32_t cx = worldPoint.x - selection.x;
+    int32_t cy = worldPoint.y - selection.y;
+    if (settings_.mark_limit_to_selection && selection.isValid()) {
+        cx = std::clamp(cx, 0, selection.width - 1);
+        cy = std::clamp(cy, 0, selection.height - 1);
+    }
+    return {cx, cy};
+}
+
+std::optional<uint64_t> OverlayCanvasBridge::probeStrokeOrEdgeContinuation(
+    contracts::PixelPoint canvasPt,
+    contracts::AnnotationKind kind,
+    const contracts::PixelRect& selection) const {
+    if (kind != contracts::AnnotationKind::Brush && kind != contracts::AnnotationKind::Highlighter) {
+        return std::nullopt;
+    }
+    if (const auto ep = engine_->probeEndpointContinuation(canvasPt, kind, 8); ep.has_value()) {
+        return ep;
+    }
+    const auto items = engine_->primitives();
+    if (!items.empty() && items.back().kind == kind && !items.back().points.empty()) {
+        const auto lastEnd = items.back().points.back();
+        if (nearSelectionBorder(lastEnd, selection.width, selection.height, 6)
+            && nearSelectionBorder(canvasPt, selection.width, selection.height, 8)
+            && std::hypot(canvasPt.x - lastEnd.x, canvasPt.y - lastEnd.y) <= 28.0) {
+            return items.back().id;
+        }
+    }
+    return std::nullopt;
+}
+
+bool OverlayCanvasBridge::beginPointerInteraction(
+    contracts::PixelPoint worldPoint, const contracts::PixelRect& selection,
+    bool altPressed, bool /*shiftPressed*/, QWidget* overlayHost) {
+    if (!selection.isValid()) return false;
+    const contracts::PixelPoint canvasPt = toCanvasPoint(worldPoint, selection);
+    if (lastSingleTapPrimitiveId_.has_value()
+        && (std::abs(canvasPt.x - lastSingleTapCanvasPt_.x) > 4 || std::abs(canvasPt.y - lastSingleTapCanvasPt_.y) > 4)) {
+        lastSingleTapPrimitiveId_.reset();
+    }
+
+    if (!textEditor_.isNull()) {
+        commitInlineTextEditor(selection);
+        return true;
+    }
+
+    const bool allowSecondary = (settings_.mark_secondary_editing != 0)
+        && (activeSlot_.isEmpty() || (altPressed && activeSlot_ != QStringLiteral("eraser")));
+    if (allowSecondary) {
+        const auto hit = engine_->hitTest(canvasPt, 8);
+        if (hit.hit()) {
+            if (const auto* prim = engine_->findById(hit.primitiveId)) {
+                focusedId_ = activeEditId_ = hit.primitiveId;
+                activeEditHandle_ = hit.handle;
+                editOriginalPrimitive_ = *prim;
+                startCanvasPt_ = canvasPt;
+                secondaryEditing_ = dragging_ = true;
+                uiStyle_.coreStyle = prim->style;
+                emit styleSyncedFromFocus(uiStyle_);
+                emit canvasChanged();
+                return true;
+            }
+        } else if (activeSlot_.isEmpty()) {
+            focusedId_.reset();
+            emit canvasChanged();
+            return false;
+        }
+    }
+
+    if (activeSlot_.isEmpty()) return false;
+    if (settings_.mark_limit_to_selection && !selection.contains(worldPoint)) return false;
+
+    focusedId_.reset();
+    secondaryEditing_ = continuingExistingStroke_ = false;
+
+    if (activeSlot_ == QStringLiteral("eraser")) {
+        if (const auto hit = engine_->hitTest(canvasPt, 10); hit.hit()) {
+            engine_->removePrimitive(hit.primitiveId);
+            emit canvasChanged();
+        }
+        return true;
+    }
+
+    if (activeSlot_ == QStringLiteral("text")) {
+        openInlineTextEditor(canvasPt, selection, overlayHost);
+        return true;
+    }
+
+    const contracts::AnnotationKind kind = uiStyle_.activeKindForSlot(activeSlot_);
+    if (kind == contracts::AnnotationKind::SerialNumber) {
+        contracts::AnnotationPrimitive prim;
+        prim.kind = contracts::AnnotationKind::SerialNumber;
+        prim.style = uiStyle_.coreStyle;
+        prim.serialNumber = nextSerialNumber_++;
+        prim.points = {canvasPt};
+        prim.bounds = contracts::PixelRect{canvasPt.x - 12, canvasPt.y - 12, 24, 24};
+        const uint64_t newId = engine_->addPrimitive(prim);
+        activeEditId_ = newId;
+        editOriginalPrimitive_ = *engine_->findById(newId);
+        startCanvasPt_ = lastSingleTapCanvasPt_ = canvasPt;
+        lastSingleTapPrimitiveId_ = newId;
+        dragging_ = true;
+        emit canvasChanged();
+        return true;
+    }
+
+    if (kind == contracts::AnnotationKind::Polyline && !draftPoints_.empty()) {
+        draftPoints_.push_back(canvasPt);
+        draftPreview_ = buildDraftPrimitive(canvasPt, false);
+        dragging_ = true;
+        emit canvasChanged();
+        return true;
+    }
+
+    if (const auto contId = probeStrokeOrEdgeContinuation(canvasPt, kind, selection); contId.has_value()) {
+        if (const auto* prev = engine_->findById(*contId)) {
+            continuingExistingStroke_ = dragging_ = true;
+            activeEditId_ = *contId;
+            editOriginalPrimitive_ = *prev;
+            draftPoints_ = prev->points;
+            draftPoints_.push_back(canvasPt);
+            contracts::AnnotationPrimitive updated = *prev;
+            updated.points = draftPoints_;
+            updated.bounds = boundingBoxOfPoints(draftPoints_);
+            engine_->updatePrimitive(*contId, updated);
+            emit canvasChanged();
+            return true;
+        }
+    }
+
+    startCanvasPt_ = canvasPt;
+    draftPoints_ = {canvasPt};
+    draftPreview_ = buildDraftPrimitive(canvasPt, false);
+    dragging_ = true;
+    emit canvasChanged();
+    return true;
+}
+
+contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
+    contracts::PixelPoint currentCanvasPt, bool shiftPressed) const {
+    contracts::AnnotationPrimitive p;
+    p.kind = uiStyle_.activeKindForSlot(activeSlot_);
+    p.style = uiStyle_.coreStyle;
+
+    if (p.kind == contracts::AnnotationKind::Brush || p.kind == contracts::AnnotationKind::Highlighter
+        || p.kind == contracts::AnnotationKind::Polyline) {
+        p.points = draftPoints_;
+        if (p.points.empty() || p.points.back() != currentCanvasPt) p.points.push_back(currentCanvasPt);
+        p.bounds = boundingBoxOfPoints(p.points);
+        return p;
+    }
+
+    contracts::PixelPoint endPt = currentCanvasPt;
+    if (shiftPressed) {
+        const int32_t dx = endPt.x - startCanvasPt_.x;
+        const int32_t dy = endPt.y - startCanvasPt_.y;
+        if (p.kind == contracts::AnnotationKind::Line || p.kind == contracts::AnnotationKind::Arrow) {
+            if (std::abs(dx) > std::abs(dy) * 2) endPt.y = startCanvasPt_.y;
+            else if (std::abs(dy) > std::abs(dx) * 2) endPt.x = startCanvasPt_.x;
+        } else {
+            const int32_t side = std::max(std::abs(dx), std::abs(dy));
+            endPt.x = startCanvasPt_.x + (dx >= 0 ? side : -side);
+            endPt.y = startCanvasPt_.y + (dy >= 0 ? side : -side);
+        }
+    }
+    p.points = {startCanvasPt_, endPt};
+    p.bounds = contracts::PixelRect::fromDrag(startCanvasPt_, endPt);
+    return p;
+}
+
+void OverlayCanvasBridge::updatePointerInteraction(
+    contracts::PixelPoint worldPoint, const contracts::PixelRect& selection, bool shiftPressed) {
+    if (!dragging_ || !selection.isValid()) return;
+    const contracts::PixelPoint canvasPt = toCanvasPoint(worldPoint, selection);
+    if (std::abs(canvasPt.x - startCanvasPt_.x) > 3 || std::abs(canvasPt.y - startCanvasPt_.y) > 3) {
+        lastSingleTapPrimitiveId_.reset();
+    }
+
+    if (secondaryEditing_ && activeEditId_.has_value()) {
+        const int32_t dx = canvasPt.x - startCanvasPt_.x;
+        const int32_t dy = canvasPt.y - startCanvasPt_.y;
+        contracts::AnnotationPrimitive updated = editOriginalPrimitive_;
+        if (activeEditHandle_ == contracts::HandleRole::TopLeft) {
+            updated.bounds = contracts::PixelRect::fromDrag(
+                {editOriginalPrimitive_.bounds.x + dx, editOriginalPrimitive_.bounds.y + dy},
+                {editOriginalPrimitive_.bounds.right() - 1, editOriginalPrimitive_.bounds.bottom() - 1});
+        } else if (activeEditHandle_ == contracts::HandleRole::BottomRight) {
+            updated.bounds = contracts::PixelRect::fromDrag(
+                {editOriginalPrimitive_.bounds.x, editOriginalPrimitive_.bounds.y},
+                {editOriginalPrimitive_.bounds.right() - 1 + dx, editOriginalPrimitive_.bounds.bottom() - 1 + dy});
+        } else {
+            updated.bounds.x += dx;
+            updated.bounds.y += dy;
+            for (auto& pt : updated.points) { pt.x += dx; pt.y += dy; }
+        }
+        engine_->updatePrimitive(*activeEditId_, updated);
+        emit canvasChanged();
+        return;
+    }
+
+    if (continuingExistingStroke_ && activeEditId_.has_value()) {
+        if (draftPoints_.empty() || draftPoints_.back() != canvasPt) draftPoints_.push_back(canvasPt);
+        contracts::AnnotationPrimitive updated = editOriginalPrimitive_;
+        updated.points = draftPoints_;
+        updated.bounds = boundingBoxOfPoints(draftPoints_);
+        engine_->updatePrimitive(*activeEditId_, updated);
+        emit canvasChanged();
+        return;
+    }
+
+    if (activeEditId_.has_value() && editOriginalPrimitive_.kind == contracts::AnnotationKind::SerialNumber) {
+        contracts::AnnotationPrimitive updated = editOriginalPrimitive_;
+        if (std::hypot(canvasPt.x - startCanvasPt_.x, canvasPt.y - startCanvasPt_.y) >= 6.0) {
+            updated.leaderTarget = canvasPt;
+            lastSingleTapPrimitiveId_.reset();
+        }
+        engine_->updatePrimitive(*activeEditId_, updated);
+        emit canvasChanged();
+        return;
+    }
+
+    const auto kind = uiStyle_.activeKindForSlot(activeSlot_);
+    if ((kind == contracts::AnnotationKind::Brush || kind == contracts::AnnotationKind::Highlighter)
+        && (draftPoints_.empty() || draftPoints_.back() != canvasPt)) {
+        draftPoints_.push_back(canvasPt);
+    }
+    draftPreview_ = buildDraftPrimitive(canvasPt, shiftPressed);
+    emit canvasChanged();
+}
+
+bool OverlayCanvasBridge::endPointerInteraction(
+    contracts::PixelPoint worldPoint, const contracts::PixelRect& selection, bool shiftPressed) {
+    if (!dragging_) return false;
+    const contracts::PixelPoint canvasPt = toCanvasPoint(worldPoint, selection);
+
+    if (secondaryEditing_ || continuingExistingStroke_
+        || (activeEditId_.has_value() && editOriginalPrimitive_.kind == contracts::AnnotationKind::SerialNumber)) {
+        updatePointerInteraction(worldPoint, selection, shiftPressed);
+        dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
+        activeEditId_.reset();
+        draftPoints_.clear();
+        emit canvasChanged();
+        return true;
+    }
+
+    const auto kind = uiStyle_.activeKindForSlot(activeSlot_);
+    if (kind == contracts::AnnotationKind::Polyline) {
+        draftPreview_ = buildDraftPrimitive(canvasPt, shiftPressed);
+        emit canvasChanged();
+        return true;
+    }
+
+    const contracts::AnnotationPrimitive finalPrim = buildDraftPrimitive(canvasPt, shiftPressed);
+    dragging_ = false;
+    draftPreview_.reset();
+    draftPoints_.clear();
+
+    const bool isTinyDot = (finalPrim.bounds.width <= 3 && finalPrim.bounds.height <= 3 && finalPrim.points.size() <= 2);
+    if (kind == contracts::AnnotationKind::Brush || kind == contracts::AnnotationKind::Highlighter || !isTinyDot) {
+        const uint64_t addedId = engine_->addPrimitive(finalPrim);
+        focusedId_ = addedId;
+        if (isTinyDot) {
+            lastSingleTapPrimitiveId_ = addedId;
+            lastSingleTapCanvasPt_ = canvasPt;
+        } else {
+            lastSingleTapPrimitiveId_.reset();
+        }
+    }
+    emit canvasChanged();
+    return true;
+}
+
+}  // namespace pixelpin::ui

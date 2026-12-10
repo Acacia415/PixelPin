@@ -1,13 +1,16 @@
 #include "ui/overlay/overlay_frame_painter.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <map>
 
+#include <QFont>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
 #include <QPixmap>
+#include <QPolygonF>
 
 namespace pixelpin::ui {
 
@@ -136,6 +139,129 @@ void paintCaptureAuxiliaryGuides(
         painter.setCompositionMode(QPainter::RasterOp_SourceAndNotDestination);
         painter.drawLine(QPointF(bx0, cursor.y), QPointF(bx1, cursor.y));
         painter.drawLine(QPointF(cursor.x, by0), QPointF(cursor.x, by1));
+    }
+    painter.restore();
+}
+
+void paintAnnotationPrimitive(
+    QPainter& painter,
+    const contracts::AnnotationPrimitive& item,
+    const contracts::PixelRect& selection,
+    const QImage& baseImg) {
+    if (!item.visible) return;
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    const QColor stroke(item.style.strokeColor.r, item.style.strokeColor.g, item.style.strokeColor.b, item.style.strokeColor.a);
+    const qreal sw = std::max(1, item.style.strokeWidth);
+    const QRectF r(selection.x + item.bounds.x, selection.y + item.bounds.y, item.bounds.width, item.bounds.height);
+
+    switch (item.kind) {
+        case contracts::AnnotationKind::Rectangle:
+        case contracts::AnnotationKind::Ellipse: {
+            painter.setPen(QPen(stroke, sw, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
+            if (item.style.filled) { QColor fill = stroke; fill.setAlpha(72); painter.setBrush(fill); }
+            else painter.setBrush(Qt::NoBrush);
+            (item.kind == contracts::AnnotationKind::Ellipse) ? painter.drawEllipse(r) : painter.drawRect(r);
+            break;
+        }
+        case contracts::AnnotationKind::Line:
+        case contracts::AnnotationKind::Arrow:
+        case contracts::AnnotationKind::Polyline:
+        case contracts::AnnotationKind::Brush:
+        case contracts::AnnotationKind::Highlighter: {
+            if (item.points.empty()) break;
+            QColor penCol = stroke;
+            qreal penW = sw;
+            if (item.kind == contracts::AnnotationKind::Highlighter) { penCol.setAlpha(110); penW = std::max(10.0, sw * 3.0); }
+            painter.setPen(QPen(penCol, penW, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            painter.setBrush(Qt::NoBrush);
+            if (item.points.size() == 1) {
+                painter.setPen(Qt::NoPen); painter.setBrush(penCol);
+                painter.drawEllipse(QPointF(selection.x + item.points[0].x, selection.y + item.points[0].y), penW * 0.5, penW * 0.5);
+            } else {
+                QPainterPath path(QPointF(selection.x + item.points[0].x, selection.y + item.points[0].y));
+                for (std::size_t i = 1; i < item.points.size(); ++i) path.lineTo(selection.x + item.points[i].x, selection.y + item.points[i].y);
+                painter.drawPath(path);
+                if (item.kind == contracts::AnnotationKind::Arrow) {
+                    const QPointF p1(selection.x + item.points[item.points.size() - 2].x, selection.y + item.points[item.points.size() - 2].y);
+                    const QPointF p2(selection.x + item.points.back().x, selection.y + item.points.back().y);
+                    const double ang = std::atan2(p2.y() - p1.y(), p2.x() - p1.x());
+                    const double head = std::max(9.0, penW * 3.2);
+                    QPolygonF wing;
+                    wing << p2
+                         << QPointF(p2.x() - head * std::cos(ang - 0.45), p2.y() - head * std::sin(ang - 0.45))
+                         << QPointF(p2.x() - head * std::cos(ang + 0.45), p2.y() - head * std::sin(ang + 0.45));
+                    painter.setPen(Qt::NoPen); painter.setBrush(penCol);
+                    painter.drawPolygon(wing);
+                }
+            }
+            break;
+        }
+        case contracts::AnnotationKind::SerialNumber: {
+            const QPointF center = item.points.empty() ? r.center() : QPointF(selection.x + item.points[0].x, selection.y + item.points[0].y);
+            if (item.leaderTarget.has_value()) {
+                painter.setPen(QPen(stroke, 2.2, Qt::SolidLine, Qt::RoundCap));
+                painter.drawLine(center, QPointF(selection.x + item.leaderTarget->x, selection.y + item.leaderTarget->y));
+            }
+            painter.setPen(QPen(Qt::white, 1.8)); painter.setBrush(stroke);
+            painter.drawEllipse(center, 12.0, 12.0);
+            painter.setFont(QFont(QStringLiteral("Microsoft YaHei UI"), 10, QFont::Bold));
+            painter.setPen(Qt::white);
+            painter.drawText(QRectF(center.x() - 12.0, center.y() - 12.0, 24.0, 24.0), Qt::AlignCenter, QString::number(item.serialNumber));
+            break;
+        }
+        case contracts::AnnotationKind::Mosaic:
+        case contracts::AnnotationKind::GaussianBlur: {
+            if (!baseImg.isNull() && item.bounds.isValid()) {
+                const QRect sub = QRect(item.bounds.x, item.bounds.y, item.bounds.width, item.bounds.height).intersected(baseImg.rect());
+                if (!sub.isEmpty()) {
+                    const int blk = std::max(4, item.style.effectStrength);
+                    const auto tf = (item.kind == contracts::AnnotationKind::GaussianBlur) ? Qt::SmoothTransformation : Qt::FastTransformation;
+                    const QImage out = baseImg.copy(sub)
+                                           .scaled(std::max(1, sub.width() / blk), std::max(1, sub.height() / blk), Qt::IgnoreAspectRatio, tf)
+                                           .scaled(sub.size(), Qt::IgnoreAspectRatio, tf);
+                    painter.drawImage(QRectF(selection.x + sub.x(), selection.y + sub.y(), sub.width(), sub.height()), out);
+                }
+            }
+            break;
+        }
+        case contracts::AnnotationKind::Spotlight: {
+            QPainterPath outer; outer.addRect(QRectF(selection.x, selection.y, selection.width, selection.height));
+            QPainterPath hole; hole.addEllipse(r);
+            painter.fillPath(outer.subtracted(hole), QColor(0, 0, 0, 130));
+            painter.setPen(QPen(Qt::white, 1.5));
+            painter.drawEllipse(r);
+            break;
+        }
+        case contracts::AnnotationKind::MagnifierLens: {
+            if (!baseImg.isNull() && item.bounds.isValid()) {
+                const QRect sub = QRect(item.bounds.x + item.bounds.width / 4, item.bounds.y + item.bounds.height / 4,
+                                        std::max(2, item.bounds.width / 2), std::max(2, item.bounds.height / 2)).intersected(baseImg.rect());
+                if (!sub.isEmpty()) {
+                    QPainterPath clip; clip.addEllipse(r);
+                    painter.save(); painter.setClipPath(clip); painter.drawImage(r, baseImg, QRectF(sub)); painter.restore();
+                }
+                painter.setPen(QPen(Qt::white, 2.0));
+                painter.drawEllipse(r);
+            }
+            break;
+        }
+        case contracts::AnnotationKind::FeatheredText: {
+            const QString txt = QString::fromStdString(item.text);
+            if (txt.isEmpty()) break;
+            QFont f(QString::fromStdString(item.style.fontFamily));
+            f.setPixelSize(std::max(8, item.style.fontSize));
+            painter.setFont(f);
+            if (item.style.featheredOutline) {
+                painter.setPen(QColor(255, 255, 255, 210));
+                for (const auto& [ox, oy] : std::array<std::pair<int, int>, 4>{{{-1, 0}, {1, 0}, {0, -1}, {0, 1}}}) {
+                    painter.drawText(r.translated(ox, oy), Qt::AlignLeft | Qt::AlignTop, txt);
+                }
+            }
+            painter.setPen(stroke);
+            painter.drawText(r, Qt::AlignLeft | Qt::AlignTop, txt);
+            break;
+        }
     }
     painter.restore();
 }

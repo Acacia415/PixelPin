@@ -1,0 +1,156 @@
+#include "ui/overlay/overlay_screen_widget.hpp"
+
+#include <cmath>
+
+#include <QKeyEvent>
+#include <QMouseEvent>
+#include <QWheelEvent>
+
+#include "ui/overlay/capture_session.hpp"
+#include "ui/overlay/overlay_frame_painter.hpp"
+#include "ui/overlay/selection_rect_controller.hpp"
+
+namespace pixelpin::ui {
+
+contracts::PixelPoint OverlayScreenWidget::mapEventToPhysical(const QPointF& localPos) const noexcept {
+    if (!frame_.display.physical.isValid() || !frame_.display.logical.isValid()) {
+        return {static_cast<int32_t>(std::lround(localPos.x())), static_cast<int32_t>(std::lround(localPos.y()))};
+    }
+    return frame_.display.localToPhysical({localPos.x(), localPos.y()});
+}
+
+void OverlayScreenWidget::refreshSurfaceCursor(contracts::PixelPoint physicalPoint, const QPointF& localPos) {
+    if (!session_) return;
+    if (session_->selection().has_value() && !session_->isDragging() && currentInfoPillRect().contains(localPos)) {
+        setCursor(Qt::PointingHandCursor);
+        return;
+    }
+    if (session_->selection().has_value() && !session_->canvasBridge().activeToolSlot().isEmpty()
+        && session_->selection()->contains(physicalPoint)) {
+        setCursor(session_->canvasBridge().activeToolSlot() == QStringLiteral("text") ? Qt::IBeamCursor : Qt::CrossCursor);
+        return;
+    }
+    const SelectionHandle handle = session_->selectionHandleAt(physicalPoint);
+    if (handle != SelectionHandle::None) {
+        setCursor(cursorShapeForHandle(handle));
+        return;
+    }
+    if (session_->selection().has_value() && session_->selection()->contains(physicalPoint)) {
+        setCursor(Qt::SizeAllCursor);
+        return;
+    }
+    setCursor(buildCaptureCrossCursor(crossDpr_));
+}
+
+void OverlayScreenWidget::mousePressEvent(QMouseEvent* event) {
+    if (!session_ || session_->isModalOpen()) return;
+    const QPointF localPos = event->position();
+    const contracts::PixelPoint pt = mapEventToPhysical(localPos);
+    session_->syncKeyboardModifiers(event->modifiers());
+
+    if (event->button() == Qt::LeftButton) {
+        if (session_->selection().has_value() && !session_->isDragging() && currentInfoPillRect().contains(localPos)) {
+            session_->openCoordinateEditor(this);
+            event->accept();
+            return;
+        }
+        if (const auto sel = session_->selection(); sel.has_value()) {
+            const SelectionHandle selHandle = session_->selectionHandleAt(pt);
+            const bool preferAnnotation = !session_->canvasBridge().activeToolSlot().isEmpty()
+                || session_->canvasBridge().hasInlineTextEditor()
+                || selHandle == SelectionHandle::None;
+            if (preferAnnotation && session_->canvasBridge().beginPointerInteraction(
+                    pt, *sel, session_->isAltDown(), session_->isShiftDown(), this)) {
+                event->accept();
+                return;
+            }
+        }
+        const bool manual = !session_->selection().has_value() && event->modifiers().testFlag(Qt::ShiftModifier);
+        session_->beginDrag(pt, manual);
+        event->accept();
+        return;
+    }
+    if (event->button() == Qt::RightButton) {
+        session_->handleRightClick(pt);
+        event->accept();
+        return;
+    }
+    if (event->button() == Qt::MiddleButton) {
+        session_->triggerConfiguredClickAction(pt, session_->settings().capture_middle_action);
+        event->accept();
+    }
+}
+
+void OverlayScreenWidget::mouseDoubleClickEvent(QMouseEvent* event) {
+    if (!session_ || session_->isModalOpen()) return;
+    if (event->button() == Qt::LeftButton && !currentInfoPillRect().contains(event->position())) {
+        session_->canvasBridge().prepareForDoubleClickCommit();
+        session_->triggerConfiguredClickAction(
+            mapEventToPhysical(event->position()), session_->settings().capture_double_action);
+        event->accept();
+        return;
+    }
+    QWidget::mouseDoubleClickEvent(event);
+}
+
+void OverlayScreenWidget::mouseMoveEvent(QMouseEvent* event) {
+    if (!session_) return;
+    session_->syncKeyboardModifiers(event->modifiers());
+    const QPointF localPos = event->position();
+    const contracts::PixelPoint pt = mapEventToPhysical(localPos);
+    if (session_->canvasBridge().isAnnotationDragging() && session_->selection().has_value()) {
+        session_->canvasBridge().updatePointerInteraction(pt, *session_->selection(), session_->isShiftDown());
+    }
+    session_->moveCursor(pt);
+    updateInfoOptionsHover(localPos);
+    refreshSurfaceCursor(pt, localPos);
+    event->accept();
+}
+
+void OverlayScreenWidget::mouseReleaseEvent(QMouseEvent* event) {
+    if (!session_) return;
+    if (event->button() == Qt::LeftButton) {
+        session_->syncKeyboardModifiers(event->modifiers());
+        const contracts::PixelPoint pt = mapEventToPhysical(event->position());
+        if (session_->canvasBridge().isAnnotationDragging() && session_->selection().has_value()) {
+            session_->canvasBridge().endPointerInteraction(pt, *session_->selection(), session_->isShiftDown());
+            refreshSurfaceCursor(pt, event->position());
+            event->accept();
+            return;
+        }
+        if (session_->isDragging()) {
+            session_->endDrag(pt);
+            refreshSurfaceCursor(pt, event->position());
+            event->accept();
+        }
+    }
+}
+
+void OverlayScreenWidget::wheelEvent(QWheelEvent* event) {
+    if (!session_ || !session_->isActive() || session_->isModalOpen() || session_->isDragging()) return;
+    if (event->phase() == Qt::ScrollMomentum) { event->accept(); return; }
+    if (isCursorOverOverlayUi(event->position())) return;
+    const QPoint angle = event->angleDelta();
+    const int delta = (std::abs(angle.y()) >= std::abs(angle.x())) ? angle.y() : angle.x();
+    if (delta != 0 && session_->handleWheel(mapEventToPhysical(event->position()), delta)) {
+        event->accept();
+    }
+}
+
+void OverlayScreenWidget::keyPressEvent(QKeyEvent* event) {
+    if (session_ && session_->handleKeyPress(event)) {
+        event->accept();
+        return;
+    }
+    QWidget::keyPressEvent(event);
+}
+
+void OverlayScreenWidget::keyReleaseEvent(QKeyEvent* event) {
+    if (session_ && session_->handleKeyRelease(event)) {
+        event->accept();
+        return;
+    }
+    QWidget::keyReleaseEvent(event);
+}
+
+}  // namespace pixelpin::ui

@@ -19,6 +19,7 @@ CaptureSession::CaptureSession(
       captureBackend_(captureBackend),
       settings_(settings),
       detector_(settings.element_detection > 0 ? elementDetector : nullptr),
+      canvasBridge_(nullptr, settings, this),
       measurementOptions_(MeasurementOptions::fromSettings(settings)),
       magnifierOptions_(MagnifierOptions::fromSettings(settings)),
       hoverTransition_(this),
@@ -28,6 +29,13 @@ CaptureSession::CaptureSession(
     qRegisterMetaType<contracts::ImageBuffer>();
     connect(&hoverTransition_, &HoverTransitionController::changed, this, [this]() {
         refreshAllOverlays(false);
+    });
+    connect(&canvasBridge_, &OverlayCanvasBridge::canvasChanged, this, [this]() {
+        syncAllToolbars();
+        refreshAllOverlays(true);
+    });
+    connect(&canvasBridge_, &OverlayCanvasBridge::styleSyncedFromFocus, this, [this](const ToolbarUiStyle&) {
+        syncAllToolbars();
     });
 }
 
@@ -42,6 +50,14 @@ bool CaptureSession::start() {
         emit failed(QStringLiteral("无法捕获显示器画面"));
         return false;
     }
+    if (!settings_.mark_remember_last_tool_screenshot) {
+        canvasBridge_.setActiveToolSlot(QString{});
+    }
+    canvasBridge_.resetForSelection(std::nullopt);
+    cachedCleanRect_.reset();
+    manualToolbarOwner_ = nullptr;
+    manualToolbarPos_.reset();
+
     displayList_.clear();
     windows_.clear();
     for (const auto& frame : snapshot_.frames) {
@@ -52,6 +68,7 @@ bool CaptureSession::start() {
         snapshot_.frames.front().display.physical.x + snapshot_.frames.front().display.physical.width / 2,
         snapshot_.frames.front().display.physical.y + snapshot_.frames.front().display.physical.height / 2};
     active_ = true;
+    syncAllToolbars();
 
     if (detector_) {
         const auto level = (settings_.element_detection >= 2)
@@ -68,6 +85,7 @@ void CaptureSession::showOverlays() {
     for (auto& win : windows_) {
         win->show();
         win->raise();
+        win->syncToolbarPlacement();
         win->syncMagnifierPlacement();
     }
     OverlayScreenWidget* activeWin = windows_.empty() ? nullptr : windows_.front().get();
@@ -88,17 +106,20 @@ void CaptureSession::disposeSession() {
     active_ = false;
     dragging_ = false;
     hoverTransition_.stop(true);
-    if (coordinateEditor_) {
-        coordinateEditor_->reject();
-        coordinateEditor_->deleteLater();
-        coordinateEditor_.clear();
-    }
+    canvasBridge_.cancelInlineTextEditor();
+    if (coordinateEditor_) { coordinateEditor_->reject(); coordinateEditor_->deleteLater(); coordinateEditor_.clear(); }
+    if (customizerDialog_) { customizerDialog_->close(); customizerDialog_->deleteLater(); customizerDialog_.clear(); }
+    if (saveDialog_) { saveDialog_->reject(); saveDialog_->deleteLater(); saveDialog_.clear(); }
+    manualToolbarOwner_ = nullptr;
+    manualToolbarPos_.reset();
     if (detector_) detector_->clearSnapshot();
-    for (auto& win : windows_) {
+    auto retiring = std::move(windows_);
+    windows_.clear();
+    for (auto& win : retiring) {
         win->hide();
         win->close();
+        win.release()->deleteLater();
     }
-    windows_.clear();
 }
 
 void CaptureSession::cancel() {
@@ -111,11 +132,13 @@ bool CaptureSession::commit(const QString& action) {
     if (!active_) return false;
     const auto targetSel = selection_.has_value() ? selection_ : displaySelection();
     if (!targetSel.has_value() || !targetSel->isValid()) return false;
-    const contracts::ImageBuffer composed = captureBackend_.composeSelection(snapshot_, *targetSel);
-    if (composed.empty()) {
+    canvasBridge_.commitInlineTextEditor(*targetSel);
+    const contracts::ImageBuffer raw = captureBackend_.composeSelection(snapshot_, *targetSel);
+    if (raw.empty()) {
         emit failed(QStringLiteral("选区图像合成失败"));
         return false;
     }
+    const contracts::ImageBuffer composed = canvasBridge_.composeAnnotatedSelection(raw, *targetSel);
     const contracts::PixelRect finalRect = *targetSel;
     lastSelection_ = finalRect;
     disposeSession();
@@ -137,8 +160,14 @@ void CaptureSession::setSelection(const std::optional<contracts::PixelRect>& rec
         ? std::optional<contracts::PixelRect>(fitRectToBounds(*rect, snapshot_.virtualBounds))
         : std::nullopt;
     if (selection_ == fitted) return;
+    const bool cleared = !fitted.has_value();
     selection_ = fitted;
-    if (selection_.has_value()) {
+    cachedCleanRect_.reset();
+    if (cleared) {
+        canvasBridge_.resetForSelection(std::nullopt);
+        manualToolbarOwner_ = nullptr;
+        manualToolbarPos_.reset();
+    } else {
         hoverRawRect_.reset();
         hoverTransition_.stop(true);
     }
@@ -319,6 +348,7 @@ void CaptureSession::endDrag(contracts::PixelPoint point) {
         selection_ = hoverTransition_.freeze().value_or(*clickCandidate_);
         hoverTransition_.stop(true);
     }
+    cachedCleanRect_.reset();
     hoverClickPending_ = spaceDown_ = spacePanned_ = dragging_ = false;
     clickCandidate_.reset();
     refreshAllOverlays(true);
@@ -340,41 +370,9 @@ QString CaptureSession::informationText(const contracts::PixelRect& rect) const 
     return formatMeasurementText(rect, measurementOptions_, displayList_);
 }
 
-SelectionCoordinateDialog* CaptureSession::openCoordinateEditor(OverlayScreenWidget* owner) {
-    if (!active_ || !selection_.has_value() || dragging_ || isModalOpen()) return nullptr;
-    OverlayScreenWidget* host = owner ? owner : informationOwner(*selection_);
-    if (!host && !windows_.empty()) host = windows_.front().get();
-    for (auto& win : windows_) win->infoOptionsPanel()->hide();
-
-    auto* editor = new SelectionCoordinateDialog(
-        *selection_, snapshot_.virtualBounds, host, lockedAspectRatio_, lastSelection_);
-    coordinateEditor_ = editor;
-    refreshAllOverlays(true);
-
-    connect(editor, &SelectionCoordinateDialog::cancelCaptureRequested, this, &CaptureSession::cancel);
-    connect(editor, &QDialog::finished, this, [this, editor](int result) {
-        if (coordinateEditor_ != editor) return;
-        coordinateEditor_.clear();
-        if (active_ && result == QDialog::Accepted) {
-            lockedAspectRatio_ = editor->lockedAspectRatio();
-            setSelection(editor->requestedRect());
-        } else if (active_) {
-            refreshAllOverlays(true);
-        }
-        editor->deleteLater();
-    });
-
-    editor->adjustSize();
-    if (host) {
-        const QPoint c = host->geometry().center();
-        editor->move(c.x() - editor->width() / 2, c.y() - editor->height() / 2);
-    }
-    editor->open();
-    return editor;
-}
-
 void CaptureSession::refreshAllOverlays(bool syncMagnifiers) {
     for (auto& win : windows_) {
+        win->syncToolbarPlacement();
         if (syncMagnifiers) win->syncMagnifierPlacement();
         win->update();
     }
