@@ -20,6 +20,9 @@ public:
 
     bool upsertGroup(const contracts::PinGroup& group) override {
         for (auto& g : groups_) {
+            if (group.active) g.active = false;
+        }
+        for (auto& g : groups_) {
             if (g.id == group.id) { g = group; return true; }
         }
         groups_.push_back(group);
@@ -45,10 +48,10 @@ public:
     }
 
     [[nodiscard]] std::vector<contracts::PinArchiveItem> loadGroupPins(
-        const std::string& groupId) const override {
+        const std::string& groupId, bool includeClosed = true) const override {
         std::vector<contracts::PinArchiveItem> out;
         for (const auto& p : pins_) {
-            if (p.groupId == groupId) { out.push_back(p); }
+            if (p.groupId == groupId && (includeClosed || !p.closedAtEpochNs)) out.push_back(p);
         }
         return out;
     }

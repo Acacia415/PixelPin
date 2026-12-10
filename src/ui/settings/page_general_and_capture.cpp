@@ -40,8 +40,9 @@ void SettingsDialogShell::buildPageGeneralAndCapture() {
     bindString(desktop, "desktop_hide_processes", QStringLiteral("自动避让进程列表"), data_.desktop_hide_processes);
     bindBool(desktop, "desktop_hide_fullscreen", QStringLiteral("全屏应用/游戏时自动隐藏桌面悬浮窗"), data_.desktop_hide_fullscreen);
     bindBool(desktop, "desktop_hide_screenshot", QStringLiteral("截图进行中自动隐藏桌面悬浮窗"), data_.desktop_hide_screenshot);
-    const IntChoiceList trayChoices{{QStringLiteral("无动作"), 0}, {QStringLiteral("开始截图"), 1},
-                                    {QStringLiteral("剪贴板贴图"), 2}, {QStringLiteral("打开历史中心"), 3}, {QStringLiteral("打开配置中心"), 4}};
+    const IntChoiceList trayChoices{{QStringLiteral("无动作"), 0}, {QStringLiteral("截图"), 1},
+                                    {QStringLiteral("贴图"), 2}, {QStringLiteral("打开配置"), 4},
+                                    {QStringLiteral("禁用快捷键"), 8}, {QStringLiteral("隐藏/显示所有贴图"), 16}};
     bindIntCombo(desktop, "tray_single_action", QStringLiteral("托盘左键单击"), data_.tray_single_action, trayChoices);
     bindIntCombo(desktop, "tray_double_action", QStringLiteral("托盘左键双击"), data_.tray_double_action, trayChoices);
     bindIntCombo(desktop, "tray_middle_action", QStringLiteral("托盘中键点击"), data_.tray_middle_action, trayChoices);

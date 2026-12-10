@@ -46,6 +46,7 @@ PinWindow::PinWindow(
       baseImage_(image.isNull() ? QImage(64, 64, QImage::Format_RGBA8888) : image.copy()) {
     if (image.isNull()) baseImage_.fill(QColor(240, 244, 250, 255));
     initCommon(originRect);
+    connect(this, &PinWindow::stateChanged, this, [this]() { archiveDirty_ = true; });
 }
 
 PinWindow::PinWindow(
@@ -79,6 +80,8 @@ std::unique_ptr<PinWindow> PinWindow::fromArchiveItem(
         win->move(item.screenBounds.x - kShadowMargin, item.screenBounds.y - kShadowMargin);
     }
     if (item.thumbnailCollapsed) win->setThumbnailCollapsed(true);
+    win->userHidden_ = item.hidden;
+    win->archiveDirty_ = item.closedAtEpochNs.has_value();
     return win;
 }
 
@@ -127,12 +130,12 @@ void PinWindow::bindServices(
     contracts::IOcrEngine* ocrEngine,
     contracts::IAnnotationEngine* annotationEngine,
     contracts::IPinArchiveStore* archiveStore,
-    contracts::ISettingsStore* settingsStore) {
+    contracts::ISettingsStore* settingsStore, bool runInitialOcr) {
     ocrEngine_ = ocrEngine;
     archiveStore_ = archiveStore;
     settingsStore_ = settingsStore;
     markup_->setAnnotationEngine(annotationEngine);
-    if (ocrEngine_ && textSelectable_ && !isLiveWindowPin()) runSilentOcr();
+    if (runInitialOcr && ocrEngine_ && textSelectable_ && !isLiveWindowPin()) runSilentOcr();
 }
 
 void PinWindow::rebuildTransformedImage() {
@@ -268,8 +271,25 @@ contracts::PinArchiveItem PinWindow::toArchiveItem() const {
     item.topmost = viewport_.topmost;
     item.thumbnailCollapsed = thumbnail_.collapsed;
     item.createdAtEpochMs = QDateTime::currentMSecsSinceEpoch();
-    item.image = exportImageBuffer(false);
+    item.hidden = userHidden_;
+    const auto raster = exportImage();
+    item.image = bufferFromQImage(settings_.pin_export_original || item.rotationDeg == 0
+        ? raster : raster.transformed(QTransform().rotate(-item.rotationDeg)));
     return item;
+}
+
+void PinWindow::setUserHidden(bool hidden) {
+    if (userHidden_ == hidden) return;
+    userHidden_ = hidden;
+    archiveDirty_ = true;
+}
+
+void PinWindow::saveOpenArchive() {
+    if (!archiveStore_ || closed_ || isLiveWindowPin() || !archiveDirty_) return;
+    const auto id = archiveStore_->savePin(toArchiveItem());
+    if (id.empty()) return;
+    archiveId_ = QString::fromStdString(id);
+    archiveDirty_ = false;
 }
 
 void PinWindow::syncAuxiliaryBars() {
@@ -298,6 +318,7 @@ void PinWindow::showEvent(QShowEvent* event) {
 
 void PinWindow::moveEvent(QMoveEvent* event) {
     QWidget::moveEvent(event);
+    archiveDirty_ = true;
     syncAuxiliaryBars();
 }
 
@@ -305,11 +326,17 @@ void PinWindow::closeEvent(QCloseEvent* event) {
     if (liveMirror_) liveMirror_->stop();
     if (!penetrationBar_.isNull()) penetrationBar_->hide();
     markup_->setToolbarVisible(false);
-    if (recordHistoryOnClose_ && !archivedEmitted_) {
-        archivedEmitted_ = true;
-        auto item = toArchiveItem();
-        if (archiveStore_) item.id = archiveStore_->savePin(item);
-        emit closedToArchive(item);
+    if (!closed_) {
+        closed_ = true;
+        if (recordHistoryOnClose_ && settings_.pin_history_limit > 0) {
+            auto item = toArchiveItem();
+            item.hidden = false;
+            item.closedAtEpochNs = QDateTime::currentMSecsSinceEpoch() * 1'000'000;
+            if (archiveStore_) item.id = archiveStore_->savePin(item);
+            emit closedToArchive(item);
+        } else if (archiveStore_ && !archiveId_.isEmpty()) {
+            archiveStore_->removePin(archiveId_.toStdString());
+        }
     }
     QWidget::closeEvent(event);
 }

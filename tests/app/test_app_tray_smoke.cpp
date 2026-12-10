@@ -9,6 +9,8 @@
 #include "pixelpin/fakes/fake_global_input.hpp"
 #include "service_registry.hpp"
 #include "single_instance_ipc.hpp"
+#include "ui/overlay/capture_session.hpp"
+#include "ui/settings/settings_dialog_shell.hpp"
 
 class AppTraySmokeTest final : public QObject {
     Q_OBJECT
@@ -61,6 +63,48 @@ private slots:
         controller.handleCliArguments({QStringLiteral("--capture"), QStringLiteral("--pin")});
         QCOMPARE(controller.captureTriggerCount(), 2);
         QCOMPARE(controller.pinTriggerCount(), 1);
+    }
+
+    void testTrayClickTimingAndConfiguredActions() {
+        pixelpin::app::AppController controller(pixelpin::app::ServiceRegistry::createDefault(true));
+        QVERIFY(controller.initializeTray(false));
+        controller.setInteractiveUiEnabled(true);
+        auto* tray = controller.findChild<QSystemTrayIcon*>();
+        QVERIFY(tray);
+
+        using Reason = QSystemTrayIcon::ActivationReason;
+        tray->activated(Reason::Trigger);
+        tray->activated(Reason::DoubleClick);
+        QVERIFY(controller.settingsDialog());
+        QVERIFY(controller.settingsDialog()->isVisible());
+        QCOMPARE(controller.captureTriggerCount(), 0);
+
+        auto settings = controller.currentSettings();
+        settings.tray_single_action = 1;
+        settings.tray_middle_action = 8;
+        controller.applyUpdatedSettings(settings);
+        QTest::qWait(QApplication::doubleClickInterval());
+        tray->activated(Reason::Trigger);
+        tray->activated(Reason::DoubleClick);
+        tray->activated(Reason::Trigger);
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QCOMPARE(controller.captureTriggerCount(), 0);
+        QCOMPARE(controller.pinTriggerCount(), 0);
+
+        tray->activated(Reason::Trigger);
+        tray->activated(Reason::Context);
+        QTest::qWait(QApplication::doubleClickInterval() + 50);
+        QCOMPARE(controller.captureTriggerCount(), 0);
+
+        tray->activated(Reason::Trigger);
+        tray->activated(Reason::MiddleClick);
+        QVERIFY(controller.currentSettings().shortcuts_disabled);
+        QCOMPARE(controller.captureTriggerCount(), 0);
+        tray->activated(Reason::Trigger);
+        QTRY_COMPARE(controller.captureTriggerCount(), 1);
+        QVERIFY(controller.activeCaptureSession());
+        QVERIFY(controller.activeCaptureSession()->isActive());
+        controller.activeCaptureSession()->cancel();
     }
 
     void testSingleInstanceIpcForwarding() {

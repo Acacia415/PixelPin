@@ -171,21 +171,10 @@ ui::HistoryCenterDialog* AppController::openHistoryCenter() {
     if (!historyDialog_) {
         historyDialog_ = std::make_unique<ui::HistoryCenterDialog>(
             services_.pinArchive.get(), QString::fromStdString(currentSettings().glass_effect));
-        connect(historyDialog_.get(), &ui::HistoryCenterDialog::pinRestoreRequested, this,
-                [this](const contracts::PinArchiveItem& item) {
-                    auto restored = ui::PinWindow::fromArchiveItem(item, currentSettings());
-                    if (!restored) return;
-                    auto* pin = restored.release();
-                    pin->setAttribute(Qt::WA_DeleteOnClose, true);
-                    pin->bindServices(services_.ocr.get(), services_.annotations.get(),
-                                      services_.pinArchive.get(), services_.settings.get());
-                    openPins_.emplace_back(pin);
-                    trackManagedWindow(pin);
-                    if (interactiveUi_) {
-                        pin->show();
-                        pin->raise();
-                    }
-                });
+        connect(historyDialog_.get(), &ui::HistoryCenterDialog::pinRestoreRequested,
+                this, &AppController::restorePinFromHistory);
+        connect(historyDialog_.get(), &ui::HistoryCenterDialog::activeGroupChanged,
+                this, &AppController::updatePinGroupVisibility);
         connect(historyDialog_.get(), &ui::HistoryCenterDialog::captureAreaRestoreRequested, this,
                 [this](const contracts::PixelRect& area) {
                     lastSelection_ = area;
@@ -201,6 +190,28 @@ ui::HistoryCenterDialog* AppController::openHistoryCenter() {
         historyDialog_->activateWindow();
     }
     return historyDialog_.get();
+}
+
+void AppController::restorePinFromHistory(const contracts::PinArchiveItem& item) {
+    const auto id = QString::fromStdString(item.id);
+    const QString groupId = QString::fromStdString(item.groupId.empty() ? "default" : item.groupId);
+    auto existing = std::find_if(openPins_.begin(), openPins_.end(), [&](const auto& pin) {
+        return pin && !pin->isClosed() && pin->archiveId() == id;
+    });
+    ui::PinWindow* pin = existing == openPins_.end() ? nullptr : existing->data();
+    if (!pin) {
+        auto restored = ui::PinWindow::fromArchiveItem(item, currentSettings());
+        if (!restored) return;
+        pin = restored.release();
+        registerPin(pin, false);
+    }
+    if (!interactiveUi_) return;
+    if (historyDialog_->activeGroupId() != groupId) historyDialog_->activatePinGroup(groupId);
+    pin->setUserHidden(false);
+    pin->saveOpenArchive();
+    pin->show();
+    pin->raise();
+    pin->activateWindow();
 }
 
 ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage) {
@@ -252,6 +263,11 @@ void AppController::closeAllManagedWindows() {
     settingsDialog_.reset();
     historyDialog_.reset();
     desktopEntry_.reset();
+    if (interactiveUi_) {
+        for (const auto& pin : openPins_) {
+            if (pin) pin->saveOpenArchive();
+        }
+    }
     for (auto& w : managedWindows_) {
         if (!w.isNull()) {
             w->hide();

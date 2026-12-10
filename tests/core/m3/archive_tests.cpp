@@ -128,6 +128,9 @@ TEST_F(ArchiveTest, ReadsExistingPythonPinAndKeepsItsCreatedTimestamp) {
     EXPECT_EQ(pins[0].screenBounds, (PixelRect{-25, 12, 8, 10}));
     EXPECT_EQ(pins[0].opacityPercent, 80);
     EXPECT_EQ(pins[0].createdAtEpochMs, 1796850000000);
+    ASSERT_TRUE(pins[0].closedAtEpochNs.has_value());
+    EXPECT_EQ(*pins[0].closedAtEpochNs, 1796850001000000000);
+    EXPECT_TRUE(store->loadGroupPins("default", false).empty());
     pins[0].title = "renamed";
     pins[0].createdAtEpochMs = 1896850000000;
     ASSERT_EQ(store->savePin(pins[0]), "legacy");
@@ -146,6 +149,49 @@ TEST_F(ArchiveTest, ReadsExistingPythonPinAndKeepsItsCreatedTimestamp) {
         EXPECT_EQ(query.value(1).toByteArray(), png);
     }
     QSqlDatabase::removeDatabase(dbName);
+}
+
+TEST_F(ArchiveTest, RepairsPreviousNativeCloseRecordsAndPreservesPythonOpenRecords) {
+    const auto store = createPinArchiveStore();
+    auto visible = samplePin();
+    visible.id = "python-open";
+    ASSERT_EQ(store->savePin(visible), visible.id);
+    auto hidden = visible;
+    hidden.id = "python-hidden";
+    hidden.hidden = true;
+    ASSERT_EQ(store->savePin(hidden), hidden.id);
+    auto oldNative = visible;
+    oldNative.id = "native-previous";
+    ASSERT_EQ(store->savePin(oldNative), oldNative.id);
+
+    const auto dbName = QStringLiteral("mixed-history-fixture");
+    {
+        auto db = QSqlDatabase::addDatabase("QSQLITE", dbName);
+        db.setDatabaseName(temp_.filePath("pin-history.sqlite3"));
+        ASSERT_TRUE(db.open());
+        QSqlQuery query(db);
+        ASSERT_TRUE(query.exec("UPDATE pins SET pixels='f742:1:0' WHERE key LIKE 'python-%'"));
+        ASSERT_TRUE(query.exec("UPDATE pins SET pixels='native:1234567890abcdef1234567890abcdef' WHERE key='native-previous'"));
+        ASSERT_TRUE(query.exec("PRAGMA user_version=0"));
+    }
+    QSqlDatabase::removeDatabase(dbName);
+
+    const auto startup = store->loadGroupPins("default", false);
+    ASSERT_EQ(startup.size(), 2u);
+    EXPECT_EQ(startup[0].id, hidden.id);
+    EXPECT_TRUE(startup[0].hidden);
+    EXPECT_EQ(startup[1].id, visible.id);
+    EXPECT_FALSE(startup[1].hidden);
+    const auto all = store->loadGroupPins("default");
+    ASSERT_EQ(all.size(), 3u);
+    EXPECT_EQ(all[0].id, oldNative.id);
+    ASSERT_TRUE(all[0].closedAtEpochNs.has_value());
+    EXPECT_EQ(*all[0].closedAtEpochNs, oldNative.createdAtEpochMs * 1'000'000);
+
+    auto reopened = all[0];
+    reopened.closedAtEpochNs.reset();
+    ASSERT_EQ(store->savePin(reopened), reopened.id);
+    EXPECT_EQ(store->loadGroupPins("default", false).size(), 3u);
 }
 
 TEST_F(ArchiveTest, CaptureAreasDeduplicateAndKeepMostRecentOnRestart) {

@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <QAction>
+#include <QElapsedTimer>
 #include <QIcon>
 #include <QImage>
 #include <QMenu>
@@ -14,6 +15,7 @@
 #include <QString>
 #include <QStringList>
 #include <QSystemTrayIcon>
+#include <QTimer>
 #include <QWidget>
 
 #include "pixelpin/contracts/geometry.hpp"
@@ -114,8 +116,14 @@ private:
     void refreshAppearanceAndIcons();
     void bindConfiguredHotkeys();
     void buildTrayMenu();
+    void handleTrayActivation(QSystemTrayIcon::ActivationReason reason);
+    void dispatchTrayAction(int action);
     void setupDesktopEntry();
     void restoreStartupPinsIfConfigured();
+    void registerPin(ui::PinWindow* pin, bool runInitialOcr);
+    void restorePinFromHistory(const contracts::PinArchiveItem& item);
+    void updatePinGroupVisibility(const QString& groupId);
+    void setPinsUserHidden(bool hidden);
     void handleDesktopActionKey(const QString& key);
     void handleGlobalMouseGesture(const contracts::MouseGestureEvent& event);
     void trackManagedWindow(QWidget* window);
@@ -126,6 +134,9 @@ private:
     QIcon trayVisualIcon_;
     std::unique_ptr<QMenu> trayMenu_;
     std::unique_ptr<QSystemTrayIcon> trayIcon_;
+    QTimer trayClickTimer_;
+    QElapsedTimer lastTrayDoubleClick_;
+    int pendingTrayAction_ = 0;
     std::unique_ptr<ui::DesktopEntryController> desktopEntry_;
     std::unique_ptr<ui::CaptureSession> activeCapture_;
     std::unique_ptr<ui::HistoryCenterDialog> historyDialog_;

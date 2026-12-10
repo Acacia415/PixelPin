@@ -67,6 +67,7 @@ QImage renderClipboardTextCard(const QString& text, const QString& fontFamily) {
 }  // namespace
 
 ui::CaptureSession* AppController::triggerCapture(const QString& presetAction) {
+    if (activeCapture_ && activeCapture_->isActive()) return nullptr;
     ++captureTriggerCount_;
     emit captureRequested();
     if (!interactiveUi_) return nullptr;
@@ -74,11 +75,8 @@ ui::CaptureSession* AppController::triggerCapture(const QString& presetAction) {
 }
 
 ui::CaptureSession* AppController::startCaptureSession(const QString& presetAction, bool showOverlays) {
-    if (!services_.capture) return nullptr;
-    if (activeCapture_) {
-        activeCapture_->cancel();
-        activeCapture_.reset();
-    }
+    if (!services_.capture || (activeCapture_ && activeCapture_->isActive())) return nullptr;
+    activeCapture_.reset();
     pendingCaptureAction_ = presetAction;
     const auto cfg = currentSettings();
     activeCapture_ = std::make_unique<ui::CaptureSession>(
@@ -143,6 +141,10 @@ ui::PinWindow* AppController::triggerPinAction() {
     ++pinTriggerCount_;
     emit pinRequested();
     if (!interactiveUi_) return nullptr;
+    if (activeCapture_ && activeCapture_->isActive()) {
+        activeCapture_->commit(QStringLiteral("pin"));
+        return nullptr;
+    }
 
     if (const QClipboard* cb = QApplication::clipboard()) {
         const QImage img = cb->image();
@@ -158,7 +160,6 @@ ui::PinWindow* AppController::triggerPinAction() {
             cb->text(), QString::fromStdString(currentSettings().theme_font));
         if (!textCard.isNull()) return spawnPinFromImage(textCard);
     }
-    startCaptureSession(QStringLiteral("pin"), true);
     return nullptr;
 }
 
@@ -167,9 +168,6 @@ ui::PinWindow* AppController::spawnPinFromImage(
     if (image.isNull()) return nullptr;
     const auto cfg = currentSettings();
     auto* pin = new ui::PinWindow(image, cfg, originRect);
-    pin->setAttribute(Qt::WA_DeleteOnClose, true);
-    pin->bindServices(services_.ocr.get(), services_.annotations.get(),
-                      services_.pinArchive.get(), services_.settings.get());
     if (services_.pinArchive) {
         std::string activeGroup = "default";
         for (const auto& g : services_.pinArchive->listGroups()) {
@@ -177,22 +175,16 @@ ui::PinWindow* AppController::spawnPinFromImage(
         }
         pin->setGroupId(QString::fromStdString(activeGroup));
     }
-    connect(pin, &ui::PinWindow::ocrSplitWindowRequested, this,
-            [this](const contracts::ImageBuffer& buf, const contracts::OcrResult& cached) {
-                openOcrWindow(buf, cached);
-            });
-    connect(pin, &ui::PinWindow::closedToArchive, this, [this](const contracts::PinArchiveItem&) {
-        if (desktopEntry_) desktopEntry_->setHistoryEntryEnabled(true);
-    });
     if (liveWindowMirror && originRect.has_value() && services_.capture) {
         auto* mirror = new ui::PinLiveWindowMirror(pin, services_.capture.get(), *originRect, pin);
         if (interactiveUi_) mirror->start(15);
     }
-    openPins_.emplace_back(pin);
-    trackManagedWindow(pin);
+    if (!cfg.pin_keep_hidden_on_new) setPinsUserHidden(false);
+    registerPin(pin, true);
     if (interactiveUi_) {
         pin->show();
         pin->raise();
+        pin->saveOpenArchive();
     }
     return pin;
 }
@@ -246,25 +238,65 @@ QString AppController::quickSaveBuffer(const contracts::ImageBuffer& image) {
     return outPath;
 }
 
+void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
+    pin->setAttribute(Qt::WA_DeleteOnClose, true);
+    pin->bindServices(services_.ocr.get(), services_.annotations.get(),
+                      services_.pinArchive.get(), services_.settings.get(), runInitialOcr);
+    connect(pin, &ui::PinWindow::ocrSplitWindowRequested, this,
+            [this](const contracts::ImageBuffer& buf, const contracts::OcrResult& cached) {
+                openOcrWindow(buf, cached);
+            });
+    connect(pin, &ui::PinWindow::closedToArchive, this, [this](const contracts::PinArchiveItem&) {
+        if (desktopEntry_) desktopEntry_->setHistoryEntryEnabled(true);
+    });
+    std::erase_if(openPins_, [](const auto& existing) { return existing.isNull(); });
+    openPins_.emplace_back(pin);
+    trackManagedWindow(pin);
+}
+
 void AppController::restoreStartupPinsIfConfigured() {
     startupPinsRestored_ = true;
     const auto cfg = currentSettings();
     if (!cfg.pin_restore_on_startup || !services_.pinArchive) return;
-    std::string activeGroup = "default";
-    for (const auto& g : services_.pinArchive->listGroups()) {
-        if (g.active) { activeGroup = g.id; break; }
+    QString activeGroup = QStringLiteral("default");
+    for (const auto& group : services_.pinArchive->listGroups()) {
+        if (group.active) activeGroup = QString::fromStdString(group.id);
+        for (const auto& item : services_.pinArchive->loadGroupPins(group.id, false)) {
+            auto restored = ui::PinWindow::fromArchiveItem(item, cfg);
+            if (restored) registerPin(restored.release(), false);
+        }
     }
-    for (const auto& item : services_.pinArchive->loadGroupPins(activeGroup)) {
-        auto restored = ui::PinWindow::fromArchiveItem(item, cfg);
-        if (!restored) continue;
-        auto* pin = restored.release();
-        pin->setAttribute(Qt::WA_DeleteOnClose, true);
-        pin->bindServices(services_.ocr.get(), services_.annotations.get(),
-                          services_.pinArchive.get(), services_.settings.get());
-        openPins_.emplace_back(pin);
-        trackManagedWindow(pin);
-        if (interactiveUi_) pin->show();
+    updatePinGroupVisibility(activeGroup);
+}
+
+void AppController::updatePinGroupVisibility(const QString& groupId) {
+    for (const auto& pin : openPins_) {
+        if (!pin || pin->isClosed()) continue;
+        const bool visible = interactiveUi_ && pin->groupId() == groupId && !pin->isUserHidden();
+        if (pin->isVisible() == visible) continue;
+        pin->setAttribute(Qt::WA_ShowWithoutActivating, visible);
+        pin->setVisible(visible);
+        pin->setAttribute(Qt::WA_ShowWithoutActivating, false);
     }
+}
+
+void AppController::setPinsUserHidden(bool hidden) {
+    if (!interactiveUi_) return;
+    bool changed = false;
+    for (const auto& pin : openPins_) {
+        if (!pin || pin->isClosed() || pin->isUserHidden() == hidden) continue;
+        pin->setUserHidden(hidden);
+        pin->saveOpenArchive();
+        changed = true;
+    }
+    if (!changed) return;
+    QString activeGroup = QStringLiteral("default");
+    if (services_.pinArchive) {
+        for (const auto& group : services_.pinArchive->listGroups()) {
+            if (group.active) activeGroup = QString::fromStdString(group.id);
+        }
+    }
+    updatePinGroupVisibility(activeGroup);
 }
 
 void AppController::handleGlobalMouseGesture(const contracts::MouseGestureEvent& event) {
@@ -299,7 +331,7 @@ void AppController::handleGlobalMouseGesture(const contracts::MouseGestureEvent&
 std::size_t AppController::openPinCount() const noexcept {
     std::size_t count = 0;
     for (const auto& p : openPins_) {
-        if (!p.isNull()) ++count;
+        if (p && !p->isClosed()) ++count;
     }
     return count;
 }

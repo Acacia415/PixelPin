@@ -10,14 +10,17 @@
 #include <QImage>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QListWidget>
 #include <QLineEdit>
 #include <QPlainTextEdit>
 #include <QSignalSpy>
 #include <QTableWidget>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "app_controller.hpp"
 #include "pixelpin/fakes/fake_capture_backend.hpp"
+#include "pixelpin/fakes/fake_global_input.hpp"
 #include "service_registry.hpp"
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/overlay/capture_session.hpp"
@@ -157,6 +160,121 @@ private slots:
                 QVERIFY2(hostRes.ok, hostRes.errorMessage.c_str());
             }
         }
+    }
+
+    void testStartupArchiveAndF1AreIndependent() {
+        using namespace pixelpin::contracts;
+        QTemporaryDir sandbox;
+        QVERIFY(sandbox.isValid());
+        const ScopedEnvVar dataEnv("PIXELPIN_DATA_DIR", sandbox.path().toUtf8());
+        auto registry = pixelpin::app::ServiceRegistry::createDefault(false);
+        registry.capture = std::make_unique<pixelpin::fakes::FakeCaptureBackend>();
+        auto input = std::make_unique<pixelpin::fakes::FakeGlobalInputManager>();
+        auto* hotkeys = input.get();
+        registry.globalInput = std::move(input);
+        registry.ocr.reset();
+        QVERIFY(registry.pinArchive->upsertGroup({"work", "Work", false}));
+
+        PinArchiveItem record;
+        record.image = ImageBuffer(80, 56);
+        record.image.fillRgba(32, 90, 144, 255);
+        record.screenBounds = {15, 20, 80, 56};
+        const auto write = [&](const char* title, bool hidden, const char* group, bool closed) {
+            record.id = title;
+            record.title = title;
+            record.hidden = hidden;
+            record.groupId = group;
+            record.closedAtEpochNs = closed ? std::optional<int64_t>(1796850000000000000) : std::nullopt;
+            return registry.pinArchive->savePin(record);
+        };
+        QCOMPARE(write("visible", false, "default", false), "visible");
+        QCOMPARE(write("hidden", true, "default", false), "hidden");
+        QCOMPARE(write("other-group", false, "work", false), "other-group");
+        QCOMPARE(write("closed", false, "default", true), "closed");
+
+        const auto visibleTitles = [] {
+            QStringList titles;
+            for (auto* widget : QApplication::topLevelWidgets()) {
+                auto* pin = qobject_cast<pixelpin::ui::PinWindow*>(widget);
+                if (pin && pin->isVisible()) titles.push_back(pin->pinTitle());
+            }
+            titles.sort();
+            return titles;
+        };
+        {
+            pixelpin::app::AppController controller(std::move(registry));
+            QVERIFY(controller.initializeTray(false));
+            QCOMPARE(controller.openPinCount(), std::size_t(0));
+            controller.setInteractiveUiEnabled(true);
+            QCOMPARE(controller.openPinCount(), std::size_t(3));
+            QCOMPARE(visibleTitles(), QStringList{QStringLiteral("visible")});
+
+            hotkeys->simulateHotkey(GlobalActionId::Capture);
+            auto* session = controller.activeCaptureSession();
+            QVERIFY(session && session->isActive());
+            const PixelRect selection{20, 20, 90, 70};
+            session->setSelection(selection);
+            hotkeys->simulateHotkey(GlobalActionId::Capture);
+            QCOMPARE(controller.captureTriggerCount(), 1);
+            QCOMPARE(controller.activeCaptureSession(), session);
+            QCOMPARE(session->displaySelection().value(), selection);
+            QCOMPARE(visibleTitles(), QStringList{QStringLiteral("visible")});
+
+            session->cancel();
+            hotkeys->simulateHotkey(GlobalActionId::Capture);
+            QCOMPARE(controller.captureTriggerCount(), 2);
+            QVERIFY(controller.activeCaptureSession()->isActive());
+            controller.activeCaptureSession()->cancel();
+            QCOMPARE(controller.openPinCount(), std::size_t(3));
+            QCOMPARE(controller.services().pinArchive->loadGroupPins("default").size(), std::size_t(3));
+
+            auto* history = controller.openHistoryCenter();
+            QVERIFY(history->activatePinGroup(QStringLiteral("work")));
+            QCOMPARE(visibleTitles(), QStringList{QStringLiteral("other-group")});
+
+            auto settings = controller.currentSettings();
+            settings.tray_middle_action = 16;
+            controller.applyUpdatedSettings(settings);
+            auto* tray = controller.findChild<QSystemTrayIcon*>();
+            QVERIFY(tray);
+            tray->activated(QSystemTrayIcon::MiddleClick);
+            QCOMPARE(visibleTitles(), QStringList{QStringLiteral("other-group")});
+            tray->activated(QSystemTrayIcon::MiddleClick);
+            QVERIFY(visibleTitles().isEmpty());
+
+            QVERIFY(history->activatePinGroup(QStringLiteral("default")));
+            history->searchEdit()->setText(QStringLiteral("closed"));
+            QCOMPARE(history->gridWidget()->count(), 1);
+            history->gridWidget()->setCurrentRow(0);
+            QVERIFY(history->restoreSelectedItem());
+            QCOMPARE(visibleTitles(), QStringList{QStringLiteral("closed")});
+            QCOMPARE(controller.openPinCount(), std::size_t(4));
+            QVERIFY(history->restoreSelectedItem());
+            QCOMPARE(controller.openPinCount(), std::size_t(4));
+            QCOMPARE(controller.services().pinArchive->loadGroupPins("default", false).size(), std::size_t(3));
+            for (auto* widget : QApplication::topLevelWidgets()) {
+                auto* pin = qobject_cast<pixelpin::ui::PinWindow*>(widget);
+                if (pin && pin->pinTitle() == QStringLiteral("closed")) pin->close();
+            }
+            QCOMPARE(controller.openPinCount(), std::size_t(3));
+            QCOMPARE(controller.services().pinArchive->loadGroupPins("default", false).size(), std::size_t(2));
+
+            settings = controller.currentSettings();
+            settings.pin_restore_on_startup = false;
+            controller.applyUpdatedSettings(settings);
+        }
+
+        auto reopened = pixelpin::app::ServiceRegistry::createDefault(false);
+        QVERIFY(reopened.pinArchive);
+        const auto work = reopened.pinArchive->loadGroupPins("work", false);
+        QCOMPARE(work.size(), std::size_t(1));
+        QVERIFY(work.front().hidden);
+        reopened.globalInput = std::make_unique<pixelpin::fakes::FakeGlobalInputManager>();
+        pixelpin::app::AppController controller(std::move(reopened));
+        QVERIFY(controller.initializeTray(false));
+        controller.setInteractiveUiEnabled(true);
+        QCOMPARE(controller.openPinCount(), std::size_t(0));
+        QVERIFY(visibleTitles().isEmpty());
     }
 
     void testEndToEndWorkflowsOverRealCoreEngines() {

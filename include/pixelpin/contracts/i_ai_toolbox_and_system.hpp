@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <span>
 #include <stop_token>
 #include <string>
@@ -38,6 +39,8 @@ struct PinArchiveItem {
     bool topmost = true, thumbnailCollapsed = false;
     int64_t createdAtEpochMs = 0;
     ImageBuffer image;
+    bool hidden = false;
+    std::optional<int64_t> closedAtEpochNs;
 };
 
 struct PinGroup { std::string id = "default", name = "Default"; bool active = true; int64_t updatedAtEpochMs = 0; };
@@ -49,7 +52,7 @@ public:
     virtual bool upsertGroup(const PinGroup& group) = 0;
     virtual bool deleteGroup(const std::string& groupId) = 0;
     virtual std::string savePin(const PinArchiveItem& item) = 0;
-    [[nodiscard]] virtual std::vector<PinArchiveItem> loadGroupPins(const std::string& groupId) const = 0;
+    [[nodiscard]] virtual std::vector<PinArchiveItem> loadGroupPins(const std::string& groupId, bool includeClosed = true) const = 0;
     virtual bool removePin(const std::string& pinId) = 0;
     virtual void recordCaptureArea(const PixelRect& area, int32_t maxHistory = 100) = 0;
     [[nodiscard]] virtual std::vector<PixelRect> recentCaptureAreas() const = 0;

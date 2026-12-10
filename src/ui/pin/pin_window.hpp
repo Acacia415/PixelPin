@@ -45,7 +45,8 @@ public:
         const contracts::PinArchiveItem& item, const contracts::SettingsData& settings = {});
 
     void bindServices(contracts::IOcrEngine* ocrEngine, contracts::IAnnotationEngine* annotationEngine = nullptr,
-                      contracts::IPinArchiveStore* archiveStore = nullptr, contracts::ISettingsStore* settingsStore = nullptr);
+                      contracts::IPinArchiveStore* archiveStore = nullptr, contracts::ISettingsStore* settingsStore = nullptr,
+                      bool runInitialOcr = true);
 
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
     [[nodiscard]] const PinViewportState& viewportState() const noexcept { return viewport_; }
@@ -102,6 +103,11 @@ public:
     [[nodiscard]] const QString& pinTitle() const noexcept { return pinTitle_; }
     void setGroupId(const QString& groupId) { groupId_ = groupId; }
     [[nodiscard]] const QString& groupId() const noexcept { return groupId_; }
+    [[nodiscard]] const QString& archiveId() const noexcept { return archiveId_; }
+    [[nodiscard]] bool isUserHidden() const noexcept { return userHidden_; }
+    [[nodiscard]] bool isClosed() const noexcept { return closed_; }
+    void setUserHidden(bool hidden);
+    void saveOpenArchive();
 
     [[nodiscard]] QRect contentRect() const noexcept;
     [[nodiscard]] QRect globalContentRect() const noexcept;
@@ -165,7 +171,7 @@ private:
     double dpr_ = 1.0;
     std::optional<int> opacityBeforePenetration_;
     bool textSelectable_ = true, ocrCompleted_ = false, draggingWindow_ = false, panningThumbnailRoi_ = false;
-    bool recordHistoryOnClose_ = true, archivedEmitted_ = false;
+    bool recordHistoryOnClose_ = true, closed_ = false, userHidden_ = false, archiveDirty_ = true;
     int shakeCount_ = 0;
     QPoint dragOffset_;
     QPointF roiPanLastLocal_;

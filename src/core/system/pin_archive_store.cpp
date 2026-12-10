@@ -62,7 +62,7 @@ private:
     bool initialize() {
         QSqlQuery q(db);
         if (!q.exec("PRAGMA temp_store=MEMORY")) return false;
-        if (db.tables().contains("pin_native_group_mtime")) return true;
+        if (db.tables().contains("pin_native_group_mtime")) return migrateCloseState(q);
         if (!q.exec("PRAGMA journal_mode=WAL")) return false;
         q.finish();
         if (!q.exec("BEGIN IMMEDIATE")) return false;
@@ -80,7 +80,17 @@ private:
                q.exec("CREATE TABLE IF NOT EXISTS pin_native_group_mtime (key TEXT PRIMARY KEY, updated_ms INTEGER NOT NULL)") &&
                q.exec("INSERT OR IGNORE INTO pin_groups VALUES ('default', 'Default', 'default', 0)") &&
                q.exec("INSERT OR IGNORE INTO pin_group_active VALUES (1, 'default')") &&
-               q.exec("COMMIT");
+               q.exec("COMMIT") && migrateCloseState(q);
+    }
+
+    static bool migrateCloseState(QSqlQuery& q) {
+        if (!q.exec("PRAGMA user_version") || !q.next()) return false;
+        const bool migrated = q.value(0).toInt() >= 1;
+        q.finish();
+        // The previous native build wrote snapshots only on close and left closed NULL.
+        return migrated || (q.exec("BEGIN IMMEDIATE") &&
+            q.exec("UPDATE pins SET closed=created WHERE closed IS NULL AND pixels GLOB 'native:*'") &&
+            q.exec("PRAGMA user_version=1") && q.exec("COMMIT"));
     }
 
     const QString name_;
@@ -198,27 +208,29 @@ public:
             }
         }
         const auto metadata = QString::fromUtf8(QJsonDocument(writePinMetadata(item, prior)).toJson(QJsonDocument::Compact));
-        if (!exec(query, R"(INSERT INTO pins VALUES (?, ?, NULL, ?, ?, ?, NULL)
-            ON CONFLICT(key) DO UPDATE SET metadata=excluded.metadata, pixels=excluded.pixels,
+        const auto closed = item.closedAtEpochNs ? QVariant(qint64(*item.closedAtEpochNs)) : QVariant();
+        if (!exec(query, R"(INSERT INTO pins VALUES (?, ?, ?, ?, ?, ?, NULL)
+            ON CONFLICT(key) DO UPDATE SET closed=excluded.closed, metadata=excluded.metadata, pixels=excluded.pixels,
             display=CASE WHEN ? THEN pins.display ELSE NULL END, image=excluded.image)",
-            {id, qint64(epoch * nanosPerMillis), metadata, "native:" + QUuid::createUuid().toString(QUuid::Id128),
+            {id, qint64(epoch * nanosPerMillis), closed, metadata, "native-v2:" + QUuid::createUuid().toString(QUuid::Id128),
             png, preserveDisplay}) ||
             !exec(query, "INSERT INTO pin_group_members VALUES (?, ?) ON CONFLICT(pin_key) DO UPDATE SET group_key=excluded.group_key",
                   {id, group}) || !query.exec("COMMIT")) return {};
         return id.toStdString();
     }
 
-    std::vector<PinArchiveItem> loadGroupPins(const std::string& groupId) const override {
+    std::vector<PinArchiveItem> loadGroupPins(const std::string& groupId, bool includeClosed) const override {
         const auto group = idFor(groupId);
         if (group.isEmpty()) return {};
         ArchiveDatabase connection(policy_, false);
         if (!connection.ready) return {};
         QSqlQuery query(connection.db);
         query.setForwardOnly(true);
-        if (!exec(query, R"(SELECT p.key, p.created, p.metadata, p.image FROM pins AS p
+        if (!exec(query, R"(SELECT p.key, p.created, p.metadata, p.image, p.closed FROM pins AS p
             LEFT JOIN pin_group_members AS m ON p.key=m.pin_key
-            WHERE COALESCE(m.group_key,'default')=? AND length(p.image)<=? ORDER BY p.created, p.key)",
-            {group, qint64(maxImageBytes)})) return {};
+            WHERE COALESCE(m.group_key,'default')=? AND length(p.image)<=? AND (? OR p.closed IS NULL)
+            ORDER BY p.created, p.key)",
+            {group, qint64(maxImageBytes), includeClosed})) return {};
         const auto codec = createImageCodec();
         std::vector<PinArchiveItem> items;
         while (query.next()) {
@@ -229,6 +241,7 @@ public:
             item.groupId = groupId;
             item.createdAtEpochMs = query.value(1).toLongLong() / nanosPerMillis;
             item.image = std::move(*image);
+            if (!query.isNull(4)) item.closedAtEpochNs = query.value(4).toLongLong();
             if (readPinMetadata(QJsonDocument::fromJson(query.value(2).toByteArray()).object(), item))
                 items.push_back(std::move(item));
         }

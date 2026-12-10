@@ -78,13 +78,13 @@ QJsonObject writePinMetadata(const PinArchiveItem& item, QJsonObject metadata) {
     metadata.insert("top", item.topmost);
     metadata.insert("thumbnail", item.thumbnailCollapsed);
     metadata.insert("title", QString::fromStdString(item.title));
+    metadata.insert("hidden", item.hidden);
     metadata.insert("native_bounds", QJsonArray{bounds.x, bounds.y, bounds.width, bounds.height});
     metadata.insert("native_rotation", item.rotationDeg);
     const QJsonObject defaults{{"locked", false}, {"normal_zoom", item.scale}, {"dpr", 1.0},
                                {"thumb_rect", QJsonArray{0, 0, 0, 0}},
                                {"thumb_size", QJsonArray{std::clamp(bounds.width, 1, 100000),
-                                                         std::clamp(bounds.height, 1, 100000)}},
-                               {"hidden", false}};
+                                                         std::clamp(bounds.height, 1, 100000)}}};
     for (auto it = defaults.begin(); it != defaults.end(); ++it)
         if (!metadata.contains(it.key())) metadata.insert(it.key(), it.value());
     return metadata;
@@ -100,6 +100,7 @@ bool readPinMetadata(const QJsonObject& metadata, PinArchiveItem& item) {
     item.topmost = metadata.value("top").toBool(true);
     item.thumbnailCollapsed = metadata.value("thumbnail").toBool();
     item.title = metadata.value("title").toString().toStdString();
+    item.hidden = metadata.value("hidden").toBool();
     if (readRect(metadata.value("native_bounds").toArray(), item.screenBounds)) return true;
 
     const auto position = metadata.value("pos").toArray();

@@ -28,6 +28,10 @@ static void ensurePixelPinResourcesInitialized() {
 
 namespace pixelpin::app {
 
+namespace {
+enum class TrayAction { Capture = 1, Pin = 2, Configuration = 4, Shortcuts = 8, PinVisibility = 16 };
+}
+
 AppController::AppController(ServiceRegistry services, QObject* parent)
     : QObject(parent),
       services_(std::move(services)) {
@@ -39,6 +43,11 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     refreshAppearanceAndIcons();
     setupDesktopEntry();
     bindConfiguredHotkeys();
+    trayClickTimer_.setSingleShot(true);
+    trayClickTimer_.setTimerType(Qt::PreciseTimer);
+    connect(&trayClickTimer_, &QTimer::timeout, this, [this]() {
+        dispatchTrayAction(std::exchange(pendingTrayAction_, 0));
+    });
 }
 
 AppController::~AppController() {
@@ -102,19 +111,57 @@ bool AppController::initializeTray(bool showTrayIcon) {
     trayIcon_->setToolTip(QStringLiteral("PixelPin (Native C++20)"));
     trayIcon_->setContextMenu(trayMenu_.get());
 
-    connect(trayIcon_.get(), &QSystemTrayIcon::activated, this,
-            [this](QSystemTrayIcon::ActivationReason reason) {
-                if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) {
-                    triggerCapture();
-                } else if (reason == QSystemTrayIcon::MiddleClick) {
-                    triggerPinAction();
-                }
-            });
+    connect(trayIcon_.get(), &QSystemTrayIcon::activated, this, &AppController::handleTrayActivation);
 
     if (showTrayIcon && QSystemTrayIcon::isSystemTrayAvailable()) {
         trayIcon_->show();
     }
     return trayMenu_ != nullptr && !trayMenu_->actions().isEmpty();
+}
+
+void AppController::handleTrayActivation(QSystemTrayIcon::ActivationReason reason) {
+    if (reason == QSystemTrayIcon::Trigger) {
+        const int interval = QApplication::doubleClickInterval();
+        if (lastTrayDoubleClick_.isValid() && lastTrayDoubleClick_.elapsed() < interval) return;
+        pendingTrayAction_ = currentSettings().tray_single_action;
+        trayClickTimer_.start(interval);
+        return;
+    }
+    trayClickTimer_.stop();
+    pendingTrayAction_ = 0;
+    if (reason == QSystemTrayIcon::DoubleClick) {
+        lastTrayDoubleClick_.start();
+        dispatchTrayAction(currentSettings().tray_double_action);
+    } else if (reason == QSystemTrayIcon::MiddleClick) {
+        dispatchTrayAction(currentSettings().tray_middle_action);
+    }
+}
+
+void AppController::dispatchTrayAction(int action) {
+    switch (static_cast<TrayAction>(action)) {
+    case TrayAction::Capture: triggerCapture(); break;
+    case TrayAction::Pin: triggerPinAction(); break;
+    case TrayAction::Configuration:
+        if (!activeCapture_ || !activeCapture_->isActive()) {
+            openSettingsCenter(settingsDialog_ && settingsDialog_->isVisible() ? settingsDialog_->currentPageIndex() : 0);
+        }
+        break;
+    case TrayAction::Shortcuts: {
+        auto settings = currentSettings();
+        settings.shortcuts_disabled = !settings.shortcuts_disabled;
+        applyUpdatedSettings(settings);
+        if (settingsDialog_) settingsDialog_->applyExternalSettings(currentSettings());
+        break;
+    }
+    case TrayAction::PinVisibility: {
+        const bool anyHidden = std::any_of(openPins_.begin(), openPins_.end(), [](const auto& pin) {
+            return pin && !pin->isClosed() && pin->isUserHidden();
+        });
+        setPinsUserHidden(!anyHidden);
+        break;
+    }
+    default: break;
+    }
 }
 
 void AppController::setupDesktopEntry() {
