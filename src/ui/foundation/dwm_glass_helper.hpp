@@ -61,11 +61,12 @@ public:
         std::optional<bool> dark = std::nullopt);
 
     void setGlassEffect(const QString& effect);
+    void setGlassAppearance(const QString& effect, const QColor& accent, std::optional<bool> dark);
     [[nodiscard]] const QString& glassEffect() const noexcept { return effect_; }
     [[nodiscard]] bool isNativeBackdropEnabled() const noexcept { return nativeBackdropEnabled_; }
 
     void setThemedCaption(bool enabled) noexcept { themedCaption_ = enabled; }
-    [[nodiscard]] qreal glassCornerRadius() const noexcept;
+    [[nodiscard]] virtual qreal glassCornerRadius() const noexcept;
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -90,6 +91,7 @@ public:
         std::optional<bool> dark = std::nullopt);
 
     void setGlassEffect(const QString& effect);
+    void setGlassAppearance(const QString& effect, std::optional<bool> dark);
     [[nodiscard]] const QString& glassEffect() const noexcept { return effect_; }
 
 protected:

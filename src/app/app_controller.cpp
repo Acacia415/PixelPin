@@ -91,6 +91,7 @@ void AppController::refreshAppearanceAndIcons() {
     }
     if (trayIcon_) {
         trayIcon_->setIcon(trayVisualIcon_);
+        trayIcon_->setVisible(interactiveUi_ && cfg.tray_icon_mode != "hide" && QSystemTrayIcon::isSystemTrayAvailable());
     }
 }
 
@@ -113,7 +114,7 @@ bool AppController::initializeTray(bool showTrayIcon) {
 
     connect(trayIcon_.get(), &QSystemTrayIcon::activated, this, &AppController::handleTrayActivation);
 
-    if (showTrayIcon && QSystemTrayIcon::isSystemTrayAvailable()) {
+    if (showTrayIcon && currentSettings().tray_icon_mode != "hide" && QSystemTrayIcon::isSystemTrayAvailable()) {
         trayIcon_->show();
     }
     return trayMenu_ != nullptr && !trayMenu_->actions().isEmpty();
@@ -176,7 +177,9 @@ void AppController::setupDesktopEntry() {
     connect(desktopEntry_.get(), &ui::DesktopEntryController::actionRequested,
             this, &AppController::handleDesktopActionKey);
     connect(desktopEntry_.get(), &ui::DesktopEntryController::configurationRequested,
-            this, [this]() { openSettingsCenter(2); });
+            this, [this]() {
+                if (interactiveUi_) openSettingsCenter(0, false)->openDesktopOptions();
+            });
     connect(desktopEntry_.get(), &ui::DesktopEntryController::settingsUpdated,
             this, [this](const contracts::SettingsData& updated) { applyUpdatedSettings(updated, true); });
     connect(desktopEntry_.get(), &ui::DesktopEntryController::filesDroppedForPin,
@@ -239,6 +242,10 @@ void AppController::applyUpdatedSettings(const contracts::SettingsData& updated,
 }
 
 void AppController::handleCliArguments(const QStringList& arguments) {
+    if (arguments.isEmpty()) {
+        openSettingsCenter(0);
+        return;
+    }
     for (int i = 0; i < arguments.size(); ++i) {
         const QString& arg = arguments[i];
         if (arg == QStringLiteral("--capture")) {

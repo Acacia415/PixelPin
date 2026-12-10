@@ -13,6 +13,11 @@
 #include <QTableWidget>
 #include <QTemporaryDir>
 #include <QtTest>
+#include <QListWidget>
+#include <QRadioButton>
+#include <QScrollArea>
+#include <QStackedWidget>
+#include <QWheelEvent>
 
 #include "pixelpin/fakes/fake_ai_toolbox.hpp"
 #include "pixelpin/fakes/fake_screen_recorder.hpp"
@@ -181,17 +186,26 @@ private slots:
         pixelpin::ui::SettingsDialogShell shell(cfg, &fakeStore, &fakeTranslator, &fakeSys, &fakeUpdater);
         shell.show();
 
-        // 1. All 7 navigation pages render cleanly in light mode, and 100% of SettingsData fields are bound (>= 160)
-        QCOMPARE(shell.pageCount(), 7);
+        const QStringList pages{QStringLiteral("系统"), QStringLiteral("外观"), QStringLiteral("截图"),
+            QStringLiteral("标注"), QStringLiteral("贴图"), QStringLiteral("保存"),
+            QStringLiteral("快捷键/动作"), QStringLiteral("鼠标"), QStringLiteral("导出/导入")};
+        QCOMPARE(shell.pageCount(), pages.size());
+        QCOMPARE(shell.currentPageIndex(), 0);
+        QCOMPARE(shell.findChild<QWidget*>(QStringLiteral("settingsSidebar"))->width(), 153);
         QVERIFY(shell.boundFieldCount() >= std::size_t(160));
         for (int i = 0; i < shell.pageCount(); ++i) {
+            QCOMPARE(shell.navigationList()->item(i)->text(), pages[i]);
+            QVERIFY(!shell.navigationList()->item(i)->icon().isNull());
+            auto* page = qobject_cast<QScrollArea*>(shell.pagesStack()->widget(i));
+            QVERIFY(page && page->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff);
+            QVERIFY(!page->findChildren<pixelpin::ui::GlassCard*>().isEmpty());
             shell.setCurrentPageIndex(i);
             QCOMPARE(shell.currentPageIndex(), i);
             QVERIFY(!shell.grab().isNull());
         }
 
-        // 2. Field mutations persist via ISettingsStore, AI preset auto-fills base URL, and .pixconf exports cleanly
-        auto* opacitySpin = shell.fieldControl<QSpinBox>("desktop_idle_opacity");
+        // Settings persist, and AI presets update both the endpoint and model.
+        auto* opacitySpin = shell.fieldControl<QSpinBox>("pin_default_opacity");
         auto* hotkeyEdit = shell.fieldControl<QLineEdit>("capture_hotkey");
         auto* presetCombo = shell.fieldControl<QComboBox>("ai_api_preset");
         QVERIFY(opacitySpin && hotkeyEdit && presetCombo);
@@ -202,7 +216,7 @@ private slots:
         QVERIFY(dsIdx >= 0);
         presetCombo->setCurrentIndex(dsIdx);
 
-        QCOMPARE(shell.currentSettings().desktop_idle_opacity, 75);
+        QCOMPARE(shell.currentSettings().pin_default_opacity, 75);
         QCOMPARE(shell.currentSettings().capture_hotkey, std::string("Ctrl+Shift+A"));
         QCOMPARE(shell.currentSettings().ai_api_base_url, std::string("https://api.deepseek.com/v1"));
         QVERIFY(fakeStore.saveCount() >= 3);
@@ -212,8 +226,8 @@ private slots:
         QVERIFY(readUtf8TextFile(pixconfPath).contains(QStringLiteral("Ctrl+Shift+A")));
 
         // Restore all defaults resets fields back to SettingsData{}
-        shell.restoreDefaultsButton()->click();
-        QCOMPARE(shell.currentSettings().desktop_idle_opacity, 60);
+        shell.restoreAllDefaults();
+        QCOMPARE(shell.currentSettings().pin_default_opacity, 100);
         QCOMPARE(shell.currentSettings().capture_hotkey, std::string("F1"));
 
         // 3. Translation connectivity probe (HTTP 200 ok vs HTTP 503 failure)
@@ -256,6 +270,68 @@ private slots:
         QVERIFY(updDlg->isStagedForInstall());
         QVERIFY(updDlg->sha256Badge()->text().contains(QStringLiteral("SHA-256 校验通过")));
         updDlg->close();
+    }
+
+    void testSettingsAppearanceAndTrayControlMatchPython() {
+        pixelpin::contracts::SettingsData cfg;
+        cfg.glass_effect = "acrylic";
+        pixelpin::ui::SettingsDialogShell shell(cfg);
+        shell.setCurrentPageIndex(1);
+        shell.show();
+        auto* tray = shell.findFieldWidget("tray_icon_mode");
+        QVERIFY(tray);
+        const auto options = tray->findChildren<QRadioButton*>();
+        QCOMPARE(options.size(), 4);
+        QCOMPARE(options[0]->text(), QStringLiteral("自动"));
+        QCOMPARE(options[1]->text(), QStringLiteral("彩色"));
+        QCOMPARE(options[2]->text(), QStringLiteral("纯色"));
+        QCOMPARE(options[3]->text(), QStringLiteral("隐藏"));
+        QVERIFY(options[1]->isChecked());
+        QVERIFY(!shell.findFieldWidget("tray_icon_color")->isEnabled());
+
+        QWheelEvent wheel(QPointF(5, 5), options[1]->mapToGlobal(QPoint(5, 5)), {},
+                          QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+        QApplication::sendEvent(options[1], &wheel);
+        QCOMPARE(shell.currentSettings().tray_icon_mode, std::string("src"));
+        options[2]->click();
+        QCOMPARE(shell.currentSettings().tray_icon_mode, std::string("color"));
+        QVERIFY(shell.findFieldWidget("tray_icon_color")->isEnabled());
+
+        auto* material = shell.fieldControl<QComboBox>("glass_effect");
+        QCOMPARE(material->count(), 2);
+        QCOMPARE(material->currentData().toString(), QStringLiteral("liquid"));
+        QCOMPARE(shell.currentSettings().glass_effect, std::string("acrylic"));
+        material->setCurrentIndex(material->findData(QStringLiteral("solid")));
+        QCOMPARE(shell.glassEffect(), QStringLiteral("solid"));
+        auto* theme = shell.fieldControl<QComboBox>("theme_mode");
+        theme->setCurrentIndex(theme->findData(1));
+        QVERIFY(shell.property("effectiveDarkMode").toBool());
+        QVERIFY(shell.styleSheet().contains(QStringLiteral("#242528")));
+        for (auto* card : shell.findChildren<pixelpin::ui::GlassCard*>()) QCOMPARE(card->glassEffect(), QStringLiteral("solid"));
+
+        cfg.theme_mode = 0;
+        cfg.glass_effect = "liquid";
+        shell.applyExternalSettings(cfg);
+        QVERIFY(!shell.property("effectiveDarkMode").toBool());
+        QVERIFY(shell.styleSheet().contains(QStringLiteral("rgba(255,255,255,134)")));
+        QCOMPARE(shell.glassEffect(), QStringLiteral("liquid"));
+        QVERIFY(options[1]->isChecked());
+        QCOMPARE(shell.currentSettings().tray_icon_mode, std::string("src"));
+
+        shell.setCurrentPageIndex(5);
+        auto* templateEdit = shell.fieldControl<QLineEdit>("save_manual_template");
+        auto* preview = shell.findChild<QLineEdit*>(QStringLiteral("save_manual_template_preview"));
+        QVERIFY(templateEdit && preview && preview->isReadOnly());
+        QVERIFY(preview->text().endsWith(QStringLiteral(".png")));
+        templateEdit->setText(QStringLiteral("capture.webp"));
+        QCOMPARE(preview->text(), QStringLiteral("capture.webp"));
+        auto* flags = shell.fieldControl<QComboBox>("save_after_actions");
+        QVERIFY(flags);
+        const int saveCount = shell.currentSettings().save_after_actions;
+        QWheelEvent flagWheel(QPointF(5, 5), flags->mapToGlobal(QPoint(5, 5)), {},
+                              QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+        QApplication::sendEvent(flags, &flagWheel);
+        QCOMPARE(shell.currentSettings().save_after_actions, saveCount);
     }
 
     void testPackagingScriptsAndNsisAutorunRollbackInvariants() {

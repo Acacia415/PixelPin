@@ -1,4 +1,5 @@
-#include "ui/settings/settings_dialog_shell.hpp"
+#include "settings_dialog_shell.hpp"
+#include "settings_widgets.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -124,72 +125,103 @@ bool ReleaseUpdateProgressDialog::runDownloadAndStage(const QString& destination
     return true;
 }
 
-void SettingsDialogShell::buildPageSystemProxyUpdate() {
-    auto* page = addNavigationPage(QStringLiteral("系统与更新"));
-
-    auto* sysCard = addSectionCard(page, QStringLiteral("Windows 系统集成与权限"));
-    auto* autorunCb = bindBool(sysCard, "run_after_boot", QStringLiteral("登录 Windows 时开机自动启动 (双向同步安装器注册表)"), data_.run_after_boot);
-    connect(autorunCb, &QCheckBox::toggled, this, [this](bool enabled) {
-        if (loadingUi_ || !sysIntegration_) return;
-        const std::filesystem::path exeFs(QCoreApplication::applicationFilePath().toStdWString());
-        sysIntegration_->setAutorunEnabled(enabled, exeFs);
+void SettingsDialogShell::buildSystem() {
+    auto* page = addNavigationPage(QStringLiteral("系统"));
+    auto* rows = addSectionCard(page, QStringLiteral("系统"));
+    bindStrCombo(rows, "app_language", QStringLiteral("语言"), data_.app_language,
+        {{QStringLiteral("跟随系统"), "auto"}, {QStringLiteral("简体中文"), "zh-cn"}, {QStringLiteral("繁體中文"), "zh-cht"}, {QStringLiteral("English"), "en-us"}, {QStringLiteral("日本語"), "ja-jp"}, {QStringLiteral("한국어"), "ko-kr"}, {QStringLiteral("Français"), "fr-fr"}, {QStringLiteral("Deutsch"), "de-de"}, {QStringLiteral("Español"), "es-es"}, {QStringLiteral("Português"), "pt-pt"}});
+    auto* autorun = bindBool(rows, "run_after_boot", QStringLiteral("开机自动启动"), data_.run_after_boot);
+    auto* context = bindIntCombo(rows, "explorer_context_menu_mode", QStringLiteral("右键菜单模式"), data_.explorer_context_menu_mode,
+        {{QStringLiteral("仅图像文件"), 1}, {QStringLiteral("所有文件"), 2}, {QStringLiteral("禁用"), 0}});
+    bindIntCombo(rows, "desktop_toolbar_mode", QStringLiteral("桌面工具栏显示"), data_.desktop_toolbar_mode,
+        {{QStringLiteral("悬浮球模式"), 0}, {QStringLiteral("工具栏模式"), 1}, {QStringLiteral("已禁用"), 2}});
+    auto* admin = new QWidget();
+    auto* adminLayout = new QVBoxLayout(admin);
+    adminLayout->setContentsMargins(0, 0, 0, 0);
+    adminLayout->setSpacing(8);
+    const bool elevated = sysIntegration_ && sysIntegration_->isRunningAsAdmin();
+    auto* runAsAdmin = new SettingsCheckBox(elevated ? QStringLiteral("以管理员身份运行") :
+        QStringLiteral("以管理员身份运行 (需要以管理员身份运行才能使用此设置)"), admin);
+    runAsAdmin->setChecked(data_.run_as_admin);
+    runAsAdmin->setEnabled(elevated);
+    connect(runAsAdmin, &QCheckBox::toggled, this, [this](bool enabled) {
+        data_.run_as_admin = enabled;
+        notifyFieldMutated();
     });
-
-    auto* ctxCombo = bindIntCombo(
-        sysCard, "explorer_context_menu_mode", QStringLiteral("资源管理器图片右键“使用 PixelPin 贴图”"), data_.explorer_context_menu_mode,
-        {{QStringLiteral("不注册右键菜单"), 0},
-         {QStringLiteral("注册 10 种常见图片格式右键贴图"), 1},
-         {QStringLiteral("所有文件右键菜单"), 2}});
-    connect(ctxCombo, &QComboBox::currentIndexChanged, this, [this, ctxCombo](int idx) {
-        if (loadingUi_ || !sysIntegration_ || idx < 0) return;
-        const std::filesystem::path exeFs(QCoreApplication::applicationFilePath().toStdWString());
-        sysIntegration_->setExplorerContextMenuMode(ctxCombo->itemData(idx).toInt(), exeFs);
-    });
-
-    bindBool(sysCard, "run_as_admin", QStringLiteral("默认请求管理员权限运行 (以便捕获高权限窗口热键)"), data_.run_as_admin);
-    auto* adminRow = new QWidget();
-    auto* adminLayout = new QHBoxLayout(adminRow);
-    adminLayout->setContentsMargins(0, 2, 0, 0);
-    restartAdminBtn_ = new QPushButton(
-        (sysIntegration_ && sysIntegration_->isRunningAsAdmin())
-            ? QStringLiteral("当前已是管理员权限")
-            : QStringLiteral("立即以管理员身份重启"),
-        adminRow);
+    registerBoundWidget("run_as_admin", runAsAdmin, [this, runAsAdmin]() { runAsAdmin->setChecked(data_.run_as_admin); });
+    restartAdminBtn_ = new QPushButton(QStringLiteral("以管理员身份重启"), admin);
     restartAdminBtn_->setObjectName(QStringLiteral("restartAsAdminButton"));
-    restartAdminBtn_->setEnabled(!(sysIntegration_ && sysIntegration_->isRunningAsAdmin()));
+    restartAdminBtn_->setVisible(!elevated);
     connect(restartAdminBtn_, &QPushButton::clicked, this, [this]() {
-        if (sysIntegration_) sysIntegration_->requestRestartAsAdmin();
+        if (receivers(SIGNAL(restartAsAdminRequested())) == 0 && sysIntegration_) sysIntegration_->requestRestartAsAdmin();
         emit restartAsAdminRequested();
     });
-    adminLayout->addWidget(restartAdminBtn_);
-    adminLayout->addStretch(1);
-    sysCard->addRow(QStringLiteral("权限提升"), adminRow);
+    adminLayout->addWidget(runAsAdmin);
+    adminLayout->addWidget(restartAdminBtn_, 0, Qt::AlignLeft);
+    rows->addRow(admin);
+    bindBool(rows, "ignore_copy_macros", QStringLiteral("忽略复制按键宏"), data_.ignore_copy_macros);
 
-    bindBool(sysCard, "upload_crash_information", QStringLiteral("发生异常崩溃时在本地生成诊断摘要"), data_.upload_crash_information);
+    rows = addSectionCard(page, QStringLiteral("剪贴板"));
+    bindIntCombo(rows, "clipboard_image_file_format", QStringLiteral("复制图像为文件"), data_.clipboard_image_file_format,
+        {{QStringLiteral("已禁用"), -1}, {QStringLiteral("复制为 PNG"), 0}, {QStringLiteral("复制为 JPG"), 1}, {QStringLiteral("复制为 WEBP"), 2}, {QStringLiteral("复制为 BMP"), 3}, {QStringLiteral("复制为 AVIF"), 7}, {QStringLiteral("自动"), 4}});
 
-    auto* proxyCard = addSectionCard(page, QStringLiteral("网络代理 (翻译与版本更新共用)"));
-    bindString(proxyCard, "network_proxy", QStringLiteral("代理地址 (留空跟随系统 / direct / http:// / socks5://)"), data_.network_proxy);
+    rows = addSectionCard(page, QStringLiteral("文字识别"));
+    bindIntCombo(rows, "ocr_layout", QStringLiteral("文本布局"), data_.ocr_layout,
+        {{QStringLiteral("自动"), 0}, {QStringLiteral("移除换行"), 1}, {QStringLiteral("多行"), 2}});
+    bindFlags(rows, "ocr_confirmation", QStringLiteral("显示对话框时机"), data_.ocr_confirmation,
+        {{QStringLiteral("截图"), 1}, {QStringLiteral("复制选定文本"), 2}, {QStringLiteral("复制所有文本"), 4}});
+    bindIntCombo(rows, "ocr_punctuation", QStringLiteral("标点处理"), data_.ocr_punctuation,
+        {{QStringLiteral("无动作"), 0}, {QStringLiteral("转为半角"), 1}, {QStringLiteral("转为全角"), 2}});
+    bindOcrLanguage(rows);
+    bindBool(rows, "ocr_remove_spaces", QStringLiteral("移除空格"), data_.ocr_remove_spaces);
 
-    auto* updCard = addSectionCard(page, QStringLiteral("版本更新与原子回滚保护"));
-    bindIntCombo(updCard, "upgrade_mode", QStringLiteral("自动检查更新策略"), data_.upgrade_mode,
-                 {{QStringLiteral("仅手动检查"), 0}, {QStringLiteral("后台静默检查并提醒"), 1}});
-    bindIntCombo(updCard, "upgrade_type", QStringLiteral("更新通道"), data_.upgrade_type,
-                 {{QStringLiteral("稳定正式版 (Stable)"), 0}, {QStringLiteral("预览测试版 (Preview)"), 1}});
+    buildTranslation(page);
+    rows = addSectionCard(page, QStringLiteral("任务栏托盘"));
+    bindIntCombo(rows, "tray_single_action", QStringLiteral("单击动作"), data_.tray_single_action,
+        {{QStringLiteral("无动作"), 0}, {QStringLiteral("截图"), 1}, {QStringLiteral("贴图"), 2}, {QStringLiteral("打开配置"), 4}, {QStringLiteral("禁用快捷键"), 8}, {QStringLiteral("隐藏/显示所有贴图"), 16}});
+    bindIntCombo(rows, "tray_double_action", QStringLiteral("双击动作"), data_.tray_double_action,
+        {{QStringLiteral("无动作"), 0}, {QStringLiteral("截图"), 1}, {QStringLiteral("贴图"), 2}, {QStringLiteral("打开配置"), 4}, {QStringLiteral("禁用快捷键"), 8}, {QStringLiteral("隐藏/显示所有贴图"), 16}});
+    bindIntCombo(rows, "tray_middle_action", QStringLiteral("中键动作"), data_.tray_middle_action,
+        {{QStringLiteral("无动作"), 0}, {QStringLiteral("截图"), 1}, {QStringLiteral("贴图"), 2}, {QStringLiteral("打开配置"), 4}, {QStringLiteral("禁用快捷键"), 8}, {QStringLiteral("隐藏/显示所有贴图"), 16}});
 
-    auto* updRow = new QWidget();
-    auto* updLayout = new QHBoxLayout(updRow);
-    updLayout->setContentsMargins(0, 2, 0, 0);
-    updLayout->setSpacing(10);
-    checkUpdateBtn_ = new QPushButton(QStringLiteral("立即检查更新"), updRow);
+    rows = addSectionCard(page, QStringLiteral("网络代理"));
+    bindProxy(rows);
+
+    rows = addSectionCard(page, QStringLiteral("更新"));
+    auto* updateRow = new QWidget();
+    updateRow->setMaximumWidth(420);
+    auto* updateLayout = new QHBoxLayout(updateRow);
+    updateLayout->setContentsMargins(0, 0, 0, 0);
+    auto* choices = new SettingsRows(updateRow);
+    auto* mode = bindIntCombo(choices, "upgrade_mode", {}, data_.upgrade_mode,
+        {{QStringLiteral("自动升级"), 1}, {QStringLiteral("更新弹窗"), 2}, {QStringLiteral("不检查"), 0}});
+    auto* channel = bindIntCombo(choices, "upgrade_type", {}, data_.upgrade_type,
+        {{QStringLiteral("正式版"), 0}, {QStringLiteral("测试版"), 1}});
+    for (auto* combo : {mode, channel}) {
+        combo->setMinimumWidth(0);
+        combo->setMaximumWidth(110);
+        updateLayout->addWidget(combo);
+    }
+    choices->hide();
+    checkUpdateBtn_ = new QPushButton(QStringLiteral("检查更新"), updateRow);
     checkUpdateBtn_->setObjectName(QStringLiteral("checkUpdatesButton"));
-    updateStatusLbl_ = new QLabel(QStringLiteral("当前版本 v2.0.0"), updRow);
-    updateStatusLbl_->setObjectName(QStringLiteral("updateStatusLabel"));
-    updLayout->addWidget(checkUpdateBtn_);
-    updLayout->addWidget(updateStatusLbl_, 1);
     connect(checkUpdateBtn_, &QPushButton::clicked, this, [this]() { triggerUpdateCheck(); });
-    updCard->addRow(QStringLiteral("版本状态"), updRow);
+    updateLayout->addWidget(checkUpdateBtn_);
+    rows->addRow(QStringLiteral("升级配置"), updateRow);
+    updateStatusLbl_ = new QLabel(rows);
+    updateStatusLbl_->setObjectName(QStringLiteral("updateStatusLabel"));
+    updateStatusLbl_->setWordWrap(true);
+    rows->addRow(updateStatusLbl_);
+    updateStatusLbl_->parentWidget()->hide();
 
-    page->addStretch(1);
+    rows = addSectionCard(page, QStringLiteral("共享分析"));
+    bindBool(rows, "upload_crash_information", QStringLiteral("在本地记录脱敏崩溃诊断信息（绝不联网上传，不含隐私数据）"), data_.upload_crash_information);
+    connect(autorun, &QCheckBox::toggled, this, [this](bool enabled) {
+        if (!loadingUi_ && sysIntegration_) sysIntegration_->setAutorunEnabled(enabled);
+    });
+    connect(context, &QComboBox::currentIndexChanged, this, [this, context](int index) {
+        if (!loadingUi_ && sysIntegration_ && index >= 0) sysIntegration_->setExplorerContextMenuMode(context->currentData().toInt());
+    });
 }
 
 contracts::ReleaseInfo SettingsDialogShell::triggerUpdateCheck(const QString& currentVersion) {
@@ -197,6 +229,7 @@ contracts::ReleaseInfo SettingsDialogShell::triggerUpdateCheck(const QString& cu
     const bool includePre = (data_.upgrade_type == 1);
     const contracts::ReleaseInfo info = updater_->checkForUpdates(currentVersion.toStdString(), includePre);
     if (updateStatusLbl_) {
+        updateStatusLbl_->parentWidget()->show();
         if (info.updateAvailable) {
             updateStatusLbl_->setStyleSheet(QStringLiteral("color: #1677ff; font-weight: 600;"));
             updateStatusLbl_->setText(QStringLiteral("发现新版本 v%1").arg(QString::fromStdString(info.latestVersion)));

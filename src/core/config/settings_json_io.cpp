@@ -147,8 +147,10 @@ public:
         const auto backup = permittedPath(policy_, policy_.dataDirectory / "settings-before-import.json");
         if (backup.empty()) return {false, "Backup path violates storage policy", {}};
         if (sameFile(backup, settingsPath())) return {false, "Backup aliases settings.json", {}};
-        result = writeObject(backup, encodeProjectProfile(data_, unknown_, {}), maxProfileBytes);
-        if (!result.ok) return result;
+        if (!sameFile(input, backup)) {
+            result = writeObject(backup, encodeProjectProfile(data_, unknown_, {}), maxProfileBytes);
+            if (!result.ok) return result;
+        }
         result = persist(candidate, extras, {});
         if (result.ok) unknown_ = std::move(extras);
         return result;

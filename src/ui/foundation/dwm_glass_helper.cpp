@@ -347,20 +347,22 @@ GlassDialog::GlassDialog(QWidget* parent, QString effect, QColor accentColor, st
 }
 
 void GlassDialog::setGlassEffect(const QString& effect) {
-    if (effect_ != effect) {
-        effect_ = effect;
-        setStyleSheet(buildGlassStylesheet(accentColor_, dark_, effect_));
-        if (isVisible()) {
-            refreshNativeBackdrop();
-        }
-        update();
-    }
+    setGlassAppearance(effect, accentColor_, dark_);
 }
 
+void GlassDialog::setGlassAppearance(const QString& effect, const QColor& accent, std::optional<bool> dark) {
+    if (effect_ == effect && accentColor_ == accent && dark_ == dark) return;
+    const bool backdropChanged = effect_ != effect || dark_ != dark;
+    effect_ = effect;
+    accentColor_ = accent;
+    dark_ = dark;
+    setStyleSheet(buildGlassStylesheet(accentColor_, dark_, effect_));
+    if (isVisible() && backdropChanged) refreshNativeBackdrop();
+    update();
+}
 qreal GlassDialog::glassCornerRadius() const noexcept {
     return windowFlags().testFlag(Qt::FramelessWindowHint) ? 12.0 : 0.0;
 }
-
 void GlassDialog::paintEvent(QPaintEvent* /*event*/) {
     QPainter painter(this);
     const bool legacyFrosted = QApplication::instance()
@@ -381,13 +383,18 @@ void GlassDialog::paintEvent(QPaintEvent* /*event*/) {
         painter.drawTiledPixmap(rect(), legacyNoisePixmap());
     }
 }
-
 void GlassDialog::showEvent(QShowEvent* event) { QDialog::showEvent(event); refreshNativeBackdrop(); }
 void GlassDialog::refreshNativeBackdrop() { nativeBackdropEnabled_ = applyNativeBackdrop(this, effect_, dark_, themedCaption_); }
 
 GlassCard::GlassCard(QWidget* parent, QString effect, std::optional<bool> dark)
     : QFrame(parent), effect_(std::move(effect)), dark_(dark) {}
-void GlassCard::setGlassEffect(const QString& effect) { if (effect_ != effect) { effect_ = effect; update(); } }
+void GlassCard::setGlassEffect(const QString& effect) { setGlassAppearance(effect, dark_); }
+void GlassCard::setGlassAppearance(const QString& effect, std::optional<bool> dark) {
+    if (effect_ == effect && dark_ == dark) return;
+    effect_ = effect;
+    dark_ = dark;
+    update();
+}
 void GlassCard::paintEvent(QPaintEvent* /*event*/) { QPainter p(this); paintGlass(p, QRectF(rect()), effect_, 12.0, true, dark_); }
 
 }  // namespace pixelpin::ui

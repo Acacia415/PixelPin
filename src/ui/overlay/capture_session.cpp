@@ -49,11 +49,11 @@ CaptureSession::~CaptureSession() {
 
 bool CaptureSession::start() {
     disposeSession();
-    const auto preferred = (settings_.capture_backend == "dxcam" || settings_.capture_backend == "dxgi")
-                             ? contracts::CaptureBackendKind::DxgiDuplication
-                         : (settings_.capture_backend == "qt" || settings_.capture_backend == "gdi")
-                             ? contracts::CaptureBackendKind::GdiFallback
-                             : contracts::CaptureBackendKind::Auto;
+    auto preferred = contracts::CaptureBackendKind::Auto;
+    if (settings_.capture_screenshot_mode == 0) preferred = contracts::CaptureBackendKind::GdiFallback;
+    else if (settings_.capture_screenshot_mode == 1) preferred = contracts::CaptureBackendKind::DxgiDuplication;
+    else if (settings_.capture_backend == "qt" || settings_.capture_backend == "gdi") preferred = contracts::CaptureBackendKind::GdiFallback;
+    else if (settings_.capture_backend == "dxcam" || settings_.capture_backend == "dxgi") preferred = contracts::CaptureBackendKind::DxgiDuplication;
     const auto hdrFilter = (settings_.capture_hdr_filter == 0) ? contracts::HdrToneMapFilter::Raw
                          : (settings_.capture_hdr_filter == 1) ? contracts::HdrToneMapFilter::StandardReinhard
                          : (settings_.capture_hdr_filter == 3) ? contracts::HdrToneMapFilter::AcesFilmic

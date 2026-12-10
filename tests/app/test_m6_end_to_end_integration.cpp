@@ -127,7 +127,11 @@ private slots:
         // Verify .pixconf export (redacting secrets) & import via real SettingsDialogShell + real ConfigStore
         pixelpin::ui::SettingsDialogShell dlg(
             loaded, reg.settings.get(), reg.translator.get(), reg.systemIntegration.get(), reg.updater.get());
-        QCOMPARE(dlg.boundFieldCount(), static_cast<std::size_t>(231));
+        QCOMPARE(dlg.pageCount(), 9);
+        QCOMPARE(dlg.currentSettings(), loaded);
+        QVERIFY(dlg.findFieldWidget("capture_hotkey"));
+        QVERIFY(dlg.findFieldWidget("record_fps"));
+        QVERIFY(dlg.findFieldWidget("pin_default_opacity"));
         const QString pixconfPath = sandboxBase + QStringLiteral("/backup.pixconf");
         QVERIFY(dlg.exportPixconfFile(pixconfPath, false));
         QVERIFY(QFileInfo::exists(pixconfPath));
@@ -137,6 +141,15 @@ private slots:
         QVERIFY(dlg.importPixconfFile(pixconfPath));
         QCOMPARE(QString::fromStdString(reg.settings->current().capture_hotkey), QStringLiteral("Ctrl+Shift+A"));
         QVERIFY(reg.settings->current().ai_api_key.empty());
+        const auto backup = sandboxBase + QStringLiteral("/settings-before-import.json");
+        QFile backupFile(backup);
+        QVERIFY(backupFile.open(QIODevice::ReadOnly));
+        const auto savedBackup = backupFile.readAll();
+        backupFile.close();
+        QVERIFY(dlg.importPixconfFile(backup));
+        QCOMPARE(reg.settings->current().capture_hotkey, std::string("F1"));
+        QVERIFY(backupFile.open(QIODevice::ReadOnly));
+        QCOMPARE(backupFile.readAll(), savedBackup);
 
         // 2. If host %LOCALAPPDATA%\PixelPin\data\settings.json exists on this machine, verify zero-loss read-only load
         const QString hostLocalAppData = qEnvironmentVariable("LOCALAPPDATA");

@@ -1,7 +1,7 @@
-#include "ui/settings/settings_dialog_shell.hpp"
+#include "settings_dialog_shell.hpp"
+#include "settings_widgets.hpp"
 
 #include <QComboBox>
-#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
@@ -12,82 +12,122 @@
 
 namespace pixelpin::ui {
 
-void SettingsDialogShell::buildPageOcrAndTranslate() {
-    auto* page = addNavigationPage(QStringLiteral("文字识别与翻译"));
+void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
+    auto* translation = addSectionCard(page, QStringLiteral("翻译"));
+    auto* rows = translation;
+    auto* provider = bindStrCombo(rows, "translate_provider", QStringLiteral("翻译服务"), data_.translate_provider,
+        {{QStringLiteral("有道图片翻译（有道智云）"), "youdao"}, {QStringLiteral("百度图片翻译（百度翻译开放平台）"), "baidu"}, {QStringLiteral("AI 大模型翻译（GPT / DeepSeek 等）"), "ai"}, {QStringLiteral("本地 Ollama（离线免费）"), "local"}});
+    bindStrCombo(rows, "translate_source_lang", QStringLiteral("原文语言"), data_.translate_source_lang,
+        {{QStringLiteral("自动检测"), "auto"}, {QStringLiteral("简体中文"), "zh-CHS"}, {QStringLiteral("繁体中文"), "zh-CHT"}, {QStringLiteral("英语 (English)"), "en"}, {QStringLiteral("日语 (日本語)"), "ja"}, {QStringLiteral("韩语 (한국어)"), "ko"}, {QStringLiteral("法语 (Français)"), "fr"}, {QStringLiteral("德语 (Deutsch)"), "de"}, {QStringLiteral("西班牙语 (Español)"), "es"}, {QStringLiteral("俄语 (Русский)"), "ru"}});
+    bindStrCombo(rows, "translate_target_lang", QStringLiteral("目标语言"), data_.translate_target_lang,
+        {{QStringLiteral("简体中文"), "zh-CHS"}, {QStringLiteral("繁体中文"), "zh-CHT"}, {QStringLiteral("英语 (English)"), "en"}, {QStringLiteral("日语 (日本語)"), "ja"}, {QStringLiteral("韩语 (한국어)"), "ko"}, {QStringLiteral("法语 (Français)"), "fr"}, {QStringLiteral("德语 (Deutsch)"), "de"}, {QStringLiteral("西班牙语 (Español)"), "es"}, {QStringLiteral("俄语 (Русский)"), "ru"}});
+    bindIntCombo(rows, "translate_mode", QStringLiteral("翻译模式"), data_.translate_mode,
+        {{QStringLiteral("图片转文字"), 1}, {QStringLiteral("图片转图片"), 2}});
 
-    auto* ocrCard = addSectionCard(page, QStringLiteral("离线 ONNX 文字识别 (OCR)"));
-    bindStrCombo(ocrCard, "ocr_language", QStringLiteral("默认识别语言"), data_.ocr_language,
-                 {{QStringLiteral("跟随软件语言"), "follow_software"},
-                  {QStringLiteral("简体中文 / 英文混合"), "zh-Hans"},
-                  {QStringLiteral("English"), "en"},
-                  {QStringLiteral("日本語"), "ja"}});
-    bindIntCombo(ocrCard, "ocr_layout", QStringLiteral("默认段落排版"), data_.ocr_layout,
-                 {{QStringLiteral("智能分段"), 0}, {QStringLiteral("合并换行"), 1}, {QStringLiteral("保留原始换行"), 2}});
-    bindIntCombo(ocrCard, "ocr_punctuation", QStringLiteral("标点符号规整"), data_.ocr_punctuation,
-                 {{QStringLiteral("保持原样"), 0}, {QStringLiteral("统一半角英文标点"), 1}, {QStringLiteral("统一全角中文标点"), 2}});
-    bindInt(ocrCard, "ocr_confirmation", QStringLiteral("弹出分栏确认窗场景掩码"), data_.ocr_confirmation, 0, 15);
-    bindBool(ocrCard, "ocr_remove_spaces", QStringLiteral("自动移除识别文本中的多余空格"), data_.ocr_remove_spaces);
+    auto* fallbackRow = new QWidget();
+    fallbackRow->setMaximumWidth(360);
+    auto* fallbackLayout = new QHBoxLayout(fallbackRow);
+    fallbackLayout->setContentsMargins(0, 0, 0, 0);
+    fallbackLayout->setSpacing(8);
+    rows = new SettingsRows(fallbackRow);
+    auto* enableFallback = bindBool(rows, "translate_enable_fallback", QStringLiteral("启用回退语言"), data_.translate_enable_fallback);
+    auto* fallback = bindStrCombo(rows, "translate_fallback_lang", QStringLiteral(""), data_.translate_fallback_lang,
+        {{QStringLiteral("简体中文"), "zh-CHS"}, {QStringLiteral("繁体中文"), "zh-CHT"}, {QStringLiteral("英语 (English)"), "en"}, {QStringLiteral("日语 (日本語)"), "ja"}, {QStringLiteral("韩语 (한국어)"), "ko"}, {QStringLiteral("法语 (Français)"), "fr"}, {QStringLiteral("德语 (Deutsch)"), "de"}, {QStringLiteral("西班牙语 (Español)"), "es"}, {QStringLiteral("俄语 (Русский)"), "ru"}});
+    fallbackLayout->addWidget(enableFallback);
+    fallback->setFixedWidth(156);
+    fallbackLayout->addWidget(fallback);
+    fallbackLayout->addStretch();
+    rows->hide();
+    fallback->setEnabled(data_.translate_enable_fallback);
+    connect(enableFallback, &QCheckBox::toggled, fallback, &QWidget::setEnabled);
+    syncUiCallbacks_.push_back([this, fallback]() { fallback->setEnabled(data_.translate_enable_fallback); });
+    translation->addRow(QStringLiteral("同语言时改译为"), fallbackRow);
+    rows = translation;
+    addHint(rows, QStringLiteral("当源语言与目标语言相同时，自动翻译为回退语言。"));
+    auto* vision = bindBool(rows, "ai_use_vision", QStringLiteral("使用支持图像的模型辅助翻译"), data_.ai_use_vision,
+                            QStringLiteral("图像翻译"));
+    vision->setToolTip(QStringLiteral("关闭时仅发送已识别的文字。开启后，图像也会发送到所选的视觉模型。"));
 
-    auto* trCard = addSectionCard(page, QStringLiteral("截图原地流式翻译与多后端服务"));
-    bindStrCombo(trCard, "translate_provider", QStringLiteral("翻译服务提供商"), data_.translate_provider,
-                 {{QStringLiteral("本地 Ollama 模型"), "local"},
-                  {QStringLiteral("OpenAI 兼容流式 API"), "openai"},
-                  {QStringLiteral("有道图片翻译 v3"), "youdao"},
-                  {QStringLiteral("百度图片翻译 API"), "baidu"}});
-    bindStrCombo(trCard, "translate_source_lang", QStringLiteral("源语言"), data_.translate_source_lang,
-                 {{QStringLiteral("自动检测"), "auto"}, {QStringLiteral("English"), "en"},
-                  {QStringLiteral("日本語"), "ja"}, {QStringLiteral("简体中文"), "zh-CHS"}});
-    bindStrCombo(trCard, "translate_target_lang", QStringLiteral("目标语言"), data_.translate_target_lang,
-                 {{QStringLiteral("简体中文"), "zh-CHS"}, {QStringLiteral("English"), "en"}, {QStringLiteral("日本語"), "ja"}});
-    bindStrCombo(trCard, "translate_fallback_lang", QStringLiteral("同语种自动回退目标语言"), data_.translate_fallback_lang,
-                 {{QStringLiteral("English"), "en"}, {QStringLiteral("简体中文"), "zh-CHS"}});
-    bindBool(trCard, "translate_enable_fallback", QStringLiteral("当源语言与目标语言相同时自动译为回退语言"), data_.translate_enable_fallback);
-    bindInt(trCard, "translate_mode", QStringLiteral("译文合成精细度档位"), data_.translate_mode, 0, 3);
-    bindStrCombo(trCard, "translate_display_mode", QStringLiteral("译文呈现方式"), data_.translate_display_mode,
-                 {{QStringLiteral("截图中原地覆盖回填 (推荐)"), "overlay"}, {QStringLiteral("双语对照图像"), "bilingual"}});
-    bindBool(trCard, "translate_topmost", QStringLiteral("翻译视图保持置顶"), data_.translate_topmost);
+    auto* local = new SettingsRows(translation);
+    rows = local;
+    bindString(rows, "local_model", QStringLiteral("本地模型"), data_.local_model);
+    addHint(rows, QStringLiteral("需先在本机运行 Ollama，并准备所选模型。"));
+    translation->addRow(local);
 
-    auto* aiCard = addSectionCard(page, QStringLiteral("Ollama / OpenAI / 有道 / 百度 凭据与预设"));
-    bindString(aiCard, "local_model", QStringLiteral("本地 Ollama 模型名"), data_.local_model);
-    auto* presetCombo = bindStrCombo(
-        aiCard, "ai_api_preset", QStringLiteral("云端 AI 接口预设"), data_.ai_api_preset,
-        {{QStringLiteral("OpenAI 官方"), "openai"},
-         {QStringLiteral("DeepSeek"), "deepseek"},
-         {QStringLiteral("Gemini OpenAI 兼容"), "gemini"},
-         {QStringLiteral("自定义端点"), "custom"}});
-    auto* baseUrlEdit = bindString(aiCard, "ai_api_base_url", QStringLiteral("AI API Base URL"), data_.ai_api_base_url);
-    bindString(aiCard, "ai_api_key", QStringLiteral("AI API Key"), data_.ai_api_key, true);
-    bindString(aiCard, "ai_model", QStringLiteral("AI 模型名称"), data_.ai_model);
-    bindBool(aiCard, "ai_use_vision", QStringLiteral("启用多模态视觉模型直译图像"), data_.ai_use_vision);
+    auto* youdao = new SettingsRows(translation);
+    rows = youdao;
+    bindBool(rows, "youdao_use_custom_key", QStringLiteral("使用自有智云密钥"), data_.youdao_use_custom_key);
+    bindString(rows, "youdao_app_key", QStringLiteral("APP ID"), data_.youdao_app_key, true);
+    bindString(rows, "youdao_app_secret", QStringLiteral("Secret Key"), data_.youdao_app_secret, true);
+    addHint(rows, QStringLiteral("请为有道智云应用开通「图片翻译」并填写 APP ID 与密钥。截图时提交所选图像，连通性测试提交内置小图。"));
+    translation->addRow(youdao);
 
-    connect(presetCombo, &QComboBox::currentIndexChanged, this, [this, presetCombo, baseUrlEdit](int idx) {
-        if (loadingUi_ || idx < 0) return;
-        const QString p = presetCombo->itemData(idx).toString();
-        if (p == QStringLiteral("openai")) baseUrlEdit->setText(QStringLiteral("https://api.openai.com/v1"));
-        else if (p == QStringLiteral("deepseek")) baseUrlEdit->setText(QStringLiteral("https://api.deepseek.com/v1"));
-        else if (p == QStringLiteral("gemini")) baseUrlEdit->setText(QStringLiteral("https://generativelanguage.googleapis.com/v1beta/openai"));
-    });
+    auto* baidu = new SettingsRows(translation);
+    rows = baidu;
+    bindString(rows, "baidu_app_id", QStringLiteral("APP ID"), data_.baidu_app_id, true);
+    bindString(rows, "baidu_app_secret", QStringLiteral("密钥 (Secret Key)"), data_.baidu_app_secret, true);
+    addHint(rows, QStringLiteral("请在百度翻译开放平台开通「图片翻译」并填写 APP ID 与密钥。截图时提交所选图像，连通性测试提交内置小图。"));
+    translation->addRow(baidu);
 
-    bindBool(aiCard, "youdao_use_custom_key", QStringLiteral("使用自定义有道智云密钥"), data_.youdao_use_custom_key);
-    bindString(aiCard, "youdao_app_key", QStringLiteral("有道 AppKey"), data_.youdao_app_key);
-    bindString(aiCard, "youdao_app_secret", QStringLiteral("有道 AppSecret"), data_.youdao_app_secret, true);
-    bindString(aiCard, "baidu_app_id", QStringLiteral("百度翻译 AppID"), data_.baidu_app_id);
-    bindString(aiCard, "baidu_app_secret", QStringLiteral("百度翻译密钥"), data_.baidu_app_secret, true);
+    auto* ai = new SettingsRows(translation);
+    rows = ai;
+    auto* preset = bindStrCombo(rows, "ai_api_preset", QStringLiteral("AI 厂商预设"), data_.ai_api_preset,
+        {{QStringLiteral("OpenAI · gpt-4o-mini（均衡高性价比）"), "openai"}, {QStringLiteral("OpenAI · gpt-4.1-nano（极速省 Token 推荐）"), "openai_nano"}, {QStringLiteral("DeepSeek (深度求索 V3)"), "deepseek"}, {QStringLiteral("阿里云百炼 (通义千问)"), "dashscope"}, {QStringLiteral("SiliconFlow (硅基流动)"), "siliconflow"}, {QStringLiteral("智谱 AI (GLM-4-Flash 免费)"), "zhipu"}, {QStringLiteral("本地 Ollama (免 API Key)"), "ollama"}, {QStringLiteral("自定义 AI 大模型地址"), "custom"}});
+    bindString(rows, "ai_api_base_url", QStringLiteral("Base URL"), data_.ai_api_base_url);
+    bindString(rows, "ai_api_key", QStringLiteral("API Key"), data_.ai_api_key, true);
+    bindString(rows, "ai_model", QStringLiteral("模型"), data_.ai_model);
+    translation->addRow(ai);
 
-    auto* probeRow = new QWidget();
-    auto* probeLayout = new QHBoxLayout(probeRow);
-    probeLayout->setContentsMargins(0, 2, 0, 0);
-    probeLayout->setSpacing(10);
-    probeConnectivityBtn_ = new QPushButton(QStringLiteral("测试翻译连通性"), probeRow);
+    probeConnectivityBtn_ = new QPushButton(QStringLiteral("测试连通性"), translation);
     probeConnectivityBtn_->setObjectName(QStringLiteral("probeConnectivityButton"));
-    connectivityStatusLbl_ = new QLabel(QStringLiteral("未探测"), probeRow);
-    connectivityStatusLbl_->setObjectName(QStringLiteral("connectivityStatusLabel"));
-    probeLayout->addWidget(probeConnectivityBtn_);
-    probeLayout->addWidget(connectivityStatusLbl_, 1);
     connect(probeConnectivityBtn_, &QPushButton::clicked, this, &SettingsDialogShell::probeTranslationConnectivity);
-    aiCard->addRow(QStringLiteral("接口诊断"), probeRow);
+    translation->addRow(probeConnectivityBtn_);
+    connectivityStatusLbl_ = new QLabel(translation);
+    connectivityStatusLbl_->setObjectName(QStringLiteral("connectivityStatusLabel"));
+    connectivityStatusLbl_->setWordWrap(true);
+    translation->addRow(connectivityStatusLbl_);
+    connectivityStatusLbl_->hide();
 
-    page->addStretch(1);
+    const auto refreshProvider = [provider, vision, local, youdao, baidu, ai]() {
+        const auto name = provider->currentData().toString();
+        SettingsRows::setRowVisible(local, name == QStringLiteral("local"));
+        SettingsRows::setRowVisible(youdao, name == QStringLiteral("youdao"));
+        SettingsRows::setRowVisible(baidu, name == QStringLiteral("baidu"));
+        SettingsRows::setRowVisible(ai, name == QStringLiteral("ai"));
+        SettingsRows::setRowVisible(vision, name == QStringLiteral("ai") || name == QStringLiteral("local"));
+    };
+    refreshProvider();
+    connect(provider, &QComboBox::currentIndexChanged, this, refreshProvider);
+    syncUiCallbacks_.push_back(refreshProvider);
+
+    auto* urlEdit = fieldControl<QLineEdit>("ai_api_base_url");
+    auto* modelEdit = fieldControl<QLineEdit>("ai_model");
+    auto* keyEdit = fieldControl<QLineEdit>("ai_api_key");
+    connect(preset, &QComboBox::currentIndexChanged, this, [this, preset, urlEdit, modelEdit, keyEdit](int index) {
+        if (loadingUi_ || index < 0) return;
+        const auto selected = preset->currentData().toString();
+        struct Preset { const char* key; const char* url; const char* model; };
+        static constexpr Preset defaults[] = {
+            {"openai", "https://api.openai.com/v1", "gpt-4o-mini"},
+            {"openai_nano", "https://api.openai.com/v1", "gpt-4.1-nano"},
+            {"deepseek", "https://api.deepseek.com/v1", "deepseek-chat"},
+            {"dashscope", "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus"},
+            {"siliconflow", "https://api.siliconflow.cn/v1", "Qwen/Qwen2.5-7B-Instruct"},
+            {"zhipu", "https://open.bigmodel.cn/api/paas/v4", "glm-4-flash"},
+            {"ollama", "http://127.0.0.1:11434/v1", "qwen2.5:7b"},
+        };
+        for (const auto& item : defaults) {
+            if (selected != QLatin1StringView(item.key)) continue;
+            data_.ai_api_base_url = item.url;
+            data_.ai_model = item.model;
+            data_.ai_api_key.clear();
+            urlEdit->setText(QString::fromLatin1(item.url));
+            modelEdit->setText(QString::fromLatin1(item.model));
+            keyEdit->clear();
+            notifyFieldMutated();
+            break;
+        }
+    });
 }
 
 contracts::ConnectivityReport SettingsDialogShell::probeTranslationConnectivity() {
@@ -103,6 +143,7 @@ contracts::ConnectivityReport SettingsDialogShell::probeTranslationConnectivity(
 
     const contracts::ConnectivityReport rep = translator_->verifyConnectivity(probe);
     if (connectivityStatusLbl_) {
+        connectivityStatusLbl_->show();
         if (rep.ok) {
             connectivityStatusLbl_->setStyleSheet(QStringLiteral("color: #15803d; font-weight: 600;"));
             connectivityStatusLbl_->setText(

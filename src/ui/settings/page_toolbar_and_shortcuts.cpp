@@ -1,57 +1,63 @@
-#include "ui/settings/settings_dialog_shell.hpp"
+#include "settings_dialog_shell.hpp"
+#include "settings_widgets.hpp"
 
-#include <QColor>
-#include <QFormLayout>
+#include <QComboBox>
+#include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
 
-#include "ui/toolbar/toolbar_customizer_dialog.hpp"
-
 namespace pixelpin::ui {
 
-void SettingsDialogShell::buildPageToolbarAndShortcuts() {
-    auto* page = addNavigationPage(QStringLiteral("工具栏与热键"));
+void SettingsDialogShell::buildShortcuts() {
+    auto* page = addNavigationPage(QStringLiteral("快捷键/动作"));
+    auto* rows = addSectionCard(page, QStringLiteral("全局快捷键"));
+    bindHotkey(rows, "capture_hotkey", QStringLiteral("截图"), data_.capture_hotkey, defaults_.capture_hotkey);
+    bindHotkey(rows, "pin_hotkey", QStringLiteral("贴图"), data_.pin_hotkey, defaults_.pin_hotkey);
+    bindHotkey(rows, "translate_hotkey", QStringLiteral("截图翻译"), data_.translate_hotkey, defaults_.translate_hotkey);
+    bindBool(rows, "shortcuts_disabled", QStringLiteral("暂时禁用全局快捷键"), data_.shortcuts_disabled);
+    bindBool(rows, "shortcuts_disable_fullscreen_game", QStringLiteral("全屏游戏时禁用快捷键"), data_.shortcuts_disable_fullscreen_game);
+    addHint(rows, QStringLiteral("翻译快捷键留空时不注册。Esc 仅在本软件截图窗口内取消，不占用其他应用的 Esc。"));
 
-    auto* tbCard = addSectionCard(page, QStringLiteral("截图主工具栏与标注按钮定制"));
-    auto* funcEdit = bindString(tbCard, "capture_function_buttons", QStringLiteral("截图功能按钮序列"), data_.capture_function_buttons);
-    auto* openCustomizerBtn = new QPushButton(QStringLiteral("可视化拖拽自定义截图工具栏..."));
-    connect(openCustomizerBtn, &QPushButton::clicked, this, [this, funcEdit]() {
-        ToolbarCustomizerDialog dlg(
-            QString::fromStdString(data_.capture_function_buttons),
-            this,
-            QString::fromStdString(data_.glass_effect),
-            QColor(QString::fromStdString(data_.theme_color)));
-        connect(&dlg, &ToolbarCustomizerDialog::buttonsConfigChanged, this, [funcEdit](const QString& serialized) {
-            funcEdit->setText(serialized);
-        });
-        dlg.exec();
-    });
-    tbCard->addRow(QStringLiteral("快速定制面板"), openCustomizerBtn);
-    bindBool(tbCard, "capture_display_secondary_buttons", QStringLiteral("显示“更多功能”二级扩展按钮"), data_.capture_display_secondary_buttons);
-    bindString(tbCard, "mark_toolbar_buttons", QStringLiteral("显示的矢量标注工具槽"), data_.mark_toolbar_buttons);
+    rows = addSectionCard(page, QStringLiteral("内置快捷键"));
+    bindBool(rows, "shortcuts_mix_keypad", QStringLiteral("混用小键盘与主键盘"), data_.shortcuts_mix_keypad);
+}
 
-    auto* hkCard = addSectionCard(page, QStringLiteral("全局快捷键策略"));
-    bindString(hkCard, "capture_hotkey", QStringLiteral("区域截图全局热键"), data_.capture_hotkey);
-    bindString(hkCard, "pin_hotkey", QStringLiteral("剪贴板快速贴图热键"), data_.pin_hotkey);
-    bindString(hkCard, "translate_hotkey", QStringLiteral("截图原地翻译热键"), data_.translate_hotkey);
-    bindBool(hkCard, "shortcuts_disabled", QStringLiteral("临时停用全部全局快捷键 (托盘显示斜杠徽章)"), data_.shortcuts_disabled);
-    bindBool(hkCard, "shortcuts_disable_fullscreen_game", QStringLiteral("全屏独占游戏运行时自动抑制全局快捷键"), data_.shortcuts_disable_fullscreen_game);
-    bindBool(hkCard, "shortcuts_mix_keypad", QStringLiteral("数字小键盘与主键盘数字快捷键等同匹配"), data_.shortcuts_mix_keypad);
-    bindBool(hkCard, "ignore_copy_macros", QStringLiteral("过滤第三方自动化工具注入的连续复制宏"), data_.ignore_copy_macros);
+void SettingsDialogShell::buildMouse() {
+    auto* page = addNavigationPage(QStringLiteral("鼠标"));
+    const IntChoiceList clicks = {{QStringLiteral("无"), 0}, {QStringLiteral("左键单击"), 1}, {QStringLiteral("左键双击"), 2}, {QStringLiteral("右键单击"), 4}, {QStringLiteral("右键双击"), 8}, {QStringLiteral("中键单击"), 16}, {QStringLiteral("中键双击"), 32}, {QStringLiteral("侧键后退单击"), 1024}, {QStringLiteral("侧键后退双击"), 2048}, {QStringLiteral("侧键前进单击"), 8192}, {QStringLiteral("侧键前进双击"), 16384}};
+    const IntChoiceList drags = {{QStringLiteral("无"), 0}, {QStringLiteral("左键拖拽"), 128}, {QStringLiteral("右键拖拽"), 256}, {QStringLiteral("中键拖拽"), 512}, {QStringLiteral("侧键后退拖拽"), 4096}, {QStringLiteral("侧键前进拖拽"), 32768}};
+    const IntChoiceList wheel = {{QStringLiteral("无"), 0}, {QStringLiteral("滚轮"), 64}};
+    auto* rows = addSectionCard(page, QStringLiteral("贴图"));
+    bindMouse(rows, "pin_mouse_scale", QStringLiteral("缩放"), data_.pin_mouse_scale, wheel, false);
+    bindMouse(rows, "pin_mouse_scale_fine", QStringLiteral("微调缩放"), data_.pin_mouse_scale_fine, wheel, false);
+    bindMouse(rows, "pin_mouse_opacity", QStringLiteral("调整透明度"), data_.pin_mouse_opacity, wheel, false);
+    bindMouse(rows, "pin_mouse_close", QStringLiteral("关闭"), data_.pin_mouse_close, clicks, false);
+    bindMouse(rows, "pin_mouse_copy_and_close", QStringLiteral("复制内容并关闭"), data_.pin_mouse_copy_and_close, clicks, false);
+    bindMouse(rows, "pin_mouse_destroy", QStringLiteral("销毁"), data_.pin_mouse_destroy, clicks, false);
+    bindMouse(rows, "pin_mouse_reset", QStringLiteral("复位"), data_.pin_mouse_reset, clicks, false);
+    bindMouse(rows, "pin_select_roi_region", QStringLiteral("选择缩略图区域"), data_.pin_select_roi_region, drags, false);
+    bindMouse(rows, "pin_mouse_roi", QStringLiteral("缩略图"), data_.pin_mouse_roi, clicks, false);
+    bindMouse(rows, "pin_move_roi_region", QStringLiteral("移动缩略图区域"), data_.pin_move_roi_region, drags, false);
+    bindMouse(rows, "pin_mouse_copy", QStringLiteral("复制内容"), data_.pin_mouse_copy, clicks, false);
+    bindMouse(rows, "pin_mouse_copy_text", QStringLiteral("复制文字"), data_.pin_mouse_copy_text, clicks, false);
+    bindMouse(rows, "pin_mouse_menu", QStringLiteral("菜单"), data_.pin_mouse_menu, clicks, false);
+    bindMouse(rows, "pin_mouse_mark_bar", QStringLiteral("标注工具栏"), data_.pin_mouse_mark_bar, clicks, false);
+    bindMouse(rows, "pin_mouse_adjust", QStringLiteral("调整"), data_.pin_mouse_adjust, drags, false);
+    bindMouse(rows, "pin_mouse_adjust_ignore_ocr", QStringLiteral("忽略文字识别调整"), data_.pin_mouse_adjust_ignore_ocr, drags, false);
+    bindMouse(rows, "pin_mouse_drag_content", QStringLiteral("拖出内容"), data_.pin_mouse_drag_content, drags, false);
+    bindMouse(rows, "pin_mouse_multi_select", QStringLiteral("多选贴图"), data_.pin_mouse_multi_select, clicks, false);
 
-    auto* gmCard = addSectionCard(page, QStringLiteral("全局鼠标手势直达截图 (如 Win+左键拖拽)"));
-    bindInt64(gmCard, "global_mouse_shot_and_pin", QStringLiteral("框选并立即贴图手势码"), data_.global_mouse_shot_and_pin);
-    bindInt64(gmCard, "global_mouse_shot_and_copy", QStringLiteral("框选并立即复制手势码"), data_.global_mouse_shot_and_copy);
-    bindInt64(gmCard, "global_mouse_shot_and_ocr", QStringLiteral("框选并文字识别手势码"), data_.global_mouse_shot_and_ocr);
-    bindInt64(gmCard, "global_mouse_shot_and_quick_save", QStringLiteral("框选并快速保存手势码"), data_.global_mouse_shot_and_quick_save);
-    bindInt64(gmCard, "global_mouse_shot_and_translate", QStringLiteral("框选并原地翻译手势码"), data_.global_mouse_shot_and_translate);
-    bindInt64(gmCard, "global_mouse_shot_and_edit", QStringLiteral("框选并打开图像编辑手势码"), data_.global_mouse_shot_and_edit);
-    bindInt64(gmCard, "global_mouse_shot_and_save", QStringLiteral("框选并另存为手势码"), data_.global_mouse_shot_and_save);
-    bindBool(gmCard, "global_mouse_display_mask", QStringLiteral("全局鼠标拖拽框选时叠加暗部遮罩"), data_.global_mouse_display_mask);
-    bindString(gmCard, "global_mouse_ignore_processes", QStringLiteral("禁用全局鼠标手势的进程名单"), data_.global_mouse_ignore_processes);
-
-    page->addStretch(1);
+    rows = addSectionCard(page, QStringLiteral("全局鼠标"));
+    bindMouse(rows, "global_mouse_shot_and_pin", QStringLiteral("截图并贴图"), data_.global_mouse_shot_and_pin, drags, true);
+    bindMouse(rows, "global_mouse_shot_and_copy", QStringLiteral("截图并复制"), data_.global_mouse_shot_and_copy, drags, true);
+    bindMouse(rows, "global_mouse_shot_and_ocr", QStringLiteral("截图并复制文字"), data_.global_mouse_shot_and_ocr, drags, true);
+    bindMouse(rows, "global_mouse_shot_and_quick_save", QStringLiteral("截图并快速保存"), data_.global_mouse_shot_and_quick_save, drags, true);
+    bindMouse(rows, "global_mouse_shot_and_translate", QStringLiteral("截图并翻译"), data_.global_mouse_shot_and_translate, drags, true);
+    bindMouse(rows, "global_mouse_shot_and_edit", QStringLiteral("截图并编辑"), data_.global_mouse_shot_and_edit, drags, true);
+    bindMouse(rows, "global_mouse_shot_and_save", QStringLiteral("截图并保存"), data_.global_mouse_shot_and_save, drags, true);
+    bindBool(rows, "global_mouse_display_mask", QStringLiteral("使用全局鼠标截图时显示遮罩"), data_.global_mouse_display_mask);
+    bindString(rows, "global_mouse_ignore_processes", QStringLiteral("忽略进程列表"), data_.global_mouse_ignore_processes);
 }
 
 }  // namespace pixelpin::ui

@@ -8,6 +8,9 @@
 #include <QFontMetrics>
 #include <QMetaObject>
 #include <QPainter>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QUrl>
 #include <QPen>
 #include <QPointer>
 #include <QRectF>
@@ -77,6 +80,21 @@ contracts::TranslateProviderKind parseTranslateProviderKind(const std::string& r
 }
 
 contracts::ProxyConfig parseNetworkProxyConfig(const std::string& rawProxy) {
+    const auto document = QJsonDocument::fromJson(QByteArray::fromStdString(rawProxy));
+    if (document.isObject()) {
+        const auto proxy = document.object();
+        const int type = proxy.value("type").toInt();
+        if (type == 2) return {contracts::ProxyMode::Direct, {}};
+        if (type != 1 && type != 3) return {contracts::ProxyMode::System, {}};
+        QUrl endpoint;
+        endpoint.setScheme(type == 1 ? QStringLiteral("socks5") : QStringLiteral("http"));
+        endpoint.setHost(proxy.value("host").toString());
+        endpoint.setPort(proxy.value("port").toInt());
+        endpoint.setUserName(proxy.value("username").toString());
+        endpoint.setPassword(proxy.value("password").toString());
+        return {type == 1 ? contracts::ProxyMode::Socks5 : contracts::ProxyMode::Http,
+                endpoint.toEncoded().toStdString()};
+    }
     if (rawProxy.empty() || rawProxy == "system") return {contracts::ProxyMode::System, {}};
     if (rawProxy == "direct" || rawProxy == "none") return {contracts::ProxyMode::Direct, {}};
     if (rawProxy.rfind("socks5://", 0) == 0) return {contracts::ProxyMode::Socks5, rawProxy};

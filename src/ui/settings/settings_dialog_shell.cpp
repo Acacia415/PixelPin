@@ -2,39 +2,28 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <string_view>
 
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
-#include <QFormLayout>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QScrollArea>
 #include <QSpinBox>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
-#include "ui/foundation/modern_color_picker.hpp"
+#include "settings_widgets.hpp"
 #include "ui/foundation/theme_manager.hpp"
 
 namespace pixelpin::ui {
-
-namespace {
-
-void styleColorButton(QPushButton* btn, const std::string& hexStr) {
-    QColor c(QString::fromStdString(hexStr));
-    if (!c.isValid()) c = QColor(QStringLiteral("#3388ff"));
-    btn->setText(QString::fromStdString(hexStr));
-    btn->setStyleSheet(QStringLiteral(
-        "QPushButton { background: %1; color: %2; border: 1px solid #cbd5e1; border-radius: 5px; padding: 3px 10px; font-weight: 600; }")
-                           .arg(c.name(QColor::HexArgb), c.lightness() > 145 ? QStringLiteral("#0f172a") : QStringLiteral("#ffffff")));
-}
-
-}  // namespace
 
 SettingsDialogShell::SettingsDialogShell(
     const contracts::SettingsData& initialSettings,
@@ -44,11 +33,13 @@ SettingsDialogShell::SettingsDialogShell(
     contracts::IUpdateCoordinator* updateCoordinator,
     QWidget* parent)
     : GlassDialog(parent, QString::fromStdString(initialSettings.glass_effect),
-                  QColor(QString::fromStdString(initialSettings.theme_color)), false),
+                  QColor(QString::fromStdString(initialSettings.theme_color)),
+                  resolveEffectiveDarkMode(initialSettings.theme_mode)),
       data_(initialSettings) {
-    setObjectName(QStringLiteral("settingsDialogShell"));
+    setThemedCaption(true);
     setWindowTitle(QStringLiteral("PixelPin 配置"));
     setWindowFlag(Qt::WindowMinMaxButtonsHint, true);
+    setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     setMinimumSize(768, 600);
     resize(883, 795);
 
@@ -64,131 +55,130 @@ SettingsDialogShell::SettingsDialogShell(
     if (updateCoordinator) updater_ = updateCoordinator;
     else { fallbackUpdater_ = std::make_unique<fakes::FakeUpdateCoordinator>(); updater_ = fallbackUpdater_.get(); }
 
-    setStyleSheet(QStringLiteral(
-        "QWidget#settingsSidebar { background: #f1f5f9; border-right: 1px solid #e2e8f0; }"
-        "QListWidget#settingsNavigation { background: transparent; border: none; outline: none; font-size: 13px; }"
-        "QListWidget#settingsNavigation::item { padding: 8px 12px; border-radius: 6px; color: #334155; margin-bottom: 2px; }"
-        "QListWidget#settingsNavigation::item:selected { background: #1677ff; color: #ffffff; font-weight: 600; }"
-        "QListWidget#settingsNavigation::item:hover:!selected { background: #e2e8f0; }"
-        "QFrame.settingsCard { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; }"));
-
-    auto* root = new QHBoxLayout(this);
+    auto* root = new QHBoxLayout();
+    if (needsSettingsCaption()) {
+        setWindowFlag(Qt::FramelessWindowHint, true);
+        clientCaption_ = new SettingsCaption(this);
+        auto* frame = new QVBoxLayout(this);
+        frame->setContentsMargins(0, 0, 0, 0);
+        frame->setSpacing(0);
+        frame->addWidget(clientCaption_);
+        frame->addLayout(root, 1);
+    } else {
+        setLayout(root);
+    }
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
     auto* sidebar = new QWidget(this);
     sidebar->setObjectName(QStringLiteral("settingsSidebar"));
-    sidebar->setFixedWidth(168);
+    sidebar->setAttribute(Qt::WA_StyledBackground);
+    sidebar->setFixedWidth(153);
     auto* sideLayout = new QVBoxLayout(sidebar);
-    sideLayout->setContentsMargins(10, 14, 10, 12);
-    sideLayout->setSpacing(8);
+    sideLayout->setContentsMargins(9, 13, 8, 9);
+    sideLayout->setSpacing(10);
 
     navigation_ = new QListWidget(sidebar);
     navigation_->setObjectName(QStringLiteral("settingsNavigation"));
+    navigation_->setIconSize(QSize(20, 20));
     sideLayout->addWidget(navigation_, 1);
 
     restoreBtn_ = new QPushButton(QStringLiteral("恢复所有默认设置"), sidebar);
     restoreBtn_->setObjectName(QStringLiteral("restoreSettings"));
-    connect(restoreBtn_, &QPushButton::clicked, this, &SettingsDialogShell::restoreAllDefaults);
+    connect(restoreBtn_, &QPushButton::clicked, this, [this]() {
+        if (QMessageBox::question(this, QStringLiteral("恢复默认设置"),
+                                  QStringLiteral("恢复本软件的所有默认设置？截图和贴图不会被删除。"),
+                                  QMessageBox::Yes | QMessageBox::No, QMessageBox::No) == QMessageBox::Yes) {
+            restoreAllDefaults();
+        }
+    });
     sideLayout->addWidget(restoreBtn_);
     root->addWidget(sidebar);
 
     pages_ = new QStackedWidget(this);
     pages_->setObjectName(QStringLiteral("settingsPagesStack"));
-    root->addWidget(pages_, 1);
+    auto* body = new QVBoxLayout();
+    body->setContentsMargins(0, 0, 0, 0);
+    body->setSpacing(0);
+    body->addWidget(pages_, 1);
+    status_ = new QLabel(this);
+    status_->setTextFormat(Qt::PlainText);
+    status_->setWordWrap(true);
+    status_->setContentsMargins(16, 4, 16, 8);
+    status_->hide();
+    body->addWidget(status_);
+    root->addLayout(body, 1);
 
     loadingUi_ = true;
-    buildPageGeneralAndCapture();
-    buildPagePinAndMark();
-    buildPageToolbarAndShortcuts();
-    buildPageOcrAndTranslate();
-    buildPageLongshotAndRecord();
-    buildPageSystemProxyUpdate();
+    buildSystem();
+    buildAppearance();
+    buildCapture();
+    buildAnnotations();
+    buildPin();
+    buildSaving();
+    buildShortcuts();
+    buildMouse();
+    buildTransfer();
+    snapshotFieldDefaults();
     loadingUi_ = false;
 
     connect(navigation_, &QListWidget::currentRowChanged, pages_, &QStackedWidget::setCurrentIndex);
     navigation_->setCurrentRow(0);
-}
-
-QVBoxLayout* SettingsDialogShell::addNavigationPage(const QString& navTitle) {
-    navigation_->addItem(navTitle);
-
-    auto* scroll = new QScrollArea(pages_);
-    scroll->setWidgetResizable(true);
-    scroll->setFrameShape(QFrame::NoFrame);
-    scroll->setStyleSheet(QStringLiteral("QScrollArea { background: #f8fafc; border: none; }"));
-
-    auto* content = new QWidget(scroll);
-    content->setStyleSheet(QStringLiteral("background: #f8fafc;"));
-    auto* vbox = new QVBoxLayout(content);
-    vbox->setContentsMargins(18, 16, 18, 20);
-    vbox->setSpacing(12);
-
-    auto* heading = new QLabel(navTitle, content);
-    heading->setFont(labelFont(13.0, true));
-    heading->setStyleSheet(QStringLiteral("color: #0f172a;"));
-    vbox->addWidget(heading);
-
-    scroll->setWidget(content);
-    pages_->addWidget(scroll);
-    return vbox;
-}
-
-QFormLayout* SettingsDialogShell::addSectionCard(QVBoxLayout* pageLayout, const QString& cardTitle) {
-    auto* card = new QFrame();
-    card->setProperty("class", QStringLiteral("settingsCard"));
-    card->setStyleSheet(QStringLiteral(
-        "QFrame { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; }"
-        "QLabel { border: none; background: transparent; color: #1e293b; }"));
-
-    auto* cardLayout = new QVBoxLayout(card);
-    cardLayout->setContentsMargins(14, 12, 14, 12);
-    cardLayout->setSpacing(8);
-
-    auto* titleLbl = new QLabel(cardTitle, card);
-    titleLbl->setFont(labelFont(10.5, true));
-    titleLbl->setStyleSheet(QStringLiteral("color: #0f172a; border: none;"));
-    cardLayout->addWidget(titleLbl);
-
-    auto* form = new QFormLayout();
-    form->setContentsMargins(0, 2, 0, 0);
-    form->setHorizontalSpacing(16);
-    form->setVerticalSpacing(7);
-    cardLayout->addLayout(form);
-
-    pageLayout->addWidget(card);
-    return form;
+    refreshAppearance();
 }
 
 void SettingsDialogShell::registerBoundWidget(const char* fieldKey, QWidget* widget, std::function<void()> syncToUi) {
     widget->setProperty("settingsField", QString::fromLatin1(fieldKey));
     fieldWidgets_[fieldKey] = widget;
-    syncUiCallbacks_.push_back(std::move(syncToUi));
+    syncUiCallbacks_.push_back([widget, sync = std::move(syncToUi)]() {
+        const QSignalBlocker block(widget);
+        sync();
+    });
 }
 
 void SettingsDialogShell::notifyFieldMutated() {
     if (loadingUi_) return;
     if (settingsStore_) {
-        data_ = settingsStore_->validate(data_);
-        settingsStore_->save(data_);
+        std::vector<std::string> invalid;
+        const auto validated = settingsStore_->validate(data_, &invalid);
+        if (!invalid.empty()) {
+            data_ = settingsStore_->current();
+            showStatus(QStringLiteral("设置值无效：%1").arg(QString::fromStdString(invalid.front())));
+            return;
+        }
+        const auto result = settingsStore_->save(validated);
+        if (!result.ok) {
+            data_ = settingsStore_->current();
+            showStatus(QStringLiteral("保存设置失败：%1").arg(QString::fromStdString(result.errorMessage)));
+            return;
+        }
+        data_ = validated;
     }
+    showStatus({});
+    refreshAppearance();
     emit settingsChanged(data_);
 }
 
-QCheckBox* SettingsDialogShell::bindBool(QFormLayout* form, const char* key, const QString& label, bool& field) {
-    auto* cb = new QCheckBox(label);
+void SettingsDialogShell::showStatus(const QString& text) {
+    status_->setText(text);
+    status_->setVisible(!text.isEmpty());
+}
+
+QCheckBox* SettingsDialogShell::bindBool(SettingsRows* form, const char* key, const QString& label, bool& field,
+                                         const QString& rowLabel) {
+    auto* cb = new SettingsCheckBox(label);
     cb->setChecked(field);
     connect(cb, &QCheckBox::toggled, this, [this, &field](bool checked) {
         field = checked;
         notifyFieldMutated();
     });
     registerBoundWidget(key, cb, [cb, &field]() { cb->setChecked(field); });
-    form->addRow(cb);
+    form->addRow(rowLabel, cb);
     return cb;
 }
 
 QSpinBox* SettingsDialogShell::bindInt(
-    QFormLayout* form, const char* key, const QString& label, int& field, int minVal, int maxVal) {
+    SettingsRows* form, const char* key, const QString& label, int& field, int minVal, int maxVal) {
     auto* sp = new QSpinBox();
     sp->setRange(minVal, maxVal);
     sp->setValue(std::clamp(field, minVal, maxVal));
@@ -201,27 +191,14 @@ QSpinBox* SettingsDialogShell::bindInt(
     return sp;
 }
 
-QLineEdit* SettingsDialogShell::bindInt64(QFormLayout* form, const char* key, const QString& label, int64_t& field) {
-    auto* ed = new QLineEdit(QString::number(field));
-    connect(ed, &QLineEdit::textChanged, this, [this, &field](const QString& txt) {
-        bool ok = false;
-        const qlonglong v = txt.trimmed().toLongLong(&ok);
-        if (ok) {
-            field = static_cast<int64_t>(v);
-            notifyFieldMutated();
-        }
-    });
-    registerBoundWidget(key, ed, [ed, &field]() { ed->setText(QString::number(field)); });
-    form->addRow(label, ed);
-    return ed;
-}
-
 QLineEdit* SettingsDialogShell::bindString(
-    QFormLayout* form, const char* key, const QString& label, std::string& field, bool secret) {
+    SettingsRows* form, const char* key, const QString& label, std::string& field, bool secret) {
     auto* ed = new QLineEdit(QString::fromStdString(field));
     if (secret) ed->setEchoMode(QLineEdit::Password);
-    connect(ed, &QLineEdit::textChanged, this, [this, &field](const QString& txt) {
-        field = txt.toStdString();
+    connect(ed, &QLineEdit::editingFinished, this, [this, ed, &field]() {
+        const auto value = ed->text().trimmed().toStdString();
+        if (field == value) return;
+        field = value;
         notifyFieldMutated();
     });
     registerBoundWidget(key, ed, [ed, &field]() { ed->setText(QString::fromStdString(field)); });
@@ -230,9 +207,13 @@ QLineEdit* SettingsDialogShell::bindString(
 }
 
 QComboBox* SettingsDialogShell::bindIntCombo(
-    QFormLayout* form, const char* key, const QString& label, int& field, const IntChoiceList& choices) {
+    SettingsRows* form, const char* key, const QString& label, int& field, const IntChoiceList& choices) {
     auto* combo = new QComboBox();
-    for (const auto& [caption, val] : choices) combo->addItem(caption, val);
+    for (const auto& [caption, val] : choices) {
+        combo->addItem(caption, val);
+        combo->setItemData(combo->count() - 1, caption, Qt::ToolTipRole);
+    }
+    connect(combo, &QComboBox::currentTextChanged, combo, &QWidget::setToolTip);
     const int idx = combo->findData(field);
     combo->setCurrentIndex(idx >= 0 ? idx : 0);
     connect(combo, &QComboBox::currentIndexChanged, this, [this, combo, &field](int i) {
@@ -250,10 +231,17 @@ QComboBox* SettingsDialogShell::bindIntCombo(
 }
 
 QComboBox* SettingsDialogShell::bindStrCombo(
-    QFormLayout* form, const char* key, const QString& label, std::string& field, const StrChoiceList& choices) {
+    SettingsRows* form, const char* key, const QString& label, std::string& field, const StrChoiceList& choices) {
     auto* combo = new QComboBox();
-    for (const auto& [caption, val] : choices) combo->addItem(caption, QString::fromStdString(val));
-    int idx = combo->findData(QString::fromStdString(field));
+    for (const auto& [caption, val] : choices) {
+        combo->addItem(caption, QString::fromStdString(val));
+        combo->setItemData(combo->count() - 1, caption, Qt::ToolTipRole);
+    }
+    connect(combo, &QComboBox::currentTextChanged, combo, &QWidget::setToolTip);
+    const auto displayedValue = [key, &field]() {
+        return QString::fromStdString(std::string_view(key) == "glass_effect" && field == "acrylic" ? "liquid" : field);
+    };
+    int idx = combo->findData(displayedValue());
     if (idx < 0 && !field.empty()) {
         combo->addItem(QString::fromStdString(field), QString::fromStdString(field));
         idx = combo->count() - 1;
@@ -265,8 +253,8 @@ QComboBox* SettingsDialogShell::bindStrCombo(
             notifyFieldMutated();
         }
     });
-    registerBoundWidget(key, combo, [combo, &field]() {
-        int i = combo->findData(QString::fromStdString(field));
+    registerBoundWidget(key, combo, [combo, &field, displayedValue]() {
+        int i = combo->findData(displayedValue());
         if (i < 0 && !field.empty()) {
             combo->addItem(QString::fromStdString(field), QString::fromStdString(field));
             i = combo->count() - 1;
@@ -277,30 +265,12 @@ QComboBox* SettingsDialogShell::bindStrCombo(
     return combo;
 }
 
-QPushButton* SettingsDialogShell::bindColor(
-    QFormLayout* form, const char* key, const QString& label, std::string& field) {
-    auto* btn = new QPushButton();
-    styleColorButton(btn, field);
-    connect(btn, &QPushButton::clicked, this, [this, btn, &field]() {
-        QColor init(QString::fromStdString(field));
-        if (!init.isValid()) init = QColor(QStringLiteral("#ff3388ff"));
-        ModernColorPickerDialog dlg(init, this, QString::fromStdString(data_.glass_effect));
-        if (dlg.exec() == QDialog::Accepted) {
-            field = dlg.selectedColor().name(QColor::HexArgb).toStdString();
-            styleColorButton(btn, field);
-            notifyFieldMutated();
-        }
-    });
-    registerBoundWidget(key, btn, [btn, &field]() { styleColorButton(btn, field); });
-    form->addRow(label, btn);
-    return btn;
-}
-
 void SettingsDialogShell::applyExternalSettings(const contracts::SettingsData& settings) {
     loadingUi_ = true;
     data_ = settingsStore_ ? settingsStore_->validate(settings) : settings;
     for (const auto& sync : syncUiCallbacks_) sync();
     loadingUi_ = false;
+    refreshAppearance();
 }
 
 void SettingsDialogShell::restoreAllDefaults() {

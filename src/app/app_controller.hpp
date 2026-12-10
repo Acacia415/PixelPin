@@ -82,7 +82,7 @@ public:
     ui::RecorderHudWindow* openRecorderHud(const contracts::PixelRect& region);
     ui::ImageEditWindow* openImageEditWindow(const contracts::ImageBuffer& image, bool autoPrint = false);
     ui::HistoryCenterDialog* openHistoryCenter();
-    ui::SettingsDialogShell* openSettingsCenter(int initialPage = 0);
+    ui::SettingsDialogShell* openSettingsCenter(int initialPage = 0, bool show = true);
 
     [[nodiscard]] QImage capturePrimaryPreview();
     [[nodiscard]] contracts::SettingsData currentSettings() const;

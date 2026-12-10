@@ -10,6 +10,7 @@
 
 #include <QPointer>
 #include <QString>
+#include <QVariant>
 #include <QWidget>
 
 #include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
@@ -19,11 +20,10 @@
 #include "pixelpin/fakes/fake_settings_store.hpp"
 #include "pixelpin/fakes/fake_system_and_archive.hpp"
 #include "pixelpin/fakes/fake_translator_service.hpp"
-#include "ui/foundation/dwm_glass_helper.hpp"
+#include "release_update_progress_dialog.hpp"
 
 class QCheckBox;
 class QComboBox;
-class QFormLayout;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -35,38 +35,8 @@ class QVBoxLayout;
 
 namespace pixelpin::ui {
 
-class ReleaseUpdateProgressDialog final : public GlassDialog {
-    Q_OBJECT
-
-public:
-    explicit ReleaseUpdateProgressDialog(
-        const contracts::ReleaseInfo& releaseInfo,
-        contracts::IUpdateCoordinator* coordinator,
-        contracts::ISettingsStore* settingsStore = nullptr,
-        QWidget* parent = nullptr);
-
-    bool runDownloadAndStage(const QString& destinationFilePath);
-
-    [[nodiscard]] QProgressBar* progressBar() const noexcept { return progressBar_; }
-    [[nodiscard]] QLabel* statusLabel() const noexcept { return statusLabel_; }
-    [[nodiscard]] QLabel* sha256Badge() const noexcept { return sha256Badge_; }
-    [[nodiscard]] bool isSha256Verified() const noexcept { return shaVerified_; }
-    [[nodiscard]] bool isStagedForInstall() const noexcept { return staged_; }
-
-signals:
-    void updateStaged(const QString& packagePath);
-    void updateFailed(const QString& reason);
-
-private:
-    contracts::ReleaseInfo release_;
-    contracts::IUpdateCoordinator* coordinator_ = nullptr;
-    contracts::ISettingsStore* settingsStore_ = nullptr;
-    QProgressBar* progressBar_ = nullptr;
-    QLabel* statusLabel_ = nullptr;
-    QLabel* sha256Badge_ = nullptr;
-    bool shaVerified_ = false;
-    bool staged_ = false;
-};
+class SettingsCaption;
+class SettingsRows;
 
 class SettingsDialogShell final : public GlassDialog {
     Q_OBJECT
@@ -86,6 +56,7 @@ public:
     [[nodiscard]] const contracts::SettingsData& currentSettings() const noexcept { return data_; }
     void applyExternalSettings(const contracts::SettingsData& settings);
     void restoreAllDefaults();
+    void openDesktopOptions();
 
     void setCurrentPageIndex(int index);
     [[nodiscard]] int currentPageIndex() const noexcept;
@@ -119,25 +90,50 @@ signals:
     void checkUpdatesCompleted(const contracts::ReleaseInfo& info);
 
 private:
-    QVBoxLayout* addNavigationPage(const QString& navTitle);
-    QFormLayout* addSectionCard(QVBoxLayout* pageLayout, const QString& cardTitle);
+    void changeEvent(QEvent* event) override;
+    bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;
+    qreal glassCornerRadius() const noexcept override { return 0; }
+    QVBoxLayout* addNavigationPage(const QString& title);
+    SettingsRows* addSectionCard(QVBoxLayout* page, const QString& title);
+    void refreshAppearance();
+    void updateChangedLabels();
+    void snapshotFieldDefaults();
     void registerBoundWidget(const char* fieldKey, QWidget* widget, std::function<void()> syncToUi);
     void notifyFieldMutated();
+    void showStatus(const QString& text);
 
-    QCheckBox* bindBool(QFormLayout* form, const char* key, const QString& label, bool& field);
-    QSpinBox* bindInt(QFormLayout* form, const char* key, const QString& label, int& field, int minVal, int maxVal);
-    QLineEdit* bindInt64(QFormLayout* form, const char* key, const QString& label, int64_t& field);
-    QLineEdit* bindString(QFormLayout* form, const char* key, const QString& label, std::string& field, bool secret = false);
-    QComboBox* bindIntCombo(QFormLayout* form, const char* key, const QString& label, int& field, const IntChoiceList& choices);
-    QComboBox* bindStrCombo(QFormLayout* form, const char* key, const QString& label, std::string& field, const StrChoiceList& choices);
-    QPushButton* bindColor(QFormLayout* form, const char* key, const QString& label, std::string& field);
+    QCheckBox* bindBool(SettingsRows* form, const char* key, const QString& label, bool& field, const QString& rowLabel = {});
+    QSpinBox* bindInt(SettingsRows* form, const char* key, const QString& label, int& field, int minVal, int maxVal);
+    QLineEdit* bindString(SettingsRows* form, const char* key, const QString& label, std::string& field, bool secret = false);
+    QComboBox* bindIntCombo(SettingsRows* form, const char* key, const QString& label, int& field, const IntChoiceList& choices);
+    QComboBox* bindStrCombo(SettingsRows* form, const char* key, const QString& label, std::string& field, const StrChoiceList& choices);
+    QPushButton* bindColor(SettingsRows* form, const char* key, const QString& label, std::string& field);
 
-    void buildPageGeneralAndCapture();
-    void buildPagePinAndMark();
-    void buildPageToolbarAndShortcuts();
-    void buildPageOcrAndTranslate();
-    void buildPageLongshotAndRecord();
-    void buildPageSystemProxyUpdate();
+    void addHint(SettingsRows*, const QString& text);
+    void bindThemeFont(SettingsRows*);
+    void bindTrayIcon(SettingsRows*);
+    void bindColorMode(SettingsRows*, const char*, const QString&, std::string&, const char*, std::string&);
+    QPushButton* colorButton(const char* key, std::string& field);
+    void bindBoolCombo(SettingsRows*, const char*, const QString&, bool&, const IntChoiceList&);
+    void bindWideSpin(SettingsRows*, const char*, const QString&, int64_t&, int min, int max);
+    void bindHotkey(SettingsRows*, const char*, const QString&, std::string&, const std::string& defaults);
+    void bindOcrLanguage(SettingsRows*);
+    void bindProxy(SettingsRows*);
+    void addCaptureButtonsRow(SettingsRows*);
+    void addMarkButtonsRow(SettingsRows*);
+    void addMagnifierFormatsRow(SettingsRows*);
+    void bindFlags(SettingsRows*, const char*, const QString&, int&, const IntChoiceList&, bool compact = true);
+    void bindMouse(SettingsRows*, const char*, const QString&, int64_t&, const IntChoiceList&, bool);
+    void buildSystem();
+    void buildTranslation(QVBoxLayout* page);
+    void buildAppearance();
+    void buildCapture();
+    void buildAnnotations();
+    void buildPin();
+    void buildSaving();
+    void buildShortcuts();
+    void buildMouse();
+    void buildTransfer();
 
     contracts::SettingsData data_{};
     contracts::SettingsData defaults_{};
@@ -151,9 +147,11 @@ private:
     contracts::IUpdateCoordinator* updater_ = nullptr;
 
     std::unordered_map<std::string, QWidget*> fieldWidgets_;
+    std::unordered_map<std::string, QVariant> defaultFieldValues_;
     std::vector<std::function<void()>> syncUiCallbacks_;
     bool loadingUi_ = false;
 
+    SettingsCaption* clientCaption_ = nullptr;
     QListWidget* navigation_ = nullptr;
     QStackedWidget* pages_ = nullptr;
     QPushButton* restoreBtn_ = nullptr;
@@ -162,6 +160,7 @@ private:
     QPushButton* restartAdminBtn_ = nullptr;
     QPushButton* checkUpdateBtn_ = nullptr;
     QLabel* updateStatusLbl_ = nullptr;
+    QLabel* status_ = nullptr;
     QPointer<ReleaseUpdateProgressDialog> activeUpdateDlg_;
 };
 

@@ -1,6 +1,13 @@
 add_library(pixelpin_ui_settings STATIC
     settings_dialog_shell.hpp
     settings_dialog_shell.cpp
+    settings_frame.cpp
+    settings_desktop_options.cpp
+    settings_widgets.cpp
+    settings_selectors.cpp
+    settings_editors.cpp
+    settings_proxy.cpp
+    release_update_progress_dialog.hpp
     page_general_and_capture.cpp
     page_pin_and_mark.cpp
     page_toolbar_and_shortcuts.cpp
@@ -30,5 +37,6 @@ target_link_libraries(pixelpin_ui_settings PUBLIC
     pixelpin_fakes
     Qt6::Core
     Qt6::Gui
+    Qt6::Network
     Qt6::Widgets
 )

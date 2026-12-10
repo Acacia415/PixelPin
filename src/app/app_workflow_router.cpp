@@ -214,7 +214,7 @@ void AppController::restorePinFromHistory(const contracts::PinArchiveItem& item)
     pin->activateWindow();
 }
 
-ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage) {
+ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage, bool show) {
     if (!settingsDialog_) {
         settingsDialog_ = std::make_unique<ui::SettingsDialogShell>(
             currentSettings(),
@@ -237,8 +237,8 @@ ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage) {
     } else {
         settingsDialog_->applyExternalSettings(currentSettings());
     }
-    settingsDialog_->setCurrentPageIndex(initialPage);
-    if (interactiveUi_) {
+    if (show || !settingsDialog_->isVisible()) settingsDialog_->setCurrentPageIndex(initialPage);
+    if (interactiveUi_ && show) {
         settingsDialog_->show();
         settingsDialog_->raise();
         settingsDialog_->activateWindow();

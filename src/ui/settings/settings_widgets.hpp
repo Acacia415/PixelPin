@@ -1,0 +1,76 @@
+#pragma once
+
+#include <QCheckBox>
+#include <QComboBox>
+#include <QIcon>
+#include <QWidget>
+
+#include <functional>
+#include <utility>
+#include <vector>
+
+class QLabel;
+class QListWidget;
+class QVBoxLayout;
+class QToolButton;
+
+namespace pixelpin::ui {
+
+class SettingsRows final : public QWidget {
+public:
+    explicit SettingsRows(QWidget* parent = nullptr, bool inset = false);
+    void addRow(QWidget* field);
+    void addRow(const QString& label, QWidget* field);
+    static void setRowVisible(QWidget* field, bool visible);
+
+private:
+    void add(const QString& label, QWidget* field);
+    QVBoxLayout* layout_;
+};
+
+class SettingsCheckBox final : public QCheckBox {
+public:
+    explicit SettingsCheckBox(const QString& label, QWidget* parent = nullptr);
+    QSize sizeHint() const override;
+    QSize minimumSizeHint() const override { return sizeHint(); }
+protected:
+    void paintEvent(QPaintEvent*) override;
+};
+
+class SettingsFlagsCombo final : public QComboBox {
+public:
+    using Choices = std::vector<std::pair<QString, int>>;
+    SettingsFlagsCombo(const Choices& choices, int value, QWidget* parent = nullptr);
+    void setValue(int value);
+    [[nodiscard]] int value() const;
+    std::function<void(int)> valueChanged;
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
+    void hidePopup() override;
+    void wheelEvent(QWheelEvent* event) override;
+
+private:
+    void refreshText();
+    QListWidget* list_;
+    std::vector<std::pair<SettingsCheckBox*, int>> checks_;
+};
+
+class SettingsCaption final : public QWidget {
+public:
+    explicit SettingsCaption(QWidget* window);
+    void syncMaximizeButton();
+protected:
+    void mousePressEvent(QMouseEvent* event) override;
+    void mouseDoubleClickEvent(QMouseEvent* event) override;
+private:
+    void toggleMaximize();
+    QWidget* window_;
+    QToolButton* maximize_;
+};
+
+[[nodiscard]] QIcon settingsNavigationIcon(const QString& name, const QColor& accent, bool dark);
+[[nodiscard]] bool needsSettingsCaption() noexcept;
+
+}  // namespace pixelpin::ui
