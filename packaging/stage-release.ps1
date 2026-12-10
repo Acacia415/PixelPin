@@ -126,7 +126,7 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -A
         }
         $nsiScript = Join-Path $PSScriptRoot 'installer.nsi'
         $installerOut = Join-Path (Split-Path -Parent $OutDir) ("PixelPin-Setup-" + $AppVersion + "-x64.exe")
-        & $makensis "/DAPP_VERSION=$AppVersion" "/DDIST_SOURCE_DIR=$OutDir" "/DOUTPUT_INSTALLER=$installerOut" $nsiScript
+        & $makensis /INPUTCHARSET UTF8 "/DAPP_VERSION=$AppVersion" "/DDIST_SOURCE_DIR=$OutDir" "/DOUTPUT_INSTALLER=$installerOut" $nsiScript
         if ($LASTEXITCODE -ne 0) {
             throw "NSIS compilation failed with exit code $LASTEXITCODE"
         }

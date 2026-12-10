@@ -3,28 +3,96 @@
 
 Var UpdateBackup
 Var UpdatePrepared
+Var UpdateExpectedHash
+Var UpdatePackagePath
+Var UpdateHashResult
 
 Function VerifyStagedSha256
-  ; Optional pre-install integrity check when /EXPECTED_SHA256=<64-hex> and /PACKAGE_PATH=<file> are supplied
+  ; The two arguments form one optional pre-install integrity check.
+  StrCpy $UpdateExpectedHash ""
+  StrCpy $UpdatePackagePath ""
   ClearErrors
-  ${GetOptions} $R0 "/EXPECTED_SHA256=" $R8
-  ${If} ${Errors}
-  ${OrIf} $R8 == ""
+  ${GetOptions} $R0 "/EXPECTED_SHA256=" $UpdateExpectedHash
+  ClearErrors
+  ${GetOptions} $R0 "/PACKAGE_PATH=" $UpdatePackagePath
+  ${If} $UpdateExpectedHash == ""
+  ${AndIf} $UpdatePackagePath == ""
     Return
   ${EndIf}
-  ClearErrors
-  ${GetOptions} $R0 "/PACKAGE_PATH=" $R9
-  ${If} ${Errors}
-  ${OrIf} $R9 == ""
-    Return
-  ${EndIf}
-  nsExec::ExecToStack 'powershell.exe -NoProfile -NonInteractive -Command "$$h = (Get-FileHash -LiteralPath ''$R9'' -Algorithm SHA256).Hash.ToLowerInvariant(); if ($$h -eq ''$R8''.ToLowerInvariant()) { exit 0 } else { exit 5 }"'
-  Pop $0
-  Pop $1
-  ${If} $0 != 0
+  ${If} $UpdateExpectedHash == ""
+  ${OrIf} $UpdatePackagePath == ""
     SetErrorLevel 5
     Abort
   ${EndIf}
+
+  ; Pass the path and digest as data. Quoting them inside PowerShell source breaks paths with apostrophes.
+  Push $UpdateExpectedHash
+  System::Call 'kernel32::SetEnvironmentVariableW(w "PIXELPIN_NSIS_EXPECTED_SHA256", w s) i .r0'
+  Push $UpdatePackagePath
+  System::Call 'kernel32::SetEnvironmentVariableW(w "PIXELPIN_NSIS_PACKAGE_PATH", w s) i .r1'
+  ${If} $0 == 0
+  ${OrIf} $1 == 0
+    SetErrorLevel 5
+    Abort
+  ${EndIf}
+  ; Use the framework directly so hash verification does not rely on PowerShell module discovery.
+  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "try { $$file = [IO.File]::OpenRead($$env:PIXELPIN_NSIS_PACKAGE_PATH); try { $$sha = [Security.Cryptography.SHA256]::Create(); try { $$actual = [BitConverter]::ToString($$sha.ComputeHash($$file)).Replace([string][char]45,[string]::Empty) } finally { $$sha.Dispose() } } finally { $$file.Dispose() }; if ($$actual -ieq $$env:PIXELPIN_NSIS_EXPECTED_SHA256) { exit 0 } } catch {}; exit 5"'
+  Pop $UpdateHashResult
+  Pop $1
+  System::Call 'kernel32::SetEnvironmentVariableW(w "PIXELPIN_NSIS_EXPECTED_SHA256", p 0)'
+  System::Call 'kernel32::SetEnvironmentVariableW(w "PIXELPIN_NSIS_PACKAGE_PATH", p 0)'
+  ${If} $UpdateHashResult != 0
+    SetErrorLevel 5
+    Abort
+  ${EndIf}
+FunctionEnd
+
+!macro MoveUpdateDirectory source destination name failure
+  IfFileExists "${source}\${name}\*.*" 0 +4
+  ClearErrors
+  Rename "${source}\${name}" "${destination}\${name}"
+  IfErrors ${failure}
+!macroend
+
+!macro MoveUpdateRuntime source destination failure
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "platforms" ${failure}
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "imageformats" ${failure}
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "iconengines" ${failure}
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "styles" ${failure}
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "printsupport" ${failure}
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "sqldrivers" ${failure}
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "tls" ${failure}
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "models" ${failure}
+
+  IfFileExists "${source}\*.dll" 0 move_runtime_done
+  ClearErrors
+  FindFirst $0 $1 "${source}\*.dll"
+  IfErrors ${failure}
+  move_runtime_loop:
+    ClearErrors
+    Rename "${source}\$1" "${destination}\$1"
+    IfErrors move_runtime_failed
+    FindNext $0 $1
+    IfErrors move_runtime_close
+    Goto move_runtime_loop
+  move_runtime_failed:
+    FindClose $0
+    Goto ${failure}
+  move_runtime_close:
+    FindClose $0
+  move_runtime_done:
+    ; FindNext sets the error flag at normal end-of-enumeration.
+    ClearErrors
+!macroend
+
+Function RestoreUpdateBackup
+  !insertmacro MoveUpdateRuntime "$UpdateBackup\runtime_snapshot" "$INSTDIR" restore_backup_failed
+  ClearErrors
+  Rename "$UpdateBackup\${APP_EXE}" "$INSTDIR\${APP_EXE}"
+  Return
+
+  restore_backup_failed:
+    SetErrors
 FunctionEnd
 
 Function PrepareAppUpdate
@@ -36,46 +104,37 @@ Function PrepareAppUpdate
     Abort
   ${EndIf}
 
+  ClearErrors
   CreateDirectory "$UpdateBackup\runtime_snapshot"
+  IfErrors update_backup_error
   ClearErrors
   Rename "$INSTDIR\${APP_EXE}" "$UpdateBackup\${APP_EXE}"
   IfErrors update_backup_error
 
-  ; Move native Qt6 / LLVM-MinGW runtime DLLs and plugin subdirectories into backup
-  IfFileExists "$INSTDIR\platforms\*.*" 0 +2
-    Rename "$INSTDIR\platforms" "$UpdateBackup\runtime_snapshot\platforms"
-  IfFileExists "$INSTDIR\imageformats\*.*" 0 +2
-    Rename "$INSTDIR\imageformats" "$UpdateBackup\runtime_snapshot\imageformats"
-  IfFileExists "$INSTDIR\iconengines\*.*" 0 +2
-    Rename "$INSTDIR\iconengines" "$UpdateBackup\runtime_snapshot\iconengines"
-  IfFileExists "$INSTDIR\styles\*.*" 0 +2
-    Rename "$INSTDIR\styles" "$UpdateBackup\runtime_snapshot\styles"
-  IfFileExists "$INSTDIR\printsupport\*.*" 0 +2
-    Rename "$INSTDIR\printsupport" "$UpdateBackup\runtime_snapshot\printsupport"
-  IfFileExists "$INSTDIR\sqldrivers\*.*" 0 +2
-    Rename "$INSTDIR\sqldrivers" "$UpdateBackup\runtime_snapshot\sqldrivers"
-  IfFileExists "$INSTDIR\tls\*.*" 0 +2
-    Rename "$INSTDIR\tls" "$UpdateBackup\runtime_snapshot\tls"
-  IfFileExists "$INSTDIR\models\*.*" 0 +2
-    Rename "$INSTDIR\models" "$UpdateBackup\runtime_snapshot\models"
-
-  FindFirst $0 $1 "$INSTDIR\*.dll"
-  move_dll_loop:
-    StrCmp $1 "" move_dll_done
-    Rename "$INSTDIR\$1" "$UpdateBackup\runtime_snapshot\$1"
-    FindNext $0 $1
-    Goto move_dll_loop
-  move_dll_done:
-  FindClose $0
-
+  !insertmacro MoveUpdateRuntime "$INSTDIR" "$UpdateBackup\runtime_snapshot" update_backup_interrupted
   StrCpy $UpdatePrepared 1
   Return
 
+  update_backup_interrupted:
+    ; Payload extraction has not begun. Put back only files already moved.
+    Call RestoreUpdateBackup
+    IfErrors update_backup_recovery_error
   update_backup_error:
-    RMDir /r "$UpdateBackup"
+    RMDir "$UpdateBackup\runtime_snapshot"
+    RMDir "$UpdateBackup"
     SetErrorLevel 2
     Abort
+  update_backup_recovery_error:
+    SetErrorLevel 4
+    Abort
 FunctionEnd
+
+!macro RemoveUpdatedDirectory name
+  IfFileExists "$INSTDIR\${name}\*.*" 0 +4
+  ClearErrors
+  RMDir /r "$INSTDIR\${name}"
+  IfErrors update_restore_error
+!macroend
 
 Function RestoreAppUpdate
   ${If} $UpdatePrepared != 1
@@ -83,55 +142,36 @@ Function RestoreAppUpdate
   ${EndIf}
   StrCpy $UpdatePrepared 0
 
-  ; Retire newly unpacked executable & runtime DLLs without touching user data/ or portable.flag
+  ; Retire newly unpacked executable & runtime DLLs without touching user data/ or portable.flag.
   SetOutPath "$INSTDIR"
-  Delete "$INSTDIR\${APP_EXE}"
-  Delete "$INSTDIR\*.dll"
-  RMDir /r "$INSTDIR\platforms"
-  RMDir /r "$INSTDIR\imageformats"
-  RMDir /r "$INSTDIR\iconengines"
-  RMDir /r "$INSTDIR\styles"
-  RMDir /r "$INSTDIR\printsupport"
-  RMDir /r "$INSTDIR\sqldrivers"
-  RMDir /r "$INSTDIR\tls"
-  RMDir /r "$INSTDIR\models"
-
+  IfFileExists "$INSTDIR\${APP_EXE}" 0 +4
   ClearErrors
-  IfFileExists "$UpdateBackup\runtime_snapshot\platforms\*.*" 0 +2
-    Rename "$UpdateBackup\runtime_snapshot\platforms" "$INSTDIR\platforms"
-  IfFileExists "$UpdateBackup\runtime_snapshot\imageformats\*.*" 0 +2
-    Rename "$UpdateBackup\runtime_snapshot\imageformats" "$INSTDIR\imageformats"
-  IfFileExists "$UpdateBackup\runtime_snapshot\iconengines\*.*" 0 +2
-    Rename "$UpdateBackup\runtime_snapshot\iconengines" "$INSTDIR\iconengines"
-  IfFileExists "$UpdateBackup\runtime_snapshot\styles\*.*" 0 +2
-    Rename "$UpdateBackup\runtime_snapshot\styles" "$INSTDIR\styles"
-  IfFileExists "$UpdateBackup\runtime_snapshot\printsupport\*.*" 0 +2
-    Rename "$UpdateBackup\runtime_snapshot\printsupport" "$INSTDIR\printsupport"
-  IfFileExists "$UpdateBackup\runtime_snapshot\sqldrivers\*.*" 0 +2
-    Rename "$UpdateBackup\runtime_snapshot\sqldrivers" "$INSTDIR\sqldrivers"
-  IfFileExists "$UpdateBackup\runtime_snapshot\tls\*.*" 0 +2
-    Rename "$UpdateBackup\runtime_snapshot\tls" "$INSTDIR\tls"
-  IfFileExists "$UpdateBackup\runtime_snapshot\models\*.*" 0 +2
-    Rename "$UpdateBackup\runtime_snapshot\models" "$INSTDIR\models"
-
-  FindFirst $0 $1 "$UpdateBackup\runtime_snapshot\*.dll"
-  restore_dll_loop:
-    StrCmp $1 "" restore_dll_done
-    Rename "$UpdateBackup\runtime_snapshot\$1" "$INSTDIR\$1"
-    FindNext $0 $1
-    Goto restore_dll_loop
-  restore_dll_done:
-  FindClose $0
-
-  Rename "$UpdateBackup\${APP_EXE}" "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\${APP_EXE}"
   IfErrors update_restore_error
+  IfFileExists "$INSTDIR\*.dll" 0 +4
+  ClearErrors
+  Delete "$INSTDIR\*.dll"
+  IfErrors update_restore_error
+  !insertmacro RemoveUpdatedDirectory "platforms"
+  !insertmacro RemoveUpdatedDirectory "imageformats"
+  !insertmacro RemoveUpdatedDirectory "iconengines"
+  !insertmacro RemoveUpdatedDirectory "styles"
+  !insertmacro RemoveUpdatedDirectory "printsupport"
+  !insertmacro RemoveUpdatedDirectory "sqldrivers"
+  !insertmacro RemoveUpdatedDirectory "tls"
+  !insertmacro RemoveUpdatedDirectory "models"
 
+  Call RestoreUpdateBackup
+  IfErrors update_restore_error
+  ClearErrors
   RMDir /r "$UpdateBackup"
+  IfErrors update_restore_error
+  ClearErrors
   FileOpen $0 "$INSTDIR\.pixelpin-update-failed" w
-  ${IfNot} ${Errors}
-    FileWrite $0 "${APP_VERSION}"
-    FileClose $0
-  ${EndIf}
+  IfErrors update_restore_error
+  FileWrite $0 "${APP_VERSION}"
+  FileClose $0
+  IfErrors update_restore_error
   ${If} $PortableTestMode == "0"
     Exec '"$INSTDIR\${APP_EXE}" --tray'
   ${EndIf}

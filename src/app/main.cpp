@@ -17,9 +17,10 @@ int main(int argc, char* argv[]) {
     QApplication::setQuitOnLastWindowClosed(false);
 
     const QStringList args = QCoreApplication::arguments();
+    const bool healthLaunch = args.contains(QStringLiteral("--update-health"));
     auto services = pixelpin::app::ServiceRegistry::createDefault();
 
-    if (services.updater) {
+    if (!healthLaunch && services.updater) {
         services.updater->rollbackPendingTransactionIfBroken();
     }
 
@@ -62,13 +63,19 @@ int main(int argc, char* argv[]) {
 
     pixelpin::app::SingleInstanceIpc ipc(QStringLiteral("PixelPinNative_DefaultInstance"));
     if (!ipc.acquirePrimary()) {
+        if (healthLaunch) return 4;
         (void)ipc.sendArgumentsToPrimary(args.mid(1));
         return 0;
     }
 
     pixelpin::app::AppController controller(std::move(services));
     app.setWindowIcon(controller.appIcon());
-    controller.initializeTray(true);
+    const bool trayReady = controller.initializeTray(true);
+    if (healthLaunch) {
+        const auto& registry = controller.services();
+        if (!trayReady || !registry.allInitialized() || registry.anyFakeBound() ||
+            !registry.updater->rollbackPendingTransactionIfBroken()) return 4;
+    }
     controller.handleCliArguments(args.mid(1));
 
     QObject::connect(&ipc, &pixelpin::app::SingleInstanceIpc::secondaryArgumentsReceived,
