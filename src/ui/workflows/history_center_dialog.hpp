@@ -1,0 +1,92 @@
+#pragma once
+
+#include <memory>
+#include <unordered_map>
+#include <vector>
+
+#include <QString>
+
+#include "pixelpin/contracts/geometry.hpp"
+#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
+#include "pixelpin/fakes/fake_system_and_archive.hpp"
+#include "ui/foundation/dwm_glass_helper.hpp"
+
+class QComboBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QMenu;
+class QPushButton;
+
+namespace pixelpin::ui {
+
+class HistoryCenterDialog final : public GlassDialog {
+    Q_OBJECT
+
+public:
+    static constexpr int kPageSize = 24;
+
+    explicit HistoryCenterDialog(
+        contracts::IPinArchiveStore* archiveStore = nullptr,
+        const QString& glassEffect = QStringLiteral("liquid"),
+        QWidget* parent = nullptr);
+
+    void setArchiveStore(contracts::IPinArchiveStore* archiveStore);
+    [[nodiscard]] contracts::IPinArchiveStore& archiveStore() noexcept { return *store_; }
+    [[nodiscard]] const contracts::IPinArchiveStore& archiveStore() const noexcept { return *store_; }
+
+    void refresh();
+    bool createPinGroup(const QString& groupId, const QString& displayName);
+    bool activatePinGroup(const QString& groupId);
+    bool deletePinGroup(const QString& groupId);
+    [[nodiscard]] QString activeGroupId() const;
+
+    bool restoreSelectedItem();
+    bool deleteSelectedItem();
+    void stepPage(int delta);
+
+    [[nodiscard]] QComboBox* kindCombo() const noexcept { return kindCombo_; }
+    [[nodiscard]] QComboBox* groupCombo() const noexcept { return groupCombo_; }
+    [[nodiscard]] QLineEdit* searchEdit() const noexcept { return searchEdit_; }
+    [[nodiscard]] QListWidget* gridWidget() const noexcept { return grid_; }
+    [[nodiscard]] QLabel* statusLabel() const noexcept { return statusLabel_; }
+    [[nodiscard]] QPushButton* restoreButton() const noexcept { return restoreButton_; }
+    [[nodiscard]] QPushButton* removeButton() const noexcept { return removeButton_; }
+    [[nodiscard]] QPushButton* previousButton() const noexcept { return prevButton_; }
+    [[nodiscard]] QPushButton* nextButton() const noexcept { return nextButton_; }
+    [[nodiscard]] QPushButton* groupManageButton() const noexcept { return manageButton_; }
+
+signals:
+    void pinRestoreRequested(const contracts::PinArchiveItem& item);
+    void captureAreaRestoreRequested(const contracts::PixelRect& area);
+    void activeGroupChanged(const QString& groupId);
+
+protected:
+    void showEvent(QShowEvent* event) override;
+
+private:
+    void populateGrid();
+    void rebuildGroupMenu();
+    void updateSelectionButtons();
+
+    std::unique_ptr<fakes::FakePinArchiveStore> fallbackStore_;
+    contracts::IPinArchiveStore* store_ = nullptr;
+    int page_ = 0;
+
+    std::unordered_map<std::string, contracts::PinArchiveItem> pagePins_;
+    std::vector<contracts::PixelRect> pageAreas_;
+
+    QComboBox* kindCombo_ = nullptr;
+    QComboBox* groupCombo_ = nullptr;
+    QLineEdit* searchEdit_ = nullptr;
+    QPushButton* manageButton_ = nullptr;
+    QMenu* groupMenu_ = nullptr;
+    QListWidget* grid_ = nullptr;
+    QLabel* statusLabel_ = nullptr;
+    QPushButton* prevButton_ = nullptr;
+    QPushButton* nextButton_ = nullptr;
+    QPushButton* removeButton_ = nullptr;
+    QPushButton* restoreButton_ = nullptr;
+};
+
+}  // namespace pixelpin::ui

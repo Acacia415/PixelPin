@@ -1,0 +1,38 @@
+add_library(pixelpin_ui_pin STATIC
+    pin_viewport_transform.hpp
+    pin_viewport_transform.cpp
+    pin_ocr_text_layer.hpp
+    pin_ocr_text_layer.cpp
+    pin_thumbnail_collapse.hpp
+    pin_thumbnail_collapse.cpp
+    pin_markup_bridge.hpp
+    pin_markup_bridge.cpp
+    pin_live_window_mirror.hpp
+    pin_live_window_mirror.cpp
+    pin_window.hpp
+    pin_window.cpp
+    pin_context_menu.cpp
+    pin_input_router.cpp
+)
+
+set_target_properties(pixelpin_ui_pin PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+    AUTOUIC ON
+)
+
+target_include_directories(pixelpin_ui_pin PUBLIC
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_link_libraries(pixelpin_ui_pin PUBLIC
+    pixelpin_ui_overlay
+    pixelpin_ui_toolbar
+    pixelpin_ui_foundation
+    pixelpin_contracts
+    pixelpin_fakes
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+)
