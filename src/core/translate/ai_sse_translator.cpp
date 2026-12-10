@@ -173,9 +173,8 @@ QJsonArray chatMessages(const TranslateRequest& request, const QString& sourceLa
     return {QJsonObject{{"role", "user"}, {"content", QJsonArray{QJsonObject{{"type", "text"}, {"text", prompt}}, picture}}}};
 }
 
-Rows translateChat(HttpClient& client, ChatConfig& config, const QJsonArray& messages, bool freeVision,
-                   std::span<const OcrParagraph> sources, std::chrono::milliseconds timeout, std::stop_token stop,
-                   int& httpStatus, const RowUpdate& onRow) {
+QString completeChat(HttpClient& client, ChatConfig& config, const QJsonArray& messages, bool freeVision,
+                     std::chrono::milliseconds timeout, std::stop_token stop, int& httpStatus, const RowUpdate& onRow) {
     for (;;) {
         checkStop(stop);
         auto payload = config.options;
@@ -204,8 +203,15 @@ Rows translateChat(HttpClient& client, ChatConfig& config, const QJsonArray& mes
                             prefix.startsWith("data:") || prefix.startsWith(':') ?
                             streamed.finish() : nonStreamingContent(received.body);
         checkStop(stop);
-        return parseChatRows(result, freeVision, sources.size());
+        return result;
     }
+}
+
+Rows translateChat(HttpClient& client, ChatConfig& config, const QJsonArray& messages, bool freeVision,
+                   std::span<const OcrParagraph> sources, std::chrono::milliseconds timeout, std::stop_token stop,
+                   int& httpStatus, const RowUpdate& onRow) {
+    return parseChatRows(completeChat(client, config, messages, freeVision, timeout, stop, httpStatus, onRow),
+                         freeVision, sources.size());
 }
 
 }  // namespace pixelpin::core::translation

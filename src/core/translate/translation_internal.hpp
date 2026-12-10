@@ -73,6 +73,9 @@ using Rows = std::vector<TextRow>;
 using RowUpdate = std::function<void(std::size_t, const TextRow&)>;
 
 ChatConfig chatConfig(const TranslateRequest& request);
+QString completeChat(HttpClient& client, ChatConfig& config, const QJsonArray& messages, bool freeVision,
+                     std::chrono::milliseconds timeout, std::stop_token stop, int& httpStatus,
+                     const RowUpdate& onRow = {});
 Rows translateChat(HttpClient& client, ChatConfig& config, const QJsonArray& messages, bool freeVision,
                    std::span<const OcrParagraph> sources, std::chrono::milliseconds timeout, std::stop_token stop,
                    int& httpStatus, const RowUpdate& onRow);
@@ -87,7 +90,7 @@ struct PictureUpload {
 };
 
 PictureUpload preparePicture(const ImageBuffer& image, TranslateProviderKind provider, bool vision,
-                             std::stop_token stop);
+                             std::stop_token stop, int visionLongEdge = 960, int visionQuality = 75);
 Post pictureRequest(const TranslateRequest& request, const PictureUpload& upload, const QString& target,
                     QByteArray salt, QByteArray timestamp);
 TranslationOutcome parsePicture(const Response& response, TranslateProviderKind provider, const PictureUpload& upload,

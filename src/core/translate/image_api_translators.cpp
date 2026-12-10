@@ -104,18 +104,18 @@ std::string cloudError(const QString& code, bool baidu) {
 }  // namespace
 
 PictureUpload preparePicture(const ImageBuffer& image, TranslateProviderKind provider, bool vision,
-                             std::stop_token stop) {
+                             std::stop_token stop, int visionLongEdge, int visionQuality) {
     if (image.empty()) throw ServiceError("Translation requires a screenshot");
     const bool baidu = !vision && provider == TranslateProviderKind::BaiduImage;
     const QSize original(image.width(), image.height());
     const QImage rgba(image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
     const auto longest = std::max(original.width(), original.height());
-    const auto factor = std::min(1.0, double(vision ? 960 : 4096) / longest);
+    const auto factor = std::min(1.0, double(vision ? visionLongEdge : 4096) / longest);
     QSize size(std::max(1, static_cast<int>(original.width() * factor)),
                std::max(1, static_cast<int>(original.height() * factor)));
     for (;;) {
         checkStop(stop);
-        auto encoded = jpeg(scaledPicture(rgba, size, baidu), vision ? 75 : 80);
+        auto encoded = jpeg(scaledPicture(rgba, size, baidu), vision ? visionQuality : 80);
         if (vision || encoded.size() <= 3000000) return {std::move(encoded), original, size};
         if (size.width() == 1 && size.height() == 1) throw ServiceError("Translation image exceeds the upload limit");
         size = QSize(std::max(1, size.width() * 3 / 4), std::max(1, size.height() * 3 / 4));
