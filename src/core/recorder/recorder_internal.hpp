@@ -1,0 +1,51 @@
+#pragma once
+
+#include <functional>
+#include <memory>
+#include <span>
+
+#include <QString>
+
+#include "pixelpin/contracts/i_screen_recorder.hpp"
+#include "pixelpin/contracts/image_buffer.hpp"
+
+namespace pixelpin::core::recorder {
+
+using namespace contracts;
+using Tick = int64_t;
+constexpr Tick ticksPerSecond = 10'000'000;
+constexpr int audioRate = 48'000;
+constexpr int audioChannels = 2;
+
+inline Tick audioTicks(int64_t frames) {
+    return frames * ticksPerSecond / audioRate;
+}
+
+inline int64_t audioFrames(Tick ticks) {
+    return ticks * audioRate / ticksPerSecond;
+}
+
+QString qtPath(const std::filesystem::path& path);
+Tick clockTicks();
+
+class Encoder {
+public:
+    virtual ~Encoder() = default;
+    virtual void video(const ImageBuffer& frame, Tick start, Tick duration) = 0;
+    virtual void audio(std::span<const int16_t>, int64_t) {}
+    virtual void finish() = 0;
+    virtual uint64_t bytes() const = 0;
+};
+
+std::unique_ptr<Encoder> mp4Encoder(const RecordConfig& config, bool withAudio);
+std::unique_ptr<Encoder> animatedEncoder(const RecordConfig& config);
+
+struct OverlaySettings {
+    bool simplifyMouse = false;
+    int maxContinuedChars = 15;
+};
+
+using CaptureFrame = std::function<ImageBuffer(const PixelRect&)>;
+std::unique_ptr<IScreenRecorder> makeRecorder(CaptureFrame capture);
+
+}  // namespace pixelpin::core::recorder
