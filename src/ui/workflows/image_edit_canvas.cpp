@@ -11,69 +11,6 @@
 
 namespace pixelpin::ui {
 
-QImage applyImageStripDelete(
-    const QImage& source,
-    const QRectF& selectionInImage,
-    StripDeleteMode mode) {
-    if (source.isNull()) return source;
-    const QImage rgba = source.convertToFormat(QImage::Format_RGBA8888);
-
-    if (mode == StripDeleteMode::Horizontal) {
-        const int y0 = std::clamp(static_cast<int>(std::floor(selectionInImage.top())), 0, rgba.height());
-        const int y1 = std::clamp(static_cast<int>(std::ceil(selectionInImage.bottom())), 0, rgba.height());
-        const int cutH = y1 - y0;
-        if (cutH <= 0 || cutH >= rgba.height()) return rgba;
-
-        QImage out(rgba.width(), rgba.height() - cutH, QImage::Format_RGBA8888);
-        QPainter p(&out);
-        if (y0 > 0) p.drawImage(0, 0, rgba, 0, 0, rgba.width(), y0);
-        if (y1 < rgba.height()) p.drawImage(0, y0, rgba, 0, y1, rgba.width(), rgba.height() - y1);
-        return out;
-    }
-
-    const int x0 = std::clamp(static_cast<int>(std::floor(selectionInImage.left())), 0, rgba.width());
-    const int x1 = std::clamp(static_cast<int>(std::ceil(selectionInImage.right())), 0, rgba.width());
-    const int cutW = x1 - x0;
-    if (cutW <= 0 || cutW >= rgba.width()) return rgba;
-
-    QImage out(rgba.width() - cutW, rgba.height(), QImage::Format_RGBA8888);
-    QPainter p(&out);
-    if (x0 > 0) p.drawImage(0, 0, rgba, 0, 0, x0, rgba.height());
-    if (x1 < rgba.width()) p.drawImage(x0, 0, rgba, x1, 0, rgba.width() - x1, rgba.height());
-    return out;
-}
-
-QImage applyImageResize(
-    const QImage& source,
-    int targetWidth,
-    int targetHeight,
-    bool smooth) {
-    if (source.isNull()) return source;
-    const int w = std::clamp(targetWidth, 1, 16384);
-    const int h = std::clamp(targetHeight, 1, 16384);
-    return source.scaled(w, h, Qt::IgnoreAspectRatio,
-                         smooth ? Qt::SmoothTransformation : Qt::FastTransformation)
-        .convertToFormat(QImage::Format_RGBA8888);
-}
-
-QImage applyImagePadding(
-    const QImage& source,
-    const QMargins& margins,
-    const QColor& fillColor) {
-    if (source.isNull()) return source;
-    const int left = std::max(0, margins.left());
-    const int top = std::max(0, margins.top());
-    const int right = std::max(0, margins.right());
-    const int bottom = std::max(0, margins.bottom());
-    if (left == 0 && top == 0 && right == 0 && bottom == 0) return source;
-
-    QImage out(source.width() + left + right, source.height() + top + bottom, QImage::Format_RGBA8888);
-    out.fill(fillColor.isValid() ? fillColor : Qt::white);
-    QPainter p(&out);
-    p.drawImage(left, top, source);
-    return out;
-}
-
 StripEditCanvas::StripEditCanvas(const QImage& image, QWidget* parent)
     : QWidget(parent),
       image_(image.isNull() ? QImage(160, 120, QImage::Format_RGBA8888) : image.convertToFormat(QImage::Format_RGBA8888)) {
@@ -120,26 +57,22 @@ void StripEditCanvas::setStripMode(StripDeleteMode mode) {
 }
 
 void StripEditCanvas::setSelectionBand(int startCoord, int endCoord) {
-    if (image_.isNull()) return;
-    const int lo = std::min(startCoord, endCoord);
-    const int hi = std::max(startCoord, endCoord);
-    if (mode_ == StripDeleteMode::Horizontal) {
-        const int y0 = std::clamp(lo, 0, image_.height());
-        const int y1 = std::clamp(hi, 0, image_.height());
-        if (y1 - y0 >= 2 && y1 - y0 < image_.height()) {
-            selectionImgRect_ = QRectF(0.0, y0, image_.width(), y1 - y0);
-        } else {
-            selectionImgRect_.reset();
-        }
-    } else {
-        const int x0 = std::clamp(lo, 0, image_.width());
-        const int x1 = std::clamp(hi, 0, image_.width());
-        if (x1 - x0 >= 2 && x1 - x0 < image_.width()) {
-            selectionImgRect_ = QRectF(x0, 0.0, x1 - x0, image_.height());
-        } else {
-            selectionImgRect_.reset();
-        }
+    setSelectionRange(startCoord, endCoord);
+}
+
+void StripEditCanvas::setSelectionRange(double start, double end) {
+    const QSizeF logical = logicalImageSize();
+    const bool horizontal = mode_ == StripDeleteMode::Horizontal;
+    const double extent = horizontal ? logical.height() : logical.width();
+    const double first = std::clamp(std::min(start, end), 0.0, extent);
+    const double last = std::clamp(std::max(start, end), 0.0, extent);
+    const double length = last - first;
+    if (length < 2.0 || length >= extent - 1.0) {
+        clearSelection();
+        return;
     }
+    selectionImgRect_ = horizontal ? QRectF(0, first, logical.width(), length)
+                                   : QRectF(first, 0, length, logical.height());
     repositionCropButton();
     update();
     emit selectionChanged();
@@ -160,9 +93,14 @@ bool StripEditCanvas::triggerStripCrop() {
     return true;
 }
 
+QSizeF StripEditCanvas::logicalImageSize() const noexcept {
+    return QSizeF(image_.size()) / std::max(1.0, image_.devicePixelRatio());
+}
+
 QRectF StripEditCanvas::imageTargetRect() const noexcept {
-    const double dw = image_.width() * zoom_;
-    const double dh = image_.height() * zoom_;
+    const QSizeF logical = logicalImageSize() * zoom_;
+    const double dw = logical.width();
+    const double dh = logical.height();
     const double ox = std::max(16.0, (width() - dw) * 0.5);
     const double oy = std::max(16.0, (height() - dh) * 0.5);
     return QRectF(ox, oy, dw, dh);
@@ -171,15 +109,17 @@ QRectF StripEditCanvas::imageTargetRect() const noexcept {
 QPointF StripEditCanvas::mapWidgetToImage(const QPointF& localPos) const noexcept {
     const QRectF dst = imageTargetRect();
     if (dst.isEmpty()) return {};
-    const double ix = std::clamp((localPos.x() - dst.left()) / zoom_, 0.0, static_cast<double>(image_.width()));
-    const double iy = std::clamp((localPos.y() - dst.top()) / zoom_, 0.0, static_cast<double>(image_.height()));
+    const QSizeF logical = logicalImageSize();
+    const double ix = std::clamp((localPos.x() - dst.left()) / zoom_, 0.0, logical.width());
+    const double iy = std::clamp((localPos.y() - dst.top()) / zoom_, 0.0, logical.height());
     return QPointF(ix, iy);
 }
 
 void StripEditCanvas::syncCanvasDimensions() {
     constexpr int kPad = 32;
-    const int w = std::max(240, static_cast<int>(std::lround(image_.width() * zoom_)) + kPad * 2);
-    const int h = std::max(180, static_cast<int>(std::lround(image_.height() * zoom_)) + kPad * 2);
+    const QSizeF logical = logicalImageSize() * zoom_;
+    const int w = std::max(200, qRound(logical.width()) + kPad * 2);
+    const int h = std::max(160, qRound(logical.height()) + kPad * 2);
     setMinimumSize(w, h);
     resize(w, h);
     repositionCropButton();
@@ -198,11 +138,14 @@ void StripEditCanvas::repositionCropButton() {
         dst.top() + selectionImgRect_->top() * zoom_,
         selectionImgRect_->width() * zoom_,
         selectionImgRect_->height() * zoom_);
-    const int bx = std::clamp(static_cast<int>(std::lround(bandWidget.center().x() - cropButton_->width() * 0.5)),
-                              4, std::max(4, width() - cropButton_->width() - 4));
-    const int by = std::clamp(static_cast<int>(std::lround(bandWidget.center().y() - cropButton_->height() * 0.5)),
-                              4, std::max(4, height() - cropButton_->height() - 4));
-    cropButton_->move(bx, by);
+    const int bw = cropButton_->width();
+    const int bh = cropButton_->height();
+    const bool horizontal = mode_ == StripDeleteMode::Horizontal;
+    const int bx = horizontal ? std::min(width() - bw - 8, static_cast<int>(bandWidget.right()) - bw - 8)
+                              : static_cast<int>(bandWidget.center().x() - bw * 0.5);
+    const int by = horizontal ? static_cast<int>(bandWidget.center().y() - bh * 0.5)
+                              : std::min(height() - bh - 8, static_cast<int>(bandWidget.bottom()) - bh - 8);
+    cropButton_->move(std::max(8, bx), std::max(8, by));
     cropButton_->show();
     cropButton_->raise();
 }
@@ -236,7 +179,7 @@ void StripEditCanvas::mousePressEvent(QMouseEvent* event) {
         cropButton_->hide();
         update();
         event->accept();
-    } else if (event->button() == Qt::RightButton) {
+    } else if (event->button() == Qt::RightButton && selectionImgRect_) {
         clearSelection();
         event->accept();
     }
@@ -245,27 +188,31 @@ void StripEditCanvas::mousePressEvent(QMouseEvent* event) {
 void StripEditCanvas::mouseMoveEvent(QMouseEvent* event) {
     if (!dragging_) return;
     const QPointF cur = mapWidgetToImage(event->position());
-    if (mode_ == StripDeleteMode::Horizontal) {
-        setSelectionBand(static_cast<int>(std::lround(dragStartImg_.y())),
-                         static_cast<int>(std::lround(cur.y())));
-    } else {
-        setSelectionBand(static_cast<int>(std::lround(dragStartImg_.x())),
-                         static_cast<int>(std::lround(cur.x())));
-    }
+    const QSizeF logical = logicalImageSize();
+    if (mode_ == StripDeleteMode::Horizontal)
+        selectionImgRect_ = QRectF(0, std::min(dragStartImg_.y(), cur.y()), logical.width(),
+                                   std::max(1.0, std::abs(cur.y() - dragStartImg_.y())));
+    else
+        selectionImgRect_ = QRectF(std::min(dragStartImg_.x(), cur.x()), 0,
+                                   std::max(1.0, std::abs(cur.x() - dragStartImg_.x())), logical.height());
+    update();
     event->accept();
 }
 
 void StripEditCanvas::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton && dragging_) {
         dragging_ = false;
-        repositionCropButton();
-        update();
+        if (selectionImgRect_) {
+            const auto band = *selectionImgRect_;
+            if (mode_ == StripDeleteMode::Horizontal) setSelectionRange(band.top(), band.bottom());
+            else setSelectionRange(band.left(), band.right());
+        }
         event->accept();
     }
 }
 
 void StripEditCanvas::wheelEvent(QWheelEvent* event) {
-    if (event->modifiers().testFlag(Qt::ControlModifier)) {
+    if (event->modifiers().testFlag(Qt::ControlModifier) && event->angleDelta().y() != 0) {
         emit zoomStepRequested(event->angleDelta().y());
         event->accept();
         return;

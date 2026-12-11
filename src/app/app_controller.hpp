@@ -85,7 +85,7 @@ public:
         ui::AiRecognitionMode mode);
     ui::LongShotPreviewHud* openLongShotHud(const contracts::PixelRect& region);
     ui::RecorderHudWindow* openRecorderHud(const contracts::PixelRect& region);
-    ui::ImageEditWindow* openImageEditWindow(const contracts::ImageBuffer& image, bool autoPrint = false);
+    ui::ImageEditWindow* openImageEditWindow(const contracts::ImageBuffer& image);
     ui::HistoryCenterDialog* openHistoryCenter();
     ui::SettingsDialogShell* openSettingsCenter(int initialPage = 0, bool show = true);
 
@@ -141,6 +141,7 @@ private:
     void handleDesktopActionKey(const QString& key);
     void handleGlobalMouseGesture(const contracts::MouseGestureEvent& event);
     void updateCaptureSaveContext();
+    bool openTranslatedPin(const contracts::ImageBuffer& image, const contracts::PixelRect& selection);
     bool queueQuickSave(const contracts::ImageBuffer& image);
     void queueAutomaticSave(const contracts::ImageBuffer& image, int actionFlags);
     void completeQuickSave(const QString& path, const contracts::SettingsData& settings);

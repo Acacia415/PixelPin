@@ -257,6 +257,14 @@ void PinWindow::updateLiveFrame(const QImage& nextFrame) {
     else update();
 }
 
+void PinWindow::setDisplayImage(const QImage& image) {
+    if (!image.isNull() && image.size() != baseImage_.size()) return;
+    displayImage_ = image.copy();
+    rebuildTransformedImage();
+    update();
+    emit stateChanged();
+}
+
 QImage PinWindow::exportImage(bool forceOriginal) const {
     if (liveMirror_) {
         const QImage frame = liveMirror_->captureSource();

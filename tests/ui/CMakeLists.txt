@@ -109,6 +109,12 @@ target_link_libraries(test_ui_pin_mouse PRIVATE pixelpin_ui_pin pixelpin_fakes Q
 add_test(NAME UiPinMouseSuite COMMAND test_ui_pin_mouse)
 set_tests_properties(UiPinMouseSuite PROPERTIES LABELS "ui;m3" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_ui_image_edit test_ui_image_edit.cpp)
+set_target_properties(test_ui_image_edit PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_image_edit PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiImageEditSuite COMMAND test_ui_image_edit)
+set_tests_properties(UiImageEditSuite PROPERTIES LABELS "ui;m4" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_translate_and_longshot_m4
     test_ui_translate_and_longshot_m4.cpp
     "${CMAKE_SOURCE_DIR}/assets/assets.qrc"

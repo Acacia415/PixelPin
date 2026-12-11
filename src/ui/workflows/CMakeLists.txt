@@ -12,7 +12,11 @@ add_library(pixelpin_ui_workflows STATIC
     longshot_preview_hud.cpp
     image_edit_window.hpp
     image_edit_canvas.cpp
+    image_edit_operations.cpp
     image_edit_window.cpp
+    image_edit_layout.cpp
+    image_edit_controls.cpp
+    image_print.cpp
     recorder_hud_window.hpp
     recorder_hud_window.cpp
     table_markdown_dialog.hpp

@@ -247,9 +247,14 @@ private slots:
         QCOMPARE(editor.currentImage().size(), QSize(240, 130));
 
         // 4. Locked-aspect-ratio resize spinbox sync + apply resize (240x130 -> 120x65)
-        editor.resizeWidthSpin()->setValue(120);
-        QCOMPARE(editor.resizeHeightSpin()->value(), 65);
-        QVERIFY(editor.resizeCanvasImage(120, 65, true));
+        auto* resizeAction = editor.findChild<QPushButton*>(QStringLiteral("editor_resize"));
+        QVERIFY(resizeAction);
+        resizeAction->click();
+        auto* dialog = editor.findChild<QDialog*>(QStringLiteral("imageEditResizeDialog"));
+        QVERIFY(dialog);
+        dialog->findChild<QSpinBox*>(QStringLiteral("editorResizeWidth"))->setValue(120);
+        QCOMPARE(dialog->findChild<QSpinBox*>(QStringLiteral("editorResizeHeight"))->value(), 65);
+        dialog->accept();
         QCOMPARE(editor.currentImage().size(), QSize(120, 65));
 
         // 5. Border padding expansion (+10 left/right, +15 top/bottom => 140x95) & 90° rotation (=> 95x140)

@@ -19,12 +19,9 @@
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 
-class QCheckBox;
 class QLabel;
 class QPrinter;
 class QPushButton;
-class QScrollArea;
-class QSpinBox;
 
 namespace pixelpin::ui {
 
@@ -42,12 +39,12 @@ enum class StripDeleteMode : uint8_t {
     const QImage& source,
     int targetWidth,
     int targetHeight,
-    bool smooth = true);
+    bool smooth = true, qint64 maxPixels = 100'000'000);
 
 [[nodiscard]] QImage applyImagePadding(
     const QImage& source,
     const QMargins& margins,
-    const QColor& fillColor = Qt::white);
+    const QColor& fillColor = Qt::white, qint64 maxPixels = 100'000'000);
 
 class StripEditCanvas final : public QWidget {
     Q_OBJECT
@@ -85,7 +82,9 @@ protected:
     void wheelEvent(QWheelEvent* event) override;
 
 private:
+    [[nodiscard]] QSizeF logicalImageSize() const noexcept;
     [[nodiscard]] QPointF mapWidgetToImage(const QPointF& localPos) const noexcept;
+    void setSelectionRange(double start, double end);
     void syncCanvasDimensions();
     void repositionCropButton();
 
@@ -109,6 +108,7 @@ public:
         QWidget* parent = nullptr, std::shared_ptr<const contracts::IImageCodec> imageCodec = {});
 
     void setSaveFilenameContext(const SaveFilenameContext& context) { saveFilenameContext_ = context; }
+    void setClipboardManagedByController() noexcept { controllerPublishesClipboard_ = true; }
     [[nodiscard]] const QImage& currentImage() const noexcept { return canvas_->image(); }
     [[nodiscard]] contracts::ImageBuffer currentImageBuffer() const;
     [[nodiscard]] StripEditCanvas* canvas() const noexcept { return canvas_; }
@@ -131,10 +131,6 @@ public:
     bool openInteractivePrintDialog();
     bool copyAndClose();
 
-    [[nodiscard]] QSpinBox* resizeWidthSpin() const noexcept { return widthSpin_; }
-    [[nodiscard]] QSpinBox* resizeHeightSpin() const noexcept { return heightSpin_; }
-    [[nodiscard]] QCheckBox* lockAspectCheck() const noexcept { return lockAspectCheck_; }
-    [[nodiscard]] QSpinBox* padMarginSpin() const noexcept { return padSpin_; }
     [[nodiscard]] QLabel* statusLabel() const noexcept { return statusLabel_; }
     [[nodiscard]] QPushButton* undoButton() const noexcept { return undoButton_; }
     [[nodiscard]] QPushButton* redoButton() const noexcept { return redoButton_; }
@@ -148,7 +144,12 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
 
 private:
+    void buildEditorLayout(const QImage& initial);
     void commitEditedImage(const QImage& nextImage);
+    void openResizeDialog();
+    void openPaddingDialog();
+    void stepZoom(int direction);
+    void triggerEditorAction(const QString& key);
     void openSaveDialog();
     void syncUiFromHistory();
 
@@ -156,24 +157,18 @@ private:
     contracts::ISettingsStore* settingsStore_ = nullptr;
     std::shared_ptr<const contracts::IImageCodec> imageCodec_;
     SaveFilenameContext saveFilenameContext_;
+    QImage originalImage_;
     std::vector<QImage> history_;
     std::size_t historyIndex_ = 0;
-    QColor padColor_ = Qt::white;
-    bool syncingSpin_ = false;
-
-    QScrollArea* scrollArea_ = nullptr;
+    bool controllerPublishesClipboard_ = false;
     StripEditCanvas* canvas_ = nullptr;
     QPushButton* hStripBtn_ = nullptr;
     QPushButton* vStripBtn_ = nullptr;
     QPushButton* undoButton_ = nullptr;
     QPushButton* redoButton_ = nullptr;
     QPushButton* resetButton_ = nullptr;
-    QSpinBox* widthSpin_ = nullptr;
-    QSpinBox* heightSpin_ = nullptr;
-    QCheckBox* lockAspectCheck_ = nullptr;
-    QSpinBox* padSpin_ = nullptr;
-    QPushButton* padColorBtn_ = nullptr;
     QLabel* statusLabel_ = nullptr;
+    QLabel* zoomLabel_ = nullptr;
 };
 
 }  // namespace pixelpin::ui

@@ -12,7 +12,7 @@
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/overlay/save_export_job.hpp"
-#include "ui/overlay/save_image_size.hpp"
+#include "ui/foundation/image_resize_state.hpp"
 
 class QComboBox;
 class QLabel;
@@ -90,7 +90,7 @@ private:
     bool saveToPath(const QString& outPath, const QString& format, bool overwriteConfirmed);
 
     QImage previewImage_;
-    SaveImageSize imageSize_;
+    ImageResizeState imageSize_;
     bool hasTransparency_ = false;
     bool pdfMode_ = false;
     contracts::SettingsData settings_;

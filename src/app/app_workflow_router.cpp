@@ -19,6 +19,7 @@
 #include "ui/settings/settings_dialog_shell.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
 #include "ui/workflows/image_edit_window.hpp"
+#include "ui/workflows/image_print.hpp"
 #include "ui/workflows/longshot_preview_hud.hpp"
 #include "ui/workflows/ocr_split_window.hpp"
 #include "ui/workflows/recorder_hud_window.hpp"
@@ -79,6 +80,8 @@ bool AppController::dispatchSelectionAction(
         auto* window = openOcrWindow(image);
         if (!window) return false;
         window->configureCopyConfirmation(1, {}, services_.settings.get());
+    } else if (action == QStringLiteral("translate")) {
+        if (!openTranslatedPin(image, selection)) return false;
     } else if (action == QStringLiteral("ocr_table")) {
         if (openAiRecognitionDialog(image, ui::AiRecognitionMode::Table) == nullptr) return false;
     } else if (action == QStringLiteral("ocr_doc")) {
@@ -90,9 +93,11 @@ bool AppController::dispatchSelectionAction(
     } else if (action == QStringLiteral("record")) {
         if (openRecorderHud(selection) == nullptr) return false;
     } else if (action == QStringLiteral("image_edit")) {
-        if (openImageEditWindow(image, false) == nullptr) return false;
+        if (openImageEditWindow(image) == nullptr) return false;
     } else if (action == QStringLiteral("print")) {
-        if (openImageEditWindow(image, true) == nullptr) return false;
+        if (image.empty()) return false;
+        const QImage view(image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
+        if (!ui::openImagePrintDialog(view, nullptr, services_.settings.get())) return false;
     } else if (action == QStringLiteral("save")) {
         if (image.empty()) return false;
         auto* dialog = new ui::OverlaySaveDialog(image, cfg, QString::fromStdString(cfg.capture_directory),
@@ -208,25 +213,24 @@ ui::RecorderHudWindow* AppController::openRecorderHud(const contracts::PixelRect
     return hud;
 }
 
-ui::ImageEditWindow* AppController::openImageEditWindow(const contracts::ImageBuffer& image, bool autoPrint) {
+ui::ImageEditWindow* AppController::openImageEditWindow(const contracts::ImageBuffer& image) {
     if (image.empty()) return nullptr;
     auto* editor = new ui::ImageEditWindow(image, currentSettings(), services_.settings.get(), nullptr, services_.imageCodec);
     editor->setSaveFilenameContext(captureSaveContext_);
+    editor->setClipboardManagedByController();
     editor->setAttribute(Qt::WA_DeleteOnClose, true);
     connect(editor, &ui::ImageEditWindow::actionCommitted, this,
             [this](const contracts::ImageBuffer& edited, const QString& act) {
                 const contracts::PixelRect rect = lastSelection_.value_or(
                     contracts::PixelRect{0, 0, edited.width(), edited.height()});
-                dispatchSelectionAction(act == QStringLiteral("copy") ? contracts::PixelRect{} : rect, edited, act);
+                if (act == QStringLiteral("copy")) (void)copyClipboardImage(edited, true);
+                else dispatchSelectionAction(rect, edited, act);
             });
     lastImageEditor_ = editor;
     trackManagedWindow(editor);
     if (interactiveUi_) {
         editor->show();
         editor->raise();
-        if (autoPrint) {
-            QTimer::singleShot(0, editor, &ui::ImageEditWindow::openInteractivePrintDialog);
-        }
     }
     return editor;
 }

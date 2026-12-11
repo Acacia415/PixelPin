@@ -14,6 +14,7 @@
 #include "app/app_controller.hpp"
 #include "pixelpin/fakes/fake_capture_backend.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
+#include "pixelpin/fakes/fake_translator_service.hpp"
 
 using namespace pixelpin::app;
 
@@ -31,6 +32,38 @@ class AutoSaveTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void translatingAnEditedImageKeepsOriginalPixelsInThePin() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("translated-pin-XXXXXX")));
+        QVERIFY(dir.isValid());
+        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
+        const bool hadRoot = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto restore = qScopeGuard([&]() {
+            if (hadRoot) qputenv("PIXELPIN_DATA_DIR", oldRoot);
+            else qunsetenv("PIXELPIN_DATA_DIR");
+        });
+        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        auto services = ServiceRegistry::createDefault(false);
+        services.translator = std::make_unique<pixelpin::fakes::FakeTranslatorService>();
+        AppController app(std::move(services));
+        auto settings = app.currentSettings();
+        settings.translate_provider = "youdao_image";
+        settings.pin_default_text_selectable = false;
+        app.applyUpdatedSettings(settings);
+        pixelpin::contracts::ImageBuffer image(260, 88);
+        image.fillRgba(31, 53, 72, 255);
+        QVERIFY(app.dispatchSelectionAction({}, image, QStringLiteral("translate")));
+        QCOMPARE(app.openPinCount(), std::size_t(1));
+        const auto archived = [&]() { return app.services().pinArchive->loadGroupPins("default", false); };
+        const auto hasDisplay = [&]() {
+            const auto records = archived();
+            return records.size() == 1 && !records.front().displayImage.empty();
+        };
+        QTRY_VERIFY(hasDisplay());
+        const auto record = archived().front();
+        QVERIFY(std::ranges::equal(record.image.bytes(), image.bytes()));
+        QVERIFY(!std::ranges::equal(record.displayImage.bytes(), image.bytes()));
+    }
+
     void transparentClipboardCopyPublishesBothMimeTypesAndDiscardsStaleFiles() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("capture-clipboard-XXXXXX")));
         QVERIFY(dir.isValid());

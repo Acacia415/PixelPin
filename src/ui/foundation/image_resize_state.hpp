@@ -7,9 +7,9 @@
 
 namespace pixelpin::ui {
 
-class SaveImageSize {
+class ImageResizeState {
 public:
-    explicit SaveImageSize(QSize original, bool locked = false)
+    explicit ImageResizeState(QSize original, bool locked = false)
         : original_(original.expandedTo(QSize(1, 1))) {
         reset();
         setLocked(locked);

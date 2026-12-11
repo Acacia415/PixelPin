@@ -102,6 +102,7 @@ public:
     [[nodiscard]] std::optional<QPointF> mapLocalToSource(const QPointF& localPos, bool clamp = false) const noexcept;
     [[nodiscard]] QPointF mapSourceToLocal(const QPointF& sourcePos) const noexcept;
     [[nodiscard]] const QImage& transformedImage() const noexcept { return transformedImage_; }
+    void setDisplayImage(const QImage& image);
     [[nodiscard]] QImage exportImage(bool forceOriginal = false) const;
     [[nodiscard]] contracts::ImageBuffer exportImageBuffer(bool forceOriginal = false) const;
     bool copyImageToClipboard();
