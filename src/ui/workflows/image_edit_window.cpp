@@ -43,10 +43,10 @@ ImageEditWindow::ImageEditWindow(
     const contracts::ImageBuffer& initialBuffer,
     const contracts::SettingsData& settings,
     contracts::ISettingsStore* settingsStore,
-    QWidget* parent)
+    QWidget* parent, contracts::IImageCodec* imageCodec)
     : GlassDialog(parent, QString::fromStdString(settings.glass_effect)),
       settings_(settings),
-      settingsStore_(settingsStore) {
+      settingsStore_(settingsStore), imageCodec_(imageCodec) {
     setObjectName(QStringLiteral("imageEditWindow"));
     setWindowTitle(QStringLiteral("PixelPin 图像编辑与条带裁切"));
     resize(920, 620);
@@ -319,7 +319,7 @@ bool ImageEditWindow::copyAndClose() {
 void ImageEditWindow::openSaveDialog() {
     auto* dialog = new OverlaySaveDialog(
         currentImageBuffer(), settings_, QString::fromStdString(settings_.capture_directory),
-        settingsStore_, nullptr, this);
+        settingsStore_, imageCodec_, this);
     connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
     dialog->openForSettings();
 }

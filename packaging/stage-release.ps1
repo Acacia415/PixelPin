@@ -105,10 +105,21 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -A
         $licenseDir = Join-Path $OutDir 'licenses'
         New-Item -ItemType Directory -Force -Path $licenseDir | Out-Null
         Copy-Item -LiteralPath $opencvLicense -Destination (Join-Path $licenseDir 'OpenCV-5.1.0.txt')
-        $zlibLicense = Join-Path $repoRoot 'runtime\opencv\etc\licenses\zlib-LICENSE'
-        if (Test-Path -LiteralPath $zlibLicense -PathType Leaf) {
-            Copy-Item -LiteralPath $zlibLicense -Destination (Join-Path $licenseDir 'OpenCV-zlib.txt')
+        $opencvLicenses = Join-Path $repoRoot 'runtime\opencv\etc\licenses'
+        foreach ($name in @('zlib-LICENSE', 'libtiff-LICENSE.md', 'libwebp-COPYING')) {
+            $source = Join-Path $opencvLicenses $name
+            if (Test-Path -LiteralPath $source -PathType Leaf) {
+                $destination = if ($name -eq 'zlib-LICENSE') { 'OpenCV-zlib.txt' } else { ($name -replace '\.md$', '') + '.txt' }
+                Copy-Item -LiteralPath $source -Destination (Join-Path $licenseDir $destination)
+            }
         }
+    }
+    $avifLicenses = Join-Path $repoRoot 'runtime\avif\licenses'
+    if (Test-Path -LiteralPath $avifLicenses -PathType Container) {
+        $licenseDir = Join-Path $OutDir 'licenses'
+        New-Item -ItemType Directory -Force -Path $licenseDir | Out-Null
+        Get-ChildItem -LiteralPath $avifLicenses -File -Filter '*.txt' |
+            Copy-Item -Destination $licenseDir
     }
 
     # Generate SHA-256 manifest for staged files

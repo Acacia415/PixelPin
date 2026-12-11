@@ -6,6 +6,7 @@
 #include <cstring>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "pixelpin/contracts/geometry.hpp"
@@ -16,8 +17,20 @@ enum class EncodedImageFormat : uint8_t {
     Png = 0,
     Jpeg = 1,
     Webp = 2,
-    Bmp = 3
+    Bmp = 3,
+    Tiff = 4,
+    Avif = 5
 };
+
+[[nodiscard]] constexpr std::optional<EncodedImageFormat> imageFormatForExtension(std::string_view extension) {
+    if (extension == "png") return EncodedImageFormat::Png;
+    if (extension == "jpg" || extension == "jpeg") return EncodedImageFormat::Jpeg;
+    if (extension == "webp") return EncodedImageFormat::Webp;
+    if (extension == "bmp") return EncodedImageFormat::Bmp;
+    if (extension == "tiff" || extension == "tif") return EncodedImageFormat::Tiff;
+    if (extension == "avif") return EncodedImageFormat::Avif;
+    return std::nullopt;
+}
 
 // Contiguous RGBA8888 image buffer directly mappable to QImage::Format_RGBA8888.
 class ImageBuffer {

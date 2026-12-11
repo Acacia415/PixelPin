@@ -23,6 +23,9 @@ if (-not (Test-Path -LiteralPath (Join-Path $repoRoot 'runtime\cmake\bin\cmake.e
 if ($UseFakeCore -ne 'ON' -and (Test-Path -LiteralPath (Join-Path $repoRoot 'src\core\annotations\CMakeLists.txt'))) {
     & (Join-Path $PSScriptRoot 'prepare-opencv.ps1')
 }
+if ($UseFakeCore -ne 'ON' -and (Test-Path -LiteralPath (Join-Path $repoRoot 'src\core\capture\CMakeLists.txt'))) {
+    & (Join-Path $PSScriptRoot 'prepare-avif.ps1')
+}
 
 if (-not $BuildDir) {
     $BuildDir = Join-Path $repoRoot ("build-" + $Config.ToLowerInvariant())

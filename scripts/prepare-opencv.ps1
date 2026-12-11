@@ -7,8 +7,10 @@ $archiveHash = '9F8A6CDD7DE86CD2EC48BB45E34E2347E8C5AD6E56F264003DE69542838FD33E
 $install = Join-Path $repoRoot 'runtime\opencv'
 $ready = Join-Path $install 'pixelpin-build.txt'
 $configuration = Join-Path $install 'x64\mingw\staticlib\OpenCVModules.cmake'
-if ((Test-Path -LiteralPath $configuration -PathType Leaf) -and (Test-Path -LiteralPath $ready -PathType Leaf) -and
-    (Get-Content -LiteralPath $ready -Raw).Trim() -eq $archiveHash) { return }
+$buildId = "$archiveHash core,imgproc,photo,imgcodecs webp,tiff"
+$codecLibrary = Join-Path $install 'x64\mingw\staticlib\libopencv_imgcodecs510.a'
+if ((Test-Path -LiteralPath $codecLibrary -PathType Leaf) -and (Test-Path -LiteralPath $configuration -PathType Leaf) -and (Test-Path -LiteralPath $ready -PathType Leaf) -and
+    (Get-Content -LiteralPath $ready -Raw).Trim() -eq $buildId) { return }
 
 Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'opencv' -Action {
     $cache = Join-Path $repoRoot 'work\toolchain-cache'
@@ -36,12 +38,13 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'opencv' -Ac
         '-S', $source, '-B', $build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
         "-DCMAKE_C_COMPILER=$compiler/clang.exe", "-DCMAKE_CXX_COMPILER=$compiler/clang++.exe",
         "-DCMAKE_INSTALL_PREFIX=$install", '-DCMAKE_CXX_FLAGS=-ffunction-sections -fdata-sections',
-        '-DBUILD_LIST=core,imgproc,photo', '-DBUILD_SHARED_LIBS=OFF', '-DBUILD_TESTS=OFF',
+        '-DBUILD_LIST=core,imgproc,photo,imgcodecs', '-DBUILD_opencv_imgcodecs=ON', '-DBUILD_SHARED_LIBS=OFF', '-DBUILD_TESTS=OFF',
         '-DBUILD_PERF_TESTS=OFF', '-DBUILD_DOCS=OFF', '-DBUILD_EXAMPLES=OFF', '-DBUILD_opencv_apps=OFF',
         '-DBUILD_JAVA=OFF', '-DBUILD_opencv_python2=OFF', '-DBUILD_opencv_python3=OFF',
         '-DWITH_IPP=OFF', '-DWITH_ITT=OFF', '-DWITH_OPENCL=OFF', '-DWITH_OPENVX=OFF', '-DWITH_CUDA=OFF',
         '-DWITH_PROTOBUF=OFF', '-DWITH_EIGEN=OFF', '-DWITH_TBB=OFF', '-DWITH_OPENMP=OFF',
-        '-DWITH_JPEG=OFF', '-DWITH_PNG=OFF', '-DWITH_TIFF=OFF', '-DWITH_WEBP=OFF',
+        '-DWITH_JPEG=OFF', '-DWITH_PNG=OFF', '-DWITH_TIFF=ON', '-DBUILD_TIFF=ON',
+        '-DWITH_WEBP=ON', '-DBUILD_WEBP=ON', '-DWITH_AVIF=OFF', '-DWITH_GDAL=OFF',
         '-DWITH_OPENJPEG=OFF', '-DWITH_JASPER=OFF', '-DBUILD_JASPER=OFF', '-DWITH_OPENEXR=OFF',
         '-DWITH_HARFBUZZ=OFF', '-DWITH_LAPACK=OFF', '-DWITH_FFMPEG=OFF', '-DWITH_MSMF=OFF',
         '-DWITH_DSHOW=OFF', '-DWITH_WIN32UI=OFF', '-DWITH_GTK=OFF', '-DWITH_QT=OFF',
@@ -52,8 +55,10 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'opencv' -Ac
     & cmake.exe --build $build --parallel ([Math]::Min(8, [Environment]::ProcessorCount))
     if ($LASTEXITCODE -ne 0) { throw "OpenCV 5.1.0 compile failed ($LASTEXITCODE)" }
     & cmake.exe --install $build
-    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $configuration -PathType Leaf)) {
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $configuration -PathType Leaf) -or
+        -not (Test-Path -LiteralPath $codecLibrary -PathType Leaf)) {
         throw 'OpenCV 5.1.0 installation incomplete'
     }
-    Set-Content -LiteralPath $ready -Value $archiveHash -Encoding ascii
+    Copy-Item -LiteralPath (Join-Path $source '3rdparty\libwebp\COPYING') -Destination (Join-Path $install 'etc\licenses\libwebp-COPYING')
+    Set-Content -LiteralPath $ready -Value $buildId -Encoding ascii
 }

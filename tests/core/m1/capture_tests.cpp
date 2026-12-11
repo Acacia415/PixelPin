@@ -67,6 +67,29 @@ TEST(CaptureTest, HdrFloatWhitePointAndNonfinitePixels) {
     EXPECT_EQ(channels[2], 0);
 }
 
+TEST(CaptureTest, ExtendedFormatsRoundTripPaddedRgbaIncludingTransparency) {
+    ImageBuffer input(45, 27, 208);
+    input.fillRgba(24, 98, 213, 137);
+    auto* transparent = input.rowPtr(9) + 4 * 8;
+    const std::array<uint8_t, 4> pixel{44, 70, 105, 0};
+    std::copy(pixel.begin(), pixel.end(), transparent);
+    const auto codec = createImageCodec();
+    for (const auto format : {EncodedImageFormat::Webp, EncodedImageFormat::Tiff, EncodedImageFormat::Avif}) {
+        SCOPED_TRACE(static_cast<int>(format));
+        const auto encoded = codec->encode(input, format, 100);
+        ASSERT_GT(encoded.size(), 12u);
+        if (format == EncodedImageFormat::Webp) EXPECT_EQ(std::memcmp(encoded.data() + 8, "WEBP", 4), 0);
+        if (format == EncodedImageFormat::Tiff) EXPECT_EQ(std::memcmp(encoded.data(), "II", 2), 0);
+        if (format == EncodedImageFormat::Avif) EXPECT_EQ(std::memcmp(encoded.data() + 4, "ftypavif", 8), 0);
+        const auto decoded = codec->decode(encoded);
+        ASSERT_TRUE(decoded);
+        ASSERT_EQ(decoded->width(), input.width());
+        ASSERT_EQ(decoded->height(), input.height());
+        for (int row = 0; row < input.height(); ++row)
+            EXPECT_EQ(std::memcmp(decoded->rowPtr(row), input.rowPtr(row), input.width() * 4), 0) << "row " << row;
+    }
+}
+
 TEST(CaptureTest, PngPreservesAlphaAndJpegDecodesOpaque) {
     ImageBuffer input(16, 16, 96);
     input.fillRgba(28, 110, 202, 140);

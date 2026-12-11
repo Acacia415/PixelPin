@@ -207,7 +207,7 @@ ui::RecorderHudWindow* AppController::openRecorderHud(const contracts::PixelRect
 
 ui::ImageEditWindow* AppController::openImageEditWindow(const contracts::ImageBuffer& image, bool autoPrint) {
     if (image.empty()) return nullptr;
-    auto* editor = new ui::ImageEditWindow(image, currentSettings(), services_.settings.get());
+    auto* editor = new ui::ImageEditWindow(image, currentSettings(), services_.settings.get(), nullptr, services_.imageCodec.get());
     editor->setAttribute(Qt::WA_DeleteOnClose, true);
     connect(editor, &ui::ImageEditWindow::actionCommitted, this,
             [this](const contracts::ImageBuffer& edited, const QString& act) {

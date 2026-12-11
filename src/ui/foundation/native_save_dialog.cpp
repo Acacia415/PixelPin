@@ -62,8 +62,9 @@ QString pickNativeSavePath(QWidget* owner, const QString& suggestedPath, const Q
     descriptions.reserve(formats.size());
     patterns.reserve(formats.size());
     for (const auto& format : formats) {
-        const QString suffix = format == QStringLiteral("jpg") ? QStringLiteral("*.jpg;*.jpeg") :
-                               QStringLiteral("*.%1").arg(format);
+        QString suffix = QStringLiteral("*.%1").arg(format);
+        if (format == QStringLiteral("jpg")) suffix += QStringLiteral(";*.jpeg");
+        if (format == QStringLiteral("tiff")) suffix += QStringLiteral(";*.tif");
         descriptions.push_back(QStringLiteral("%1 (%2)").arg(format.toUpper(), suffix).toStdWString());
         patterns.push_back(suffix.toStdWString());
     }

@@ -104,7 +104,7 @@ public:
         const contracts::ImageBuffer& initialBuffer,
         const contracts::SettingsData& settings = {},
         contracts::ISettingsStore* settingsStore = nullptr,
-        QWidget* parent = nullptr);
+        QWidget* parent = nullptr, contracts::IImageCodec* imageCodec = nullptr);
 
     [[nodiscard]] const QImage& currentImage() const noexcept { return canvas_->image(); }
     [[nodiscard]] contracts::ImageBuffer currentImageBuffer() const;
@@ -151,6 +151,7 @@ private:
 
     contracts::SettingsData settings_{};
     contracts::ISettingsStore* settingsStore_ = nullptr;
+    contracts::IImageCodec* imageCodec_ = nullptr;
     std::vector<QImage> history_;
     std::size_t historyIndex_ = 0;
     QColor padColor_ = Qt::white;

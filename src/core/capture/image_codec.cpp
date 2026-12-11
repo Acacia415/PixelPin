@@ -1,5 +1,12 @@
 #include "pixelpin/contracts/core_factories.hpp"
 
+#ifdef PIXELPIN_WITH_EXTENDED_RASTER
+#include "extended_image_codec.hpp"
+#endif
+#ifdef PIXELPIN_WITH_AVIF
+#include "avif_codec.hpp"
+#endif
+
 #include <QBuffer>
 #include <QImage>
 #include <QImageReader>
@@ -14,19 +21,28 @@ class ImageCodec final : public IImageCodec {
 public:
     std::vector<uint8_t> encode(const ImageBuffer& image, EncodedImageFormat format, int quality) const override {
         if (image.empty()) return {};
+#ifdef PIXELPIN_WITH_EXTENDED_RASTER
+        if (format == EncodedImageFormat::Tiff || format == EncodedImageFormat::Webp)
+            return encodeExtendedRaster(image, format, quality);
+#endif
+#ifdef PIXELPIN_WITH_AVIF
+        if (format == EncodedImageFormat::Avif) return encodeAvif(image, quality);
+#endif
         QByteArray name;
         switch (format) {
         case EncodedImageFormat::Png: name = "png"; break;
         case EncodedImageFormat::Jpeg: name = "jpeg"; break;
         case EncodedImageFormat::Webp: name = "webp"; break;
         case EncodedImageFormat::Bmp: name = "bmp"; break;
+        case EncodedImageFormat::Tiff: name = "tiff"; break;
+        case EncodedImageFormat::Avif: name = "avif"; break;
         default: return {};
         }
         QByteArray encoded;
         QBuffer buffer(&encoded);
         if (!buffer.open(QIODevice::WriteOnly)) return {};
         QImageWriter writer(&buffer, name);
-        if (format == EncodedImageFormat::Jpeg || format == EncodedImageFormat::Webp)
+        if (format == EncodedImageFormat::Jpeg || format == EncodedImageFormat::Webp || format == EncodedImageFormat::Avif)
             writer.setQuality(std::clamp(quality, 0, 100));
         const QImage source(image.rowPtr(0), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
         if (!writer.write(source)) return {};
@@ -36,6 +52,9 @@ public:
 
     std::optional<ImageBuffer> decode(std::span<const uint8_t> bytes) const override {
         if (bytes.empty() || bytes.size() > 800000000) return {};
+#ifdef PIXELPIN_WITH_AVIF
+        if (isAvif(bytes)) return decodeAvif(bytes);
+#endif
         QByteArray data = QByteArray::fromRawData(reinterpret_cast<const char*>(bytes.data()), bytes.size());
         QBuffer buffer(&data);
         if (!buffer.open(QIODevice::ReadOnly)) return {};
@@ -45,6 +64,9 @@ public:
         const auto size = reader.size();
         if (size.isValid() && static_cast<int64_t>(size.width()) * size.height() > 200000000) return {};
         const auto image = reader.read().convertToFormat(QImage::Format_RGBA8888);
+#ifdef PIXELPIN_WITH_EXTENDED_RASTER
+        if (image.isNull()) return decodeExtendedRaster(bytes);
+#endif
         if (image.isNull() || static_cast<int64_t>(image.width()) * image.height() > 200000000) return {};
         return ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(), image.bytesPerLine());
     }

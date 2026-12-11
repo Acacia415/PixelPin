@@ -31,20 +31,6 @@ QImage toQImageCopy(const contracts::ImageBuffer& buffer) {
     return view.copy();
 }
 
-contracts::EncodedImageFormat resolveSaveFormat(const std::string& raw, QString& extOut) {
-    const QString fmt = QString::fromStdString(raw).trimmed().toLower();
-    if (fmt == QStringLiteral("jpg") || fmt == QStringLiteral("jpeg")) {
-        extOut = QStringLiteral("jpg");
-        return contracts::EncodedImageFormat::Jpeg;
-    }
-    if (fmt == QStringLiteral("webp")) {
-        extOut = QStringLiteral("webp");
-        return contracts::EncodedImageFormat::Webp;
-    }
-    extOut = QStringLiteral("png");
-    return contracts::EncodedImageFormat::Png;
-}
-
 }  // namespace
 
 ui::CaptureSession* AppController::triggerCapture(const QString& presetAction, bool polygon) {
@@ -237,8 +223,12 @@ QString AppController::quickSaveBuffer(const contracts::ImageBuffer& image) {
     }
     if (targetDir.isEmpty()) targetDir = QDir::tempPath();
 
-    QString ext;
-    const auto fmt = resolveSaveFormat(cfg.save_format, ext);
+    QString ext = QString::fromStdString(cfg.save_format).trimmed().toLower();
+    if (ext == QStringLiteral("jpeg")) ext = QStringLiteral("jpg");
+    if (ext == QStringLiteral("tif")) ext = QStringLiteral("tiff");
+    const auto configuredFormat = contracts::imageFormatForExtension(ext.toStdString());
+    if (!configuredFormat) ext = QStringLiteral("png");
+    const auto fmt = configuredFormat.value_or(contracts::EncodedImageFormat::Png);
     const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss_zzz"));
     const QString outPath = QDir(targetDir).filePath(QStringLiteral("PixelPin_%1.%2").arg(stamp, ext));
     const std::filesystem::path fsOut(outPath.toStdWString());
@@ -259,7 +249,7 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
     pin->setAttribute(Qt::WA_DeleteOnClose, true);
     auto document = services_.annotations ? services_.annotations->createEmptyDocument() : nullptr;
     pin->bindServices(services_.ocr.get(), nullptr, services_.pinArchive.get(), services_.settings.get(), runInitialOcr,
-                      std::move(document), ocrWorker_.get());
+                      std::move(document), ocrWorker_.get(), services_.imageCodec.get());
     connect(pin, &ui::PinWindow::ocrSplitWindowRequested, this,
             [this](const contracts::ImageBuffer& buf, const contracts::OcrResult& cached) {
                 openOcrWindow(buf, cached.ok ? std::optional(cached) : std::nullopt);

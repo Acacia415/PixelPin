@@ -66,7 +66,7 @@ bool PinWindow::openExportSaveDialog() {
     if (buf.empty()) return false;
     auto* dlg = new OverlaySaveDialog(
         buf, settings_, QString::fromStdString(settings_.capture_directory),
-        settingsStore_, nullptr, this);
+        settingsStore_, imageCodec_, this);
     connect(dlg, &OverlaySaveDialog::imageSaved, this, &PinWindow::imageSaved);
     connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
     dlg->openForSettings();

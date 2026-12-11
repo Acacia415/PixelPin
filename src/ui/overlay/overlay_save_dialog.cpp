@@ -56,13 +56,6 @@ private:
     QImage image_;
 };
 
-contracts::EncodedImageFormat toEncodedFormat(const QString& ext) noexcept {
-    if (ext == QStringLiteral("jpg") || ext == QStringLiteral("jpeg")) return contracts::EncodedImageFormat::Jpeg;
-    if (ext == QStringLiteral("webp")) return contracts::EncodedImageFormat::Webp;
-    if (ext == QStringLiteral("bmp")) return contracts::EncodedImageFormat::Bmp;
-    return contracts::EncodedImageFormat::Png;
-}
-
 }  // namespace
 
 QString expandSaveFilenameTemplate(const QString& rawTemplate, const QString& fallbackExt) {
@@ -109,9 +102,10 @@ OverlaySaveDialog::OverlaySaveDialog(
     if (dirPath.isEmpty()) dirPath = QString::fromStdString(settings_.capture_directory).trimmed();
     if (dirPath.isEmpty()) dirPath = QDir::tempPath();
 
-    const QString initFmt = QString::fromStdString(settings_.save_format).trimmed().toLower();
-    const QString fmt = (initFmt == QStringLiteral("jpg") || initFmt == QStringLiteral("webp") || initFmt == QStringLiteral("bmp"))
-        ? initFmt : QStringLiteral("png");
+    QString fmt = QString::fromStdString(settings_.save_format).trimmed().toLower();
+    if (fmt == QStringLiteral("jpeg")) fmt = QStringLiteral("jpg");
+    if (fmt == QStringLiteral("tif")) fmt = QStringLiteral("tiff");
+    if (!contracts::imageFormatForExtension(fmt.toStdString())) fmt = QStringLiteral("png");
     const QString stem = expandSaveFilenameTemplate(QString::fromStdString(settings_.save_manual_template), fmt);
 
     auto* root = new QVBoxLayout(this);
@@ -130,7 +124,8 @@ OverlaySaveDialog::OverlaySaveDialog(
     directoryEdit_ = new QLineEdit(QDir::cleanPath(dirPath), formHost);
     filenameEdit_ = new QLineEdit(stem, formHost);
     formatCombo_ = new QComboBox(formHost);
-    for (const QString& f : {QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("webp"), QStringLiteral("bmp")}) {
+    for (const QString& f : {QStringLiteral("webp"), QStringLiteral("png"), QStringLiteral("tiff"),
+                             QStringLiteral("jpg"), QStringLiteral("bmp"), QStringLiteral("avif")}) {
         formatCombo_->addItem(f.toUpper(), f);
     }
     const int fIdx = formatCombo_->findData(fmt);
@@ -138,8 +133,8 @@ OverlaySaveDialog::OverlaySaveDialog(
 
     auto* qRow = new QHBoxLayout();
     qualitySlider_ = new QSlider(Qt::Horizontal, formHost);
-    qualitySlider_->setRange(1, 100);
-    qualitySlider_->setValue(std::clamp(settings_.save_quality, 1, 100));
+    qualitySlider_->setRange(0, 100);
+    qualitySlider_->setValue(std::clamp(settings_.save_quality, 0, 100));
     qualityValueLabel_ = new QLabel(QStringLiteral("%1%").arg(qualitySlider_->value()), formHost);
     qRow->addWidget(qualitySlider_, 1);
     qRow->addWidget(qualityValueLabel_);
@@ -203,7 +198,7 @@ QString OverlaySaveDialog::targetFilePath() const {
 
 void OverlaySaveDialog::syncFormatControls() {
     const QString fmt = selectedFormat();
-    const bool lossy = (fmt == QStringLiteral("jpg") || fmt == QStringLiteral("webp"));
+    const bool lossy = (fmt == QStringLiteral("jpg") || fmt == QStringLiteral("webp") || fmt == QStringLiteral("avif"));
     qualitySlider_->setEnabled(lossy);
     qualityValueLabel_->setEnabled(lossy);
 }
@@ -228,6 +223,7 @@ void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
     }
     QString format = QFileInfo(chosen).suffix().toLower();
     if (format == QStringLiteral("jpeg")) format = QStringLiteral("jpg");
+    if (format == QStringLiteral("tif")) format = QStringLiteral("tiff");
     if (!saveToPath(chosen, formats.contains(format) ? format : selectedFormat(), true) && classic && lifetime) open();
 }
 
@@ -263,7 +259,8 @@ bool OverlaySaveDialog::saveToPath(const QString& outPath, const QString& format
 
     bool ok = false;
     if (imageCodec_) {
-        const auto encoded = imageCodec_->encode(rawBuffer_, toEncodedFormat(format), selectedQuality());
+        const auto selected = contracts::imageFormatForExtension(format.toStdString());
+        const auto encoded = selected ? imageCodec_->encode(rawBuffer_, *selected, selectedQuality()) : std::vector<uint8_t>{};
         ok = !encoded.empty() && file.write(reinterpret_cast<const char*>(encoded.data()), static_cast<qint64>(encoded.size())) == static_cast<qint64>(encoded.size());
     } else {
         ok = previewImage_.save(&file, format.toLatin1().constData(), selectedQuality());

@@ -116,6 +116,30 @@ private slots:
         QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("*.png")}, QDir::Files), QStringList{QStringLiteral("chosen.png")});
     }
 
+    void quickSaveUsesTheConfiguredRasterFormat() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("capture-formats-XXXXXX")));
+        QVERIFY(dir.isValid());
+        const bool hadData = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto reset = qScopeGuard([&]() {
+            if (hadData) qputenv("PIXELPIN_DATA_DIR", previous);
+            else qunsetenv("PIXELPIN_DATA_DIR");
+        });
+        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        AppController controller(ServiceRegistry::createDefault(false));
+        auto cfg = controller.currentSettings();
+        cfg.capture_directory = dir.path().toStdString();
+        pixelpin::contracts::ImageBuffer image(32, 24);
+        image.fillRgba(24, 98, 213, 137);
+        for (const auto* extension : {"webp", "tiff", "bmp", "avif"}) {
+            cfg.save_format = extension;
+            controller.applyUpdatedSettings(cfg);
+            const auto path = controller.quickSaveBuffer(image);
+            QCOMPARE(QFileInfo(path).suffix(), QString::fromLatin1(extension));
+            QVERIFY(QFileInfo(path).size() > 12);
+        }
+    }
+
     void directOcrRunsOffThreadAndDoesNotOverwriteNewClipboardContents() {
         const auto engine = std::make_shared<ControlledOcr>();
         auto services = ServiceRegistry::createDefault(false);
