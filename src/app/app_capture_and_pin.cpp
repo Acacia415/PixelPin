@@ -79,7 +79,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
                     desktopEntry_->setCaptureActive(false);
                     refreshHistoryEntry();
                 }
-                dispatchSelectionAction(sel, img, act);
+                if (act != QStringLiteral("save")) dispatchSelectionAction(sel, img, act);
             });
     connect(activeCapture_.get(), &ui::CaptureSession::cancelled, this, [this]() {
         if (desktopEntry_) desktopEntry_->setCaptureActive(false);

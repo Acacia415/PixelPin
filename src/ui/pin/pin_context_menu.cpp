@@ -69,7 +69,7 @@ bool PinWindow::openExportSaveDialog() {
         settingsStore_, nullptr, this);
     connect(dlg, &OverlaySaveDialog::imageSaved, this, &PinWindow::imageSaved);
     connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
-    dlg->open();
+    dlg->openForSettings();
     return true;
 }
 

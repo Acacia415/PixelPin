@@ -1,0 +1,107 @@
+#include "ui/foundation/native_save_dialog.hpp"
+
+#include <memory>
+#include <string>
+#include <vector>
+
+#include <QApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QWidget>
+
+#ifdef _WIN32
+#include <windows.h>
+#include <shobjidl.h>
+#endif
+
+namespace pixelpin::ui {
+
+bool hasNativeSaveDialog() {
+#ifdef _WIN32
+    return QApplication::platformName() == QStringLiteral("windows");
+#else
+    return false;
+#endif
+}
+
+#ifdef _WIN32
+namespace {
+
+struct ComApartment {
+    HRESULT result = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    ~ComApartment() { if (SUCCEEDED(result)) CoUninitialize(); }
+};
+
+struct ReleaseCom {
+    template <typename T>
+    void operator()(T* object) const { if (object) object->Release(); }
+};
+
+}  // namespace
+#endif
+
+QString pickNativeSavePath(QWidget* owner, const QString& suggestedPath, const QStringList& formats,
+                           const QString& initialFormat) {
+#ifdef _WIN32
+    if (!hasNativeSaveDialog() || formats.isEmpty()) return {};
+    const ComApartment apartment;
+    if (FAILED(apartment.result) && apartment.result != RPC_E_CHANGED_MODE) return {};
+    IFileSaveDialog* raw = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_IFileSaveDialog,
+                               reinterpret_cast<void**>(&raw))) || !raw) return {};
+    const std::unique_ptr<IFileSaveDialog, ReleaseCom> dialog(raw);
+    FILEOPENDIALOGOPTIONS options{};
+    dialog->GetOptions(&options);
+    dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST | FOS_STRICTFILETYPES |
+                       FOS_OVERWRITEPROMPT | FOS_NOCHANGEDIR | FOS_DONTADDTORECENT | FOS_NOTESTFILECREATE);
+    static constexpr GUID pickerState{0x300B46D2, 0x3FD2, 0x4F88, {0x8F, 0x3A, 0xD6, 0x6E, 0x25, 0x3F, 0xF0, 0xCF}};
+    dialog->SetClientGuid(pickerState);
+    dialog->SetTitle(L"保存图像");
+
+    std::vector<std::wstring> descriptions, patterns;
+    descriptions.reserve(formats.size());
+    patterns.reserve(formats.size());
+    for (const auto& format : formats) {
+        const QString suffix = format == QStringLiteral("jpg") ? QStringLiteral("*.jpg;*.jpeg") :
+                               QStringLiteral("*.%1").arg(format);
+        descriptions.push_back(QStringLiteral("%1 (%2)").arg(format.toUpper(), suffix).toStdWString());
+        patterns.push_back(suffix.toStdWString());
+    }
+    std::vector<COMDLG_FILTERSPEC> types;
+    types.reserve(formats.size());
+    for (std::size_t index = 0; index < descriptions.size(); ++index)
+        types.push_back({descriptions[index].c_str(), patterns[index].c_str()});
+    dialog->SetFileTypes(static_cast<UINT>(types.size()), types.data());
+    const auto index = formats.indexOf(initialFormat);
+    if (index >= 0) dialog->SetFileTypeIndex(static_cast<UINT>(index) + 1);
+    dialog->SetDefaultExtension(initialFormat.toStdWString().c_str());
+
+    const QFileInfo destination(suggestedPath);
+    const QString folder = destination.dir().exists() ? destination.absolutePath() : QDir::tempPath();
+    IShellItem* directory = nullptr;
+    if (SUCCEEDED(SHCreateItemFromParsingName(QDir::toNativeSeparators(folder).toStdWString().c_str(),
+                  nullptr, IID_IShellItem, reinterpret_cast<void**>(&directory))) && directory) {
+        dialog->SetDefaultFolder(directory);
+        dialog->SetFolder(directory);
+        directory->Release();
+    }
+    dialog->SetFileName(destination.fileName().toStdWString().c_str());
+    if (FAILED(dialog->Show(owner ? reinterpret_cast<HWND>(owner->winId()) : nullptr))) return {};
+    IShellItem* chosen = nullptr;
+    if (FAILED(dialog->GetResult(&chosen)) || !chosen) return {};
+    const std::unique_ptr<IShellItem, ReleaseCom> item(chosen);
+    PWSTR path = nullptr;
+    if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return {};
+    const QString selected = QString::fromWCharArray(path);
+    CoTaskMemFree(path);
+    return selected;
+#else
+    Q_UNUSED(owner);
+    Q_UNUSED(suggestedPath);
+    Q_UNUSED(formats);
+    Q_UNUSED(initialFormat);
+    return {};
+#endif
+}
+
+}  // namespace pixelpin::ui

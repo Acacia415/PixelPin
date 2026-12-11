@@ -11,6 +11,7 @@
 #include <QDragEnterEvent>
 #include <QFile>
 #include <QMimeData>
+#include <QLineEdit>
 #include <QDialog>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -27,9 +28,12 @@
 
 #include "app/app_controller.hpp"
 #include "app/service_registry.hpp"
+#include "pixelpin/fakes/fake_capture_backend.hpp"
 #include "ui/pin/pin_mime_data.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
+#include "ui/overlay/capture_session.hpp"
+#include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/workflows/image_edit_window.hpp"
 #include "ui/workflows/ocr_split_window.hpp"
 
@@ -80,6 +84,38 @@ class AppPinPayloadTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void manualCaptureSaveWritesOnlyTheChosenFile() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("capture-manual-save-XXXXXX")));
+        QVERIFY(dir.isValid());
+        const bool hadData = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto reset = qScopeGuard([&]() {
+            if (hadData) qputenv("PIXELPIN_DATA_DIR", previous);
+            else qunsetenv("PIXELPIN_DATA_DIR");
+        });
+        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        auto services = ServiceRegistry::createDefault(false);
+        services.capture = std::make_unique<pixelpin::fakes::FakeCaptureBackend>();
+        AppController controller(std::move(services));
+        controller.setInteractiveUiEnabled(true);
+        auto cfg = controller.currentSettings();
+        cfg.shortcuts_disabled = true;
+        cfg.capture_directory = dir.path().toStdString();
+        cfg.save_dialog_style = 1;
+        controller.applyUpdatedSettings(cfg);
+
+        auto* capture = controller.startCaptureSession({}, false);
+        QVERIFY(capture);
+        capture->setSelection(pixelpin::contracts::PixelRect{15, 20, 78, 62});
+        auto* save = capture->openSaveDialog();
+        QVERIFY(save);
+        save->filenameEdit()->setText(QStringLiteral("chosen"));
+        QVERIFY(save->saveToTargetPath());
+        QVERIFY(QFileInfo::exists(dir.filePath(QStringLiteral("chosen.png"))));
+        QVERIFY(controller.lastQuickSavedPath().isEmpty());
+        QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("*.png")}, QDir::Files), QStringList{QStringLiteral("chosen.png")});
+    }
+
     void directOcrRunsOffThreadAndDoesNotOverwriteNewClipboardContents() {
         const auto engine = std::make_shared<ControlledOcr>();
         auto services = ServiceRegistry::createDefault(false);

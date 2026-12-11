@@ -226,6 +226,7 @@ ToolbarCustomizerDialog* CaptureSession::openToolbarCustomizer(OverlayScreenWidg
 
 OverlaySaveDialog* CaptureSession::openSaveDialog(OverlayScreenWidget* owner) {
     if (!active_ || !selection_.has_value() || isModalOpen()) return nullptr;
+    ensureAutomaticWatermark();
     canvasBridge_.commitInlineTextEditor(*selection_);
     const contracts::ImageBuffer img = currentAnnotatedSelectionImage();
     if (img.empty()) {
@@ -271,7 +272,7 @@ OverlaySaveDialog* CaptureSession::openSaveDialog(OverlayScreenWidget* owner) {
         const QPoint c = host->geometry().center();
         dlg->move(c.x() - dlg->width() / 2, c.y() - dlg->height() / 2);
     }
-    dlg->open();
+    dlg->openForSettings();
     return dlg;
 }
 

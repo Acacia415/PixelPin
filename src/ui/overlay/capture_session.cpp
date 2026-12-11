@@ -146,6 +146,7 @@ void CaptureSession::cancel() {
 
 bool CaptureSession::commit(const QString& action) {
     if (!active_) return false;
+    if (action == QStringLiteral("save")) return openSaveDialog() != nullptr;
     const auto targetSel = selection_.has_value() ? selection_ : displaySelection();
     if (!targetSel.has_value() || !targetSel->isValid()) return false;
     ensureAutomaticWatermark();

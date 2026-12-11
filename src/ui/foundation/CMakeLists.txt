@@ -8,6 +8,7 @@ add_library(pixelpin_ui_foundation STATIC
     builtin_key_router.cpp
     ocr_application_language.cpp
     ocr_worker.cpp
+    native_save_dialog.cpp
     color_picker_controls.hpp
     color_picker_controls.cpp
     modern_color_picker.hpp
@@ -35,5 +36,5 @@ target_link_libraries(pixelpin_ui_foundation PUBLIC
 )
 
 if(WIN32)
-    target_link_libraries(pixelpin_ui_foundation PRIVATE advapi32 dwmapi user32)
+    target_link_libraries(pixelpin_ui_foundation PRIVATE advapi32 dwmapi user32 ole32 shell32 uuid)
 endif()

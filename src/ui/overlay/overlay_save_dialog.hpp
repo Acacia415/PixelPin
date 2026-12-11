@@ -42,6 +42,7 @@ public:
     [[nodiscard]] QPushButton* saveButton() const noexcept { return saveButton_; }
     [[nodiscard]] QLabel* statusLabel() const noexcept { return statusLabel_; }
 
+    void openForSettings();
     bool saveToTargetPath();
 
 signals:
@@ -49,6 +50,8 @@ signals:
 
 private:
     void syncFormatControls();
+    void useNativeSaveDialog(bool classic);
+    bool saveToPath(const QString& outPath, const QString& format, bool overwriteConfirmed);
 
     contracts::ImageBuffer rawBuffer_;
     QImage previewImage_;

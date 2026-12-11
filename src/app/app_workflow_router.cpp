@@ -14,6 +14,7 @@
 #include "ui/foundation/ocr_application_language.hpp"
 #include "ui/foundation/ocr_worker.hpp"
 #include "ui/overlay/capture_session.hpp"
+#include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
@@ -89,7 +90,14 @@ bool AppController::dispatchSelectionAction(
         if (openImageEditWindow(image, false) == nullptr) return false;
     } else if (action == QStringLiteral("print")) {
         if (openImageEditWindow(image, true) == nullptr) return false;
-    } else if (action == QStringLiteral("quick_save") || action == QStringLiteral("save")) {
+    } else if (action == QStringLiteral("save")) {
+        if (image.empty()) return false;
+        auto* dialog = new ui::OverlaySaveDialog(image, cfg, QString::fromStdString(cfg.capture_directory),
+                                                  services_.settings.get(), services_.imageCodec.get());
+        connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
+        trackManagedWindow(dialog);
+        dialog->openForSettings();
+    } else if (action == QStringLiteral("quick_save")) {
         if (quickSaveBuffer(image).isEmpty()) return false;
     } else {
         return false;

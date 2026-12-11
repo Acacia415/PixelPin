@@ -321,7 +321,7 @@ void ImageEditWindow::openSaveDialog() {
         currentImageBuffer(), settings_, QString::fromStdString(settings_.capture_directory),
         settingsStore_, nullptr, this);
     connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
-    dialog->open();
+    dialog->openForSettings();
 }
 
 void ImageEditWindow::keyPressEvent(QKeyEvent* event) {

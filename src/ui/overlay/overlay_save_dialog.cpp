@@ -1,4 +1,5 @@
 #include "ui/overlay/overlay_save_dialog.hpp"
+#include "ui/foundation/native_save_dialog.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -12,9 +13,13 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPainter>
+#include <QPointer>
 #include <QPushButton>
 #include <QSaveFile>
+#include <QShortcut>
+#include <QTimer>
 #include <QSlider>
 #include <QVBoxLayout>
 
@@ -152,6 +157,13 @@ OverlaySaveDialog::OverlaySaveDialog(
     root->addWidget(statusLabel_);
 
     auto* footer = new QHBoxLayout();
+    if (hasNativeSaveDialog()) {
+        auto* useSystem = new QPushButton(QStringLiteral("使用系统保存对话框"), this);
+        connect(useSystem, &QPushButton::clicked, this, [this]() { useNativeSaveDialog(false); });
+        auto* shortcut = new QShortcut(QKeySequence(Qt::Key_F6), this);
+        connect(shortcut, &QShortcut::activated, this, [this]() { useNativeSaveDialog(false); });
+        footer->addWidget(useSystem);
+    }
     footer->addStretch(1);
     cancelButton_ = new QPushButton(QStringLiteral("取消"), this);
     saveButton_ = new QPushButton(QStringLiteral("保存"), this);
@@ -196,20 +208,51 @@ void OverlaySaveDialog::syncFormatControls() {
     qualityValueLabel_->setEnabled(lossy);
 }
 
-bool OverlaySaveDialog::saveToTargetPath() {
+void OverlaySaveDialog::openForSettings() {
+    if (settings_.save_dialog_style == 0 && hasNativeSaveDialog()) {
+        QTimer::singleShot(0, this, [this]() { useNativeSaveDialog(true); });
+    } else {
+        open();
+    }
+}
+
+void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
+    QStringList formats;
+    for (int index = 0; index < formatCombo_->count(); ++index) formats.append(formatCombo_->itemData(index).toString());
+    QPointer<OverlaySaveDialog> lifetime(this);
+    const QString chosen = pickNativeSavePath(classic ? parentWidget() : this, targetFilePath(), formats, selectedFormat());
+    if (!lifetime) return;
+    if (chosen.isEmpty()) {
+        if (classic) reject();
+        return;
+    }
+    QString format = QFileInfo(chosen).suffix().toLower();
+    if (format == QStringLiteral("jpeg")) format = QStringLiteral("jpg");
+    if (!saveToPath(chosen, formats.contains(format) ? format : selectedFormat(), true) && classic && lifetime) open();
+}
+
+bool OverlaySaveDialog::saveToTargetPath() { return saveToPath(targetFilePath(), selectedFormat(), false); }
+
+bool OverlaySaveDialog::saveToPath(const QString& outPath, const QString& format, bool overwriteConfirmed) {
     if (previewImage_.isNull() || rawBuffer_.empty()) {
         statusLabel_->setText(QStringLiteral("当前没有可导出的图像数据"));
         statusLabel_->show();
         return false;
     }
-    const QString outPath = targetFilePath();
-    const std::filesystem::path fsPath(outPath.toStdWString());
+    const std::filesystem::path fsPath(outPath.toStdU16String());
     if (settingsStore_ && !settingsStore_->isStoragePathAllowed(fsPath, true)) {
         statusLabel_->setText(QStringLiteral("目标保存路径不在允许的磁盘沙盒范围内"));
         statusLabel_->show();
         return false;
     }
 
+    if (!overwriteConfirmed && QFileInfo::exists(outPath)) {
+        QPointer<OverlaySaveDialog> lifetime(this);
+        const auto choice = QMessageBox::question(this, QStringLiteral("文件已存在"),
+            QStringLiteral("要替换 %1 吗？").arg(QFileInfo(outPath).fileName()),
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
+        if (!lifetime || choice != QMessageBox::Yes) return false;
+    }
     QDir().mkpath(QFileInfo(outPath).absolutePath());
     QSaveFile file(outPath);
     if (!file.open(QIODevice::WriteOnly)) {
@@ -220,10 +263,10 @@ bool OverlaySaveDialog::saveToTargetPath() {
 
     bool ok = false;
     if (imageCodec_) {
-        const auto encoded = imageCodec_->encode(rawBuffer_, toEncodedFormat(selectedFormat()), selectedQuality());
+        const auto encoded = imageCodec_->encode(rawBuffer_, toEncodedFormat(format), selectedQuality());
         ok = !encoded.empty() && file.write(reinterpret_cast<const char*>(encoded.data()), static_cast<qint64>(encoded.size())) == static_cast<qint64>(encoded.size());
     } else {
-        ok = previewImage_.save(&file, selectedFormat().toUpper().toLatin1().constData(), selectedQuality());
+        ok = previewImage_.save(&file, format.toLatin1().constData(), selectedQuality());
     }
     if (!ok || !file.commit()) {
         statusLabel_->setText(QStringLiteral("写入图像文件失败"));
@@ -234,8 +277,9 @@ bool OverlaySaveDialog::saveToTargetPath() {
     const QString emittedPath = QFileInfo(outPath).absoluteFilePath();
     savedPath_ = emittedPath;
     statusLabel_->hide();
+    QPointer<OverlaySaveDialog> lifetime(this);
     accept();
-    emit imageSaved(emittedPath);
+    if (lifetime) emit imageSaved(emittedPath);
     return true;
 }
 
