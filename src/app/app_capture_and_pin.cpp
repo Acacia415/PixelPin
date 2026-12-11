@@ -266,6 +266,8 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
             });
     connect(pin, &ui::PinWindow::closedToArchive, this, &AppController::refreshHistoryEntry);
     connect(pin, &ui::PinWindow::dragShakeRequested, this, [this, pin]() { onPinDragShake(pin); });
+    connect(pin, &ui::PinWindow::taskbarPreferenceChanged, this,
+            [this]() { applyUpdatedSettings(currentSettings(), false); });
     connect(pin, &ui::PinWindow::ocrConfirmationRequested, this,
             [this, pin](int flag, const QString& text) { openPinOcrConfirmation(pin, flag, text); });
     connect(pin, &ui::PinWindow::imageWorkflowRequested, this,

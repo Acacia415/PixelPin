@@ -8,6 +8,9 @@
 #include <QDragEnterEvent>
 #include <QFile>
 #include <QMimeData>
+#include <QDialog>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPointer>
@@ -15,6 +18,9 @@
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "app/app_controller.hpp"
 #include "app/service_registry.hpp"
@@ -32,6 +38,65 @@ class AppPinPayloadTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void unpinPromptsOnceAndUsesTheSavedTaskbarPreference() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("pin-taskbar-XXXXXX")));
+        QVERIFY(dir.isValid());
+        const bool hadData = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto reset = qScopeGuard([&]() {
+            if (hadData) qputenv("PIXELPIN_DATA_DIR", previous);
+            else qunsetenv("PIXELPIN_DATA_DIR");
+        });
+        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        AppController controller(ServiceRegistry::createDefault(false));
+        controller.setInteractiveUiEnabled(true);
+        auto cfg = controller.currentSettings();
+        cfg.pin_default_text_selectable = false;
+        cfg.pin_default_topmost = true;
+        cfg.pin_show_taskbar_when_unpinned = true;
+        cfg.shortcuts_disabled = true;
+        controller.applyUpdatedSettings(cfg);
+
+        QImage image(112, 82, QImage::Format_RGBA8888);
+        image.fill(Qt::blue);
+        auto* pin = controller.spawnPinFromImage(image);
+        QVERIFY(pin);
+        QVERIFY(pin->isAlwaysOnTop());
+        pin->setAlwaysOnTop(false, true);
+        auto* dialog = pin->findChild<QDialog*>(QStringLiteral("pinTaskbarPromptDialog"));
+        QVERIFY(dialog && dialog->isVisible());
+        dialog->reject();
+        QVERIFY(!controller.currentSettings().pin_show_taskbar_when_unpinned);
+        QFile state(dir.filePath(QStringLiteral("local_state.json")));
+        QVERIFY(state.open(QIODevice::ReadOnly));
+        const auto persisted = QJsonDocument::fromJson(state.readAll()).object();
+        QVERIFY(persisted.value(QStringLiteral("Pin.TaskbarIcon.DontAskAgain")).toBool());
+        QTRY_VERIFY(!pin->findChild<QDialog*>(QStringLiteral("pinTaskbarPromptDialog")));
+
+        pin->setAlwaysOnTop(true, true);
+        pin->setAlwaysOnTop(false, true);
+        QVERIFY(!pin->findChild<QDialog*>(QStringLiteral("pinTaskbarPromptDialog")));
+#ifdef _WIN32
+        if (QApplication::platformName() == QStringLiteral("windows")) {
+            const HWND hwnd = reinterpret_cast<HWND>(pin->winId());
+            const LONG_PTR hidden = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            QVERIFY(hidden & WS_EX_TOOLWINDOW);
+            QVERIFY(!(hidden & WS_EX_TOPMOST));
+            cfg = controller.currentSettings();
+            cfg.pin_show_taskbar_when_unpinned = true;
+            controller.applyUpdatedSettings(cfg);
+            QCOMPARE(reinterpret_cast<HWND>(pin->winId()), hwnd);
+            const LONG_PTR shown = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            QVERIFY(shown & WS_EX_APPWINDOW);
+            QVERIFY(!(shown & WS_EX_TOOLWINDOW));
+            pin->setAlwaysOnTop(true);
+            QCOMPARE(reinterpret_cast<HWND>(pin->winId()), hwnd);
+            QVERIFY(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST);
+            QVERIFY(!(GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_APPWINDOW));
+        }
+#endif
+    }
+
     void pinMimeTypesFollowTheLegacyMask() {
         QMimeData mime;
         mime.setText(QStringLiteral("#336699"));

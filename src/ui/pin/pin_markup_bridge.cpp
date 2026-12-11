@@ -12,6 +12,7 @@
 
 #include "ui/pin/pin_viewport_transform.hpp"
 #include "ui/pin/pin_window.hpp"
+#include "ui/pin/pin_window_chrome.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
@@ -157,6 +158,7 @@ void PinMarkupBridge::syncToolbarPlacement() {
         y = std::max(avail.top(), pinContentGlobal.top() - floatingBar_->height() - 8);
     }
     floatingBar_->move(x, y);
+    applyPinTopmost(*floatingBar_, pin_->isAlwaysOnTop());
     if (!floatingBar_->isVisible()) floatingBar_->show();
     floatingBar_->raise();
 }

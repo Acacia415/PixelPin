@@ -18,6 +18,9 @@ add_library(pixelpin_ui_pin STATIC
     pin_frame_resize.cpp
     pin_placement.cpp
     pin_paint.cpp
+    pin_title_bar.hpp
+    pin_title_bar.cpp
+    pin_window_chrome.cpp
     pin_content_drag.cpp
     pin_mime_data.cpp
     pin_mime_cards.cpp
@@ -33,7 +36,7 @@ set_target_properties(pixelpin_ui_pin PROPERTIES
 )
 
 if(WIN32)
-    target_link_libraries(pixelpin_ui_pin PRIVATE dwmapi user32 gdi32)
+    target_link_libraries(pixelpin_ui_pin PRIVATE dwmapi user32 gdi32 ole32)
 endif()
 
 target_include_directories(pixelpin_ui_pin PUBLIC

@@ -12,6 +12,7 @@
 
 #include "ui/pin/pin_live_window_mirror.hpp"
 #include "ui/pin/pin_multi_selection.hpp"
+#include "ui/pin/pin_title_bar.hpp"
 
 namespace pixelpin::ui {
 
@@ -129,6 +130,7 @@ void PinWindow::applySettings(const contracts::SettingsData& settings) {
     if (closed_) return;
     settings_ = settings;
     markup_->applySettings(settings);
+    syncWindowChrome();
     if (!settings_.pin_show_lock_tips) toast_->hide();
     if (viewport_.locked) setCursor(settings_.pin_lock_type & 1 ? Qt::ArrowCursor : Qt::OpenHandCursor);
     syncAuxiliaryBars();
@@ -254,13 +256,6 @@ void PinWindow::updateLiveFrame(const QImage& nextFrame) {
     else update();
 }
 
-void PinWindow::setPinTitle(const QString& title) {
-    pinTitle_ = title.trimmed();
-    setWindowTitle(pinTitle_.isEmpty() ? QStringLiteral("PixelPin 贴图") : pinTitle_);
-    update();
-    emit stateChanged();
-}
-
 QImage PinWindow::exportImage(bool forceOriginal) const {
     if (liveMirror_) {
         const QImage frame = liveMirror_->captureSource();
@@ -312,7 +307,8 @@ void PinWindow::saveOpenArchive() {
 }
 
 void PinWindow::syncAuxiliaryBars() {
-    markup_->syncToolbarPlacement();
+    if (auto* bar = findChild<PinTitleBar*>(QStringLiteral("pinTitleBar"), Qt::FindDirectChildrenOnly)) bar->sync();
+    if (markup_) markup_->syncToolbarPlacement();
     if (viewport_.clickThrough && isVisible() && settings_.pin_through_toolbar) {
         if (penetrationBar_.isNull()) penetrationBar_ = new PinPenetrationBar(this);
         penetrationBar_->syncFromPin();
@@ -332,16 +328,21 @@ void PinWindow::syncAuxiliaryBars() {
 void PinWindow::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
     if (viewport_.shadowEntrance < 1.0) shadowTimer_.start();
+    syncWindowChrome();
     syncAuxiliaryBars();
 }
 
 void PinWindow::hideEvent(QHideEvent* event) {
     QWidget::hideEvent(event);
-    if (!isVisible()) PinMultiSelection::instance().remove(*this);
+    if (!isVisible()) {
+        PinMultiSelection::instance().remove(*this);
+        syncAuxiliaryBars();
+    }
 }
 
 void PinWindow::changeEvent(QEvent* event) {
     QWidget::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange) syncAuxiliaryBars();
     if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
         const auto mods = settings_.pin_mouse_multi_select & 0xFFFF0000;
         const bool holding = mods && (QApplication::queryKeyboardModifiers().toInt() & mods) == mods;

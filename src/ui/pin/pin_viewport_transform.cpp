@@ -292,15 +292,6 @@ void PinWindow::setBorderRadius(double radiusPx) {
     emit stateChanged();
 }
 
-void PinWindow::setAlwaysOnTop(bool topmost) {
-    if (viewport_.topmost == topmost) return;
-    const bool vis = isVisible();
-    viewport_.topmost = topmost;
-    setWindowFlag(Qt::WindowStaysOnTopHint, topmost);
-    if (vis) show();
-    emit stateChanged();
-}
-
 void PinWindow::setLocked(bool locked) {
     if (viewport_.locked == locked) return;
     viewport_.locked = locked;

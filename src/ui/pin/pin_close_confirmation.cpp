@@ -1,6 +1,8 @@
 #include "ui/pin/pin_multi_selection.hpp"
 #include "ui/pin/pin_window.hpp"
 
+#include <string>
+
 #include <QCheckBox>
 #include <QDialog>
 #include <QDir>
@@ -31,41 +33,46 @@ QJsonObject readUiState(const QString& path) {
 }
 
 const auto skipGroupCloseKey = QStringLiteral("multi_select_close_dont_ask");
+const auto skipTaskbarKey = QStringLiteral("Pin.TaskbarIcon.DontAskAgain");
 
-void saveSkipGroupClose(const contracts::ISettingsStore* settings) {
-    const QString path = uiStatePath(settings, "pin_ui_state.json");
-    const QString lockPath = uiStatePath(settings, "pin_ui_state.json.lock");
+void savePromptPreference(const contracts::ISettingsStore* settings, const char* fileName, const QString& key) {
+    const QString path = uiStatePath(settings, fileName);
+    const std::string lockName = std::string(fileName) + ".lock";
+    const QString lockPath = uiStatePath(settings, lockName.c_str());
     if (path.isEmpty() || lockPath.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath())) return;
     QLockFile lock(lockPath);
     if (!lock.tryLock(500)) return;
+    if (QFileInfo(path).size() > 16384) return;
     auto state = readUiState(path);
-    state.insert(skipGroupCloseKey, true);
+    state.insert(key, true);
     const QByteArray data = QJsonDocument(state).toJson(QJsonDocument::Compact);
     QSaveFile file(path);
     if (data.size() <= 16384 && file.open(QIODevice::WriteOnly) && file.write(data) == data.size()) file.commit();
 }
 
-QDialog* buildCloseDialog(PinWindow& owner, const QString& text, QCheckBox*& dontAsk) {
+QDialog* buildPinPrompt(PinWindow& owner, const QString& text, QCheckBox** dontAsk) {
+    const bool closeConfirmation = dontAsk != nullptr;
     auto* dialog = new QDialog(&owner, Qt::Dialog | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
-    dialog->setObjectName(QStringLiteral("pinConfirmDialog"));
-    dialog->setWindowTitle(QStringLiteral("关闭确认"));
-    dialog->setFixedWidth(320);
+    dialog->setObjectName(closeConfirmation ? QStringLiteral("pinConfirmDialog") : QStringLiteral("pinTaskbarPromptDialog"));
+    const auto title = closeConfirmation ? QStringLiteral("关闭确认") : QStringLiteral("任务栏图标显示");
+    dialog->setWindowTitle(title);
+    dialog->setFixedWidth(closeConfirmation ? 320 : 340);
     dialog->setStyleSheet(QStringLiteral(R"(
-        #pinConfirmDialog {background:white; border:1px solid #d5d5d5; border-radius:8px;}
-        #pinConfirmDialog QWidget {color:#272727; background:transparent; font-size:13px;}
-        #pinConfirmDialog QPushButton {background:white; color:#333; border:1px solid #e2e2e2;
+        #%1 {background:white; border:1px solid #d5d5d5; border-radius:8px;}
+        #%1 QWidget {color:#272727; background:transparent; font-size:13px;}
+        #%1 QPushButton {background:white; color:#333; border:1px solid #e2e2e2;
             border-radius:5px; padding:4px 14px; min-height:20px;}
-        #pinConfirmDialog QPushButton:hover {background:#f0f5ff; border-color:#3288ff;}
-        #pinConfirmDialog QPushButton#applySelection {background:#3288ff; color:white; border-color:#3288ff; padding:4px 20px;}
-        #pinConfirmDialog QPushButton#applySelection:hover {background:#2678eb; border-color:#2678eb;}
-        #pinConfirmDialog QPushButton#closeEditor {border:0; padding:0; min-height:24px;}
-    )"));
+        #%1 QPushButton:hover {background:#f0f5ff; border-color:#3288ff;}
+        #%1 QPushButton#applySelection {background:#3288ff; color:white; border-color:#3288ff; padding:4px 20px;}
+        #%1 QPushButton#applySelection:hover {background:#2678eb; border-color:#2678eb;}
+        #%1 QPushButton#closeEditor {border:0; padding:0; min-height:24px;}
+    )").arg(dialog->objectName()));
     auto* layout = new QVBoxLayout(dialog);
     layout->setContentsMargins(16, 12, 16, 14);
     layout->setSpacing(12);
     auto* header = new QHBoxLayout;
-    header->addSpacing(24);
-    header->addWidget(new QLabel(QStringLiteral("关闭确认"), dialog), 1, Qt::AlignCenter);
+    if (closeConfirmation) header->addSpacing(24);
+    header->addWidget(new QLabel(title, dialog), 1, Qt::AlignCenter);
     auto* cross = new QPushButton(QStringLiteral("×"), dialog);
     cross->setObjectName(QStringLiteral("closeEditor"));
     cross->setFixedWidth(24);
@@ -77,11 +84,13 @@ QDialog* buildCloseDialog(PinWindow& owner, const QString& text, QCheckBox*& don
     message->setWordWrap(true);
     layout->addWidget(message);
     auto* footer = new QHBoxLayout;
-    dontAsk = new QCheckBox(QStringLiteral("不再提示"), dialog);
-    footer->addWidget(dontAsk);
+    if (dontAsk) {
+        *dontAsk = new QCheckBox(QStringLiteral("不再提示"), dialog);
+        footer->addWidget(*dontAsk);
+    }
     footer->addStretch();
-    auto* no = new QPushButton(QStringLiteral("否"), dialog);
-    auto* yes = new QPushButton(QStringLiteral("是"), dialog);
+    auto* no = new QPushButton(closeConfirmation ? QStringLiteral("否") : QStringLiteral("不显示"), dialog);
+    auto* yes = new QPushButton(closeConfirmation ? QStringLiteral("是") : QStringLiteral("显示图标"), dialog);
     no->setAutoDefault(false);
     yes->setObjectName(QStringLiteral("applySelection"));
     yes->setDefault(true);
@@ -144,12 +153,12 @@ void PinWindow::requestClose(bool destroy, PinCloseSource source) {
     QCheckBox* dontAsk = nullptr;
     const QString prompt = !group.isEmpty() ? QStringLiteral("确定要关闭全部 %1 个选中的贴图吗？").arg(group.size()) :
                            destroy ? QStringLiteral("确定要销毁贴图吗？") : QStringLiteral("确定要关闭贴图吗？");
-    auto* dialog = buildCloseDialog(*this, prompt, dontAsk);
+    auto* dialog = buildPinPrompt(*this, prompt, &dontAsk);
     connect(dialog, &QDialog::finished, this, [this, dialog, dontAsk, execute, confirmation, group](int result) {
         mouse_.confirmCooldown.start();
         dialog->deleteLater();
         if (closed_) return;
-        if (!group.isEmpty() && dontAsk->isChecked()) saveSkipGroupClose(settingsStore_);
+        if (!group.isEmpty() && dontAsk->isChecked()) savePromptPreference(settingsStore_, "pin_ui_state.json", skipGroupCloseKey);
         if (result != QDialog::Accepted) return;
         if (group.isEmpty() && dontAsk->isChecked()) {
             auto cfg = settingsStore_ ? settingsStore_->current() : settings_;
@@ -158,6 +167,29 @@ void PinWindow::requestClose(bool destroy, PinCloseSource source) {
             if (settingsStore_) (void)settingsStore_->save(cfg);
         }
         QTimer::singleShot(0, this, execute);
+    });
+    dialog->show();
+    dialog->raise();
+    dialog->activateWindow();
+}
+
+void PinWindow::promptTaskbarIcon() {
+    if (closed_ || findChild<QDialog*>(QStringLiteral("pinTaskbarPromptDialog")) ||
+        readUiState(uiStatePath(settingsStore_, "local_state.json")).value(skipTaskbarKey).toBool()) return;
+    auto* dialog = buildPinPrompt(*this,
+        QStringLiteral("贴图取消置顶时，是否在任务栏显示图标以便找回？（可在【设置】-【贴图】中修改）"), nullptr);
+    connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
+        dialog->deleteLater();
+        if (closed_ || viewport_.topmost) return;
+        auto cfg = settingsStore_ ? settingsStore_->current() : settings_;
+        cfg.pin_show_taskbar_when_unpinned = result == QDialog::Accepted;
+        if (settingsStore_ && settingsStore_->save(cfg).ok) {
+            savePromptPreference(settingsStore_, "local_state.json", skipTaskbarKey);
+            emit taskbarPreferenceChanged();
+        }
+        settings_.pin_show_taskbar_when_unpinned = cfg.pin_show_taskbar_when_unpinned;
+        syncWindowChrome();
+        emit stateChanged();
     });
     dialog->show();
     dialog->raise();

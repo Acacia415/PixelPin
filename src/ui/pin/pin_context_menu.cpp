@@ -5,7 +5,6 @@
 
 #include <QApplication>
 #include <QClipboard>
-#include <QInputDialog>
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMetaMethod>
@@ -173,7 +172,7 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
     auto* through = bind(toggle(menu->addAction(QStringLiteral("鼠标穿透")), viewport_.clickThrough), "Ctrl+T");
     connect(through, &QAction::triggered, this, &PinWindow::setClickThrough);
     auto* topmost = toggle(menu->addAction(QStringLiteral("置顶显示")), viewport_.topmost);
-    connect(topmost, &QAction::triggered, this, &PinWindow::setAlwaysOnTop);
+    connect(topmost, &QAction::triggered, this, [this](bool enabled) { setAlwaysOnTop(enabled, true); });
     auto* lock = bind(toggle(menu->addAction(QStringLiteral("锁定")), viewport_.locked), "Ctrl+L");
     connect(lock, &QAction::triggered, this, &PinWindow::setLocked);
     auto* thumbnail = toggle(menu->addAction(settings_.pin_show_menu_shortcut
@@ -199,13 +198,6 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
     return menu;
 }
 
-void PinWindow::editPinTitle() {
-    bool ok = false;
-    const auto title = QInputDialog::getText(this, QStringLiteral("贴图标题"), QStringLiteral("标题："),
-                                             QLineEdit::Normal, pinTitle_, &ok);
-    if (ok) setPinTitle(title);
-}
-
 void PinWindow::keyPressEvent(QKeyEvent* event) {
     auto& canvas = markup_->canvas();
     if (canvas.hasInlineTextEditor() && markup_->handleKeyPress(event, transformedImage_.size())) {
@@ -229,7 +221,7 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     else if (id == "pin.penetration") setClickThrough(!viewport_.clickThrough);
     else if (id == "pin.lock") setLocked(!viewport_.locked);
     else if (id == "pin.destroy") requestClose(true, PinCloseSource::Key);
-    else if (id == "pin.topmost") setAlwaysOnTop(!viewport_.topmost);
+    else if (id == "pin.topmost") setAlwaysOnTop(!viewport_.topmost, true);
     else if (id == "pin.mark_bar") setMarkupToolbarVisible(!markup_->isToolbarVisible());
     else if (id == "pin.plain_text") copyAllTextToClipboard();
     else if (id == "pin.thumbnail") setThumbnailCollapsed(!thumbnail_.collapsed);

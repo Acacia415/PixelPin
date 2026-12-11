@@ -2,11 +2,8 @@
 #include <memory>
 #include <optional>
 #include <QImage>
-#include <QPoint>
 #include <QPointer>
 #include <QRect>
-#include <QRectF>
-#include <QString>
 #include <QTimer>
 #include <QWidget>
 #include "pixelpin/contracts/geometry.hpp"
@@ -58,7 +55,7 @@ public:
     void resetViewportTransform();
     void setBorderRadius(double radiusPx);
     [[nodiscard]] double borderRadius() const noexcept { return viewport_.borderRadius; }
-    void setAlwaysOnTop(bool topmost);
+    void setAlwaysOnTop(bool topmost, bool interactive = false);
     [[nodiscard]] bool isAlwaysOnTop() const noexcept { return viewport_.topmost; }
     void setLocked(bool locked);
     [[nodiscard]] bool isLocked() const noexcept { return viewport_.locked; }
@@ -121,6 +118,7 @@ signals:
     void imageSaved(const QString& filePath);
     void replacementRequested(const QImage& image);
     void dragShakeRequested();
+    void taskbarPreferenceChanged();
     void ocrConfirmationRequested(int flag, const QString& text);
     void imageWorkflowRequested(const QString& action, const contracts::ImageBuffer& image);
     void closedToArchive(const contracts::PinArchiveItem& item);
@@ -146,6 +144,8 @@ private:
     void positionAtStart(std::optional<contracts::PixelRect> origin, std::span<const contracts::DisplayGeometry> displays);
     void rebuildTransformedImage();
     void syncAuxiliaryBars();
+    void syncWindowChrome();
+    void promptTaskbarIcon();
     void editPinTitle();
     void fitToCurrentScreen();
     bool replaceFromMime(const QMimeData* mime);

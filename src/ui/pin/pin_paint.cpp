@@ -60,10 +60,8 @@ void PinWindow::paintEvent(QPaintEvent* /*event*/) {
     markup_->paintMarkup(p, cr, visibleSourceRect(), transformedImage_);
     if (isOcrLayerActive()) ocrLayer_.paintOverlay(p, cr, visibleSourceRect(), true);
     const bool showLiveLabel = liveMirror_ && !liveMirror_->hasNativeSource();
-    if (!pinTitle_.isEmpty() || showLiveLabel) {
-        const QString cap = showLiveLabel
-            ? (pinTitle_.isEmpty() ? QStringLiteral("LIVE · 动态窗口") : (QStringLiteral("LIVE · ") + pinTitle_))
-            : pinTitle_;
+    if (showLiveLabel) {
+        const QString cap = QStringLiteral("LIVE · 动态窗口");
         const QRectF banner(cr.left(), cr.top(), cr.width(), 22.0);
         p.fillRect(banner, QColor(15, 23, 42, 155));
         p.setFont(labelFont(8.5, true));

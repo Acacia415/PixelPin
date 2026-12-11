@@ -4,6 +4,7 @@
 #include <QDialog>
 #include <QDir>
 #include <QFileInfo>
+#include <QLineEdit>
 #include <QScopeGuard>
 #include <QScreen>
 #include <QTemporaryDir>
@@ -382,6 +383,33 @@ private slots:
         dialog->accept();
         QTRY_VERIFY(pin.isClosed());
         QCOMPARE(settings.current().pin_confirmation_flags, 11);
+    }
+
+    void titleTracksPinPositionAndSupportsInlineCommitAndCancel() {
+        SettingsData cfg;
+        PinWindow pin(sampleImage(), cfg);
+        pin.show();
+        pin.setPinTitle(QStringLiteral("Before"));
+        auto* title = pin.findChild<QLineEdit*>(QStringLiteral("pinTitleBar"));
+        QVERIFY(title && title->isVisible() && title->isReadOnly());
+        QCOMPARE(title->geometry().top(), pin.geometry().bottom() - 7);
+        cfg.pin_title_position = 1;
+        pin.applySettings(cfg);
+        QCOMPARE(title->geometry().bottom(), pin.geometry().top() + 7);
+        const auto displayWidth = title->width();
+        QTest::mouseDClick(title, Qt::LeftButton);
+        QVERIFY(!title->isReadOnly());
+        QVERIFY(title->width() >= displayWidth);
+        QTest::keyClicks(title, "Discarded");
+        QTest::keyClick(title, Qt::Key_Escape);
+        QCOMPARE(pin.pinTitle(), QStringLiteral("Before"));
+        QTest::mouseDClick(title, Qt::LeftButton);
+        QTest::keyClicks(title, "Committed");
+        QTest::keyClick(title, Qt::Key_Return);
+        QCOMPARE(pin.pinTitle(), QStringLiteral("Committed"));
+        QVERIFY(title->isReadOnly());
+        pin.hide();
+        QVERIFY(!title->isVisible());
     }
 
     void borderDragResizesAndKeepsTheOppositeEdgeFixed() {
