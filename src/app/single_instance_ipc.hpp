@@ -8,7 +8,11 @@
 #include <QString>
 #include <QStringList>
 
+namespace pixelpin::contracts { struct StoragePolicyInfo; }
+
 namespace pixelpin::app {
+
+[[nodiscard]] QString singleInstanceKey(const contracts::StoragePolicyInfo& storage);
 
 class SingleInstanceIpc final : public QObject {
     Q_OBJECT

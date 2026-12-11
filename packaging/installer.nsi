@@ -59,6 +59,9 @@ SetCompressorDictSize 64
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
+LangString ExistingInstallBusy ${LANG_SIMPCHINESE} "请退出此目录下的 PixelPin，并确认安装目录可写，然后重新运行安装程序。"
+LangString ExistingInstallBusy ${LANG_ENGLISH} "Exit PixelPin in this installation directory, check that the directory is writable, and restart setup."
+
 VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "${APP_NAME}"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "CompanyName" "${APP_PUBLISHER}"
@@ -150,11 +153,17 @@ Section "!${APP_NAME} 原生主程序 (必选)" SecCore
       Abort
     ${EndIf}
     Call PrepareAppUpdate
-  ${ElseIf} $PortableTestMode == "0"
-    nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
-    Pop $0
-    Pop $1
-    Sleep 350
+  ${ElseIf} ${FileExists} "$INSTDIR\${APP_EXE}"
+    ; An existing application must be writable before moving any of its files.
+    System::Call 'kernel32::CreateFileW(w "$INSTDIR\${APP_EXE}", i 0x40000000, i 0, p 0, i 3, i 0x80, p 0) p .r0'
+    ${If} $0 == -1
+      IfSilent +2
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(ExistingInstallBusy)"
+      SetErrorLevel 2
+      Abort
+    ${EndIf}
+    System::Call 'kernel32::CloseHandle(p r0)'
+    Call PrepareAppUpdate
   ${EndIf}
 
   ClearErrors
@@ -343,6 +352,8 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\sqldrivers"
   RMDir /r "$INSTDIR\tls"
   RMDir /r "$INSTDIR\models"
+  RMDir /r "$INSTDIR\licenses"
+  RMDir /r "$INSTDIR\_internal"
   Delete "$INSTDIR\*.dll"
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\Uninstall.exe"

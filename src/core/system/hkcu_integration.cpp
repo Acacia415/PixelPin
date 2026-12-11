@@ -161,6 +161,11 @@ public:
         auto store = createSettingsStore();
         if (!store->load().ok) return false;
         const auto original = store->current();
+        std::error_code fileError;
+        const auto configPath = store->storagePolicy().dataDirectory / "settings.json";
+        if (original.run_after_boot == enabled && std::filesystem::is_regular_file(configPath, fileError)) {
+            return args.contains(QStringLiteral("--no-registry")) || setAutorunEnabled(enabled, path);
+        }
         auto config = original;
         config.run_after_boot = enabled;
         if (!store->save(config).ok) return false;

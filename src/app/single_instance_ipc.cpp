@@ -9,6 +9,8 @@
 #include <QJsonDocument>
 #include <QLocalSocket>
 
+#include "pixelpin/contracts/i_settings_store.hpp"
+
 namespace pixelpin::app {
 
 namespace {
@@ -19,6 +21,19 @@ QString computeServerName(const QString& key) {
 }
 
 }  // namespace
+
+QString singleInstanceKey(const contracts::StoragePolicyInfo& storage) {
+    if (!storage.isPortableMode || storage.dataDirectory.empty()) {
+        return QStringLiteral("PixelPinNative_DefaultInstance");
+    }
+    const QDir dataDir(QString::fromStdU16String(storage.dataDirectory.u16string()));
+    QString path = dataDir.canonicalPath();
+    if (path.isEmpty()) path = QDir::cleanPath(dataDir.absolutePath());
+#ifdef _WIN32
+    path = path.toCaseFolded();
+#endif
+    return QStringLiteral("PixelPinNative_PortableInstance:") + path;
+}
 
 SingleInstanceIpc::SingleInstanceIpc(const QString& instanceKey, QObject* parent)
     : QObject(parent),

@@ -135,6 +135,26 @@ private slots:
         controller.activeCaptureSession()->cancel();
     }
 
+    void testPortableInstancesUseSeparateDataDirectories() {
+        const QTemporaryDir sandbox(QDir::temp().filePath(QStringLiteral("ipc-portable-XXXXXX")));
+        QVERIFY(sandbox.isValid());
+        pixelpin::contracts::StoragePolicyInfo normal;
+        normal.dataDirectory = sandbox.filePath(QStringLiteral("normal")).toStdWString();
+        QCOMPARE(pixelpin::app::singleInstanceKey(normal), QStringLiteral("PixelPinNative_DefaultInstance"));
+        auto first = normal;
+        first.isPortableMode = true;
+        first.dataDirectory = sandbox.filePath(QStringLiteral("portable-one/data")).toStdWString();
+        auto second = first;
+        second.dataDirectory = sandbox.filePath(QStringLiteral("portable-two/data")).toStdWString();
+
+        pixelpin::app::SingleInstanceIpc one(pixelpin::app::singleInstanceKey(first));
+        pixelpin::app::SingleInstanceIpc two(pixelpin::app::singleInstanceKey(second));
+        pixelpin::app::SingleInstanceIpc sameFolder(pixelpin::app::singleInstanceKey(first));
+        QVERIFY(one.acquirePrimary());
+        QVERIFY(two.acquirePrimary());
+        QVERIFY(!sameFolder.acquirePrimary());
+    }
+
     void testSingleInstanceIpcForwarding() {
         const QString uniqueKey = QStringLiteral("pixelpin_test_") + QUuid::createUuid().toString(QUuid::Id128);
         pixelpin::app::SingleInstanceIpc primary(uniqueKey);

@@ -63,6 +63,8 @@ FunctionEnd
   !insertmacro MoveUpdateDirectory "${source}" "${destination}" "sqldrivers" ${failure}
   !insertmacro MoveUpdateDirectory "${source}" "${destination}" "tls" ${failure}
   !insertmacro MoveUpdateDirectory "${source}" "${destination}" "models" ${failure}
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "licenses" ${failure}
+  !insertmacro MoveUpdateDirectory "${source}" "${destination}" "_internal" ${failure}
 
   IfFileExists "${source}\*.dll" 0 move_runtime_done
   ClearErrors
@@ -160,6 +162,8 @@ Function RestoreAppUpdate
   !insertmacro RemoveUpdatedDirectory "sqldrivers"
   !insertmacro RemoveUpdatedDirectory "tls"
   !insertmacro RemoveUpdatedDirectory "models"
+  !insertmacro RemoveUpdatedDirectory "licenses"
+  !insertmacro RemoveUpdatedDirectory "_internal"
 
   Call RestoreUpdateBackup
   IfErrors update_restore_error

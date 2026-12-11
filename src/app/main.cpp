@@ -61,7 +61,8 @@ int main(int argc, char* argv[]) {
             : 3;
     }
 
-    pixelpin::app::SingleInstanceIpc ipc(QStringLiteral("PixelPinNative_DefaultInstance"));
+    const auto storage = services.settings ? services.settings->storagePolicy() : pixelpin::contracts::StoragePolicyInfo{};
+    pixelpin::app::SingleInstanceIpc ipc(pixelpin::app::singleInstanceKey(storage));
     if (!ipc.acquirePrimary()) {
         if (healthLaunch) return 4;
         (void)ipc.sendArgumentsToPrimary(args.mid(1));
