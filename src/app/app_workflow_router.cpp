@@ -47,7 +47,8 @@ bool AppController::dispatchSelectionAction(
         if (spawnPinFromBuffer(image, selection, false) == nullptr) return false;
     } else if (action == QStringLiteral("win_pin")) {
         if (spawnPinFromBuffer(image, selection, true) == nullptr) return false;
-    } else if (action == QStringLiteral("ocr_copy")) {
+    } else if (action == QStringLiteral("ocr_copy") ||
+               (action == QStringLiteral("ocr") && !(cfg.ocr_confirmation & 1))) {
         if (!services_.ocr) return false;
         contracts::OcrOptions options;
         options.language = cfg.ocr_language;
@@ -57,7 +58,9 @@ bool AppController::dispatchSelectionAction(
         if (!result.ok) return false;
         QApplication::clipboard()->setText(QString::fromStdString(result.fullText));
     } else if (action == QStringLiteral("ocr")) {
-        if (openOcrWindow(image) == nullptr) return false;
+        auto* window = openOcrWindow(image);
+        if (!window) return false;
+        window->configureCopyConfirmation(1, {}, services_.settings.get());
     } else if (action == QStringLiteral("ocr_table")) {
         if (openAiRecognitionDialog(image, ui::AiRecognitionMode::Table) == nullptr) return false;
     } else if (action == QStringLiteral("ocr_doc")) {
@@ -97,6 +100,33 @@ ui::OcrSplitWindow* AppController::openOcrWindow(
         win->raise();
     }
     return win;
+}
+
+void AppController::openPinOcrConfirmation(ui::PinWindow* pin, int flag, const QString& text) {
+    if (!pin || !interactiveUi_ || pin->isClosed()) return;
+    const auto children = pin->findChildren<ui::OcrSplitWindow*>(QStringLiteral("pinOcrConfirmation"), Qt::FindDirectChildrenOnly);
+    for (auto* previous : children) previous->close();
+    const bool selectedOnly = flag == 2;
+    const auto buffer = selectedOnly ? contracts::ImageBuffer{} : pin->exportImageBuffer();
+    const auto cached = selectedOnly ? std::nullopt : std::optional(pin->ocrLayer().rawResult());
+    auto* window = new ui::OcrSplitWindow(buffer, currentSettings(), services_.ocr.get(), cached, pin);
+    window->setAttribute(Qt::WA_DeleteOnClose, true);
+    window->setObjectName(QStringLiteral("pinOcrConfirmation"));
+    window->configureCopyConfirmation(flag, text, services_.settings.get());
+    if (!selectedOnly) {
+        connect(window, &ui::OcrSplitWindow::recognitionUpdated, pin, &ui::PinWindow::setOcrResult);
+        connect(window, &ui::OcrSplitWindow::closeSourcePinRequested, pin,
+                [pin]() { QTimer::singleShot(0, pin, [pin]() { pin->requestClose(); }); });
+    }
+    connect(window, &QDialog::finished, this, [this]() {
+        const auto cfg = currentSettings();
+        for (const auto& open : openPins_) if (open) open->applySettings(cfg);
+    });
+    trackManagedWindow(window);
+    lastOcrWindow_ = window;
+    window->show();
+    window->raise();
+    window->activateWindow();
 }
 
 ui::TableMarkdownDialog* AppController::openAiRecognitionDialog(

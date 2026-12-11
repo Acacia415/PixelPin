@@ -3,7 +3,6 @@
 #include <optional>
 #include <QImage>
 #include <QPoint>
-#include <QPointF>
 #include <QPointer>
 #include <QRect>
 #include <QRectF>
@@ -37,7 +36,6 @@ public:
     explicit PinWindow(const contracts::ImageBuffer& buffer, const contracts::SettingsData& settings = {},
                        std::optional<contracts::PixelRect> originRect = std::nullopt, QWidget* parent = nullptr);
     ~PinWindow() override;
-
     [[nodiscard]] static std::unique_ptr<PinWindow> fromArchiveItem(
         const contracts::PinArchiveItem& item, const contracts::SettingsData& settings = {});
     void bindServices(contracts::IOcrEngine* ocrEngine, contracts::IAnnotationEngine* annotationEngine = nullptr,
@@ -110,7 +108,7 @@ public:
     bool openExportSaveDialog();
     [[nodiscard]] contracts::PinArchiveItem toArchiveItem() const;
     bool playAttentionShake();
-    [[nodiscard]] QMenu* buildContextMenu(QWidget* parent = nullptr);
+    [[nodiscard]] QMenu* buildContextMenu(QWidget* parent = nullptr, std::optional<QPoint> global = std::nullopt);
     void requestClose(bool destroyWithoutHistory = false, PinCloseSource source = PinCloseSource::Direct);
     void closeDiscardedPin();
     void closeAsReplacedSource(bool destroy);
@@ -123,6 +121,8 @@ signals:
     void imageSaved(const QString& filePath);
     void replacementRequested(const QImage& image);
     void dragShakeRequested();
+    void ocrConfirmationRequested(int flag, const QString& text);
+    void imageWorkflowRequested(const QString& action, const contracts::ImageBuffer& image);
     void closedToArchive(const contracts::PinArchiveItem& item);
 protected:
     void showEvent(QShowEvent* event) override;
@@ -147,6 +147,7 @@ private:
     void rebuildTransformedImage();
     void syncAuxiliaryBars();
     void editPinTitle();
+    void fitToCurrentScreen();
     bool replaceFromMime(const QMimeData* mime);
     bool dispatchMouseClick(int64_t code, QMouseEvent& event);
     void openContextMenuAt(const QPoint& global);
@@ -176,5 +177,4 @@ private:
     bool textSelectable_ = true, ocrCompleted_ = false;
     bool recordHistoryOnClose_ = true, closed_ = false, userHidden_ = false, archiveDirty_ = true;
 };
-
 }  // namespace pixelpin::ui

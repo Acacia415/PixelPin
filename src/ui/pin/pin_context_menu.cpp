@@ -1,5 +1,6 @@
 #include "ui/pin/pin_window.hpp"
 
+#include <cmath>
 #include <utility>
 
 #include <QApplication>
@@ -7,6 +8,7 @@
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QMenu>
+#include <QMetaMethod>
 #include <QPropertyAnimation>
 
 #include "ui/overlay/overlay_save_dialog.hpp"
@@ -19,6 +21,10 @@ bool PinWindow::copySelectedTextToClipboard() {
     if (!ocrLayer_.hasSelection()) return false;
     const QString txt = ocrLayer_.selectedText(false);
     if (txt.isEmpty()) return false;
+    if ((settings_.ocr_confirmation & 2) && isSignalConnected(QMetaMethod::fromSignal(&PinWindow::ocrConfirmationRequested))) {
+        emit ocrConfirmationRequested(2, txt);
+        return true;
+    }
     if (auto* cb = QApplication::clipboard()) cb->setText(txt);
     toast_->showToast(QStringLiteral("已复制所选文字"));
     emit textCopied(txt);
@@ -29,6 +35,10 @@ bool PinWindow::copyAllTextToClipboard() {
     if (!ocrCompleted_ && ocrEngine_) runSilentOcr();
     const QString txt = ocrLayer_.fullText(settings_.ocr_layout == 1);
     if (txt.isEmpty()) return false;
+    if ((settings_.ocr_confirmation & 4) && isSignalConnected(QMetaMethod::fromSignal(&PinWindow::ocrConfirmationRequested))) {
+        emit ocrConfirmationRequested(4, {});
+        return true;
+    }
     if (auto* cb = QApplication::clipboard()) cb->setText(txt);
     toast_->showToast(QStringLiteral("已复制全部文字"));
     emit textCopied(txt);
@@ -86,90 +96,106 @@ void PinWindow::closeAsReplacedSource(bool destroy) {
     close();
 }
 
-QMenu* PinWindow::buildContextMenu(QWidget* parent) {
-    const bool hints = settings_.pin_show_menu_shortcut;
-    auto label = [hints](const QString& text, const QString& sc) {
-        return (hints && !sc.isEmpty()) ? QStringLiteral("%1\t%2").arg(text, sc) : text;
-    };
-
+QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global) {
     auto* menu = new QMenu(parent ? parent : this);
     menu->setObjectName(QStringLiteral("pinContextMenu"));
-
-    if (ocrLayer_.hasSelection()) {
-        connect(menu->addAction(label(QStringLiteral("复制所选文字"), QStringLiteral("Ctrl+C"))),
-                &QAction::triggered, this, &PinWindow::copySelectedTextToClipboard);
-    }
-    connect(menu->addAction(label(QStringLiteral("复制图像"), QStringLiteral("Ctrl+C"))),
-            &QAction::triggered, this, &PinWindow::copyImageToClipboard);
-    connect(menu->addAction(label(QStringLiteral("保存图像..."), QStringLiteral("Ctrl+S"))),
-            &QAction::triggered, this, &PinWindow::openExportSaveDialog);
-    connect(menu->addAction(label(QStringLiteral("独立窗口文字识别 (OCR)"), QStringLiteral("O"))),
-            &QAction::triggered, this, [this]() {
-                if (!ocrCompleted_ && ocrEngine_) runSilentOcr();
-                emit ocrSplitWindowRequested(exportImageBuffer(false), ocrLayer_.rawResult());
-            });
-
-    menu->addSeparator();
-    connect(menu->addAction(label(
-                markup_->isToolbarVisible() ? QStringLiteral("关闭贴图标注栏") : QStringLiteral("开启贴图标注栏"),
-                QStringLiteral("M"))),
-            &QAction::triggered, this, [this]() { setMarkupToolbarVisible(!markup_->isToolbarVisible()); });
-
-    if (!markup_->canvas().engine().primitives().empty()) {
-        auto* hideMarks = menu->addAction(QStringLiteral("隐藏标注"));
-        hideMarks->setCheckable(true);
-        hideMarks->setChecked(markup_->annotationsHidden());
-        connect(hideMarks, &QAction::toggled, markup_, &PinMarkupBridge::setAnnotationsHidden);
-    }
-
-    auto* actTextSel = menu->addAction(QStringLiteral("贴图上直接划词选字"));
-    actTextSel->setCheckable(true);
-    actTextSel->setChecked(textSelectable_);
-    connect(actTextSel, &QAction::triggered, this, &PinWindow::setTextSelectable);
-
-    connect(menu->addAction(label(
-                thumbnail_.collapsed ? QStringLiteral("展开缩略小签") : QStringLiteral("折合为缩略小签"),
-                QStringLiteral("Tab"))),
-            &QAction::triggered, this, [this]() { setThumbnailCollapsed(!thumbnail_.collapsed); });
+    const auto bind = [this](QAction* action, const char* key) {
+        action->setShortcut(QKeySequence(QString::fromLatin1(key)));
+        action->setShortcutVisibleInContextMenu(settings_.pin_show_menu_shortcut);
+        return action;
+    };
+    const auto toggle = [](QAction* action, bool checked) {
+        action->setCheckable(true);
+        action->setChecked(checked);
+        return action;
+    };
+    const bool moveLocked = viewport_.locked && (settings_.pin_lock_type & 1);
+    const bool closeLocked = viewport_.locked && (settings_.pin_lock_type & 2);
 
     if (isLiveWindowPin()) {
-        connect(menu->addAction(QStringLiteral("转为静态图片贴图")), &QAction::triggered, this, [this]() {
+        menu->addAction(QStringLiteral("转换为图片贴图"), this, [this]() {
             if (liveMirror_) liveMirror_->freezeToStaticImage();
         });
+        menu->addSeparator();
+    }
+    const bool hasSelection = !ocrLayer_.selectedText().isEmpty();
+    if (hasSelection) {
+        bind(menu->addAction(QStringLiteral("复制选定文本"), this, &PinWindow::copySelectedTextToClipboard), "Ctrl+C");
+    }
+    auto* copyImage = menu->addAction(QStringLiteral("复制图像"), this, &PinWindow::copyImageToClipboard);
+    if (!hasSelection) bind(copyImage, "Ctrl+C");
+    if (ocrLayer_.hasText()) menu->addAction(QStringLiteral("复制所有文本"), this, &PinWindow::copyAllTextToClipboard);
+    if (isOcrLayerActive()) {
+        menu->addAction(QStringLiteral("全选识别文本"), this, [this]() { ocrLayer_.selectAll(); update(); });
+    }
+    auto* text = toggle(menu->addAction(QStringLiteral("可选择文字")), textSelectable_);
+    connect(text, &QAction::triggered, this, &PinWindow::setTextSelectable);
+    menu->addAction(QStringLiteral("识别文字"), this, [this]() {
+        if (!textSelectable_) setTextSelectable(true);
+        else runSilentOcr();
+    });
+
+    const auto workflow = [this](QMenu* target, const QString& label, const QString& action) {
+        target->addAction(label, this, [this, action]() { emit imageWorkflowRequested(action, exportImageBuffer()); });
+    };
+    const bool hasWorkflows = isSignalConnected(QMetaMethod::fromSignal(&PinWindow::imageWorkflowRequested));
+    if (hasWorkflows) {
+        auto* ai = menu->addMenu(QStringLiteral("高级识别"));
+        workflow(ai, QStringLiteral("文档识别"), QStringLiteral("ocr_doc"));
+        workflow(ai, QStringLiteral("表格识别"), QStringLiteral("ocr_table"));
+        workflow(ai, QStringLiteral("公式识别"), QStringLiteral("latex_ocr"));
+    }
+    auto* replace = menu->addAction(QStringLiteral("替换内容"), this, [this]() {
+        replaceFromMime(QApplication::clipboard()->mimeData());
+    });
+    bind(replace, "Ctrl+V")->setEnabled(!viewport_.locked || !(settings_.pin_lock_type & 8));
+    bind(menu->addAction(QStringLiteral("保存图像"), this, &PinWindow::openExportSaveDialog), "Ctrl+S");
+    if (hasWorkflows) {
+        workflow(menu, QStringLiteral("图像编辑"), QStringLiteral("image_edit"));
+        workflow(menu, QStringLiteral("打印图像"), QStringLiteral("print"));
     }
 
+    auto* zoom = menu->addMenu(QStringLiteral("缩放  %1%").arg(qRound(viewport_.zoom * 100)));
+    zoom->setEnabled(!moveLocked);
+    for (const int value : {25, 50, 100, 200, 400}) {
+        toggle(zoom->addAction(QStringLiteral("%1%").arg(value), this,
+               [this, value]() { setZoom(value / 100.0); }), std::abs(viewport_.zoom * 100 - value) < 0.5);
+    }
+    zoom->addAction(QStringLiteral("适合当前屏幕"), this, &PinWindow::fitToCurrentScreen);
+    auto* opacity = menu->addMenu(QStringLiteral("透明度  %1%").arg(viewport_.opacityPercent));
+    opacity->setEnabled(!moveLocked);
+    for (const int value : {100, 80, 60, 40, 20}) {
+        toggle(opacity->addAction(QStringLiteral("%1%").arg(value), this,
+               [this, value]() { setPinOpacityPercent(value, false); }), value == viewport_.opacityPercent);
+    }
     menu->addSeparator();
-    auto* tfMenu = menu->addMenu(QStringLiteral("旋转、翻转与缩放"));
-    connect(tfMenu->addAction(label(QStringLiteral("顺时针旋转 90°"), QStringLiteral("R"))),
-            &QAction::triggered, this, [this]() { rotateBy90(true); });
-    connect(tfMenu->addAction(QStringLiteral("逆时针旋转 90°")),
-            &QAction::triggered, this, [this]() { rotateBy90(false); });
-    connect(tfMenu->addAction(label(QStringLiteral("水平翻转"), QStringLiteral("H"))),
-            &QAction::triggered, this, &PinWindow::toggleFlipHorizontal);
-    connect(tfMenu->addAction(label(QStringLiteral("垂直翻转"), QStringLiteral("V"))),
-            &QAction::triggered, this, &PinWindow::toggleFlipVertical);
-    connect(tfMenu->addAction(label(QStringLiteral("重置 100% 与变换"), QStringLiteral("1"))),
-            &QAction::triggered, this, &PinWindow::resetViewportTransform);
 
-    auto* actTop = menu->addAction(QStringLiteral("保持置顶"));
-    actTop->setCheckable(true); actTop->setChecked(viewport_.topmost);
-    connect(actTop, &QAction::triggered, this, &PinWindow::setAlwaysOnTop);
-
-    auto* actLock = menu->addAction(label(QStringLiteral("锁定贴图"), QStringLiteral("Ctrl+L")));
-    actLock->setCheckable(true); actLock->setChecked(viewport_.locked);
-    connect(actLock, &QAction::triggered, this, &PinWindow::setLocked);
-
-    auto* actThrough = menu->addAction(label(QStringLiteral("鼠标穿透"), QStringLiteral("Ctrl+T")));
-    actThrough->setCheckable(true); actThrough->setChecked(viewport_.clickThrough);
-    connect(actThrough, &QAction::triggered, this, &PinWindow::setClickThrough);
-
-    connect(menu->addAction(QStringLiteral("设置贴图标题...")), &QAction::triggered, this, &PinWindow::editPinTitle);
-
+    auto* through = bind(toggle(menu->addAction(QStringLiteral("鼠标穿透")), viewport_.clickThrough), "Ctrl+T");
+    connect(through, &QAction::triggered, this, &PinWindow::setClickThrough);
+    auto* topmost = toggle(menu->addAction(QStringLiteral("置顶显示")), viewport_.topmost);
+    connect(topmost, &QAction::triggered, this, &PinWindow::setAlwaysOnTop);
+    auto* lock = bind(toggle(menu->addAction(QStringLiteral("锁定")), viewport_.locked), "Ctrl+L");
+    connect(lock, &QAction::triggered, this, &PinWindow::setLocked);
+    auto* thumbnail = toggle(menu->addAction(settings_.pin_show_menu_shortcut
+        ? QStringLiteral("缩略图模式\tShift+双击") : QStringLiteral("缩略图模式")), thumbnail_.collapsed);
+    thumbnail->setEnabled(!moveLocked);
+    connect(thumbnail, &QAction::triggered, this, [this, global](bool collapsed) {
+        setThumbnailCollapsed(collapsed, global ? std::optional<QPointF>(*global) : std::nullopt);
+    });
+    menu->addAction(QStringLiteral("设置标题"), this, &PinWindow::editPinTitle)->setEnabled(!moveLocked);
+    auto* toolbar = toggle(menu->addAction(QStringLiteral("标注工具栏")), markup_->isToolbarVisible());
+    toolbar->setEnabled(!viewport_.clickThrough);
+    connect(toolbar, &QAction::triggered, this, &PinWindow::setMarkupToolbarVisible);
+    if (!markup_->canvas().engine().primitives().empty()) {
+        auto* hide = toggle(menu->addAction(QStringLiteral("隐藏标注")), markup_->annotationsHidden());
+        connect(hide, &QAction::triggered, markup_, &PinMarkupBridge::setAnnotationsHidden);
+    }
     menu->addSeparator();
-    connect(menu->addAction(label(QStringLiteral("关闭贴图"), QStringLiteral("Esc"))),
-            &QAction::triggered, this, [this]() { requestClose(false, PinCloseSource::Mouse); });
-    connect(menu->addAction(QStringLiteral("彻底销毁 (不记入历史)")),
-            &QAction::triggered, this, [this]() { requestClose(true, PinCloseSource::Mouse); });
+
+    auto* close = menu->addAction(QStringLiteral("关闭"), this, [this]() { requestClose(false, PinCloseSource::Mouse); });
+    bind(close, "Esc")->setEnabled(!closeLocked);
+    auto* destroy = menu->addAction(QStringLiteral("销毁"), this, [this]() { requestClose(true, PinCloseSource::Mouse); });
+    destroy->setEnabled(!closeLocked);
     return menu;
 }
 

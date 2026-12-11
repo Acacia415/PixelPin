@@ -190,7 +190,9 @@ OcrSplitWindow::OcrSplitWindow(
     rightLayout->addWidget(rightStack_, 1);
 
     auto* copyRow = new QHBoxLayout();
-    copyRow->addWidget(new QLabel(QStringLiteral("支持左图划词与右文双向联动高亮"), rightPane));
+    auto* linkHint = new QLabel(QStringLiteral("支持左图划词与右文双向联动高亮"), rightPane);
+    linkHint->setObjectName(QStringLiteral("ocrLinkedSelectionHint"));
+    copyRow->addWidget(linkHint);
     copyRow->addStretch(1);
     copyButton_ = new QPushButton(QStringLiteral("复制文本"), rightPane);
     copyButton_->setObjectName(QStringLiteral("primary"));
@@ -207,8 +209,13 @@ OcrSplitWindow::OcrSplitWindow(
     directCopySwitch_ = new ToggleSwitchWidget(QStringLiteral("下次直接复制"), false, this);
     footer->addWidget(directCopySwitch_);
     footer->addWidget(new QLabel(QStringLiteral("下次直接复制"), this));
+    closeSourceCheck_ = new QCheckBox(QStringLiteral("复制后关闭来源贴图"), this);
+    closeSourceCheck_->setObjectName(QStringLiteral("ocrCloseSourcePin"));
+    closeSourceCheck_->hide();
+    footer->addWidget(closeSourceCheck_);
     footer->addStretch(1);
-    footer->addWidget(new QLabel(QStringLiteral("识别语言"), this));
+    languageLabel_ = new QLabel(QStringLiteral("识别语言"), this);
+    footer->addWidget(languageLabel_);
     languageCombo_ = new QComboBox(this);
     refreshRecognitionLanguages();
     footer->addWidget(languageCombo_);

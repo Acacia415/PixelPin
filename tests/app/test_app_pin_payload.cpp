@@ -1,6 +1,7 @@
 #include <algorithm>
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QDir>
 #include <QDropEvent>
@@ -8,6 +9,7 @@
 #include <QFile>
 #include <QMimeData>
 #include <QMouseEvent>
+#include <QPlainTextEdit>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -18,6 +20,9 @@
 #include "app/service_registry.hpp"
 #include "ui/pin/pin_mime_data.hpp"
 #include "ui/pin/pin_window.hpp"
+#include "ui/overlay/selection_info_bar.hpp"
+#include "ui/workflows/image_edit_window.hpp"
+#include "ui/workflows/ocr_split_window.hpp"
 
 using pixelpin::app::AppController;
 using pixelpin::app::ServiceRegistry;
@@ -147,6 +152,58 @@ private slots:
         shake(*replacement);
         QVERIFY(!other->isUserHidden());
         QVERIFY(other->isVisible());
+
+        std::unique_ptr<QMenu> menu(replacement->buildContextMenu());
+        const auto findAction = [](QMenu* parent, const QString& title) -> QAction* {
+            for (auto* action : parent->actions()) if (action->text() == title) return action;
+            return nullptr;
+        };
+        auto* zoom = findAction(menu.get(), QStringLiteral("缩放  100%"));
+        QVERIFY(zoom && zoom->menu());
+        auto* doubleSize = findAction(zoom->menu(), QStringLiteral("200%"));
+        QVERIFY(doubleSize);
+        doubleSize->trigger();
+        QCOMPARE(replacement->zoom(), 2.0);
+        auto* editor = findAction(menu.get(), QStringLiteral("图像编辑"));
+        QVERIFY(editor);
+        editor->trigger();
+        QVERIFY(controller.lastImageEditor());
+        menu.reset();
+        QImage checked = replacement->exportImage(true);
+        QCOMPARE(checked.pixelColor(32, 32), QColor("#336699"));
+
+        pixelpin::contracts::OcrResult result;
+        result.ok = true;
+        result.fullText = "Legacy pin";
+        pixelpin::contracts::OcrLine line;
+        line.text = "Legacy pin";
+        line.bounds = {4, 4, 120, 20};
+        result.lines.push_back(line);
+        replacement->setOcrResult(result);
+        replacement->setTextSelectable(true);
+        replacement->ocrLayer().selectAll();
+        QApplication::clipboard()->setText(QStringLiteral("unchanged"));
+        QVERIFY(replacement->copySelectedTextToClipboard());
+        auto* confirmation = controller.lastOcrWindow();
+        QVERIFY(confirmation);
+        QVERIFY(confirmation->imagePane()->parentWidget()->isHidden());
+        QCOMPARE(confirmation->editor()->toPlainText(), QStringLiteral("Legacy pin"));
+        QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("unchanged"));
+        confirmation->directCopySwitch()->setChecked(true);
+        QCOMPARE(confirmation->copyActiveText(), QStringLiteral("Legacy pin"));
+        QCOMPARE(controller.currentSettings().ocr_confirmation, 5);
+
+        QVERIFY(replacement->copyAllTextToClipboard());
+        confirmation = controller.lastOcrWindow();
+        QVERIFY(confirmation);
+        QVERIFY(!confirmation->imagePane()->parentWidget()->isHidden());
+        auto* closeSource = confirmation->findChild<QCheckBox*>(QStringLiteral("ocrCloseSourcePin"));
+        QVERIFY(closeSource);
+        closeSource->setChecked(true);
+        confirmation->directCopySwitch()->setChecked(true);
+        QCOMPARE(confirmation->copyActiveText(), QStringLiteral("Legacy pin"));
+        QCOMPARE(controller.currentSettings().ocr_confirmation, 1);
+        QTRY_COMPARE(controller.openPinCount(), std::size_t(1));
     }
 };
 

@@ -28,6 +28,8 @@ class QPushButton;
 class QSplitter;
 class QStackedWidget;
 
+namespace pixelpin::contracts { class ISettingsStore; }
+
 namespace pixelpin::ui {
 
 class ToggleSwitchWidget;
@@ -95,6 +97,7 @@ public:
     void closeFindBar();
     int findMatches(const QString& query, bool stepBackward = false);
     QString copyActiveText();
+    void configureCopyConfirmation(int flag, const QString& initialText, contracts::ISettingsStore* store);
 
     [[nodiscard]] OcrImagePane* imagePane() const noexcept { return imagePane_; }
     [[nodiscard]] QPlainTextEdit* editor() const noexcept { return editor_; }
@@ -111,11 +114,13 @@ public:
 
 signals:
     void textCopied(const QString& copiedText);
+    void closeSourcePinRequested();
     void recognitionUpdated(const contracts::OcrResult& result);
     void qrOrLinkActivated(const QString& payload, bool isQrCode);
 
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
 
 private:
     void rebuildFormattedDocument();
@@ -162,6 +167,12 @@ private:
     QPushButton* copyButton_ = nullptr;
     ToggleSwitchWidget* directCopySwitch_ = nullptr;
     QComboBox* languageCombo_ = nullptr;
+    QLabel* languageLabel_ = nullptr;
+    QCheckBox* closeSourceCheck_ = nullptr;
+    contracts::ISettingsStore* confirmationStore_ = nullptr;
+    int confirmationFlag_ = 0;
+    bool copyOnClose_ = false, closeAfterAll_ = true, closeAfterSelection_ = false;
+    bool confirmationClosing_ = false, copiedBeforeClosing_ = false;
 };
 
 }  // namespace pixelpin::ui

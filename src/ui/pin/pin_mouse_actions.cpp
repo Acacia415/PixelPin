@@ -58,9 +58,9 @@ std::optional<QPointF> pinScaleAnchor(int mode, const QRectF& content, const QPo
 }
 
 void PinWindow::openContextMenuAt(const QPoint& global) {
-    auto* menu = buildContextMenu(this);
+    QPointer<QMenu> menu(buildContextMenu(this, global));
     menu->exec(global);
-    menu->deleteLater();
+    if (menu) menu->deleteLater();
 }
 
 void PinWindow::contextMenuEvent(QContextMenuEvent* event) {

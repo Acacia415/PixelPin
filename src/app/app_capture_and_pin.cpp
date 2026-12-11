@@ -256,6 +256,10 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
             });
     connect(pin, &ui::PinWindow::closedToArchive, this, &AppController::refreshHistoryEntry);
     connect(pin, &ui::PinWindow::dragShakeRequested, this, [this, pin]() { onPinDragShake(pin); });
+    connect(pin, &ui::PinWindow::ocrConfirmationRequested, this,
+            [this, pin](int flag, const QString& text) { openPinOcrConfirmation(pin, flag, text); });
+    connect(pin, &ui::PinWindow::imageWorkflowRequested, this,
+            [this](const QString& action, const contracts::ImageBuffer& image) { dispatchSelectionAction({}, image, action); });
     connect(pin, &ui::PinWindow::replacementRequested, this, [this, pin](const QImage& image) {
         const auto cfg = currentSettings();
         const QPoint center = pin->globalContentRect().center();

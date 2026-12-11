@@ -26,9 +26,9 @@ const contracts::DisplayGeometry* displayForSource(
     return best;
 }
 
-QPoint clampCentered(const QSize& size, const QRect& available) {
-    const int x = available.center().x() - size.width() / 2;
-    const int y = available.center().y() - size.height() / 2;
+QPoint clampCentered(const QSize& size, const QRect& available, const QPoint& center) {
+    const int x = center.x() - size.width() / 2;
+    const int y = center.y() - size.height() / 2;
     return {std::clamp(x, available.left(), available.left() + std::max(0, available.width() - size.width())),
             std::clamp(y, available.top(), available.top() + std::max(0, available.height() - size.height()))};
 }
@@ -88,7 +88,7 @@ void PinWindow::positionAtStart(std::optional<contracts::PixelRect> origin,
         frame.moveCenter(cursor);
         move(frame.topLeft());
     } else {
-        move(clampCentered(size(), available));
+        move(clampCentered(size(), available, available.center()));
     }
     if (!windowHandle()) return;
     connect(windowHandle(), &QWindow::screenChanged, this, [this](QScreen* screen) {
@@ -116,7 +116,17 @@ void PinWindow::ensureDisplayed() {
         dpr_ = std::max(0.1, screen->devicePixelRatio());
         setZoom(fitZoom(transformedImage_.size(), dpr_, available));
     }
-    move(clampCentered(size(), available));
+    move(clampCentered(size(), available, available.center()));
+}
+
+void PinWindow::fitToCurrentScreen() {
+    if (thumbnail_.collapsed) setThumbnailCollapsed(false);
+    const auto* current = screen() ? screen() : QApplication::primaryScreen();
+    if (!current) return;
+    const QRect available = current->availableGeometry();
+    dpr_ = std::max(0.1, current->devicePixelRatio());
+    setZoom(fitZoom(transformedImage_.size(), dpr_, available));
+    move(clampCentered(size(), available, globalContentRect().center()));
 }
 
 }  // namespace pixelpin::ui

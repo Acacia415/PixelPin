@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include <QApplication>
+#include <QCheckBox>
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QFrame>
@@ -290,14 +291,20 @@ void OcrSplitWindow::showReferenceBanner(const QString& payload, bool isQrCode) 
 }
 
 QString OcrSplitWindow::copyActiveText() {
-    QString out = imagePane_->selectedText();
+    QString out = sourcePane_->isHidden() ? QString{} : imagePane_->selectedText();
     if (out.isEmpty() && editor_->textCursor().hasSelection()) {
         out = editor_->textCursor().selectedText().replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
     }
-    if (out.isEmpty()) out = editor_->toPlainText();
+    const bool selected = !out.isEmpty();
+    if (!selected) out = editor_->toPlainText();
     if (!out.isEmpty()) {
         if (auto* cb = QApplication::clipboard()) cb->setText(out);
         emit textCopied(out);
+        if (confirmationFlag_ == 4 && closeSourceCheck_->isChecked()) emit closeSourcePinRequested();
+        if (confirmationFlag_ && !confirmationClosing_ && (selected ? closeAfterSelection_ : closeAfterAll_)) {
+            copiedBeforeClosing_ = true;
+            close();
+        }
     }
     return out;
 }

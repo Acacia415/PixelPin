@@ -134,6 +134,7 @@ private:
     void updatePinGroupVisibility(const QString& groupId);
     void setPinsUserHidden(bool hidden, const ui::PinWindow* except = nullptr);
     void onPinDragShake(ui::PinWindow* pin);
+    void openPinOcrConfirmation(ui::PinWindow* pin, int flag, const QString& text);
     void handleDesktopActionKey(const QString& key);
     void handleGlobalMouseGesture(const contracts::MouseGestureEvent& event);
     void trackManagedWindow(QWidget* window);
