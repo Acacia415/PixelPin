@@ -68,6 +68,7 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
 
 void OverlayCanvasBridge::bindAutoMosaicServices(contracts::IOcrEngine* ocr, contracts::ISettingsStore* store) {
     uiStyle_.autoMosaic = autoMosaic_.bind(ocr, store);
+    uiStyle_.smartEraseAvailable = engine_->supportsSmartErase();
 }
 
 void OverlayCanvasBridge::refreshAutoMosaic(const QImage& cleanImage) {
@@ -83,10 +84,11 @@ bool OverlayCanvasBridge::hoverAutoMosaic(contracts::PixelPoint worldPoint, cont
 
 bool OverlayCanvasBridge::adjustAutoMosaicStrength(int delta) {
     if (!isAutoMosaicActive() || delta == 0) return false;
+    if (uiStyle_.autoMosaic.kind == contracts::AnnotationKind::SmartErase) return true;
     auto next = uiStyle_;
     const int step = delta > 0 ? 1 : -1;
     auto& mosaic = next.autoMosaic;
-    if (mosaic.blur) mosaic.blurStrength = std::clamp(mosaic.blurStrength + step, 3, 50);
+    if (mosaic.kind == contracts::AnnotationKind::GaussianBlur) mosaic.blurStrength = std::clamp(mosaic.blurStrength + step, 3, 50);
     else mosaic.pixelateStrength = std::clamp(mosaic.pixelateStrength + step, 2, 28);
     if (next != uiStyle_) setUiStyle(next);
     return true;

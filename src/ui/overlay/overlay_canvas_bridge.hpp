@@ -9,6 +9,7 @@
 #include <QImage>
 #include <QObject>
 #include <QPlainTextEdit>
+#include <QPainterPath>
 #include <QPointer>
 #include <QString>
 
@@ -115,6 +116,8 @@ private:
         const contracts::PixelRect& selection) const;
     [[nodiscard]] contracts::AnnotationPrimitive buildDraftPrimitive(
         contracts::PixelPoint currentCanvasPt, bool shiftPressed) const;
+    bool paintSmartErasePreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
+                                const contracts::PixelRect& selection, const QImage& clean) const;
     void openInlineTextEditor(
         contracts::PixelPoint canvasPt, const contracts::PixelRect& selection, QWidget* overlayHost);
 
@@ -124,6 +127,14 @@ private:
     QString activeSlot_;
     ToolbarUiStyle uiStyle_{};
     AutoMosaicLayer autoMosaic_;
+    struct ErasePreview {
+        contracts::AnnotationPrimitive item;
+        QImage pixels;
+        QPoint offset;
+        QPainterPath clip;
+    };
+    mutable qint64 erasePreviewKey_ = 0;
+    mutable std::vector<ErasePreview> erasePreviews_;
 
     bool dragging_ = false;
     bool secondaryEditing_ = false;

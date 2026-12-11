@@ -191,12 +191,16 @@ bool OverlayCanvasBridge::handleKeyPress(QKeyEvent* event, const std::optional<c
 void OverlayCanvasBridge::paintAnnotations(
     QPainter& worldPainter, const contracts::PixelRect& selection, const QImage& cleanSelectionImage) const {
     if (!selection.isValid()) return;
+    std::erase_if(erasePreviews_, [this](const auto& preview) {
+        const auto id = preview.item.id;
+        return id != 0 && !engine_->findById(id);
+    });
     for (const auto& item : engine_->primitives()) {
-        paintAnnotationPrimitive(worldPainter, item, selection, cleanSelectionImage);
+        if (!paintSmartErasePreview(worldPainter, item, selection, cleanSelectionImage))
+            paintAnnotationPrimitive(worldPainter, item, selection, cleanSelectionImage);
     }
-    if (draftPreview_.has_value()) {
+    if (draftPreview_ && !paintSmartErasePreview(worldPainter, *draftPreview_, selection, cleanSelectionImage))
         paintAnnotationPrimitive(worldPainter, *draftPreview_, selection, cleanSelectionImage);
-    }
     if (isAutoMosaicActive()) autoMosaic_.paint(worldPainter, selection, *engine_);
     if (focusedId_.has_value()) {
         if (const auto* f = engine_->findById(*focusedId_)) {

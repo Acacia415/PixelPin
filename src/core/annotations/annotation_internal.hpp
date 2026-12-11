@@ -34,6 +34,7 @@ QPainterPath effectPath(const AnnotationPrimitive& item);
 void drawGeometry(QPainter& painter, const AnnotationPrimitive& item);
 void drawBrush(QPainter& painter, const AnnotationPrimitive& item);
 void drawEffect(QImage& canvas, const QImage& clean, const AnnotationPrimitive& item);
+bool drawSmartErase(QImage& canvas, const QImage& clean, const QPainterPath& mask, const QPainterPath& clip);
 QImage gaussianBlur(QImage image, qreal sigma);
 QFont annotationFont(const AnnotationPrimitive& item);
 QRectF textBounds(const AnnotationPrimitive& item);

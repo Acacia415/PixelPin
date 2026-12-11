@@ -100,6 +100,17 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -A
         }
     }
 
+    $opencvLicense = Join-Path $repoRoot 'runtime\opencv\LICENSE'
+    if (Test-Path -LiteralPath $opencvLicense -PathType Leaf) {
+        $licenseDir = Join-Path $OutDir 'licenses'
+        New-Item -ItemType Directory -Force -Path $licenseDir | Out-Null
+        Copy-Item -LiteralPath $opencvLicense -Destination (Join-Path $licenseDir 'OpenCV-5.1.0.txt')
+        $zlibLicense = Join-Path $repoRoot 'runtime\opencv\etc\licenses\zlib-LICENSE'
+        if (Test-Path -LiteralPath $zlibLicense -PathType Leaf) {
+            Copy-Item -LiteralPath $zlibLicense -Destination (Join-Path $licenseDir 'OpenCV-zlib.txt')
+        }
+    }
+
     # Generate SHA-256 manifest for staged files
     $manifestLines = Get-ChildItem -Path $OutDir -Recurse -File | Sort-Object FullName | ForEach-Object {
         $hash = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()

@@ -277,6 +277,8 @@ void AnnotationSubBar::setIconScale(double scale) {
                     btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_, btnTextOutline_, btnClear_}) {
         b->setIconScale(scale_);
     }
+    btnSmartErase_->setIconScale(scale_);
+    btnMosaicSync_->setIconScale(scale_);
     for (auto* d : sizeDots_) d->setIconScale(scale_);
     for (auto* sw : swatches_) sw->setIconScale(scale_);
     customSwatch_->setIconScale(scale_);
@@ -297,7 +299,7 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     const bool isMosaic = (activeSlot == QStringLiteral("mosaic"));
     const bool isEraser = (activeSlot == QStringLiteral("eraser"));
     const bool isSpot = (activeSlot == QStringLiteral("spotlight"));
-    const bool showSizeDots = isGeom || isPencil || isArrow || (isMosaic && !style_.automaticMosaic) || isEraser;
+    const bool showSizeDots = isGeom || isPencil || isArrow || (isMosaic && !style_.automaticMosaic && style_.mosaicKind != contracts::AnnotationKind::SmartErase) || isEraser;
     const bool showColors = isGeom || isPencil || isArrow || isText || (activeSlot == QStringLiteral("serial"));
 
     btnRect_->setVisible(isGeom); btnRect_->setSelectedState(style_.geometryKind == contracts::AnnotationKind::Rectangle);

@@ -130,7 +130,7 @@ private:
     SubPillButton* btnPolyline_ = nullptr;
     SubPillButton* btnPixelate_ = nullptr;
     SubPillButton* btnBlur_ = nullptr;
-    SubPillButton* btnAutoMosaic_ = nullptr, *btnMosaicSync_ = nullptr;
+    SubPillButton* btnAutoMosaic_ = nullptr, *btnMosaicSync_ = nullptr, *btnSmartErase_ = nullptr;
     QSlider* mosaicStrength_ = nullptr;
     SubPillButton* btnSpotlight_ = nullptr;
     SubPillButton* btnMagnify_ = nullptr;

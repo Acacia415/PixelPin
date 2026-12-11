@@ -96,6 +96,16 @@ public:
     }
 
     ImageBuffer rasterize(const ImageBuffer& base) const override { return render(items_, base); }
+    ImageBuffer rasterizePrimitive(const ImageBuffer& base, const AnnotationPrimitive& item) const override {
+        return render(std::span(&item, 1), base);
+    }
+    bool supportsSmartErase() const noexcept override {
+#ifdef PIXELPIN_WITH_OPENCV
+        return true;
+#else
+        return false;
+#endif
+    }
 
 private:
     History::Items::const_iterator find(uint64_t id) const {

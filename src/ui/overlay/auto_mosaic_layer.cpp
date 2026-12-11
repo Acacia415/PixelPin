@@ -47,8 +47,8 @@ bool applyRegions(std::vector<PixelRect> regions, const AutomaticMosaicStyle& st
     const auto* existing = group(engine);
     if (regions.empty()) return existing && engine.removePrimitive(existing->id);
     AnnotationPrimitive primitive;
-    primitive.kind = style.blur ? AnnotationKind::GaussianBlur : AnnotationKind::Mosaic;
-    primitive.style.effectStrength = style.blur ? style.blurStrength : style.pixelateStrength;
+    primitive.kind = style.kind;
+    primitive.style.effectStrength = style.kind == AnnotationKind::GaussianBlur ? style.blurStrength : style.pixelateStrength;
     primitive.bounds = PixelRect::unionOf(regions).value_or(PixelRect{});
     primitive.mosaicRegions = std::move(regions);
     if (existing) {
@@ -71,7 +71,9 @@ AutomaticMosaicStyle AutoMosaicLayer::bind(IOcrEngine* ocr, ISettingsStore* stor
     reset();
     AutomaticMosaicStyle style;
     const auto options = readOptions(preferencePath(store_));
-    style.blur = options.value("mode").toString() == QStringLiteral("blur");
+    const auto mode = options.value("mode").toString();
+    if (mode == QStringLiteral("blur")) style.kind = AnnotationKind::GaussianBlur;
+    else if (mode == QStringLiteral("smart_erase")) style.kind = AnnotationKind::SmartErase;
     style.pixelateStrength = std::clamp(options.value("pixelate_strength").toInt(14), 2, 28);
     style.blurStrength = std::clamp(options.value("blur_strength").toInt(18), 3, 50);
     style.syncSameText = options.value("sync_enabled").toBool(true);
@@ -87,7 +89,8 @@ void AutoMosaicLayer::save(const AutomaticMosaicStyle& style) const {
     QLockFile lock(QString::fromStdWString(lockPath.wstring()));
     if (!lock.tryLock(1000)) return;
     auto options = readOptions(path);
-    options["mode"] = style.blur ? QStringLiteral("blur") : QStringLiteral("pixelate");
+    options["mode"] = style.kind == AnnotationKind::GaussianBlur ? QStringLiteral("blur") :
+                      style.kind == AnnotationKind::SmartErase ? QStringLiteral("smart_erase") : QStringLiteral("pixelate");
     options["pixelate_strength"] = style.pixelateStrength;
     options["blur_strength"] = style.blurStrength;
     options["sync_enabled"] = style.syncSameText;

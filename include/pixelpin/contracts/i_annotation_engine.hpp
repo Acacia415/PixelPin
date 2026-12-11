@@ -36,6 +36,10 @@ public:
         PixelPoint canvasPoint, AnnotationKind toolKind, int32_t tolerancePx = 8) const = 0;
 
     [[nodiscard]] virtual ImageBuffer rasterize(const ImageBuffer& baseImage) const = 0;
+    [[nodiscard]] virtual ImageBuffer rasterizePrimitive(const ImageBuffer& baseImage, const AnnotationPrimitive&) const {
+        return baseImage;
+    }
+    [[nodiscard]] virtual bool supportsSmartErase() const noexcept { return false; }
 };
 
 }  // namespace pixelpin::contracts

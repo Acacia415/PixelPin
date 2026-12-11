@@ -211,7 +211,8 @@ void paintAnnotationPrimitive(
             break;
         }
         case contracts::AnnotationKind::Mosaic:
-        case contracts::AnnotationKind::GaussianBlur: {
+        case contracts::AnnotationKind::GaussianBlur:
+        case contracts::AnnotationKind::SmartErase: {
             if (baseImg.isNull()) break;
             const int block = std::max(2, item.style.effectStrength);
             const auto method = item.kind == contracts::AnnotationKind::GaussianBlur ? Qt::SmoothTransformation : Qt::FastTransformation;

@@ -36,6 +36,7 @@ OverlayCanvasBridge::OverlayCanvasBridge(
 OverlayCanvasBridge::~OverlayCanvasBridge() { cancelInlineTextEditor(); }
 
 void OverlayCanvasBridge::setExternalEngine(contracts::IAnnotationEngine* externalEngine) {
+    erasePreviews_.clear();
     if (externalEngine) {
         engine_ = externalEngine;
         fallbackEngine_.reset();

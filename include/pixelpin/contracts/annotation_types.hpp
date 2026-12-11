@@ -22,7 +22,8 @@ enum class AnnotationKind : uint8_t {
     GaussianBlur = 9,
     Spotlight = 10,
     MagnifierLens = 11,
-    FeatheredText = 12
+    FeatheredText = 12,
+    SmartErase = 13
 };
 
 struct RgbaColor {

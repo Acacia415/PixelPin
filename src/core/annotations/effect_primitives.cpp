@@ -163,11 +163,12 @@ QImage gaussianBlur(QImage image, qreal sigma) {
 
 bool effectKind(AnnotationKind kind) {
     return kind == AnnotationKind::Mosaic || kind == AnnotationKind::GaussianBlur ||
-           kind == AnnotationKind::Spotlight || kind == AnnotationKind::MagnifierLens;
+           kind == AnnotationKind::Spotlight || kind == AnnotationKind::MagnifierLens || kind == AnnotationKind::SmartErase;
 }
 
 QPainterPath effectPath(const AnnotationPrimitive& item) {
-    if (item.kind != AnnotationKind::Mosaic && item.kind != AnnotationKind::GaussianBlur) return boxPath(item);
+    if (item.kind != AnnotationKind::Mosaic && item.kind != AnnotationKind::GaussianBlur
+        && item.kind != AnnotationKind::SmartErase) return boxPath(item);
     if (!item.mosaicRegions.empty()) {
         QPainterPath mask;
         mask.setFillRule(Qt::WindingFill);
@@ -181,7 +182,20 @@ QPainterPath effectPath(const AnnotationPrimitive& item) {
 void drawEffect(QImage& canvas, const QImage& clean, const AnnotationPrimitive& item) {
     const auto path = effectPath(item);
     if (path.isEmpty()) return;
-    if (item.kind == AnnotationKind::Mosaic || item.kind == AnnotationKind::GaussianBlur) {
+    if (item.kind == AnnotationKind::SmartErase) {
+        QPainterPath clip = path;
+        if (!item.mosaicRegions.empty()) {
+            clip = {};
+            clip.setFillRule(Qt::WindingFill);
+            for (const auto& region : item.mosaicRegions)
+                if (region.isValid()) clip.addRect(box(region).adjusted(-1, -1, 1, 1));
+        }
+        if (!drawSmartErase(canvas, clean, clip, clip)) {
+            auto fallback = item;
+            fallback.kind = AnnotationKind::Mosaic;
+            drawRedaction(canvas, clean, fallback, path);
+        }
+    } else if (item.kind == AnnotationKind::Mosaic || item.kind == AnnotationKind::GaussianBlur) {
         drawRedaction(canvas, clean, item, path);
     } else {
         drawLens(canvas, item, path);

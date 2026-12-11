@@ -253,8 +253,10 @@ void CaptureMainToolbar::cycleToolSubmode(const QString& slot) {
         next.arrowKind = (next.arrowKind == contracts::AnnotationKind::Arrow) ? contracts::AnnotationKind::Line
             : ((next.arrowKind == contracts::AnnotationKind::Line) ? contracts::AnnotationKind::Polyline : contracts::AnnotationKind::Arrow);
     } else if (slot == QStringLiteral("mosaic")) {
-        next.mosaicKind = (next.mosaicKind == contracts::AnnotationKind::Mosaic)
-            ? contracts::AnnotationKind::GaussianBlur : contracts::AnnotationKind::Mosaic;
+        if (next.mosaicKind == contracts::AnnotationKind::Mosaic) next.mosaicKind = contracts::AnnotationKind::GaussianBlur;
+        else if (next.mosaicKind == contracts::AnnotationKind::GaussianBlur && next.smartEraseAvailable)
+            next.mosaicKind = contracts::AnnotationKind::SmartErase;
+        else next.mosaicKind = contracts::AnnotationKind::Mosaic;
     } else if (slot == QStringLiteral("spotlight")) {
         next.spotlightKind = (next.spotlightKind == contracts::AnnotationKind::Spotlight)
             ? contracts::AnnotationKind::MagnifierLens : contracts::AnnotationKind::Spotlight;

@@ -28,6 +28,70 @@ ImageBuffer pattern() {
     return base;
 }
 
+TEST(AnnotationRenderTest, SmartEraseRepairsTextOnFlatBackgroundAndKeepsAlpha) {
+    const auto document = createAnnotationEngine();
+    if (!document->supportsSmartErase()) GTEST_SKIP() << "OpenCV smart erase is unavailable in this build";
+    ImageBuffer image(120, 84);
+    image.fillRgba(220, 231, 243, 255);
+    for (int y = 28; y < 40; ++y) {
+        for (int x = 30; x < 50; ++x) {
+            auto* pixel = image.rowPtr(y) + x * 4;
+            if ((x + y) % 3 != 0) pixel[0] = pixel[1] = pixel[2] = 10;
+        }
+    }
+    image.rowPtr(30)[31 * 4 + 3] = 196;
+    AnnotationPrimitive erase;
+    erase.kind = AnnotationKind::SmartErase;
+    erase.bounds = {27, 25, 26, 18};
+    erase.mosaicRegions = {erase.bounds};
+    ASSERT_NE(document->addPrimitive(erase), 0u);
+    const auto result = document->rasterize(image);
+    ASSERT_FALSE(result.empty());
+    EXPECT_EQ(rgba(result, 37, 35), (std::array<uint8_t, 4>{220, 231, 243, 255}));
+    EXPECT_EQ(rgba(result, 31, 30)[3], 196);
+    EXPECT_EQ(rgba(result, 12, 35), rgba(image, 12, 35));
+    EXPECT_TRUE(std::ranges::equal(document->rasterizePrimitive(image, erase).bytes(), result.bytes()));
+}
+
+TEST(AnnotationRenderTest, SmartEraseMatchesPythonAcrossSmoothAndTexturedBackdrops) {
+    const auto document = createAnnotationEngine();
+    if (!document->supportsSmartErase()) GTEST_SKIP() << "OpenCV smart erase is unavailable in this build";
+    const std::array<PixelPoint, 7> samples{{{30,30}, {38,34}, {47,39}, {25,26}, {68,55}, {76,61}, {45,52}}};
+    // Samples from Python v1.0.10 using its pinned OpenCV 5.1.0 and the two groups below.
+    constexpr std::array<std::array<uint8_t, 4>, 7> gradient{{
+        {72,127,152,255}, {81,136,161,255}, {93,148,173,255}, {70,125,150,255},
+        {105,160,185,255}, {121,176,201,255}, {92,147,172,255},
+    }};
+    constexpr std::array<std::array<uint8_t, 4>, 7> texture{{
+        {96,163,144,255}, {110,129,144,255}, {187,91,172,255}, {26,174,155,255},
+        {147,152,147,255}, {167,99,100,255}, {12,32,9,255},
+    }};
+    AnnotationPrimitive erase;
+    erase.kind = AnnotationKind::SmartErase;
+    erase.mosaicRegions = {{27, 25, 26, 18}, {65, 52, 16, 14}};
+    erase.bounds = PixelRect::unionOf(erase.mosaicRegions).value();
+    for (bool textured : {false, true}) {
+        ImageBuffer image(120, 84);
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                const bool stroke = ((y >= 28 && y < 40 && x >= 30 && x < 50) ||
+                                     (y >= 54 && y < 65 && x >= 67 && x < 79)) && (x + y) % 3 != 0;
+                const int n = (2 * x + y) / 3;
+                const std::array<int, 3> color = textured
+                    ? std::array{(8 * x + 13 * y) % 256, (12 * x + 5 * y) % 256, (9 * x + 17 * y) % 256}
+                    : std::array{45 + n, 100 + n, 125 + n};
+                auto* pixel = image.rowPtr(y) + x * 4;
+                for (int c = 0; c < 3; ++c) pixel[c] = uint8_t(stroke ? 9 : color[c]);
+                pixel[3] = 255;
+            }
+        }
+        const auto result = document->rasterizePrimitive(image, erase);
+        const auto& expected = textured ? texture : gradient;
+        for (std::size_t i = 0; i < samples.size(); ++i)
+            EXPECT_EQ(rgba(result, samples[i].x, samples[i].y), expected[i]) << "texture=" << textured << " sample=" << i;
+    }
+}
+
 TEST(AnnotationRenderTest, GroupsPrivacyMasksWithSingleUndoAndPreservesTheGap) {
     auto document = createAnnotationEngine();
     const auto input = pattern();

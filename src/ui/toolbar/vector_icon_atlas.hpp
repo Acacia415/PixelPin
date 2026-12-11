@@ -26,7 +26,8 @@ inline constexpr const char* kDefaultMarkToolbarButtons =
     "geometry,pencil,arrow,text,serial,mosaic,eraser,spotlight";
 
 struct AutomaticMosaicStyle {
-    bool blur = false, syncSameText = true;
+    contracts::AnnotationKind kind = contracts::AnnotationKind::Mosaic;
+    bool syncSameText = true;
     int pixelateStrength = 14, blurStrength = 18;
     bool operator==(const AutomaticMosaicStyle&) const = default;
 };
@@ -39,7 +40,7 @@ struct ToolbarUiStyle {
     contracts::AnnotationKind spotlightKind = contracts::AnnotationKind::Spotlight;
     contracts::AnnotationStyle coreStyle{};
     AutomaticMosaicStyle autoMosaic;
-    bool automaticMosaic = false;
+    bool automaticMosaic = false, smartEraseAvailable = false;
     int sizeIndex = 1;  // 0 -> 2px, 1 -> 4px, 2 -> 8px
 
     [[nodiscard]] contracts::AnnotationKind activeKindForSlot(const QString& slot) const;

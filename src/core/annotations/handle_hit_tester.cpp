@@ -119,8 +119,8 @@ HitTestResult hitPrimitive(const AnnotationPrimitive& item, PixelPoint pt, int t
 
     const bool text = item.kind == AnnotationKind::FeatheredText;
     const bool effect = effectKind(item.kind);
-    const bool effectStroke = (item.kind == AnnotationKind::Mosaic || item.kind == AnnotationKind::GaussianBlur) &&
-                              !item.points.empty();
+    const bool effectStroke = (item.kind == AnnotationKind::Mosaic || item.kind == AnnotationKind::GaussianBlur
+                               || item.kind == AnnotationKind::SmartErase) && !item.points.empty();
     const auto bounds = text ? textBounds(item) : box(item.bounds);
     if (!effectStroke) {
         const auto handle = boxHandle(item, bounds, pt, tolerance);
