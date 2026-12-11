@@ -123,7 +123,8 @@ class IImageCodec {
 public:
     virtual ~IImageCodec() = default;
     [[nodiscard]] virtual std::vector<uint8_t> encode(
-        const ImageBuffer& image, EncodedImageFormat format = EncodedImageFormat::Png, int quality = 100) const = 0;
+        const ImageBuffer& image, EncodedImageFormat format = EncodedImageFormat::Png, int quality = 100,
+        bool writeExif = false) const = 0;
     [[nodiscard]] virtual std::optional<ImageBuffer> decode(std::span<const uint8_t> encodedBytes) const = 0;
 };
 

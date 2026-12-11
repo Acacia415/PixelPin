@@ -5,6 +5,7 @@ add_library(pixelpin_core_capture STATIC
     gdi_fallback_capture.cpp
     hdr_tonemapper.cpp
     image_codec.cpp
+    image_export_exif.cpp
 )
 target_link_libraries(pixelpin_core_capture PUBLIC pixelpin_contracts PRIVATE Qt6::Gui)
 

@@ -15,7 +15,7 @@ struct AvifData {
 
 }  // namespace
 
-std::vector<uint8_t> encodeAvif(const contracts::ImageBuffer& image, int quality) {
+std::vector<uint8_t> encodeAvif(const contracts::ImageBuffer& image, int quality, QByteArrayView exif) {
     const std::unique_ptr<avifImage, decltype(&avifImageDestroy)> frame(
         avifImageCreate(image.width(), image.height(), 8, AVIF_PIXEL_FORMAT_YUV444), avifImageDestroy);
     const std::unique_ptr<avifEncoder, decltype(&avifEncoderDestroy)> encoder(avifEncoderCreate(), avifEncoderDestroy);
@@ -24,6 +24,8 @@ std::vector<uint8_t> encodeAvif(const contracts::ImageBuffer& image, int quality
     frame->transferCharacteristics = AVIF_TRANSFER_CHARACTERISTICS_SRGB;
     frame->matrixCoefficients = AVIF_MATRIX_COEFFICIENTS_IDENTITY;
     frame->yuvRange = AVIF_RANGE_FULL;
+    if (!exif.empty() && avifImageSetMetadataExif(frame.get(), reinterpret_cast<const uint8_t*>(exif.data()), exif.size())
+                         != AVIF_RESULT_OK) return {};
     avifRGBImage rgb;
     avifRGBImageSetDefaults(&rgb, frame.get());
     rgb.format = AVIF_RGB_FORMAT_RGBA;

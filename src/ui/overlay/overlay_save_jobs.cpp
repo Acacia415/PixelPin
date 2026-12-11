@@ -49,11 +49,11 @@ void OverlaySaveDialog::initializeJobs() {
 std::optional<SaveExportOptions> OverlaySaveDialog::exportOptions(const QString& format) const {
     if (format == QStringLiteral("pdf")) {
         if (previewImage_.isNull()) return {};
-        return SaveExportOptions{format, previewImage_.size(), 100, currentPdfOptions()};
+        return SaveExportOptions{format, previewImage_.size(), 100, false, currentPdfOptions()};
     }
     if (!validExportSize() || !contracts::imageFormatForExtension(format.toStdString())) return {};
     const bool hasQuality = format == QStringLiteral("jpg") || format == QStringLiteral("webp") || format == QStringLiteral("avif");
-    return SaveExportOptions{format, exportSize(), hasQuality ? selectedQuality() : 100, {}};
+    return SaveExportOptions{format, exportSize(), hasQuality ? selectedQuality() : 100, settings_.save_write_exif, {}};
 }
 
 void OverlaySaveDialog::updateExportRequest() {

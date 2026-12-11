@@ -29,7 +29,7 @@ PreparedSaveExport prepareSaveExport(const QImage& source, const SaveExportOptio
         const auto format = contracts::imageFormatForExtension(options.format.toStdString());
         if (!format) return {};
         const auto pixels = contracts::ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(), image.bytesPerLine());
-        const auto encoded = codec->encode(pixels, *format, options.quality);
+        const auto encoded = codec->encode(pixels, *format, options.quality, options.writeExif);
         if (encoded.empty()) return {};
         output.bytes = QByteArray(reinterpret_cast<const char*>(encoded.data()), static_cast<qsizetype>(encoded.size()));
         if (!preparePreview || cancelled()) return output;

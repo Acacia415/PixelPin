@@ -17,6 +17,7 @@ struct SaveExportOptions {
     QString format;
     QSize size;
     int quality = 100;
+    bool writeExif = false;
     std::optional<SavePdfOptions> pdf;
 
     bool operator==(const SaveExportOptions&) const = default;

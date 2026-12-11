@@ -23,7 +23,8 @@ bool isTiff(std::span<const uint8_t> bytes) {
 
 }  // namespace
 
-std::vector<uint8_t> encodeExtendedRaster(const ImageBuffer& image, EncodedImageFormat format, int quality) {
+std::vector<uint8_t> encodeExtendedRaster(const ImageBuffer& image, EncodedImageFormat format, int quality,
+                                          QByteArrayView exif) {
     if (static_cast<int64_t>(image.width()) * image.height() > pixelLimit) return {};
     try {
         const cv::Mat rgba(image.height(), image.width(), CV_8UC4, const_cast<uint8_t*>(image.data()), image.stride());
@@ -35,8 +36,15 @@ std::vector<uint8_t> encodeExtendedRaster(const ImageBuffer& image, EncodedImage
                       cv::IMWRITE_TIFF_RESUNIT, 2, cv::IMWRITE_TIFF_XDPI, 300, cv::IMWRITE_TIFF_YDPI, 300})) return {};
         } else {
             const auto mode = quality >= 100 ? cv::IMWRITE_WEBP_LOSSLESS_PRESERVE_COLOR : cv::IMWRITE_WEBP_LOSSLESS_OFF;
-            if (!cv::imencode(".webp", bgra, encoded, {cv::IMWRITE_WEBP_QUALITY, std::clamp(quality, 1, 100),
-                                                       cv::IMWRITE_WEBP_LOSSLESS_MODE, mode})) return {};
+            const std::vector<int> params{cv::IMWRITE_WEBP_QUALITY, std::clamp(quality, 1, 100),
+                                          cv::IMWRITE_WEBP_LOSSLESS_MODE, mode};
+            if (exif.empty()) {
+                if (!cv::imencode(".webp", bgra, encoded, params)) return {};
+            } else {
+                const cv::Mat metadata(1, static_cast<int>(exif.size()), CV_8UC1, const_cast<char*>(exif.data()));
+                if (!cv::imencodeWithMetadata(".webp", bgra, {cv::IMAGE_METADATA_EXIF}, std::vector<cv::Mat>{metadata},
+                                              encoded, params)) return {};
+            }
         }
         return encoded;
     } catch (const cv::Exception&) {

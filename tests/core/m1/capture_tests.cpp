@@ -90,6 +90,29 @@ TEST(CaptureTest, ExtendedFormatsRoundTripPaddedRgbaIncludingTransparency) {
     }
 }
 
+TEST(CaptureTest, ExifIsOptInAndUsesOnlySupportedFormats) {
+    const auto codec = createImageCodec();
+    ImageBuffer image(37, 29);
+    image.fillRgba(16, 41, 90, 255);
+    constexpr std::string_view software = "PixelPin 1.0";
+    const auto hasSoftware = [&](std::vector<uint8_t> data) {
+        return std::search(data.begin(), data.end(), software.begin(), software.end()) != data.end();
+    };
+    for (const auto format : {EncodedImageFormat::Png, EncodedImageFormat::Jpeg, EncodedImageFormat::Webp,
+                              EncodedImageFormat::Avif, EncodedImageFormat::Tiff, EncodedImageFormat::Bmp}) {
+        SCOPED_TRACE(static_cast<int>(format));
+        EXPECT_FALSE(hasSoftware(codec->encode(image, format, 100)));
+        const auto encoded = codec->encode(image, format, 100, true);
+        ASSERT_FALSE(encoded.empty());
+        const bool supported = format != EncodedImageFormat::Tiff && format != EncodedImageFormat::Bmp;
+        EXPECT_EQ(hasSoftware(encoded), supported);
+        const auto decoded = codec->decode(encoded);
+        ASSERT_TRUE(decoded);
+        EXPECT_EQ(decoded->width(), image.width());
+        EXPECT_EQ(decoded->height(), image.height());
+    }
+}
+
 TEST(CaptureTest, PngPreservesAlphaAndJpegDecodesOpaque) {
     ImageBuffer input(16, 16, 96);
     input.fillRgba(28, 110, 202, 140);

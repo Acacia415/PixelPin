@@ -16,7 +16,7 @@ public:
     [[nodiscard]] std::vector<uint8_t> encode(
         const contracts::ImageBuffer& image,
         contracts::EncodedImageFormat format = contracts::EncodedImageFormat::Png,
-        int quality = 100) const override {
+        int quality = 100, bool = false) const override {
         if (image.empty()) {
             return {};
         }

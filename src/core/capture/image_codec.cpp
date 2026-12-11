@@ -1,4 +1,5 @@
 #include "pixelpin/contracts/core_factories.hpp"
+#include "image_export_exif.hpp"
 
 #ifdef PIXELPIN_WITH_EXTENDED_RASTER
 #include "extended_image_codec.hpp"
@@ -19,14 +20,17 @@ using namespace contracts;
 
 class ImageCodec final : public IImageCodec {
 public:
-    std::vector<uint8_t> encode(const ImageBuffer& image, EncodedImageFormat format, int quality) const override {
+    std::vector<uint8_t> encode(const ImageBuffer& image, EncodedImageFormat format, int quality, bool writeExif) const override {
         if (image.empty()) return {};
+        const bool supportsExif = format == EncodedImageFormat::Png || format == EncodedImageFormat::Jpeg ||
+                                  format == EncodedImageFormat::Webp || format == EncodedImageFormat::Avif;
+        const QByteArray exif = writeExif && supportsExif ? imageExifPayload(image.width(), image.height()) : QByteArray{};
 #ifdef PIXELPIN_WITH_EXTENDED_RASTER
         if (format == EncodedImageFormat::Tiff || format == EncodedImageFormat::Webp)
-            return encodeExtendedRaster(image, format, quality);
+            return encodeExtendedRaster(image, format, quality, exif);
 #endif
 #ifdef PIXELPIN_WITH_AVIF
-        if (format == EncodedImageFormat::Avif) return encodeAvif(image, quality);
+        if (format == EncodedImageFormat::Avif) return encodeAvif(image, quality, exif);
 #endif
         QByteArray name;
         switch (format) {
@@ -45,7 +49,7 @@ public:
         if (format == EncodedImageFormat::Jpeg || format == EncodedImageFormat::Webp || format == EncodedImageFormat::Avif)
             writer.setQuality(std::clamp(quality, 0, 100));
         const QImage source(image.rowPtr(0), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
-        if (!writer.write(source)) return {};
+        if (!writer.write(source) || !attachExifToQtImage(encoded, format, exif)) return {};
         const auto* bytes = reinterpret_cast<const uint8_t*>(encoded.constData());
         return {bytes, bytes + encoded.size()};
     }

@@ -235,7 +235,7 @@ QString AppController::quickSaveBuffer(const contracts::ImageBuffer& image) {
     const std::filesystem::path fsOut(outPath.toStdWString());
     if (services_.settings && !services_.settings->isStoragePathAllowed(fsOut, true)) return {};
     QDir().mkpath(QFileInfo(outPath).absolutePath());
-    const auto encoded = services_.imageCodec->encode(image, fmt, cfg.save_quality);
+    const auto encoded = services_.imageCodec->encode(image, fmt, cfg.save_quality, cfg.save_write_exif);
     if (encoded.empty()) return {};
     QFile f(outPath);
     if (!f.open(QIODevice::WriteOnly)) return {};

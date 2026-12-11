@@ -34,10 +34,10 @@ namespace {
 class DelayedSaveCodec final : public pixelpin::contracts::IImageCodec {
 public:
     std::vector<uint8_t> encode(const pixelpin::contracts::ImageBuffer& buffer,
-                                pixelpin::contracts::EncodedImageFormat format, int quality) const override {
+                                pixelpin::contracts::EncodedImageFormat format, int quality, bool writeExif) const override {
         encodedOnUiThread = QThread::currentThread() == qApp->thread();
         if (calls++ == 0) QThread::msleep(250);
-        return fake_.encode(buffer, format, quality);
+        return fake_.encode(buffer, format, quality, writeExif);
     }
 
     std::optional<pixelpin::contracts::ImageBuffer> decode(std::span<const uint8_t> bytes) const override {
