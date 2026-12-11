@@ -102,6 +102,10 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
     connect(activeCapture_.get(), &ui::CaptureSession::cancelled, this, [this]() {
         if (desktopEntry_) desktopEntry_->setCaptureActive(false);
     });
+    connect(activeCapture_.get(), &ui::CaptureSession::qrCodeCopied, this, [this](const QString&) {
+        if (trayIcon_ && trayIcon_->isVisible())
+            trayIcon_->showMessage(QStringLiteral("PixelPin"), QStringLiteral("已复制二维码内容"), QSystemTrayIcon::Information, 3500);
+    });
     connect(activeCapture_.get(), &ui::CaptureSession::failed, this, [this](const QString&) {
         if (desktopEntry_) desktopEntry_->setCaptureActive(false);
     });

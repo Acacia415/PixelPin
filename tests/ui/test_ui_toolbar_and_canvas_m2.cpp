@@ -1,5 +1,6 @@
 #include <algorithm>
 
+#include <QClipboard>
 #include <QComboBox>
 #include <QFileInfo>
 #include <QImage>
@@ -12,6 +13,7 @@
 
 #include "pixelpin/fakes/fake_annotation_engine.hpp"
 #include "pixelpin/fakes/fake_capture_backend.hpp"
+#include "pixelpin/fakes/fake_ocr_engine.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
@@ -25,6 +27,51 @@ class ToolbarAndCanvasM2SuiteTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void testCaptureQrModesAndClipboardKeepTheSelectionActive() {
+        using namespace pixelpin::contracts;
+        pixelpin::fakes::FakeCaptureBackend capture;
+        pixelpin::fakes::FakeOcrEngine ocr;
+        ocr.setCannedQrPayload("https://pixelpin.local/qr-regression");
+        const PixelRect selected{100, 100, 160, 120};
+        const QPoint marker(132, 132), card(132, 161);
+        for (int mode = 0; mode <= 3; ++mode) {
+            SettingsData settings;
+            settings.element_detection = 0;
+            settings.capture_qrcode_detect = mode;
+            pixelpin::ui::CaptureSession session(capture, settings);
+            session.bindServices(nullptr, nullptr, nullptr, nullptr, &ocr);
+            session.showOverlays();
+            session.setSelection(selected);
+            auto* screen = session.screenWindows().front().get();
+            auto* action = screen->toolbar()->actionButton(QStringLiteral("qrcode"));
+            QVERIFY(action);
+            QCOMPARE(action->isHidden(), mode == 0);
+            QCOMPARE(session.qrLayer().enabled(), mode >= 2);
+            QCOMPARE(session.qrLayer().hitAt(*screen, marker).has_value(), mode == 2);
+            QCOMPARE(session.qrLayer().hitAt(*screen, card).has_value(), mode == 3);
+            if (mode == 0) {
+                session.cancel();
+                continue;
+            }
+            if (mode == 1) {
+                action->click();
+                QVERIFY(session.qrLayer().enabled());
+            }
+            const auto captured = session.currentAnnotatedSelectionImage();
+            QSignalSpy copied(&session, &pixelpin::ui::CaptureSession::qrCodeCopied);
+            QTest::mouseClick(screen, Qt::LeftButton, Qt::NoModifier, mode == 3 ? card : marker);
+            QCOMPARE(copied.count(), 1);
+            QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("https://pixelpin.local/qr-regression"));
+            QVERIFY(session.isActive());
+            QCOMPARE(session.selection().value(), selected);
+            QVERIFY(std::ranges::equal(captured.bytes(), session.currentAnnotatedSelectionImage().bytes()));
+            action->click();
+            QVERIFY(!session.qrLayer().enabled());
+            QVERIFY(!session.qrLayer().hitAt(*screen, marker));
+            session.cancel();
+        }
+    }
+
     void initTestCase() {
         Q_INIT_RESOURCE(assets);
     }

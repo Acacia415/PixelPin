@@ -21,7 +21,8 @@ contracts::PixelPoint OverlayScreenWidget::mapEventToPhysical(const QPointF& loc
 
 void OverlayScreenWidget::refreshSurfaceCursor(contracts::PixelPoint physicalPoint, const QPointF& localPos) {
     if (!session_) return;
-    if (session_->selection().has_value() && !session_->isDragging() && currentInfoPillRect().contains(localPos)) {
+    if (session_->qrLayer().hitAt(*this, localPos) ||
+        (session_->selection().has_value() && !session_->isDragging() && currentInfoPillRect().contains(localPos))) {
         setCursor(Qt::PointingHandCursor);
         return;
     }
@@ -58,6 +59,11 @@ void OverlayScreenWidget::mousePressEvent(QMouseEvent* event) {
         return;
     }
     if (event->button() == Qt::LeftButton) {
+        if (const auto payload = session_->qrLayer().copyAt(*this, localPos); !payload.isEmpty()) {
+            emit session_->qrCodeCopied(payload);
+            event->accept();
+            return;
+        }
         if (session_->selection().has_value() && !session_->isDragging() && currentInfoPillRect().contains(localPos)) {
             session_->openCoordinateEditor(this);
             event->accept();
@@ -98,6 +104,10 @@ void OverlayScreenWidget::mouseDoubleClickEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
+    if (event->button() == Qt::LeftButton && session_->qrLayer().hitAt(*this, event->position())) {
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && !currentInfoPillRect().contains(event->position())) {
         session_->canvasBridge().prepareForDoubleClickCommit();
         session_->triggerConfiguredClickAction(
@@ -117,6 +127,7 @@ void OverlayScreenWidget::mouseMoveEvent(QMouseEvent* event) {
         session_->canvasBridge().updatePointerInteraction(pt, *session_->selection(), session_->isShiftDown());
     }
     session_->moveCursor(pt);
+    if (session_->qrLayer().hover(*this, localPos)) update();
     updateInfoOptionsHover(localPos);
     refreshSurfaceCursor(pt, localPos);
     event->accept();
@@ -139,6 +150,11 @@ void OverlayScreenWidget::mouseReleaseEvent(QMouseEvent* event) {
             event->accept();
         }
     }
+}
+
+void OverlayScreenWidget::leaveEvent(QEvent* event) {
+    if (session_ && session_->qrLayer().clearHover()) update();
+    QWidget::leaveEvent(event);
 }
 
 void OverlayScreenWidget::wheelEvent(QWheelEvent* event) {

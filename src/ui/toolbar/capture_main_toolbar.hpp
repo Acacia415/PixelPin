@@ -28,6 +28,7 @@ public:
     void setVisibleToolSlots(const QString& markToolbarButtonsCsv);
     void setFunctionButtonsConfig(const QString& functionButtonsCsv, bool displaySecondary = true);
     void syncAnnotationState(const QString& activeSlot, const ToolbarUiStyle& style, bool canUndo);
+    void syncQrCodeState(bool visible, bool active);
     void toggleSecondaryBar();
     void closeSecondaryBar();
 
@@ -80,6 +81,7 @@ private:
     ToolbarDividerWidget* divLeft_ = nullptr;
     ToolbarDividerWidget* divRight_ = nullptr;
     CaptureActionButton* undoButton_ = nullptr;
+    CaptureActionButton* qrCodeButton_ = nullptr;
     CaptureActionButton* moreButton_ = nullptr;
     AnnotationSubBar* subBar_ = nullptr;
     CaptureSecondaryBar* secondaryBar_ = nullptr;

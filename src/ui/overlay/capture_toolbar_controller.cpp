@@ -17,6 +17,7 @@ void CaptureSession::bindServices(
     contracts::IOcrEngine* ocrEngine) {
     canvasBridge_.setExternalEngine(annotationEngine);
     translateLayer_.setServices(translatorService, ocrEngine);
+    qrLayer_.bindEngine(ocrEngine);
     settingsStore_ = settingsStore;
     watermark_ = settingsStore_ && settings_.watermark_auto_add_screenshot ? WatermarkStamp::load(*settingsStore_) : WatermarkStamp{};
     imageCodec_ = imageCodec;
@@ -128,6 +129,10 @@ void CaptureSession::syncAllToolbars() {
 
 void CaptureSession::dispatchToolbarAction(const QString& action, OverlayScreenWidget* owner) {
     if (!active_) return;
+    if (action == QStringLiteral("qrcode")) {
+        if (qrLayer_.toggle(*this)) refreshAllOverlays(true);
+        return;
+    }
     if (action == QStringLiteral("cancel")) {
         cancel();
         return;

@@ -3,12 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <QGuiApplication>
-
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/overlay/capture_history.hpp"
 
 namespace pixelpin::ui {
-
 CaptureSession::CaptureSession(
     contracts::ICaptureBackend& captureBackend,
     const contracts::SettingsData& settings,
@@ -51,6 +49,7 @@ bool CaptureSession::start() {
     disposeSession();
     polygonMode_ = false;
     toolbarHidden_ = false;
+    qrLayer_.reset(settings_.capture_qrcode_detect);
     polygonVertices_.clear();
     polygonClip_ = {};
     auto preferred = contracts::CaptureBackendKind::Auto;
@@ -390,6 +389,7 @@ QString CaptureSession::informationText(const contracts::PixelRect& rect) const 
 }
 
 void CaptureSession::refreshAllOverlays(bool syncMagnifiers) {
+    qrLayer_.refresh(*this);
     for (auto& win : windows_) {
         win->syncToolbarPlacement();
         if (syncMagnifiers) win->syncMagnifierPlacement();

@@ -1,5 +1,4 @@
 #pragma once
-
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -17,6 +16,7 @@
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/foundation/watermark.hpp"
+#include "ui/overlay/capture_qr_layer.hpp"
 #include "ui/overlay/magnifier_hud.hpp"
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
@@ -31,7 +31,6 @@ namespace pixelpin::ui {
 class OverlayScreenWidget;
 class CaptureSession final : public QObject {
     Q_OBJECT
-
 public:
     explicit CaptureSession(contracts::ICaptureBackend& captureBackend, const contracts::SettingsData& settings = {},
                             contracts::IElementDetector* elementDetector = nullptr,
@@ -65,6 +64,7 @@ public:
     [[nodiscard]] std::optional<double> lockedAspectRatio() const noexcept { return lockedAspectRatio_; }
     [[nodiscard]] OverlayCanvasBridge& canvasBridge() noexcept { return canvasBridge_; }
     [[nodiscard]] const OverlayCanvasBridge& canvasBridge() const noexcept { return canvasBridge_; }
+    [[nodiscard]] CaptureQrLayer& qrLayer() noexcept { return qrLayer_; }
     [[nodiscard]] OverlayTranslateLayer& translateLayer() noexcept { return translateLayer_; }
     [[nodiscard]] const OverlayTranslateLayer& translateLayer() const noexcept { return translateLayer_; }
     [[nodiscard]] const QImage& cleanSelectionImage() const;
@@ -122,6 +122,7 @@ signals:
     void measurementOptionsChanged(const MeasurementOptions& options);
     void magnifierOptionsChanged(const MagnifierOptions& options);
     void colorCopied(const QString& formattedColor);
+    void qrCodeCopied(const QString& payload);
     void functionButtonsChanged(const QString& serialized);
     void imageSaved(const QString& filePath);
 private:
@@ -149,6 +150,7 @@ private:
     std::vector<std::unique_ptr<OverlayScreenWidget>> windows_;
     OverlayCanvasBridge canvasBridge_;
     OverlayTranslateLayer translateLayer_;
+    CaptureQrLayer qrLayer_;
     mutable QImage cachedCleanSelection_;
     mutable std::optional<contracts::PixelRect> cachedCleanRect_;
     MeasurementOptions measurementOptions_;
@@ -172,7 +174,6 @@ private:
     bool showCaptureMask_ = true, showAuxiliary_ = false, toolbarHidden_ = false;
     bool shiftDown_ = false, altDown_ = false, spaceDown_ = false, spacePanned_ = false, shiftTapArmed_ = false;
 };
-
 }  // namespace pixelpin::ui
 
 Q_DECLARE_METATYPE(pixelpin::contracts::PixelRect)

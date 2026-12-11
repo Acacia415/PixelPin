@@ -40,7 +40,7 @@ inline constexpr BuiltinShortcut builtinShortcuts[]{
     {"capture.auxiliary", "切换放大镜及辅助线", "Alt", BuiltinGroup::Capture, ShortcutCapture, false, ShortcutCapture},
     {"capture.color_format", "切换颜色格式", "Shift", BuiltinGroup::Capture, ShortcutCapture, false, ShortcutCapture},
     {"capture.cursor", "显示或隐藏光标", "", BuiltinGroup::Capture, ShortcutCapture, false, 0},
-    {"capture.qrcode", "切换二维码检测", "", BuiltinGroup::Capture, ShortcutCapture, false, 0},
+    {"capture.qrcode", "切换二维码检测", "", BuiltinGroup::Capture, ShortcutCapture, false, ShortcutCapture},
     {"capture.record_pause", "暂停或继续录制", "", BuiltinGroup::Capture, ShortcutCapture, false, 0},
     {"capture.detect_mode", "切换窗口或控件探测", "", BuiltinGroup::Capture, ShortcutCapture, false, 0},
     {"capture.mode_next", "切换下一种截图模式", "", BuiltinGroup::Capture, ShortcutCapture, false, 0},

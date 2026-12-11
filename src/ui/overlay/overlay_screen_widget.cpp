@@ -141,6 +141,7 @@ bool OverlayScreenWidget::isCursorOverOverlayUi(const QPointF& localPoint) const
             return true;
         }
     }
+    if (session_ && session_->qrLayer().hitAt(*this, localPoint)) return true;
     if (session_ && session_->selection().has_value() && !session_->isDragging()
         && currentInfoPillRect().contains(localPoint)) {
         return true;
@@ -157,6 +158,7 @@ void OverlayScreenWidget::syncToolbarPlacement() {
         if (toolbar_->isVisible()) toolbar_->hide();
         return;
     }
+    toolbar_->syncQrCodeState(session_->qrLayer().buttonVisible(*session_), session_->qrLayer().enabled());
     toolbar_->adjustSize();
     QPoint targetPos;
     if (const auto manualPos = session_->manualToolbarPosition(this); manualPos.has_value()) {
@@ -345,6 +347,7 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
             session_->selection().has_value() && !session_->isDragging());
         painter.restore();
 
+        session_->qrLayer().paint(painter, *this);
         infoPillRect_ = currentInfoPillRect();
         if (!infoPillRect_.isEmpty()) {
             if (const auto infoSel = session_->displayInformationSelection(); infoSel.has_value()) {

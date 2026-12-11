@@ -70,6 +70,11 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel) : QWi
     divRight_ = new ToolbarDividerWidget(this);
     mainRow_->addWidget(divRight_);
 
+    qrCodeButton_ = new CaptureActionButton(QStringLiteral("qrcode"), QStringLiteral("识别二维码"), {}, this, true);
+    qrCodeButton_->hide();
+    connect(qrCodeButton_, &QAbstractButton::clicked, this, [this]() { emit actionRequested(QStringLiteral("qrcode")); });
+    mainRow_->addWidget(qrCodeButton_);
+
     for (const auto& spec : captureFunctionSpecs()) {
         auto* btn = new CaptureActionButton(spec.action, spec.label, spec.shortcutHint, this, true);
         btn->setToolTip(btn->toolTip() + QStringLiteral("\n右键自定义截图工具栏"));
@@ -133,6 +138,7 @@ void CaptureMainToolbar::setIconSizeLevel(int level) {
     divRight_->setIconScale(iconScale_);
     for (auto& [_, btn] : toolButtons_) btn->setIconScale(iconScale_);
     undoButton_->setIconScale(iconScale_);
+    qrCodeButton_->setIconScale(iconScale_);
     moreButton_->setIconScale(iconScale_);
     for (auto& [_, btn] : actionButtons_) btn->setIconScale(iconScale_);
     subBar_->setIconScale(iconScale_);
@@ -183,9 +189,17 @@ void CaptureMainToolbar::setFunctionButtonsConfig(const QString& functionButtons
         moreButton_->hide();
         closeSecondaryBar();
     }
-    divRight_->setVisible(!alwaysShowActions_.isEmpty() || moreButton_->isVisible());
+    divRight_->setVisible(!alwaysShowActions_.isEmpty() || !moreButton_->isHidden() || !qrCodeButton_->isHidden());
     adjustSize();
     update();
+}
+
+void CaptureMainToolbar::syncQrCodeState(bool visible, bool active) {
+    qrCodeButton_->setActiveState(active);
+    if (visible == !qrCodeButton_->isHidden()) return;
+    qrCodeButton_->setVisible(visible);
+    divRight_->setVisible(visible || !alwaysShowActions_.isEmpty() || !moreButton_->isHidden());
+    adjustSize();
 }
 
 void CaptureMainToolbar::syncAnnotationState(const QString& activeSlot, const ToolbarUiStyle& style, bool canUndo) {
@@ -269,6 +283,7 @@ AnnotationToolButton* CaptureMainToolbar::toolButton(const QString& slot) const 
 }
 
 CaptureActionButton* CaptureMainToolbar::actionButton(const QString& action) const {
+    if (action == QStringLiteral("qrcode")) return qrCodeButton_;
     const auto it = actionButtons_.find(action);
     return (it != actionButtons_.end()) ? it->second : nullptr;
 }
