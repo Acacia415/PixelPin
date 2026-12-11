@@ -107,6 +107,12 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
+    if (markup_->canvas().isAutoMosaicActive()) {
+        const auto hit = mapLocalToSource(local, false);
+        const contracts::PixelPoint point = hit ? contracts::PixelPoint{qRound(hit->x()), qRound(hit->y())}
+                                                : contracts::PixelPoint{-1, -1};
+        if (markup_->canvas().hoverAutoMosaic(point, {0, 0, transformedImage_.width(), transformedImage_.height()})) update();
+    }
     if (markup_->hasActiveTool() && QRectF(contentRect()).contains(local)) {
         setCursor(markup_->canvas().activeToolSlot() == QStringLiteral("text") ? Qt::IBeamCursor : Qt::CrossCursor);
     } else if (isOcrLayerActive()) {

@@ -25,6 +25,12 @@ inline constexpr const char* kDefaultCaptureFunctionButtons =
 inline constexpr const char* kDefaultMarkToolbarButtons =
     "geometry,pencil,arrow,text,serial,mosaic,eraser,spotlight";
 
+struct AutomaticMosaicStyle {
+    bool blur = false, syncSameText = true;
+    int pixelateStrength = 14, blurStrength = 18;
+    bool operator==(const AutomaticMosaicStyle&) const = default;
+};
+
 struct ToolbarUiStyle {
     contracts::AnnotationKind geometryKind = contracts::AnnotationKind::Rectangle;
     contracts::AnnotationKind pencilKind = contracts::AnnotationKind::Brush;
@@ -32,6 +38,8 @@ struct ToolbarUiStyle {
     contracts::AnnotationKind mosaicKind = contracts::AnnotationKind::Mosaic;
     contracts::AnnotationKind spotlightKind = contracts::AnnotationKind::Spotlight;
     contracts::AnnotationStyle coreStyle{};
+    AutomaticMosaicStyle autoMosaic;
+    bool automaticMosaic = false;
     int sizeIndex = 1;  // 0 -> 2px, 1 -> 4px, 2 -> 8px
 
     [[nodiscard]] contracts::AnnotationKind activeKindForSlot(const QString& slot) const;

@@ -13,6 +13,7 @@
 
 class QComboBox;
 class QHBoxLayout;
+class QSlider;
 
 namespace pixelpin::ui {
 
@@ -109,6 +110,8 @@ protected:
 private:
     void emitUpdatedStyle(const ToolbarUiStyle& next);
     void openCustomColorPicker();
+    void buildAutomaticMosaicControls();
+    void syncAutomaticMosaicControls(bool active);
 
     QString effect_ = QStringLiteral("liquid");
     QImage backdrop_;
@@ -127,6 +130,8 @@ private:
     SubPillButton* btnPolyline_ = nullptr;
     SubPillButton* btnPixelate_ = nullptr;
     SubPillButton* btnBlur_ = nullptr;
+    SubPillButton* btnAutoMosaic_ = nullptr, *btnMosaicSync_ = nullptr;
+    QSlider* mosaicStrength_ = nullptr;
     SubPillButton* btnSpotlight_ = nullptr;
     SubPillButton* btnMagnify_ = nullptr;
     SubPillButton* btnTextOutline_ = nullptr;

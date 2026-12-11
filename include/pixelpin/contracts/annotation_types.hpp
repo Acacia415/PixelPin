@@ -58,6 +58,7 @@ struct AnnotationPrimitive {
     int32_t serialNumber = 1;
     std::string text;
     bool visible = true;
+    std::vector<PixelRect> mosaicRegions{};
     bool operator==(const AnnotationPrimitive&) const = default;
 };
 

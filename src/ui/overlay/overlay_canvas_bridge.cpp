@@ -47,60 +47,9 @@ void OverlayCanvasBridge::setExternalEngine(contracts::IAnnotationEngine* extern
 
 void OverlayCanvasBridge::setSettings(const contracts::SettingsData& settings) { settings_ = settings; }
 
-void OverlayCanvasBridge::setActiveToolSlot(const QString& slotOrEmpty) {
-    if (activeSlot_ == slotOrEmpty) return;
-    cancelInlineTextEditor();
-    activeSlot_ = slotOrEmpty;
-    draftPoints_.clear();
-    draftPreview_.reset();
-    dragging_ = false;
-    emit canvasChanged();
-}
-
-bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
-    if (dragging_) return false;
-    struct Binding {
-        std::string_view id;
-        const char* slot;
-        contracts::AnnotationKind ToolbarUiStyle::*submode = nullptr;
-        contracts::AnnotationKind kind = contracts::AnnotationKind::Rectangle;
-    };
-    using contracts::AnnotationKind;
-    static constexpr Binding bindings[] = {
-        {"marks.geometry", "geometry"}, {"marks.serial", "serial"}, {"marks.text", "text"},
-        {"marks.mosaic", "mosaic"}, {"marks.eraser", "eraser"}, {"marks.spotlight", "spotlight"},
-        {"marks.line", "arrow", &ToolbarUiStyle::arrowKind, AnnotationKind::Line},
-        {"marks.arrow", "arrow", &ToolbarUiStyle::arrowKind, AnnotationKind::Arrow},
-        {"marks.pencil", "pencil", &ToolbarUiStyle::pencilKind, AnnotationKind::Brush},
-        {"marks.marker", "pencil", &ToolbarUiStyle::pencilKind, AnnotationKind::Highlighter},
-    };
-    const auto found = std::ranges::find(bindings, action, &Binding::id);
-    if (found == std::end(bindings)) return false;
-    const auto slot = QString::fromLatin1(found->slot);
-    if (!parseMarkToolbarSlots(QString::fromStdString(settings_.mark_toolbar_buttons)).contains(slot)) return false;
-    const bool styleChanged = found->submode && uiStyle_.*(found->submode) != found->kind;
-    if (styleChanged) uiStyle_.*(found->submode) = found->kind;
-    if (activeSlot_ != slot) {
-        focusedId_.reset();
-        setActiveToolSlot(slot);
-    } else if (styleChanged) emit canvasChanged();
-    return true;
-}
-
-void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
-    uiStyle_ = style;
-    if (focusedId_.has_value()) {
-        if (const auto* existing = engine_->findById(*focusedId_)) {
-            contracts::AnnotationPrimitive updated = *existing;
-            updated.style = uiStyle_.coreStyle;
-            engine_->updatePrimitive(*focusedId_, updated);
-        }
-    }
-    emit canvasChanged();
-}
-
 void OverlayCanvasBridge::resetForSelection(const std::optional<contracts::PixelRect>& /*selection*/) {
     cancelInlineTextEditor();
+    autoMosaic_.reset();
     engine_->clear();
     dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
     lastSingleTapPrimitiveId_.reset();
@@ -185,6 +134,10 @@ bool OverlayCanvasBridge::beginPointerInteraction(
 
     if (activeSlot_.isEmpty()) return false;
     if (settings_.mark_limit_to_selection && !selection.contains(worldPoint)) return false;
+    if (isAutoMosaicActive()) {
+        if (autoMosaic_.toggle(canvasPt, uiStyle_.autoMosaic, *engine_)) emit canvasChanged();
+        return true;
+    }
 
     focusedId_.reset();
     secondaryEditing_ = continuingExistingStroke_ = false;

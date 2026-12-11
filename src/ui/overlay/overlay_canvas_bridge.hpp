@@ -18,6 +18,7 @@
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
 #include "pixelpin/fakes/fake_annotation_engine.hpp"
+#include "ui/overlay/auto_mosaic_layer.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
 class QKeyEvent;
@@ -39,6 +40,11 @@ public:
     [[nodiscard]] contracts::IAnnotationEngine& engine() noexcept { return *engine_; }
     [[nodiscard]] const contracts::IAnnotationEngine& engine() const noexcept { return *engine_; }
     void setExternalEngine(contracts::IAnnotationEngine* externalEngine);
+    void bindAutoMosaicServices(contracts::IOcrEngine* ocr, contracts::ISettingsStore* store);
+    void refreshAutoMosaic(const QImage& cleanImage);
+    bool hoverAutoMosaic(contracts::PixelPoint point, contracts::PixelRect selection);
+    bool adjustAutoMosaicStrength(int delta);
+    [[nodiscard]] bool isAutoMosaicActive() const { return uiStyle_.automaticMosaic && activeSlot_ == QStringLiteral("mosaic"); }
 
     void setSettings(const contracts::SettingsData& settings);
     void setActiveToolSlot(const QString& slotOrEmpty);
@@ -117,6 +123,7 @@ private:
     contracts::SettingsData settings_{};
     QString activeSlot_;
     ToolbarUiStyle uiStyle_{};
+    AutoMosaicLayer autoMosaic_;
 
     bool dragging_ = false;
     bool secondaryEditing_ = false;

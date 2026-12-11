@@ -28,6 +28,27 @@ ImageBuffer pattern() {
     return base;
 }
 
+TEST(AnnotationRenderTest, GroupsPrivacyMasksWithSingleUndoAndPreservesTheGap) {
+    auto document = createAnnotationEngine();
+    const auto input = pattern();
+    AnnotationPrimitive mask;
+    mask.kind = AnnotationKind::Mosaic;
+    mask.style.effectStrength = 12;
+    mask.mosaicRegions = {{10, 11, 25, 22}, {60, 44, 25, 23}};
+    mask.bounds = PixelRect::unionOf(mask.mosaicRegions).value();
+    const auto id = document->addPrimitive(mask);
+    ASSERT_NE(id, 0u);
+    const auto composed = document->rasterize(input);
+    EXPECT_NE(rgba(composed, 21, 22), rgba(input, 21, 22));
+    EXPECT_NE(rgba(composed, 67, 52), rgba(input, 67, 52));
+    EXPECT_EQ(rgba(composed, 55, 42), rgba(input, 55, 42));
+    EXPECT_FALSE(document->hitTest({21, 22}).hit());
+    ASSERT_TRUE(document->undo());
+    EXPECT_TRUE(std::ranges::equal(document->rasterize(input).bytes(), input.bytes()));
+    ASSERT_TRUE(document->redo());
+    EXPECT_TRUE(std::ranges::equal(document->rasterize(input).bytes(), composed.bytes()));
+}
+
 class PrimitiveRasterTest : public testing::TestWithParam<AnnotationKind> {};
 
 TEST_P(PrimitiveRasterTest, DrawsIntoTheBaseWithoutEditingIt) {

@@ -212,17 +212,19 @@ void paintAnnotationPrimitive(
         }
         case contracts::AnnotationKind::Mosaic:
         case contracts::AnnotationKind::GaussianBlur: {
-            if (!baseImg.isNull() && item.bounds.isValid()) {
-                const QRect sub = QRect(item.bounds.x, item.bounds.y, item.bounds.width, item.bounds.height).intersected(baseImg.rect());
-                if (!sub.isEmpty()) {
-                    const int blk = std::max(4, item.style.effectStrength);
-                    const auto tf = (item.kind == contracts::AnnotationKind::GaussianBlur) ? Qt::SmoothTransformation : Qt::FastTransformation;
-                    const QImage out = baseImg.copy(sub)
-                                           .scaled(std::max(1, sub.width() / blk), std::max(1, sub.height() / blk), Qt::IgnoreAspectRatio, tf)
-                                           .scaled(sub.size(), Qt::IgnoreAspectRatio, tf);
-                    painter.drawImage(QRectF(selection.x + sub.x(), selection.y + sub.y(), sub.width(), sub.height()), out);
-                }
-            }
+            if (baseImg.isNull()) break;
+            const int block = std::max(2, item.style.effectStrength);
+            const auto method = item.kind == contracts::AnnotationKind::GaussianBlur ? Qt::SmoothTransformation : Qt::FastTransformation;
+            const auto drawRegion = [&](const contracts::PixelRect& rect) {
+                const auto sub = QRect(rect.x, rect.y, rect.width, rect.height).intersected(baseImg.rect());
+                if (sub.isEmpty()) return;
+                const QImage out = baseImg.copy(sub)
+                    .scaled(std::max(1, sub.width() / block), std::max(1, sub.height() / block), Qt::IgnoreAspectRatio, method)
+                    .scaled(sub.size(), Qt::IgnoreAspectRatio, method);
+                painter.drawImage(QPointF(selection.x + sub.x(), selection.y + sub.y()), out);
+            };
+            if (item.mosaicRegions.empty()) drawRegion(item.bounds);
+            else for (const auto& region : item.mosaicRegions) drawRegion(region);
             break;
         }
         case contracts::AnnotationKind::Spotlight: {

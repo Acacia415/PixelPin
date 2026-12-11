@@ -135,9 +135,9 @@ void PinWindow::bindServices(
     archiveStore_ = archiveStore;
     settingsStore_ = settingsStore;
     markup_->setAnnotationEngine(annotationEngine);
+    markup_->canvas().bindAutoMosaicServices(ocrEngine, settingsStore);
     if (runInitialOcr && ocrEngine_ && textSelectable_ && !isLiveWindowPin()) runSilentOcr();
 }
-
 void PinWindow::rebuildTransformedImage() {
     transformedImage_ = applyViewportImageTransform(
         baseImage_, viewport_.rotationDeg, viewport_.flipHorizontal, viewport_.flipVertical);

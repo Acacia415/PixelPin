@@ -14,6 +14,9 @@ add_library(pixelpin_ui_overlay STATIC
     overlay_canvas_bridge.hpp
     overlay_canvas_bridge.cpp
     overlay_canvas_render.cpp
+    overlay_annotation_tools.cpp
+    auto_mosaic_candidates.cpp
+    auto_mosaic_layer.cpp
     overlay_screen_widget.hpp
     overlay_screen_widget.cpp
     overlay_screen_input.cpp

@@ -70,6 +70,7 @@ PinMarkupBridge::PinMarkupBridge(
       settings_(settings),
       canvas_(externalEngine, settings, this) {
     connect(&canvas_, &OverlayCanvasBridge::canvasChanged, this, [this]() {
+        if (pin_ && canvas_.isAutoMosaicActive()) canvas_.refreshAutoMosaic(pin_->transformedImage());
         if (!floatingBar_.isNull()) {
             floatingBar_->toolbar()->syncAnnotationState(
                 canvas_.activeToolSlot(), canvas_.uiStyle(), canvas_.canUndo());
@@ -177,6 +178,7 @@ bool PinMarkupBridge::handleRightClick(const QSize& sourceSize) {
 }
 
 bool PinMarkupBridge::handleWheel(int delta) {
+    if (canvas_.adjustAutoMosaicStrength(delta)) return true;
     return toolbarOpen_ && canvas_.adjustStyleByWheel(delta);
 }
 

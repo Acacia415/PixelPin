@@ -1,0 +1,95 @@
+#include "overlay_canvas_bridge.hpp"
+
+#include <algorithm>
+
+namespace pixelpin::ui {
+
+void OverlayCanvasBridge::setActiveToolSlot(const QString& slotOrEmpty) {
+    if (activeSlot_ == slotOrEmpty) return;
+    cancelInlineTextEditor();
+    activeSlot_ = slotOrEmpty;
+    autoMosaic_.hover({INT32_MIN, INT32_MIN});
+    draftPoints_.clear();
+    draftPreview_.reset();
+    dragging_ = false;
+    emit canvasChanged();
+}
+
+bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
+    if (dragging_) return false;
+    struct Binding {
+        std::string_view id;
+        const char* slot;
+        contracts::AnnotationKind ToolbarUiStyle::*submode = nullptr;
+        contracts::AnnotationKind kind = contracts::AnnotationKind::Rectangle;
+    };
+    using contracts::AnnotationKind;
+    static constexpr Binding bindings[] = {
+        {"marks.geometry", "geometry"}, {"marks.serial", "serial"}, {"marks.text", "text"},
+        {"marks.mosaic", "mosaic"}, {"marks.mosaic_auto", "mosaic"}, {"marks.eraser", "eraser"}, {"marks.spotlight", "spotlight"},
+        {"marks.line", "arrow", &ToolbarUiStyle::arrowKind, AnnotationKind::Line},
+        {"marks.arrow", "arrow", &ToolbarUiStyle::arrowKind, AnnotationKind::Arrow},
+        {"marks.pencil", "pencil", &ToolbarUiStyle::pencilKind, AnnotationKind::Brush},
+        {"marks.marker", "pencil", &ToolbarUiStyle::pencilKind, AnnotationKind::Highlighter},
+    };
+    const auto found = std::ranges::find(bindings, action, &Binding::id);
+    if (found == std::end(bindings)) return false;
+    const auto slot = QString::fromLatin1(found->slot);
+    if (!parseMarkToolbarSlots(QString::fromStdString(settings_.mark_toolbar_buttons)).contains(slot)) return false;
+    auto next = uiStyle_;
+    if (action == "marks.mosaic" || action == "marks.mosaic_auto")
+        next.automaticMosaic = action == "marks.mosaic_auto";
+    if (found->submode) next.*(found->submode) = found->kind;
+    const bool styleChanged = uiStyle_ != next;
+    uiStyle_ = next;
+    if (activeSlot_ != slot) {
+        focusedId_.reset();
+        setActiveToolSlot(slot);
+    } else if (styleChanged) emit canvasChanged();
+    return true;
+}
+
+void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
+    if (style.autoMosaic != uiStyle_.autoMosaic) {
+        autoMosaic_.save(style.autoMosaic);
+        autoMosaic_.updateStyle(style.autoMosaic, *engine_);
+    }
+    uiStyle_ = style;
+    if (isAutoMosaicActive()) focusedId_.reset();
+    if (focusedId_.has_value()) {
+        if (const auto* existing = engine_->findById(*focusedId_)) {
+            contracts::AnnotationPrimitive updated = *existing;
+            updated.style = uiStyle_.coreStyle;
+            engine_->updatePrimitive(*focusedId_, updated);
+        }
+    }
+    emit canvasChanged();
+}
+
+void OverlayCanvasBridge::bindAutoMosaicServices(contracts::IOcrEngine* ocr, contracts::ISettingsStore* store) {
+    uiStyle_.autoMosaic = autoMosaic_.bind(ocr, store);
+}
+
+void OverlayCanvasBridge::refreshAutoMosaic(const QImage& cleanImage) {
+    if (isAutoMosaicActive() && autoMosaic_.prepare(cleanImage, settings_, uiStyle_.autoMosaic, *engine_))
+        emit canvasChanged();
+}
+
+bool OverlayCanvasBridge::hoverAutoMosaic(contracts::PixelPoint worldPoint, contracts::PixelRect selection) {
+    if (!isAutoMosaicActive()) return false;
+    const contracts::PixelPoint local{worldPoint.x - selection.x, worldPoint.y - selection.y};
+    return autoMosaic_.hover(local);
+}
+
+bool OverlayCanvasBridge::adjustAutoMosaicStrength(int delta) {
+    if (!isAutoMosaicActive() || delta == 0) return false;
+    auto next = uiStyle_;
+    const int step = delta > 0 ? 1 : -1;
+    auto& mosaic = next.autoMosaic;
+    if (mosaic.blur) mosaic.blurStrength = std::clamp(mosaic.blurStrength + step, 3, 50);
+    else mosaic.pixelateStrength = std::clamp(mosaic.pixelateStrength + step, 2, 28);
+    if (next != uiStyle_) setUiStyle(next);
+    return true;
+}
+
+}  // namespace pixelpin::ui

@@ -83,6 +83,7 @@ bool nearContinuation(const AnnotationPrimitive& item, PixelPoint pt, int tolera
 }
 
 HitTestResult hitPrimitive(const AnnotationPrimitive& item, PixelPoint pt, int tolerance) {
+    if (!item.mosaicRegions.empty()) return {};
     const auto point = pixel(pt);
     const auto pad = qreal(tolerance);
     const auto body = [&](bool hit) {

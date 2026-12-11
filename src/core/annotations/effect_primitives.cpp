@@ -167,8 +167,14 @@ bool effectKind(AnnotationKind kind) {
 }
 
 QPainterPath effectPath(const AnnotationPrimitive& item) {
-    if ((item.kind == AnnotationKind::Mosaic || item.kind == AnnotationKind::GaussianBlur) && !item.points.empty())
-        return strokeOutline(brushPath(item), penWidth(item));
+    if (item.kind != AnnotationKind::Mosaic && item.kind != AnnotationKind::GaussianBlur) return boxPath(item);
+    if (!item.mosaicRegions.empty()) {
+        QPainterPath mask;
+        mask.setFillRule(Qt::WindingFill);
+        for (const auto& rect : item.mosaicRegions) if (rect.isValid()) mask.addRect(box(rect));
+        return mask;
+    }
+    if (!item.points.empty()) return strokeOutline(brushPath(item), penWidth(item));
     return boxPath(item);
 }
 

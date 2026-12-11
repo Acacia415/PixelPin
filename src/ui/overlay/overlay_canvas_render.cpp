@@ -197,6 +197,7 @@ void OverlayCanvasBridge::paintAnnotations(
     if (draftPreview_.has_value()) {
         paintAnnotationPrimitive(worldPainter, *draftPreview_, selection, cleanSelectionImage);
     }
+    if (isAutoMosaicActive()) autoMosaic_.paint(worldPainter, selection, *engine_);
     if (focusedId_.has_value()) {
         if (const auto* f = engine_->findById(*focusedId_)) {
             const QRectF wr(selection.x + f->bounds.x, selection.y + f->bounds.y, f->bounds.width, f->bounds.height);
@@ -206,21 +207,11 @@ void OverlayCanvasBridge::paintAnnotations(
 }
 
 contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(
-    const contracts::ImageBuffer& cleanSelectionBuffer, const contracts::PixelRect& selection) const {
+    const contracts::ImageBuffer& cleanSelectionBuffer, const contracts::PixelRect& /*selection*/) const {
     if (cleanSelectionBuffer.empty() || engine_->primitives().empty()) {
         return cleanSelectionBuffer;
     }
-    contracts::ImageBuffer base = engine_->rasterize(cleanSelectionBuffer);
-    QImage canvas(base.data(), base.width(), base.height(), base.stride(), QImage::Format_RGBA8888);
-    const QImage cleanCopy(
-        cleanSelectionBuffer.data(), cleanSelectionBuffer.width(), cleanSelectionBuffer.height(),
-        cleanSelectionBuffer.stride(), QImage::Format_RGBA8888);
-    QPainter painter(&canvas);
-    const contracts::PixelRect localSel{0, 0, selection.width, selection.height};
-    for (const auto& item : engine_->primitives()) {
-        paintAnnotationPrimitive(painter, item, localSel, cleanCopy);
-    }
-    return base;
+    return engine_->rasterize(cleanSelectionBuffer);
 }
 
 }  // namespace pixelpin::ui

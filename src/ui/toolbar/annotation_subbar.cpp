@@ -184,16 +184,18 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     btnPolyline_ = new SubPillButton(QStringLiteral("折线"), this);
     btnPixelate_ = new SubPillButton(QStringLiteral("像素格"), this);
     btnBlur_ = new SubPillButton(QStringLiteral("模糊"), this);
+    btnAutoMosaic_ = new SubPillButton(QStringLiteral("自动"), this);
     btnSpotlight_ = new SubPillButton(QStringLiteral("聚光灯"), this);
     btnMagnify_ = new SubPillButton(QStringLiteral("局部放大"), this);
     btnTextOutline_ = new SubPillButton(QStringLiteral("描边"), this);
     btnClear_ = new SubPillButton(QStringLiteral("清空标注"), this, false);
 
     for (auto* b : {btnRect_, btnEllipse_, btnFill_, btnPencil_, btnMarker_, btnArrow_, btnLine_,
-                    btnPolyline_, btnPixelate_, btnBlur_, btnSpotlight_, btnMagnify_, btnTextOutline_, btnClear_}) {
+                    btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_, btnTextOutline_, btnClear_}) {
         layout_->addWidget(b);
     }
 
+    buildAutomaticMosaicControls();
     const QString comboQss = subbarComboStylesheet();
     comboTextFont_ = new QComboBox(this);
     comboTextFont_->setObjectName(QStringLiteral("textAnnotationFontCombo"));
@@ -251,8 +253,7 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     connect(btnArrow_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.arrowKind = contracts::AnnotationKind::Arrow; emitUpdatedStyle(n); });
     connect(btnLine_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.arrowKind = contracts::AnnotationKind::Line; emitUpdatedStyle(n); });
     connect(btnPolyline_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.arrowKind = contracts::AnnotationKind::Polyline; emitUpdatedStyle(n); });
-    connect(btnPixelate_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.mosaicKind = contracts::AnnotationKind::Mosaic; emitUpdatedStyle(n); });
-    connect(btnBlur_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.mosaicKind = contracts::AnnotationKind::GaussianBlur; emitUpdatedStyle(n); });
+
     connect(btnSpotlight_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.spotlightKind = contracts::AnnotationKind::Spotlight; emitUpdatedStyle(n); });
     connect(btnMagnify_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.spotlightKind = contracts::AnnotationKind::MagnifierLens; emitUpdatedStyle(n); });
     connect(btnTextOutline_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.coreStyle.featheredOutline = !n.coreStyle.featheredOutline; emitUpdatedStyle(n); });
@@ -273,7 +274,7 @@ void AnnotationSubBar::setIconScale(double scale) {
     scale_ = std::clamp(scale, 0.7, 1.5);
     setFixedHeight(static_cast<int>(std::lround(36.0 * scale_)));
     for (auto* b : {btnRect_, btnEllipse_, btnFill_, btnPencil_, btnMarker_, btnArrow_, btnLine_,
-                    btnPolyline_, btnPixelate_, btnBlur_, btnSpotlight_, btnMagnify_, btnTextOutline_, btnClear_}) {
+                    btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_, btnTextOutline_, btnClear_}) {
         b->setIconScale(scale_);
     }
     for (auto* d : sizeDots_) d->setIconScale(scale_);
@@ -296,7 +297,7 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     const bool isMosaic = (activeSlot == QStringLiteral("mosaic"));
     const bool isEraser = (activeSlot == QStringLiteral("eraser"));
     const bool isSpot = (activeSlot == QStringLiteral("spotlight"));
-    const bool showSizeDots = isGeom || isPencil || isArrow || isMosaic || isEraser;
+    const bool showSizeDots = isGeom || isPencil || isArrow || (isMosaic && !style_.automaticMosaic) || isEraser;
     const bool showColors = isGeom || isPencil || isArrow || isText || (activeSlot == QStringLiteral("serial"));
 
     btnRect_->setVisible(isGeom); btnRect_->setSelectedState(style_.geometryKind == contracts::AnnotationKind::Rectangle);
@@ -307,8 +308,7 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     btnArrow_->setVisible(isArrow); btnArrow_->setSelectedState(style_.arrowKind == contracts::AnnotationKind::Arrow);
     btnLine_->setVisible(isArrow); btnLine_->setSelectedState(style_.arrowKind == contracts::AnnotationKind::Line);
     btnPolyline_->setVisible(isArrow); btnPolyline_->setSelectedState(style_.arrowKind == contracts::AnnotationKind::Polyline);
-    btnPixelate_->setVisible(isMosaic); btnPixelate_->setSelectedState(style_.mosaicKind == contracts::AnnotationKind::Mosaic);
-    btnBlur_->setVisible(isMosaic); btnBlur_->setSelectedState(style_.mosaicKind == contracts::AnnotationKind::GaussianBlur);
+    syncAutomaticMosaicControls(isMosaic);
     btnSpotlight_->setVisible(isSpot); btnSpotlight_->setSelectedState(style_.spotlightKind == contracts::AnnotationKind::Spotlight);
     btnMagnify_->setVisible(isSpot); btnMagnify_->setSelectedState(style_.spotlightKind == contracts::AnnotationKind::MagnifierLens);
     btnTextOutline_->setVisible(isText); btnTextOutline_->setSelectedState(style_.coreStyle.featheredOutline);

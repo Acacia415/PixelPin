@@ -16,6 +16,7 @@ void CaptureSession::bindServices(
     contracts::ITranslatorService* translatorService,
     contracts::IOcrEngine* ocrEngine) {
     canvasBridge_.setExternalEngine(annotationEngine);
+    canvasBridge_.bindAutoMosaicServices(ocrEngine, settingsStore);
     translateLayer_.setServices(translatorService, ocrEngine);
     qrLayer_.bindEngine(ocrEngine);
     settingsStore_ = settingsStore;

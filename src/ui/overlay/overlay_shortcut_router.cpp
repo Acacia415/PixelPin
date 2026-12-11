@@ -39,7 +39,7 @@ bool CaptureSession::handleWheel(contracts::PixelPoint point, int delta) {
         refreshAllOverlays(true);
         return true;
     }
-    if (canvasBridge_.adjustStyleByWheel(delta)) {
+    if (canvasBridge_.adjustAutoMosaicStrength(delta) || canvasBridge_.adjustStyleByWheel(delta)) {
         return true;
     }
     if (!(settings_.capture_wheel_functions & 2)) return false;

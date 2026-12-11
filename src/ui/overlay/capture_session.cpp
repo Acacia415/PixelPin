@@ -44,7 +44,6 @@ CaptureSession::CaptureSession(
 CaptureSession::~CaptureSession() {
     disposeSession();
 }
-
 bool CaptureSession::start() {
     disposeSession();
     polygonMode_ = false;
@@ -138,7 +137,6 @@ void CaptureSession::disposeSession() {
         win.release()->deleteLater();
     }
 }
-
 void CaptureSession::cancel() {
     if (!active_) return;
     disposeSession();
@@ -257,6 +255,7 @@ void CaptureSession::probeHoverElement(contracts::PixelPoint point) {
 void CaptureSession::moveCursor(contracts::PixelPoint point) {
     if (!active_) return;
     cursor_ = point;
+    if (selection_) canvasBridge_.hoverAutoMosaic(point, *selection_);
     if (dragging_) updateDrag(point);
     else if (!selection_.has_value() && !polygonMode_) probeHoverElement(point);
     refreshAllOverlays(true);
@@ -387,9 +386,10 @@ OverlayScreenWidget* CaptureSession::informationOwner(const contracts::PixelRect
 QString CaptureSession::informationText(const contracts::PixelRect& rect) const {
     return formatMeasurementText(rect, measurementOptions_, displayList_);
 }
-
 void CaptureSession::refreshAllOverlays(bool syncMagnifiers) {
     qrLayer_.refresh(*this);
+    if (active_ && selection_ && !dragging_ && canvasBridge_.isAutoMosaicActive())
+        canvasBridge_.refreshAutoMosaic(cleanSelectionImage());
     for (auto& win : windows_) {
         win->syncToolbarPlacement();
         if (syncMagnifiers) win->syncMagnifierPlacement();

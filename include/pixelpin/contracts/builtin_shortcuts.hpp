@@ -101,7 +101,7 @@ inline constexpr BuiltinShortcut builtinShortcuts[]{
     {"marks.redo", "重做标注", "Ctrl+Y", BuiltinGroup::Marks, ShortcutCapture | ShortcutEditor | ShortcutPin, false, ShortcutCapture | ShortcutEditor | ShortcutPin},
     {"marks.clear", "清除标注", "Ctrl+Shift+Z", BuiltinGroup::Marks, ShortcutCapture | ShortcutEditor | ShortcutPin, false, ShortcutCapture | ShortcutEditor | ShortcutPin},
     {"marks.watermark", "水印", "Shift+J", BuiltinGroup::Marks, ShortcutCapture | ShortcutEditor | ShortcutPin, false, 0},
-    {"marks.mosaic_auto", "自动马赛克", "Shift+S", BuiltinGroup::Marks, ShortcutCapture | ShortcutEditor | ShortcutPin, false, 0},
+    {"marks.mosaic_auto", "自动马赛克", "Shift+S", BuiltinGroup::Marks, ShortcutCapture | ShortcutEditor | ShortcutPin, false, ShortcutCapture | ShortcutPin},
     {"marks.geometry", "几何图形", "Shift+1", BuiltinGroup::Marks, ShortcutCapture | ShortcutEditor | ShortcutPin, false, ShortcutCapture | ShortcutPin},
     {"marks.line", "直线 / 折线", "Shift+2", BuiltinGroup::Marks, ShortcutCapture | ShortcutEditor | ShortcutPin, false, ShortcutCapture | ShortcutPin},
     {"marks.arrow", "箭头", "Shift+3", BuiltinGroup::Marks, ShortcutCapture | ShortcutEditor | ShortcutPin, false, ShortcutCapture | ShortcutPin},
