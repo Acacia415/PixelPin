@@ -208,11 +208,9 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (id == "marks.undo") return canvasBridge_.undo();
     if (id == "marks.redo") return canvasBridge_.redo();
     if (id == "marks.clear") { canvasBridge_.clearAll(); return true; }
-    if (id.starts_with("marks.") && selection_) {
-        const auto slot = QString::fromLatin1(id.data() + 6, qsizetype(id.size() - 6));
+    if (id.starts_with("marks.") && selection_ && !dragging_ && !isModalOpen()) {
         shiftTapArmed_ = false;
-        canvasBridge_.setActiveToolSlot(canvasBridge_.activeToolSlot() == slot ? QString{} : slot);
-        return true;
+        return canvasBridge_.activateToolShortcut(id);
     }
     static constexpr std::pair<std::string_view, const char*> actions[] = {
         {"capture.pin", "pin"}, {"capture.long", "long_shot"}, {"capture.record", "record"},

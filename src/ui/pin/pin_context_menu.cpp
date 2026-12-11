@@ -114,6 +114,13 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent) {
                 QStringLiteral("M"))),
             &QAction::triggered, this, [this]() { setMarkupToolbarVisible(!markup_->isToolbarVisible()); });
 
+    if (!markup_->canvas().engine().primitives().empty()) {
+        auto* hideMarks = menu->addAction(QStringLiteral("隐藏标注"));
+        hideMarks->setCheckable(true);
+        hideMarks->setChecked(markup_->annotationsHidden());
+        connect(hideMarks, &QAction::toggled, markup_, &PinMarkupBridge::setAnnotationsHidden);
+    }
+
     auto* actTextSel = menu->addAction(QStringLiteral("贴图上直接划词选字"));
     actTextSel->setCheckable(true);
     actTextSel->setChecked(textSelectable_);
@@ -207,6 +214,7 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     else if (id == "pin.plain_text") copyAllTextToClipboard();
     else if (id == "pin.thumbnail") setThumbnailCollapsed(!thumbnail_.collapsed);
     else if (id == "pin.title") editPinTitle();
+    else if (id == "pin.hide_marks") markup_->setAnnotationsHidden(!markup_->annotationsHidden());
     else if (id == "pin.text_selection") setTextSelectable(!isTextSelectable());
     else if (id == "pin.select_all_text") {
         if (isOcrLayerActive()) { ocrLayer_.selectAll(); update(); }
@@ -219,9 +227,8 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     } else if (id == "marks.undo") canvas.undo();
     else if (id == "marks.redo") canvas.redo();
     else if (id == "marks.clear") canvas.clearAll();
-    else if (id.starts_with("marks.") && markup_->isToolbarVisible()) {
-        const auto slot = QString::fromLatin1(id.data() + 6, qsizetype(id.size() - 6));
-        canvas.setActiveToolSlot(canvas.activeToolSlot() == slot ? QString{} : slot);
+    else if (id.starts_with("marks.") && markup_->isToolbarVisible() && canvas.activateToolShortcut(id)) {
+        markup_->setAnnotationsHidden(false);
     } else if (event->modifiers().testFlag(Qt::ControlModifier) && event->key() == Qt::Key_A) {
         if (isOcrLayerActive()) { ocrLayer_.selectAll(); update(); }
     } else if (event->modifiers() == Qt::NoModifier) {

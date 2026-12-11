@@ -157,6 +157,18 @@ private slots:
         const QImage cleanExport = pin.exportImage(true);
         QCOMPARE(annotatedExport.size(), QSize(220, 150));
         QVERIFY(annotatedExport != cleanExport);
+        auto* pinMenu = pin.buildContextMenu();
+        const auto menuActions = pinMenu->actions();
+        const auto hide = std::ranges::find_if(menuActions, [](const auto* action) {
+            return action->text() == QStringLiteral("隐藏标注");
+        });
+        QVERIFY(hide != menuActions.end());
+        (*hide)->trigger();
+        QCOMPARE(pin.exportImage(false), cleanExport);
+        QTest::keyClick(&pin, Qt::Key_6, Qt::ShiftModifier);
+        QVERIFY(!pin.markup().annotationsHidden());
+        QCOMPARE(pin.markup().canvas().uiStyle().pencilKind, pixelpin::contracts::AnnotationKind::Highlighter);
+        delete pinMenu;
 
         // Collapse to thumbnail tag (120x120 content) and expand back to 1.5x zoom
         pin.setThumbnailCollapsed(true);

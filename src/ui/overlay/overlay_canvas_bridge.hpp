@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <vector>
 
 #include <QImage>
@@ -41,6 +42,7 @@ public:
 
     void setSettings(const contracts::SettingsData& settings);
     void setActiveToolSlot(const QString& slotOrEmpty);
+    bool activateToolShortcut(std::string_view action);
     [[nodiscard]] const QString& activeToolSlot() const noexcept { return activeSlot_; }
 
     void setUiStyle(const ToolbarUiStyle& style);

@@ -331,6 +331,7 @@ void ImageEditWindow::keyPressEvent(QKeyEvent* event) {
     else if (id == "editor.save") openSaveDialog();
     else if (id == "marks.undo") undo();
     else if (id == "marks.redo") redo();
+    else if (id == "marks.clear") resetToOriginal();
     else { GlassDialog::keyPressEvent(event); return; }
     event->accept();
 }

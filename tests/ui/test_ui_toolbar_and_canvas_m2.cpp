@@ -27,6 +27,35 @@ class ToolbarAndCanvasM2SuiteTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void testAnnotationShortcutsSelectTheOriginalSubmodes() {
+        using namespace pixelpin::contracts;
+        pixelpin::fakes::FakeCaptureBackend capture;
+        SettingsData settings;
+        settings.mark_toolbar_buttons = "arrow,pencil";
+        pixelpin::ui::CaptureSession session(capture, settings);
+        QVERIFY(session.start());
+        session.setSelection(PixelRect{20, 30, 200, 130});
+        const auto press = [&](int key) {
+            QKeyEvent event(QEvent::KeyPress, key, Qt::ShiftModifier);
+            return session.handleKeyPress(&event);
+        };
+        QVERIFY(press(Qt::Key_At));
+        QCOMPARE(session.canvasBridge().activeToolSlot(), QStringLiteral("arrow"));
+        QCOMPARE(session.canvasBridge().uiStyle().arrowKind, AnnotationKind::Line);
+        QVERIFY(press(Qt::Key_2));
+        QCOMPARE(session.canvasBridge().activeToolSlot(), QStringLiteral("arrow"));
+        QVERIFY(press(Qt::Key_3));
+        QCOMPARE(session.canvasBridge().uiStyle().arrowKind, AnnotationKind::Arrow);
+        QVERIFY(press(Qt::Key_6));
+        QCOMPARE(session.canvasBridge().activeToolSlot(), QStringLiteral("pencil"));
+        QCOMPARE(session.canvasBridge().uiStyle().pencilKind, AnnotationKind::Highlighter);
+        QVERIFY(press(Qt::Key_5));
+        QCOMPARE(session.canvasBridge().uiStyle().pencilKind, AnnotationKind::Brush);
+        QVERIFY(!press(Qt::Key_1));
+        QCOMPARE(session.canvasBridge().activeToolSlot(), QStringLiteral("pencil"));
+        session.cancel();
+    }
+
     void testCaptureQrModesAndClipboardKeepTheSelectionActive() {
         using namespace pixelpin::contracts;
         pixelpin::fakes::FakeCaptureBackend capture;
