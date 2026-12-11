@@ -1,37 +1,61 @@
 #include "ui/pin/pin_window.hpp"
 
 #include <algorithm>
-#include <cmath>
+#include <utility>
 
+#include <QApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMimeData>
 #include <QMouseEvent>
 #include <QUrl>
-#include <QWheelEvent>
 
 namespace pixelpin::ui {
 
 void PinWindow::mousePressEvent(QMouseEvent* event) {
-    const QPointF local = event->position();
-    const auto srcOpt = mapLocalToSource(local, false);
-
-    if (event->button() == Qt::LeftButton) {
-        if (srcOpt.has_value() && markup_->beginPointerAtSource(
-                *srcOpt, transformedImage_.size(),
-                event->modifiers().testFlag(Qt::AltModifier),
-                event->modifiers().testFlag(Qt::ShiftModifier))) {
-            update();
-            event->accept();
-            return;
-        }
-        if (isOcrLayerActive()) {
-            if (const auto badge = ocrLayer_.hitTestBadge(local, QRectF(contentRect()), visibleSourceRect()); badge.has_value()) {
+    if (closed_ || viewport_.clickThrough) return;
+    const auto local = event->position();
+    const auto source = mapLocalToSource(local, false);
+    const auto modifiers = event->modifiers();
+    const auto drag = pinDragBinding(event->button(), modifiers);
+    mouse_.click = pinClickBinding(event->button(), modifiers);
+    mouse_.button = event->button();
+    mouse_.pressGlobal = event->globalPosition();
+    mouse_.moved = false;
+    mouse_.suppressContextMenu = false;
+    if (event->button() == Qt::LeftButton && source && markup_->beginPointerAtSource(
+            *source, transformedImage_.size(), modifiers.testFlag(Qt::AltModifier), modifiers.testFlag(Qt::ShiftModifier))) {
+        mouse_.click = 0;
+        update();
+        event->accept();
+        return;
+    }
+    if (event->button() == Qt::RightButton && markup_->handleRightClick(transformedImage_.size())) {
+        mouse_.click = 0;
+        mouse_.suppressContextMenu = true;
+        update();
+        event->accept();
+        return;
+    }
+    const bool locked = viewport_.locked && (settings_.pin_lock_type & 1);
+    if (!locked && thumbnail_.collapsed && drag && drag == settings_.pin_move_roi_region) {
+        panningThumbnailRoi_ = true;
+        roiPanLastLocal_ = local;
+        event->accept();
+        return;
+    }
+    const bool ignoreOcr = drag && drag == settings_.pin_mouse_adjust_ignore_ocr;
+    const bool adjust = ignoreOcr || (drag && drag == settings_.pin_mouse_adjust);
+    if (!locked && adjust) {
+        if (!ignoreOcr && isOcrLayerActive()) {
+            if (const auto badge = ocrLayer_.hitTestBadge(local, QRectF(contentRect()), visibleSourceRect())) {
+                mouse_.click = 0;
                 emit qrReferenceClicked(badge->payload, badge->isQrCode);
                 event->accept();
                 return;
             }
-            if (srcOpt.has_value() && ocrLayer_.beginSelection(*srcOpt)) {
+            if (source && ocrLayer_.beginSelection(*source)) {
+                mouse_.click = 0;
                 update();
                 event->accept();
                 return;
@@ -39,30 +63,9 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
             ocrLayer_.clearSelection();
             update();
         }
-        if (thumbnail_.collapsed && event->modifiers().testFlag(Qt::AltModifier)) {
-            panningThumbnailRoi_ = true;
-            roiPanLastLocal_ = local;
-            event->accept();
-            return;
-        }
-        if (viewport_.locked && (settings_.pin_lock_type & 1)) {
-            toast_->showToast(QStringLiteral("贴图已锁定位置"));
-            event->accept();
-            return;
-        }
         draggingWindow_ = true;
         dragOffset_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
         setCursor(Qt::ClosedHandCursor);
-        event->accept();
-        return;
-    }
-    if (event->button() == Qt::RightButton && markup_->handleRightClick(transformedImage_.size())) {
-        update();
-        event->accept();
-        return;
-    }
-    if (event->button() == Qt::MiddleButton) {
-        resetViewportTransform();
         event->accept();
         return;
     }
@@ -71,6 +74,8 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
 
 void PinWindow::mouseMoveEvent(QMouseEvent* event) {
     const QPointF local = event->position();
+    if (mouse_.button != Qt::NoButton && (event->globalPosition() - mouse_.pressGlobal).manhattanLength() >=
+        QApplication::startDragDistance()) mouse_.moved = true;
     if (markup_->isDrawing()) {
         if (const auto src = mapLocalToSource(local, true); src.has_value()) {
             markup_->updatePointerAtSource(*src, transformedImage_.size(), event->modifiers().testFlag(Qt::ShiftModifier));
@@ -131,23 +136,31 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
 void PinWindow::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
         if (markup_->isDrawing()) {
-            if (const auto src = mapLocalToSource(event->position(), true); src.has_value()) {
-                markup_->endPointerAtSource(*src, transformedImage_.size(), event->modifiers().testFlag(Qt::ShiftModifier));
-            }
+            if (const auto source = mapLocalToSource(event->position(), true))
+                markup_->endPointerAtSource(*source, transformedImage_.size(), event->modifiers().testFlag(Qt::ShiftModifier));
+            mouse_.button = Qt::NoButton;
             update();
             event->accept();
             return;
         }
+    }
+    if (event->button() == mouse_.button) {
         if (ocrLayer_.isSelecting()) {
             ocrLayer_.endSelection();
+            mouse_.button = Qt::NoButton;
             update();
             event->accept();
             return;
         }
-        panningThumbnailRoi_ = false;
-        if (draggingWindow_) {
-            draggingWindow_ = false;
-            setCursor(Qt::OpenHandCursor);
+        const bool wasDragging = draggingWindow_ || panningThumbnailRoi_;
+        const bool right = mouse_.button == Qt::RightButton;
+        const bool moved = mouse_.moved;
+        const auto click = std::exchange(mouse_.click, 0);
+        mouse_.button = Qt::NoButton;
+        draggingWindow_ = panningThumbnailRoi_ = false;
+        if (wasDragging) setCursor(Qt::OpenHandCursor);
+        if (right) mouse_.suppressContextMenu |= moved || click != 0;
+        if ((!moved && dispatchMouseClick(click, *event)) || wasDragging) {
             event->accept();
             return;
         }
@@ -156,48 +169,15 @@ void PinWindow::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 void PinWindow::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton) {
-        if (thumbnail_.collapsed) setThumbnailCollapsed(false);
-        else if (settings_.pin_mouse_close == 2) requestClose(false);
+    mouse_.click = 0;
+    mouse_.button = Qt::NoButton;
+    draggingWindow_ = panningThumbnailRoi_ = false;
+    if (event->button() == Qt::RightButton) mouse_.suppressContextMenu = true;
+    if (dispatchMouseClick(pinClickBinding(event->button(), event->modifiers(), true), *event)) {
         event->accept();
         return;
     }
     QWidget::mouseDoubleClickEvent(event);
-}
-
-void PinWindow::wheelEvent(QWheelEvent* event) {
-    const int delta = (std::abs(event->angleDelta().y()) >= std::abs(event->angleDelta().x()))
-        ? event->angleDelta().y() : event->angleDelta().x();
-    if (delta == 0) return;
-
-    if (markup_->handleWheel(delta)) {
-        event->accept();
-        return;
-    }
-    if (event->modifiers().testFlag(Qt::ControlModifier)) {
-        const int step = std::max(1, settings_.pin_wheel_opacity_step);
-        setPinOpacityPercent(viewport_.opacityPercent + (delta > 0 ? step : -step), true);
-        event->accept();
-        return;
-    }
-    if (viewport_.locked && (settings_.pin_lock_type & 2)) {
-        toast_->showToast(QStringLiteral("贴图已锁定缩放"));
-        event->accept();
-        return;
-    }
-    if (thumbnail_.collapsed) {
-        if (settings_.pin_wheel_zoom_in_thumbnail) {
-            thumbnail_.sourceCropRect = zoomThumbnailSourceCrop(thumbnail_.sourceCropRect, delta, transformedImage_.size());
-            update();
-        }
-        event->accept();
-        return;
-    }
-    const bool fine = event->modifiers().testFlag(Qt::AltModifier);
-    const double nextZoom = computeNextWheelZoom(
-        viewport_.zoom, delta, settings_.pin_wheel_step, settings_.pin_wheel_fine_step, fine);
-    setZoom(nextZoom, event->position());
-    event->accept();
 }
 
 void PinWindow::dragEnterEvent(QDragEnterEvent* event) {

@@ -19,6 +19,7 @@
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/pin/pin_markup_bridge.hpp"
+#include "ui/pin/pin_mouse_actions.hpp"
 #include "ui/pin/pin_ocr_text_layer.hpp"
 #include "ui/pin/pin_thumbnail_collapse.hpp"
 #include "ui/pin/pin_viewport_transform.hpp"
@@ -105,7 +106,6 @@ public:
     [[nodiscard]] bool isClosed() const noexcept { return closed_; }
     void setUserHidden(bool hidden);
     void saveOpenArchive();
-
     [[nodiscard]] QRect contentRect() const noexcept;
     [[nodiscard]] QRect globalContentRect() const noexcept;
     [[nodiscard]] QRectF visibleSourceRect() const noexcept;
@@ -114,7 +114,6 @@ public:
     [[nodiscard]] const QImage& transformedImage() const noexcept { return transformedImage_; }
     [[nodiscard]] QImage exportImage(bool forceOriginal = false) const;
     [[nodiscard]] contracts::ImageBuffer exportImageBuffer(bool forceOriginal = false) const;
-
     bool copyImageToClipboard();
     bool openExportSaveDialog();
     [[nodiscard]] contracts::PinArchiveItem toArchiveItem() const;
@@ -130,7 +129,6 @@ signals:
     void qrReferenceClicked(const QString& payload, bool isQrCode);
     void imageSaved(const QString& filePath);
     void closedToArchive(const contracts::PinArchiveItem& item);
-
 protected:
     void showEvent(QShowEvent* event) override;
     void moveEvent(QMoveEvent* event) override;
@@ -145,17 +143,20 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
-
 private:
     void initCommon(std::optional<contracts::PixelRect> originRect);
     void rebuildTransformedImage();
     void syncAuxiliaryBars();
     void editPinTitle();
     bool replacePinImage(const QImage& image);
-
+    bool dispatchMouseClick(int64_t code, QMouseEvent& event);
+    void openContextMenuAt(const QPoint& global);
+    void requestMouseClose(bool destroy);
+    void resetMouseView(const QPointF& position);
     contracts::SettingsData settings_{};
     QImage baseImage_, transformedImage_;
     PinViewportState viewport_{};
+    PinMouseState mouse_;
     PinThumbnailState thumbnail_{};
     PinOcrTextLayer ocrLayer_;
     PinMarkupBridge* markup_ = nullptr;

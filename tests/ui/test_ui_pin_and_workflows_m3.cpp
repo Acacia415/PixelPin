@@ -127,6 +127,60 @@ private slots:
         delete menu;
     }
 
+    void testPinMouseBindingsUseConfiguredGesturesAndAnchors() {
+        pixelpin::contracts::SettingsData cfg{};
+        cfg.pin_mouse_scale = Qt::ShiftModifier | 0x40;
+        cfg.pin_mouse_scale_fine = Qt::AltModifier | 0x40;
+        cfg.pin_mouse_opacity = Qt::ControlModifier | 0x40;
+        cfg.pin_mouse_copy = Qt::ShiftModifier | 0x400;
+        cfg.pin_mouse_close = 0x800;
+        cfg.pin_lock_type = 2;
+        cfg.pin_wheel_scale_mode = 3;
+
+        pixelpin::ui::PinWindow pin(makeAsymmetricTestImage(240, 160), cfg);
+        pin.show();
+        const QPoint position = pin.contentRect().center();
+        const QPoint originalTopLeft = pin.geometry().topLeft();
+        const auto wheel = [&](Qt::KeyboardModifiers modifiers, int delta) {
+            QWheelEvent event(position, pin.mapToGlobal(position), {}, QPoint(0, delta),
+                              Qt::NoButton, modifiers, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&pin, &event);
+        };
+        wheel(Qt::NoModifier, 120);
+        QCOMPARE(pin.zoom(), 1.0);
+        wheel(Qt::ShiftModifier, 240);
+        wheel(Qt::AltModifier, -120);
+        const double zoom = 1.0 + (2 * cfg.pin_wheel_step - cfg.pin_wheel_fine_step) / 100.0;
+        QVERIFY(qAbs(pin.zoom() - zoom) < 1e-6);
+        QCOMPARE(pin.geometry().topLeft(), originalTopLeft);
+        wheel(Qt::ControlModifier, -120);
+        QCOMPARE(pin.pinOpacityPercent(), 100 - cfg.pin_wheel_opacity_step);
+
+        pin.rotateBy90();
+        QTest::mouseClick(&pin, Qt::MiddleButton, Qt::NoModifier, position);
+        QCOMPARE(pin.zoom(), 1.0);
+        QCOMPARE(pin.pinOpacityPercent(), 100);
+        QCOMPARE(pin.rotationDegrees(), 90);
+        QTest::mouseClick(&pin, Qt::MiddleButton, Qt::NoModifier, position);
+        QVERIFY(qAbs(pin.zoom() - zoom) < 1e-6);
+        QCOMPARE(pin.pinOpacityPercent(), 100 - cfg.pin_wheel_opacity_step);
+
+        QSignalSpy copied(&pin, &pixelpin::ui::PinWindow::imageCopied);
+        QTest::mouseClick(&pin, Qt::BackButton, Qt::NoModifier, position);
+        QCOMPARE(copied.size(), 0);
+        QTest::mouseClick(&pin, Qt::BackButton, Qt::ShiftModifier, position);
+        QCOMPARE(copied.size(), 1);
+
+        QTest::mouseDClick(&pin, Qt::LeftButton, Qt::NoModifier, position);
+        QVERIFY(!pin.isClosed());
+        pin.setLocked(true);
+        QTest::mouseDClick(&pin, Qt::BackButton, Qt::NoModifier, position);
+        QVERIFY(!pin.isClosed());
+        pin.setLocked(false);
+        QTest::mouseDClick(&pin, Qt::BackButton, Qt::NoModifier, position);
+        QVERIFY(pin.isClosed());
+    }
+
     void testPinInlineMarkupThumbnailCollapseAndLiveWindowMirror() {
         pixelpin::fakes::FakeAnnotationEngine fakeAnnot;
         pixelpin::contracts::SettingsData cfg{};

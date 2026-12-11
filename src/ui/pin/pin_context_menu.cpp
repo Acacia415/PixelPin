@@ -2,7 +2,6 @@
 
 #include <QApplication>
 #include <QClipboard>
-#include <QContextMenuEvent>
 #include <QInputDialog>
 #include <QKeyEvent>
 #include <QMenu>
@@ -166,17 +165,10 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent) {
 
     menu->addSeparator();
     connect(menu->addAction(label(QStringLiteral("关闭贴图"), QStringLiteral("Esc"))),
-            &QAction::triggered, this, [this]() { requestClose(false); });
+            &QAction::triggered, this, [this]() { requestMouseClose(false); });
     connect(menu->addAction(QStringLiteral("彻底销毁 (不记入历史)")),
-            &QAction::triggered, this, [this]() { requestClose(true); });
+            &QAction::triggered, this, [this]() { requestMouseClose(true); });
     return menu;
-}
-
-void PinWindow::contextMenuEvent(QContextMenuEvent* event) {
-    QMenu* menu = buildContextMenu(this);
-    menu->exec(event->globalPos());
-    menu->deleteLater();
-    event->accept();
 }
 
 void PinWindow::editPinTitle() {

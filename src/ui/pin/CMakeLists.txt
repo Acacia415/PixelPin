@@ -13,6 +13,7 @@ add_library(pixelpin_ui_pin STATIC
     pin_window.cpp
     pin_context_menu.cpp
     pin_input_router.cpp
+    pin_mouse_actions.cpp
 )
 
 set_target_properties(pixelpin_ui_pin PROPERTIES

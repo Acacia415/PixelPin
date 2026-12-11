@@ -43,9 +43,8 @@ double computeNextWheelZoom(
     bool fineMode) noexcept {
     if (wheelDelta == 0) return currentZoom;
     const int pct = std::max(1, fineMode ? fineStepPercent : stepPercent);
-    const double factor = 1.0 + static_cast<double>(pct) / 100.0;
     const double steps = static_cast<double>(wheelDelta) / 120.0;
-    const double next = currentZoom * std::pow(factor, steps);
+    const double next = currentZoom + steps * pct / 100.0;
     return std::clamp(next, 0.05, 20.0);
 }
 
