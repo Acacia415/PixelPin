@@ -13,6 +13,10 @@ namespace pixelpin::fakes {
 
 class FakeAnnotationEngine final : public contracts::IAnnotationEngine {
 public:
+    std::unique_ptr<contracts::IAnnotationEngine> createEmptyDocument() const override {
+        return std::make_unique<FakeAnnotationEngine>();
+    }
+
     [[nodiscard]] std::span<const contracts::AnnotationPrimitive> primitives() const override {
         return items_;
     }

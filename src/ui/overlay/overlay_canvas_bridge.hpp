@@ -41,6 +41,7 @@ public:
     [[nodiscard]] contracts::IAnnotationEngine& engine() noexcept { return *engine_; }
     [[nodiscard]] const contracts::IAnnotationEngine& engine() const noexcept { return *engine_; }
     void setExternalEngine(contracts::IAnnotationEngine* externalEngine);
+    void adoptAnnotationDocument(std::unique_ptr<contracts::IAnnotationEngine> document);
     void bindAutoMosaicServices(contracts::IOcrEngine* ocr, contracts::ISettingsStore* store);
     void refreshAutoMosaic(const QImage& cleanImage);
     bool hoverAutoMosaic(contracts::PixelPoint point, contracts::PixelRect selection);
@@ -121,7 +122,7 @@ private:
     void openInlineTextEditor(
         contracts::PixelPoint canvasPt, const contracts::PixelRect& selection, QWidget* overlayHost);
 
-    std::unique_ptr<fakes::FakeAnnotationEngine> fallbackEngine_;
+    std::unique_ptr<contracts::IAnnotationEngine> ownedEngine_;
     contracts::IAnnotationEngine* engine_ = nullptr;
     contracts::SettingsData settings_{};
     QString activeSlot_;

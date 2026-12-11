@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 
@@ -12,6 +13,7 @@ namespace pixelpin::contracts {
 class IAnnotationEngine {
 public:
     virtual ~IAnnotationEngine() = default;
+    [[nodiscard]] virtual std::unique_ptr<IAnnotationEngine> createEmptyDocument() const = 0;
 
     [[nodiscard]] virtual std::span<const AnnotationPrimitive> primitives() const = 0;
     [[nodiscard]] virtual const AnnotationPrimitive* findById(uint64_t id) const = 0;

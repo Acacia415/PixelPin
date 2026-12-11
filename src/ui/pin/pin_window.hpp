@@ -46,8 +46,7 @@ public:
 
     void bindServices(contracts::IOcrEngine* ocrEngine, contracts::IAnnotationEngine* annotationEngine = nullptr,
                       contracts::IPinArchiveStore* archiveStore = nullptr, contracts::ISettingsStore* settingsStore = nullptr,
-                      bool runInitialOcr = true);
-
+                      bool runInitialOcr = true, std::unique_ptr<contracts::IAnnotationEngine> document = {});
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
     [[nodiscard]] const PinViewportState& viewportState() const noexcept { return viewport_; }
 

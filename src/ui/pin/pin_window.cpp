@@ -130,11 +130,12 @@ void PinWindow::bindServices(
     contracts::IOcrEngine* ocrEngine,
     contracts::IAnnotationEngine* annotationEngine,
     contracts::IPinArchiveStore* archiveStore,
-    contracts::ISettingsStore* settingsStore, bool runInitialOcr) {
+    contracts::ISettingsStore* settingsStore, bool runInitialOcr, std::unique_ptr<contracts::IAnnotationEngine> document) {
     ocrEngine_ = ocrEngine;
     archiveStore_ = archiveStore;
     settingsStore_ = settingsStore;
-    markup_->setAnnotationEngine(annotationEngine);
+    if (document) markup_->canvas().adoptAnnotationDocument(std::move(document));
+    else markup_->setAnnotationEngine(annotationEngine);
     markup_->canvas().bindAutoMosaicServices(ocrEngine, settingsStore);
     if (runInitialOcr && ocrEngine_ && textSelectable_ && !isLiveWindowPin()) runSilentOcr();
 }
@@ -277,7 +278,6 @@ contracts::PinArchiveItem PinWindow::toArchiveItem() const {
         ? raster : raster.transformed(QTransform().rotate(-item.rotationDeg)));
     return item;
 }
-
 void PinWindow::setUserHidden(bool hidden) {
     if (userHidden_ == hidden) return;
     userHidden_ = hidden;

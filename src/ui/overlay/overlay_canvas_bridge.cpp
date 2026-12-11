@@ -38,12 +38,18 @@ OverlayCanvasBridge::~OverlayCanvasBridge() { cancelInlineTextEditor(); }
 void OverlayCanvasBridge::setExternalEngine(contracts::IAnnotationEngine* externalEngine) {
     erasePreviews_.clear();
     if (externalEngine) {
+        if (externalEngine != ownedEngine_.get()) ownedEngine_.reset();
         engine_ = externalEngine;
-        fallbackEngine_.reset();
     } else {
-        if (!fallbackEngine_) fallbackEngine_ = std::make_unique<fakes::FakeAnnotationEngine>();
-        engine_ = fallbackEngine_.get();
+        if (!dynamic_cast<fakes::FakeAnnotationEngine*>(ownedEngine_.get()))
+            ownedEngine_ = std::make_unique<fakes::FakeAnnotationEngine>();
+        engine_ = ownedEngine_.get();
     }
+}
+
+void OverlayCanvasBridge::adoptAnnotationDocument(std::unique_ptr<contracts::IAnnotationEngine> document) {
+    if (document) ownedEngine_ = std::move(document);
+    setExternalEngine(ownedEngine_.get());
 }
 
 void OverlayCanvasBridge::setSettings(const contracts::SettingsData& settings) { settings_ = settings; }

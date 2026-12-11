@@ -310,6 +310,13 @@ private slots:
         auto* pin = controller.spawnPinFromImage(image);
         QVERIFY(pin);
         QCOMPARE(pin->groupId(), QStringLiteral("work"));
+        auto* other = controller.spawnPinFromImage(image);
+        QVERIFY(other);
+        pixelpin::contracts::AnnotationPrimitive mark;
+        mark.bounds = {3, 4, 12, 8};
+        QVERIFY(pin->markup().canvas().engine().addPrimitive(mark) != 0);
+        QVERIFY(other->markup().canvas().engine().primitives().empty());
+        QVERIFY(controller.services().annotations->primitives().empty());
         QVERIFY(history->deletePinGroup(QStringLiteral("work"), QStringLiteral("review")));
         QCOMPARE(history->activeGroupId(), QStringLiteral("review"));
         QCOMPARE(pin->groupId(), QStringLiteral("review"));

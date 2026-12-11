@@ -11,6 +11,10 @@ using namespace annotations;
 
 class AnnotationDocument final : public IAnnotationEngine {
 public:
+    std::unique_ptr<IAnnotationEngine> createEmptyDocument() const override {
+        return std::make_unique<AnnotationDocument>();
+    }
+
     std::span<const AnnotationPrimitive> primitives() const override { return items_; }
 
     const AnnotationPrimitive* findById(uint64_t id) const override {

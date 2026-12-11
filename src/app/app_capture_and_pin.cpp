@@ -246,8 +246,9 @@ QString AppController::quickSaveBuffer(const contracts::ImageBuffer& image) {
 
 void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
     pin->setAttribute(Qt::WA_DeleteOnClose, true);
-    pin->bindServices(services_.ocr.get(), services_.annotations.get(),
-                      services_.pinArchive.get(), services_.settings.get(), runInitialOcr);
+    auto document = services_.annotations ? services_.annotations->createEmptyDocument() : nullptr;
+    pin->bindServices(services_.ocr.get(), nullptr, services_.pinArchive.get(), services_.settings.get(), runInitialOcr,
+                      std::move(document));
     connect(pin, &ui::PinWindow::ocrSplitWindowRequested, this,
             [this](const contracts::ImageBuffer& buf, const contracts::OcrResult& cached) {
                 openOcrWindow(buf, cached);
