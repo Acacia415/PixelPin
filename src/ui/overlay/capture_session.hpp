@@ -116,6 +116,7 @@ public:
     bool handleKeyRelease(QKeyEvent* event);
 signals:
     void saveDialogOpened(QWidget* dialog);
+    void automaticSaveRequested(const contracts::ImageBuffer& image, int actionFlags);
     void completed(const contracts::PixelRect& selection, const contracts::ImageBuffer& image, const QString& action);
     void cancelled();
     void failed(const QString& reason);

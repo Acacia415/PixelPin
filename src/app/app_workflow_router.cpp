@@ -34,14 +34,26 @@ QImage bufferToClipboardImage(const contracts::ImageBuffer& buffer) {
     return view.copy();
 }
 
+int automaticSaveFlags(const QString& action) {
+    if (action == QStringLiteral("copy")) return 1;
+    if (action == QStringLiteral("pin")) return 2;
+    if (action == QStringLiteral("translate")) return 8 | 2;
+    if (action == QStringLiteral("ocr") || action == QStringLiteral("ocr_copy") || action == QStringLiteral("ocr_doc") ||
+        action == QStringLiteral("ocr_table") || action == QStringLiteral("latex_ocr")) return 4;
+    if (action == QStringLiteral("save") || action == QStringLiteral("quick_save")) return 16;
+    if (action == QStringLiteral("image_edit")) return 64;
+    return 0;
+}
+
 }  // namespace
 
 bool AppController::dispatchSelectionAction(
-    const contracts::PixelRect& selection, const contracts::ImageBuffer& image, const QString& action) {
+    const contracts::PixelRect& selection, const contracts::ImageBuffer& image, const QString& action,
+    int additionalAutoSaveFlags) {
+    queueAutomaticSave(image, automaticSaveFlags(action) | additionalAutoSaveFlags);
     const auto cfg = currentSettings();
     if (action == QStringLiteral("copy")) {
         if (QClipboard* cb = QApplication::clipboard()) cb->setImage(bufferToClipboardImage(image));
-        if (cfg.save_auto_enabled) (void)quickSaveBuffer(image);
     } else if (action == QStringLiteral("pin")) {
         if (cfg.capture_pin_copy && QApplication::clipboard()) {
             QApplication::clipboard()->setImage(bufferToClipboardImage(image));
@@ -62,9 +74,8 @@ bool AppController::dispatchSelectionAction(
             const QString text = QString::fromStdString(result.fullText);
             if (result.ok && !text.trimmed().isEmpty()) {
                 QApplication::clipboard()->setText(text);
-            } else if (trayIcon_ && trayIcon_->isVisible()) {
-                trayIcon_->showMessage(QStringLiteral("PixelPin"), QStringLiteral("未能识别到可复制文字"),
-                                       QSystemTrayIcon::Information, 3500);
+            } else {
+                showTrayMessage(QStringLiteral("未能识别到可复制文字"));
             }
         });
         if (!clipboardOcr_) return false;
@@ -98,7 +109,7 @@ bool AppController::dispatchSelectionAction(
         trackManagedWindow(dialog);
         dialog->openForSettings();
     } else if (action == QStringLiteral("quick_save")) {
-        if (quickSaveBuffer(image).isEmpty()) return false;
+        if (!queueQuickSave(image)) return false;
     } else {
         return false;
     }
@@ -174,7 +185,7 @@ ui::LongShotPreviewHud* AppController::openLongShotHud(const contracts::PixelRec
     hud->setAttribute(Qt::WA_DeleteOnClose, true);
     connect(hud, &ui::LongShotPreviewHud::finishedWithImage, this,
             [this, region](const contracts::ImageBuffer& stitched, const QString& act) {
-                dispatchSelectionAction(region, stitched, act);
+                dispatchSelectionAction(region, stitched, act, 32);
             });
     hud->setSettingsStore(services_.settings.get());
     hud->startSession();

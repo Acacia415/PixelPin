@@ -400,7 +400,7 @@ private slots:
         const auto fixtureBuf = qimageToBuffer(fixtureImg);
         QVERIFY(controller.dispatchSelectionAction({0, 0, fixtureBuf.width(), fixtureBuf.height()},
                                                    fixtureBuf, QStringLiteral("quick_save")));
-        QVERIFY(!controller.lastQuickSavedPath().isEmpty());
+        QTRY_VERIFY(!controller.lastQuickSavedPath().isEmpty());
         QVERIFY(QFileInfo::exists(controller.lastQuickSavedPath()));
 
         // 3. CLI --pin-file through real ImageCodec + real PinWindow

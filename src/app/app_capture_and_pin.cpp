@@ -54,6 +54,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
     activeCapture_->bindArchiveStore(services_.pinArchive.get());
     activeCapture_->setSaveFilenameContext(captureSaveContext_);
     connect(activeCapture_.get(), &ui::CaptureSession::saveDialogOpened, this, &AppController::trackManagedWindow);
+    connect(activeCapture_.get(), &ui::CaptureSession::automaticSaveRequested, this, &AppController::queueAutomaticSave);
 
     if (desktopEntry_ && cfg.desktop_hide_screenshot) {
         desktopEntry_->setCaptureActive(true);
@@ -74,8 +75,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
         if (desktopEntry_) desktopEntry_->setCaptureActive(false);
     });
     connect(activeCapture_.get(), &ui::CaptureSession::qrCodeCopied, this, [this](const QString&) {
-        if (trayIcon_ && trayIcon_->isVisible())
-            trayIcon_->showMessage(QStringLiteral("PixelPin"), QStringLiteral("已复制二维码内容"), QSystemTrayIcon::Information, 3500);
+        showTrayMessage(QStringLiteral("已复制二维码内容"));
     });
     connect(activeCapture_.get(), &ui::CaptureSession::failed, this, [this](const QString&) {
         if (desktopEntry_) desktopEntry_->setCaptureActive(false);
@@ -126,10 +126,7 @@ ui::PinWindow* AppController::triggerPinAction() {
     const auto cfg = currentSettings();
     const QMimeData* mime = QApplication::clipboard()->mimeData();
     const QImage image = ui::resolvePinMime(mime, cfg.pin_supported_types, lastCaptureImage_);
-    if (image.isNull() && trayIcon_ && trayIcon_->isVisible()) {
-        trayIcon_->showMessage(QStringLiteral("PixelPin"), QStringLiteral("剪贴板没有可贴图的内容。"),
-                               QSystemTrayIcon::Information, 3500);
-    }
+    if (image.isNull()) showTrayMessage(QStringLiteral("剪贴板没有可贴图的内容。"));
     return pinResolvedPayload(image);
 }
 
@@ -171,10 +168,7 @@ ui::PinWindow* AppController::spawnPinFromImage(
             auto* mirror = new ui::PinLiveWindowMirror(provisional.get(), std::move(source), provisional.get());
             if (!mirror->start()) provisional.reset();
         }
-        if (!provisional && trayIcon_ && trayIcon_->isVisible()) {
-            trayIcon_->showMessage(QStringLiteral("PixelPin"),
-                QStringLiteral("未能映射源窗口，已创建静态图片贴图。"), QSystemTrayIcon::Information, 3500);
-        }
+        if (!provisional) showTrayMessage(QStringLiteral("未能映射源窗口，已创建静态图片贴图。"));
     }
     auto* pin = provisional ? provisional.release() : new ui::PinWindow(image, cfg, originRect, nullptr, displays);
     if (services_.pinArchive) {

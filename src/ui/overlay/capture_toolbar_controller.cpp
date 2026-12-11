@@ -38,8 +38,9 @@ bool CaptureSession::startInPlaceTranslation() {
         return true;
     }
     const contracts::ImageBuffer raw = captureBackend_.composeSelection(snapshot_, *sel);
-    if (raw.empty()) return false;
-    return translateLayer_.startInPlaceTranslation(raw, settings_);
+    if (raw.empty() || !translateLayer_.startInPlaceTranslation(raw, settings_)) return false;
+    emit automaticSaveRequested(raw, 8 | 2);
+    return true;
 }
 
 const QImage& CaptureSession::cleanSelectionImage() const {
@@ -267,6 +268,7 @@ OverlaySaveDialog* CaptureSession::openSaveDialog(OverlayScreenWidget* owner) {
     });
     connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
     emit saveDialogOpened(dlg);
+    emit automaticSaveRequested(img, 16);
     dlg->openForSettings(host);
     return dlg;
 }

@@ -15,6 +15,7 @@
 #include <QString>
 #include <QStringList>
 #include <QSystemTrayIcon>
+#include <QThreadPool>
 #include <QTimer>
 #include <QWidget>
 
@@ -73,7 +74,7 @@ public:
     bool dispatchSelectionAction(
         const contracts::PixelRect& selection,
         const contracts::ImageBuffer& image,
-        const QString& action);
+        const QString& action, int additionalAutoSaveFlags = 0);
     QString quickSaveBuffer(const contracts::ImageBuffer& image);
 
     ui::OcrSplitWindow* openOcrWindow(
@@ -140,10 +141,17 @@ private:
     void handleDesktopActionKey(const QString& key);
     void handleGlobalMouseGesture(const contracts::MouseGestureEvent& event);
     void updateCaptureSaveContext();
+    bool queueQuickSave(const contracts::ImageBuffer& image);
+    void queueAutomaticSave(const contracts::ImageBuffer& image, int actionFlags);
+    void completeQuickSave(const QString& path, const contracts::SettingsData& settings);
+    void handleQuickSaveNotice();
+    void showTrayMessage(const QString& message, QSystemTrayIcon::MessageIcon icon = QSystemTrayIcon::Information,
+                         int milliseconds = 3500);
     void trackManagedWindow(QWidget* window);
     void closeAllManagedWindows();
 
     ServiceRegistry services_;
+    QThreadPool captureSavePool_;
     std::unique_ptr<ui::OcrWorker> ocrWorker_;
     std::shared_ptr<std::stop_source> clipboardOcr_;
     QIcon appIcon_;
@@ -173,6 +181,8 @@ private:
     QImage lastCaptureImage_;
     QString pendingCaptureAction_;
     QString lastQuickSavedPath_;
+    struct QuickSaveNotice { QString path; int action; QElapsedTimer shown; };
+    std::optional<QuickSaveNotice> quickSaveNotice_;
     SaveFilenameContext captureSaveContext_;
     int captureTriggerCount_ = 0;
     int pinTriggerCount_ = 0;

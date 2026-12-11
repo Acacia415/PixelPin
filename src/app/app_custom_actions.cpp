@@ -29,10 +29,8 @@ void AppController::onPinDragShake(ui::PinWindow* pin) {
         setPinsUserHidden(true, pin);
         pinShakeOwner_ = pin;
     }
-    if (trayIcon_ && trayIcon_->isVisible()) {
-        const QString message = hidden ? QStringLiteral("已显示全部贴图") : QStringLiteral("已隐藏其他贴图");
-        trayIcon_->showMessage(QStringLiteral("PixelPin"), message, QSystemTrayIcon::Information, 3000);
-    }
+    const QString message = hidden ? QStringLiteral("已显示全部贴图") : QStringLiteral("已隐藏其他贴图");
+    showTrayMessage(message, QSystemTrayIcon::Information, 3000);
 }
 
 void AppController::restoreLastClosedPin() {

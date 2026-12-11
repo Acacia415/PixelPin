@@ -40,6 +40,8 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     : QObject(parent),
       services_(std::move(services)),
       ocrWorker_(services_.ocr ? std::make_unique<ui::OcrWorker>(services_.ocr) : nullptr) {
+    captureSavePool_.setMaxThreadCount(1);
+    captureSavePool_.setExpiryTimeout(3000);
     ensurePixelPinResourcesInitialized();
     ui::ensureFoundationIconsInitialized();
     connect(QApplication::clipboard(), &QClipboard::dataChanged, this, [this]() {
@@ -127,6 +129,7 @@ bool AppController::initializeTray(bool showTrayIcon) {
     trayIcon_->setContextMenu(trayMenu_.get());
 
     connect(trayIcon_.get(), &QSystemTrayIcon::activated, this, &AppController::handleTrayActivation);
+    connect(trayIcon_.get(), &QSystemTrayIcon::messageClicked, this, &AppController::handleQuickSaveNotice);
 
     if (showTrayIcon && currentSettings().tray_icon_mode != "hide" && QSystemTrayIcon::isSystemTrayAvailable()) {
         trayIcon_->show();
