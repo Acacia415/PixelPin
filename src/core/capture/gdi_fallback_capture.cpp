@@ -6,10 +6,11 @@
 
 namespace pixelpin::core::capture {
 
-ImageBuffer captureGdi(const Display& display) {
-    const auto bounds = display.geometry.physical;
-    if (!bounds.isValid()) return {};
 #ifdef _WIN32
+namespace {
+
+ImageBuffer captureGdiPixels(const PixelRect& bounds, DWORD flags) {
+    if (!bounds.isValid()) return {};
     const PhysicalDpiContext dpiContext;
     const HDC desktop = GetDC(nullptr);
     if (!desktop) return {};
@@ -26,7 +27,7 @@ ImageBuffer captureGdi(const Display& display) {
     const auto previous = bitmap ? SelectObject(memory, bitmap) : nullptr;
     ImageBuffer result;
     if (previous && BitBlt(memory, 0, 0, bounds.width, bounds.height, desktop,
-                           bounds.x, bounds.y, SRCCOPY | CAPTUREBLT)) {
+                           bounds.x, bounds.y, flags)) {
         GdiFlush();
         result = ImageBuffer::fromRaw(static_cast<const uint8_t*>(bits), bounds.width, bounds.height);
         for (int y = 0; y < result.height(); ++y) {
@@ -42,7 +43,18 @@ ImageBuffer captureGdi(const Display& display) {
     if (memory) DeleteDC(memory);
     ReleaseDC(nullptr, desktop);
     return result;
+}
+
+}  // namespace
+
+ImageBuffer captureGdiRegion(const PixelRect& bounds) { return captureGdiPixels(bounds, SRCCOPY); }
+#endif
+
+ImageBuffer captureGdi(const Display& display) {
+#ifdef _WIN32
+    return captureGdiPixels(display.geometry.physical, SRCCOPY | CAPTUREBLT);
 #else
+    if (!display.geometry.physical.isValid()) return {};
     if (!qobject_cast<QGuiApplication*>(QCoreApplication::instance())) return {};
     for (const auto* screen : QGuiApplication::screens()) {
         if (screen->name().toStdString() != display.geometry.name) continue;

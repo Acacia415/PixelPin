@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <stop_token>
 #include <string>
 
@@ -19,12 +20,16 @@ enum class StitchStatus : uint8_t {
     Completed = 6
 };
 
+enum class LongShotDirection { Auto, Vertical, Horizontal };
+
 struct LongShotConfig {
-    PixelRect captureRegion;
+    PixelRect captureRegion{};
     bool autoScroll = true;
     bool stripFixedHeadersFooters = true;
     bool stripFixedSidebars = true;
     int32_t maxOutputHeightPx = 32000;
+    LongShotDirection direction = LongShotDirection::Auto;
+    std::optional<bool> autoCropOnReverse{};
 };
 
 struct StitchUpdate {
@@ -35,6 +40,11 @@ struct StitchUpdate {
     int32_t lastShiftPx = 0;
     float matchConfidence = 1.0f;
     std::string warningMessage;
+    int32_t totalWidthPx = 0;
+    double viewportStart = 0.0;
+    double viewportEnd = 1.0;
+    LongShotDirection direction = LongShotDirection::Auto;
+    uint64_t previewRevision = 0;
 };
 
 class ILongShotStitcher {
@@ -50,6 +60,7 @@ public:
     [[nodiscard]] virtual StitchUpdate undoLastFrame() = 0;
     [[nodiscard]] virtual ImageBuffer finishSession() = 0;
     virtual void reset() = 0;
+    virtual void setAutoCropOnReverse(bool enabled) = 0;
 };
 
 }  // namespace pixelpin::contracts

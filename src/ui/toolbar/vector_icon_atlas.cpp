@@ -221,6 +221,19 @@ void paintCaptureActionVectorIcon(
         painter.drawRoundedRect(QRectF(2.0, 4.5, 9.8, 9.0), 1.5, 1.5);
         QPainterPath p(QPointF(11.8, 7.2)); p.lineTo(16.2, 4.8); p.lineTo(16.2, 13.2); p.lineTo(11.8, 10.8); p.closeSubpath();
         painter.drawPath(p);
+    } else if (action == QStringLiteral("camera")) {
+        QPainterPath body(QPointF(1.5, 5));
+        body.lineTo(5.5, 5); body.lineTo(7, 2.5); body.lineTo(11, 2.5); body.lineTo(12.5, 5);
+        body.lineTo(16.5, 5); body.lineTo(16.5, 15); body.lineTo(1.5, 15); body.closeSubpath();
+        painter.drawPath(body);
+        painter.drawEllipse(QPointF(9, 10), 3, 3);
+    } else if (action == QStringLiteral("crop")) {
+        painter.drawPolyline(QPolygonF{{5.0, 1.0}, {5.0, 13.0}, {17.0, 13.0}});
+        painter.drawPolyline(QPolygonF{{1.0, 5.0}, {13.0, 5.0}, {13.0, 17.0}});
+    } else if (action == QStringLiteral("play")) {
+        painter.drawPolygon(QPolygonF{{5.0, 2.5}, {15.0, 9.0}, {5.0, 15.5}});
+    } else if (action == QStringLiteral("stop")) {
+        painter.drawRoundedRect(QRectF(4, 4, 10, 10), 1, 1);
     } else if (action == QStringLiteral("undo") || action == QStringLiteral("redo")) {
         if (action == QStringLiteral("redo")) { painter.translate(18.0, 0.0); painter.scale(-1.0, 1.0); }
         painter.drawLine(QPointF(7.5, 4.2), QPointF(3.8, 7.5));

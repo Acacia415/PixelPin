@@ -6,6 +6,10 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMimeData>
+#include <QPainter>
+#include <QPushButton>
+#include <QScreen>
+#include <QWindow>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -15,10 +19,41 @@
 #include "pixelpin/fakes/fake_capture_backend.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
 #include "pixelpin/fakes/fake_translator_service.hpp"
+#include "ui/pin/pin_window.hpp"
+#include "ui/workflows/longshot_preview_hud.hpp"
 
 using namespace pixelpin::app;
 
 namespace {
+
+class ScrollPreviewSource final : public QWidget {
+public:
+    ScrollPreviewSource() : QWidget(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint) {
+        resize(220, 160);
+        setAttribute(Qt::WA_OpaquePaintEvent);
+    }
+
+    void setOffset(int offset) {
+        offset_ = offset;
+        repaint();
+    }
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        for (int y = 0; y < height(); ++y) {
+            const auto documentRow = y + offset_;
+            for (int x = 0; x < width(); x += 8) {
+                const auto hash = uint32_t(documentRow * 67 + x * 313) * 2654435761u;
+                const QColor color(25 + ((hash >> 22) & 127), 30 + ((hash >> 14) & 127), 32 + ((hash >> 6) & 127));
+                painter.fillRect(x, y, 8, 1, color);
+            }
+        }
+    }
+
+private:
+    int offset_ = 0;
+};
 
 bool writeDatedFile(const QString& path, const QByteArray& bytes, const QDateTime& timestamp) {
     QFile file(path);
@@ -171,6 +206,87 @@ private slots:
         QVERIFY(ledger.load());
         QVERIFY(ledger.owns(output));
         QVERIFY(!ledger.owns(priorFile));
+    }
+
+    void longshotSeedAndEditRouteCreateAnAnnotatedPinAndAutosave() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("longshot-routing-XXXXXX")));
+        QVERIFY(dir.isValid());
+        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
+        const auto restore = qScopeGuard([&]() {
+            if (oldRoot.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", oldRoot);
+        });
+        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        AppController app(ServiceRegistry::createDefault(false));
+        auto settings = app.currentSettings();
+        settings.capture_directory = dir.path().toStdString();
+        settings.save_auto_enabled = true;
+        settings.save_auto_types = 32;
+        settings.save_auto_template = "longshot_%height%.png";
+        settings.long_shot_init_action = 0;
+        settings.capture_pin_copy = false;
+        app.applyUpdatedSettings(settings);
+
+        pixelpin::contracts::ImageBuffer initial(134, 112);
+        initial.fillRgba(79, 100, 64);
+        QVERIFY(app.dispatchSelectionAction({50, 60, 134, 112}, initial, QStringLiteral("long_shot")));
+        auto* hud = app.activeLongShotHud();
+        QVERIFY(hud);
+        QCOMPARE(hud->frameCount(), 1);
+        QVERIFY(hud->finishAndCommit(QStringLiteral("longshot_edit")));
+        QVERIFY(!app.activeLongShotHud());
+        QCOMPARE(app.openPinCount(), std::size_t(1));
+        const auto widgets = QApplication::topLevelWidgets();
+        QVERIFY(std::ranges::any_of(widgets, [](QWidget* widget) {
+            const auto* pin = qobject_cast<pixelpin::ui::PinWindow*>(widget);
+            return pin && pin->isMarkupToolbarVisible() && pin->exportImageBuffer().width() == 134;
+        }));
+        const auto output = dir.filePath(QStringLiteral("PixelPinAutoSave/longshot_112.png"));
+        QTRY_VERIFY(QFileInfo::exists(output));
+        QCOMPARE(QImage(output).size(), QSize(134, 112));
+        QCOMPARE(QImage(output).pixelColor(0, 0), QColor(79, 100, 64));
+    }
+
+    void windowsLongshotCapturesOnlyTheSyntheticViewport() {
+        if (QApplication::platformName() != QStringLiteral("windows")) QSKIP("Requires the Windows Qt platform");
+        auto services = ServiceRegistry::createDefault(false);
+        if (services.usingFakeCapture) QSKIP("Requires the native capture backend");
+        const auto screens = services.capture->enumerateDisplays();
+        const auto display = std::ranges::find_if(screens, &pixelpin::contracts::DisplayGeometry::isPrimary);
+        QVERIFY(display != screens.end());
+        ScrollPreviewSource source;
+        const QRect workArea = QApplication::primaryScreen()->availableGeometry();
+        source.move(workArea.center() - QPoint(200, 150));
+        source.show();
+        source.raise();
+        QVERIFY(QTest::qWaitForWindowExposed(&source));
+        const QPoint origin = source.mapToGlobal(QPoint(12, 12));
+        const auto local = [&](int x, int y) {
+            return display->localToPhysical({double(x - display->logical.x), double(y - display->logical.y)});
+        };
+        const auto topLeft = local(origin.x(), origin.y());
+        const auto end = local(origin.x() + 192, origin.y() + 128);
+        const pixelpin::contracts::PixelRect region{topLeft.x, topLeft.y, end.x - topLeft.x, end.y - topLeft.y};
+        const auto seed = services.capture->captureRegion(region);
+        QVERIFY(!seed.empty());
+        QCOMPARE(seed.width(), region.width);
+        QCOMPARE(seed.height(), region.height);
+        pixelpin::contracts::SettingsData settings;
+        settings.long_shot_init_action = 3;
+        pixelpin::ui::LongShotPreviewHud hud(region, settings, services.longShot.get(), services.capture.get());
+        QVERIFY(hud.startSession(seed));
+        source.setOffset(36);
+        QTest::qWait(100);
+        hud.manualCaptureButton()->click();
+        QTRY_COMPARE(hud.frameCount(), 2);
+        const int expected = local(origin.x(), origin.y() + 36).y - topLeft.y;
+        QVERIFY(std::abs(hud.totalHeightPx() - region.height - expected) <= 2);
+        QSignalSpy result(&hud, &pixelpin::ui::LongShotPreviewHud::finishedWithImage);
+        QVERIFY(hud.finishAndCommit());
+        QTRY_COMPARE(result.count(), 1);
+        const auto stitched = result.first().at(0).value<pixelpin::contracts::ImageBuffer>();
+        QCOMPARE(stitched.width(), region.width);
+        QVERIFY(std::memcmp(stitched.rowPtr(6), seed.rowPtr(6), region.width * 4) == 0);
     }
 
     void cleanupUsesRecordedSizeTimeAndDigestAndKeepsModifiedFiles() {

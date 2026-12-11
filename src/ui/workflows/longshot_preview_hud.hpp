@@ -2,40 +2,29 @@
 
 #include <functional>
 #include <memory>
-#include <utility>
+#include <optional>
 
-#include <QColor>
 #include <QImage>
-#include <QRect>
-#include <QString>
 #include <QTimer>
 #include <QWidget>
 
-#include "pixelpin/contracts/geometry.hpp"
 #include "pixelpin/contracts/i_capture_backend.hpp"
 #include "pixelpin/contracts/i_longshot_stitcher.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
-#include "pixelpin/fakes/fake_longshot_stitcher.hpp"
 
-class QCheckBox;
+class QCloseEvent;
+class QComboBox;
 class QLabel;
 class QPushButton;
+class QSlider;
 
 namespace pixelpin::contracts { class ISettingsStore; }
 namespace pixelpin::ui {
 
 class LongShotGuideOverlay final : public QWidget {
-    Q_OBJECT
-
 public:
-    explicit LongShotGuideOverlay(
-        const QRect& targetLogicalRect,
-        const QColor& accentColor = QColor(QStringLiteral("#1677ff")),
-        QWidget* parent = nullptr);
-
-    void setTargetLogicalRect(const QRect& targetLogicalRect);
-    void setActiveScrolling(bool scrolling);
+    explicit LongShotGuideOverlay(const QRect& targetLogicalRect, const QColor& accent);
+    void setActiveScrolling(bool scrolling) noexcept { scrolling_ = scrolling; }
     [[nodiscard]] bool isActiveScrolling() const noexcept { return scrolling_; }
 
 protected:
@@ -43,21 +32,14 @@ protected:
 
 private:
     QColor accent_;
-    QRect targetRect_;
     bool scrolling_ = false;
 };
 
 class LongShotThumbnailWidget final : public QWidget {
-    Q_OBJECT
-
 public:
-    explicit LongShotThumbnailWidget(QWidget* parent = nullptr);
-
-    void setPreviewData(
-        const QImage& stitchedImage,
-        std::pair<double, double> viewportRange = {0.0, 1.0},
-        bool mismatchWarning = false);
-
+    explicit LongShotThumbnailWidget(QWidget* owner);
+    void setPreviewData(const QImage& stitchedImage, std::pair<double, double> viewportRange,
+                        bool mismatchWarning, bool horizontal, std::pair<double, double> crops);
     [[nodiscard]] const QImage& previewImage() const noexcept { return preview_; }
     [[nodiscard]] std::pair<double, double> viewportRange() const noexcept { return viewportRange_; }
     [[nodiscard]] bool hasMismatchWarning() const noexcept { return mismatch_; }
@@ -67,33 +49,37 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
+    QRectF slice(const QRect& bounds, double start, double end) const;
     QImage preview_;
     std::pair<double, double> viewportRange_{0.0, 1.0};
+    std::pair<double, double> crops_{0.0, 0.0};
+    bool horizontal_ = false;
     bool mismatch_ = false;
     int updateCount_ = 0;
 };
+
+class LongShotFrameWorker;
 
 class LongShotPreviewHud final : public QWidget {
     Q_OBJECT
 
 public:
     using FrameSupplier = std::function<contracts::ImageBuffer()>;
+    using ScrollInjector = std::function<void(bool horizontal, int delta)>;
 
     explicit LongShotPreviewHud(
-        const contracts::PixelRect& captureRegion,
-        const contracts::SettingsData& settings = {},
-        contracts::ILongShotStitcher* stitcher = nullptr,
-        contracts::ICaptureBackend* captureBackend = nullptr,
+        const contracts::PixelRect& captureRegion, const contracts::SettingsData& settings = {},
+        contracts::ILongShotStitcher* stitcher = nullptr, contracts::ICaptureBackend* captureBackend = nullptr,
         QWidget* parent = nullptr);
     ~LongShotPreviewHud() override;
 
-    void setStitcher(contracts::ILongShotStitcher* stitcher);
     void setSettingsStore(contracts::ISettingsStore* store) noexcept { settingsStore_ = store; }
-    void setFrameSupplier(FrameSupplier supplier) { frameSupplier_ = std::move(supplier); }
-
-    bool startSession();
+    void setFrameSupplier(FrameSupplier supplier);
+    void setScrollInjector(ScrollInjector injector) { scrollInjector_ = std::move(injector); }
+    bool startSession(const contracts::ImageBuffer& initialFrame = {}, bool showWindows = true);
     void setAutoScrollActive(bool active);
-    [[nodiscard]] bool isAutoScrollActive() const noexcept { return autoTimer_.isActive(); }
+    [[nodiscard]] bool isAutoScrollActive() const noexcept { return autoScrolling_; }
+    [[nodiscard]] bool isCapturing() const noexcept { return sampleTimer_.isActive(); }
 
     contracts::StitchUpdate pushFrame(const contracts::ImageBuffer& frame, bool manual);
     contracts::StitchUpdate captureManualStep();
@@ -104,13 +90,10 @@ public:
 
     [[nodiscard]] LongShotGuideOverlay* guideOverlay() const noexcept { return guideOverlay_.get(); }
     [[nodiscard]] LongShotThumbnailWidget* thumbnailWidget() const noexcept { return thumbnailWidget_; }
-    [[nodiscard]] QWidget* mismatchBanner() const noexcept { return mismatchBanner_; }
+    [[nodiscard]] QWidget* mismatchBanner() const noexcept;
     [[nodiscard]] QLabel* mismatchLabel() const noexcept { return mismatchLabel_; }
-    [[nodiscard]] QLabel* statsLabel() const noexcept { return statsLabel_; }
-    [[nodiscard]] QPushButton* autoToggleButton() const noexcept { return autoButton_; }
     [[nodiscard]] QPushButton* manualCaptureButton() const noexcept { return manualButton_; }
     [[nodiscard]] QPushButton* undoFrameButton() const noexcept { return undoButton_; }
-    [[nodiscard]] QPushButton* finishCopyButton() const noexcept { return finishCopyButton_; }
     [[nodiscard]] QPushButton* editButton() const noexcept { return editButton_; }
     [[nodiscard]] int32_t frameCount() const noexcept { return lastUpdate_.frameCount; }
     [[nodiscard]] int32_t totalHeightPx() const noexcept { return lastUpdate_.totalHeightPx; }
@@ -119,40 +102,64 @@ signals:
     void stitchUpdated(const contracts::StitchUpdate& update);
     void finishedWithImage(const contracts::ImageBuffer& stitchedImage, const QString& action);
     void cancelled();
+    void autoCropSaved(bool saved);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
 
 private:
-    [[nodiscard]] contracts::ImageBuffer grabNextSourceFrame() const;
+    void buildLayout();
+    void positionWindows();
+    void showSessionWindows();
+    void showCropPanel(QSlider* focus = nullptr);
+    void syncCropSliders();
+    void refreshThumbnail();
+    void updateTerminalButtons();
+    void switchDirection(int index);
+    void setCapturing(bool active);
+    void setAutoCrop(bool enabled);
+    void sampleTick();
+    void endSession();
+    bool complete(contracts::ImageBuffer image, const QString& action);
+    [[nodiscard]] int totalLength() const noexcept;
+    [[nodiscard]] bool horizontal() const noexcept;
 
     contracts::LongShotConfig config_{};
-    contracts::SettingsData settings_{};
+    const contracts::SettingsData settings_;
     contracts::ISettingsStore* settingsStore_ = nullptr;
-    std::unique_ptr<fakes::FakeLongShotStitcher> fallbackStitcher_;
-    contracts::ILongShotStitcher* stitcher_ = nullptr;
-    contracts::ICaptureBackend* captureBackend_ = nullptr;
-    FrameSupplier frameSupplier_;
-
+    std::unique_ptr<LongShotFrameWorker> worker_;
+    ScrollInjector scrollInjector_;
+    const QRect logicalRegion_;
     std::unique_ptr<LongShotGuideOverlay> guideOverlay_;
     contracts::StitchUpdate lastUpdate_{};
-    QTimer autoTimer_;
+    QImage previewImage_;
+    QTimer sampleTimer_;
+    bool active_ = false;
+    bool autoScrolling_ = false;
+    bool finishing_ = false;
+    int cropStart_ = 0;
+    int cropEnd_ = 0;
 
-    QWidget* mismatchBanner_ = nullptr;
     QLabel* mismatchLabel_ = nullptr;
     LongShotThumbnailWidget* thumbnailWidget_ = nullptr;
     QLabel* statsLabel_ = nullptr;
-    QCheckBox* stripHeadersCheck_ = nullptr;
-    QCheckBox* stripSidebarsCheck_ = nullptr;
+    QWidget* cropPanel_ = nullptr;
+    QSlider* cropStartSlider_ = nullptr;
+    QSlider* cropEndSlider_ = nullptr;
+    QComboBox* directionCombo_ = nullptr;
     QPushButton* autoButton_ = nullptr;
+    QPushButton* startStopButton_ = nullptr;
+    QPushButton* cropButton_ = nullptr;
     QPushButton* manualButton_ = nullptr;
     QPushButton* undoButton_ = nullptr;
     QPushButton* editButton_ = nullptr;
+    QPushButton* ocrButton_ = nullptr;
     QPushButton* pinButton_ = nullptr;
     QPushButton* saveButton_ = nullptr;
+    QPushButton* quickSaveButton_ = nullptr;
     QPushButton* finishCopyButton_ = nullptr;
-    QPushButton* cancelButton_ = nullptr;
 };
 
 }  // namespace pixelpin::ui

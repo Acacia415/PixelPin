@@ -23,6 +23,9 @@ struct Display {
 
 std::vector<Display> displayTopology();
 ImageBuffer captureGdi(const Display& display);
+#ifdef _WIN32
+ImageBuffer captureGdiRegion(const PixelRect& bounds);
+#endif
 
 class DesktopDuplicator {
 public:

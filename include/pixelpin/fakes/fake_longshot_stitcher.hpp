@@ -18,82 +18,81 @@ public:
 
     [[nodiscard]] contracts::StitchUpdate pushAutoFrame(
         const contracts::ImageBuffer& frame, std::stop_token stopToken = {}) override {
-        if (stopToken.stop_requested() || frame.empty()) {
-            return makeUpdate(contracts::StitchStatus::Idle, 0);
-        }
-        return appendInternal(frame);
+        if (stopToken.stop_requested() || frame.empty()) return makeUpdate(contracts::StitchStatus::Idle, 0);
+        return append(frame);
     }
 
-    [[nodiscard]] contracts::StitchUpdate captureManualFrame(
-        const contracts::ImageBuffer& frame) override {
-        if (frame.empty()) {
-            return makeUpdate(contracts::StitchStatus::Idle, 0);
-        }
-        return appendInternal(frame);
+    [[nodiscard]] contracts::StitchUpdate captureManualFrame(const contracts::ImageBuffer& frame) override {
+        return pushAutoFrame(frame);
     }
 
     [[nodiscard]] contracts::StitchUpdate undoLastFrame() override {
         if (frames_.size() > 1) {
             frames_.pop_back();
+            ++revision_;
             return makeUpdate(contracts::StitchStatus::RolledBackOverlap, 0);
         }
         return makeUpdate(contracts::StitchStatus::Idle, 0);
     }
 
-    [[nodiscard]] contracts::ImageBuffer finishSession() override {
-        return composeVertical();
-    }
-
+    [[nodiscard]] contracts::ImageBuffer finishSession() override { return compose(); }
     void reset() override { frames_.clear(); }
+    void setAutoCropOnReverse(bool enabled) override { config_.autoCropOnReverse = enabled; }
 
 private:
-    contracts::StitchUpdate appendInternal(const contracts::ImageBuffer& frame) {
-        const int32_t shift = frames_.empty() ? frame.height() : std::max<int32_t>(1, frame.height() / 2);
-        const int32_t projected = currentTotalHeight() + shift;
-        if (config_.maxOutputHeightPx > 0 && projected > config_.maxOutputHeightPx) {
+    bool horizontal() const { return config_.direction == contracts::LongShotDirection::Horizontal; }
+    int length(const contracts::ImageBuffer& frame) const { return horizontal() ? frame.width() : frame.height(); }
+    int step(const contracts::ImageBuffer& frame) const { return std::max(1, length(frame) / 2); }
+
+    contracts::StitchUpdate append(const contracts::ImageBuffer& frame) {
+        if (!frames_.empty() && (frame.width() != frames_.front().width() || frame.height() != frames_.front().height()))
+            return makeUpdate(contracts::StitchStatus::OverlapMismatchWarning, 0);
+        const int shift = frames_.empty() ? length(frame) : step(frame);
+        if (config_.maxOutputHeightPx > 0 && totalLength() + shift > config_.maxOutputHeightPx)
             return makeUpdate(contracts::StitchStatus::ReachedLimit, 0);
-        }
         frames_.push_back(frame);
+        ++revision_;
         return makeUpdate(contracts::StitchStatus::Appended, shift);
     }
 
-    [[nodiscard]] int32_t currentTotalHeight() const noexcept {
-        if (frames_.empty()) {
-            return 0;
-        }
-        int32_t h = frames_.front().height();
-        for (std::size_t i = 1; i < frames_.size(); ++i) {
-            h += std::max<int32_t>(1, frames_[i].height() / 2);
-        }
-        return h;
+    int totalLength() const {
+        if (frames_.empty()) return 0;
+        return length(frames_.front()) + static_cast<int>(frames_.size() - 1) * step(frames_.front());
     }
 
-    [[nodiscard]] contracts::ImageBuffer composeVertical() const {
-        if (frames_.empty()) {
-            return {};
-        }
-        const int32_t w = frames_.front().width();
-        const int32_t totalH = currentTotalHeight();
-        contracts::ImageBuffer out(w, totalH);
-        int32_t dstY = 0;
-        for (std::size_t i = 0; i < frames_.size(); ++i) {
-            const auto& f = frames_[i];
-            const int32_t copyW = std::min(w, f.width());
-            const int32_t srcStart = (i == 0) ? 0 : (f.height() - std::max<int32_t>(1, f.height() / 2));
-            for (int32_t y = srcStart; y < f.height() && dstY < totalH; ++y, ++dstY) {
-                std::memcpy(out.rowPtr(dstY), f.rowPtr(y), static_cast<std::size_t>(copyW) * 4);
+    contracts::ImageBuffer compose() const {
+        if (frames_.empty()) return {};
+        const bool across = horizontal();
+        const int total = totalLength();
+        contracts::ImageBuffer out(across ? total : frames_.front().width(), across ? frames_.front().height() : total);
+        int offset = 0;
+        for (const auto& frame : frames_) {
+            const int count = offset == 0 ? length(frame) : step(frame);
+            const int from = length(frame) - count;
+            if (across) {
+                for (int y = 0; y < frame.height(); ++y)
+                    std::memcpy(out.rowPtr(y) + offset * 4, frame.rowPtr(y) + from * 4, count * 4);
+            } else {
+                for (int y = 0; y < count; ++y)
+                    std::memcpy(out.rowPtr(offset + y), frame.rowPtr(from + y), frame.width() * 4);
             }
+            offset += count;
         }
         return out;
     }
 
-    [[nodiscard]] contracts::StitchUpdate makeUpdate(contracts::StitchStatus st, int32_t shift) const {
-        auto img = composeVertical();
-        return contracts::StitchUpdate{
-            st, img, static_cast<int32_t>(frames_.size()), img.height(), shift, 0.98f, {}};
+    contracts::StitchUpdate makeUpdate(contracts::StitchStatus status, int shift) const {
+        auto image = compose();
+        const int total = totalLength();
+        const double start = total ? 1.0 - double(length(frames_.front())) / total : 0.0;
+        const int width = image.width(), height = image.height();
+        return {status, std::move(image), static_cast<int>(frames_.size()), height, shift, 0.98f, {},
+                width, start, 1.0, horizontal() ? contracts::LongShotDirection::Horizontal :
+                                                contracts::LongShotDirection::Vertical, revision_};
     }
 
     contracts::LongShotConfig config_{};
+    uint64_t revision_ = 0;
     std::vector<contracts::ImageBuffer> frames_;
 };
 

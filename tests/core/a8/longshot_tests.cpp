@@ -134,6 +134,40 @@ TEST_F(LongShotTest, HorizontalMotionIsDetectedAndMatchesThePhysicalColumns) {
         ASSERT_EQ(pixel(image, x, 7), pattern(x + 10, fixed.sidebar + 7)) << x;
 }
 
+TEST_F(LongShotTest, ExplicitDirectionAndPreviewTrackTheRealViewport) {
+    const auto stitcher = createLongShotStitcher();
+    stitcher->startSession({.direction = LongShotDirection::Horizontal, .autoCropOnReverse = false});
+    const auto first = stitcher->pushAutoFrame(viewport(Axis::Horizontal, 0));
+    ASSERT_EQ(first.status, StitchStatus::Appended);
+    EXPECT_EQ(first.direction, LongShotDirection::Horizontal);
+    EXPECT_EQ(first.totalWidthPx, 132);
+    EXPECT_EQ(first.totalHeightPx, 106);
+    EXPECT_DOUBLE_EQ(first.viewportStart, 0.0);
+    EXPECT_DOUBLE_EQ(first.viewportEnd, 1.0);
+    const auto grown = stitcher->pushAutoFrame(viewport(Axis::Horizontal, 42));
+    ASSERT_EQ(grown.status, StitchStatus::Appended);
+    EXPECT_EQ(grown.totalWidthPx, 174);
+    EXPECT_NEAR(grown.viewportStart, 42.0 / 174.0, 0.002);
+    EXPECT_DOUBLE_EQ(grown.viewportEnd, 1.0);
+    EXPECT_GT(grown.previewRevision, first.previewRevision);
+
+    const auto returned = stitcher->pushAutoFrame(viewport(Axis::Horizontal, 12));
+    ASSERT_EQ(returned.status, StitchStatus::RolledBackOverlap);
+    EXPECT_EQ(returned.totalWidthPx, 174);
+    EXPECT_NEAR(returned.viewportStart, 12.0 / 174.0, 0.002);
+    EXPECT_NEAR(returned.viewportEnd, 144.0 / 174.0, 0.002);
+    EXPECT_EQ(returned.previewRevision, grown.previewRevision);
+    const auto stationary = stitcher->pushAutoFrame(viewport(Axis::Horizontal, 12));
+    EXPECT_EQ(stationary.status, StitchStatus::DuplicateIgnored);
+    EXPECT_EQ(stationary.previewRevision, grown.previewRevision);
+
+    stitcher->setAutoCropOnReverse(true);
+    const auto cropped = stitcher->pushAutoFrame(viewport(Axis::Horizontal, 0));
+    EXPECT_EQ(cropped.totalWidthPx, 132);
+    EXPECT_GT(cropped.previewRevision, grown.previewRevision);
+    equalRaster(stitcher->finishSession(), viewport(Axis::Horizontal, 0));
+}
+
 TEST_F(LongShotTest, FixedSidebarsRequireConfirmationAndUndoRestoresTheirCrop) {
     const auto stitcher = createLongShotStitcher();
     stitcher->startSession({.captureRegion = {}, .autoScroll = false});

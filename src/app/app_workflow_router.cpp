@@ -31,7 +31,7 @@ namespace {
 
 int automaticSaveFlags(const QString& action) {
     if (action == QStringLiteral("copy")) return 1;
-    if (action == QStringLiteral("pin")) return 2;
+    if (action == QStringLiteral("pin") || action == QStringLiteral("longshot_edit")) return 2;
     if (action == QStringLiteral("translate")) return 8 | 2;
     if (action == QStringLiteral("ocr") || action == QStringLiteral("ocr_copy") || action == QStringLiteral("ocr_doc") ||
         action == QStringLiteral("ocr_table") || action == QStringLiteral("latex_ocr")) return 4;
@@ -52,9 +52,11 @@ bool AppController::dispatchSelectionAction(
     queueAutomaticSave(workingImage, automaticSaveFlags(action) | additionalAutoSaveFlags);
     if (action == QStringLiteral("copy")) {
         if (!copyClipboardImage(workingImage, true, cfg.capture_paste_after_copy && selection.isValid())) return false;
-    } else if (action == QStringLiteral("pin")) {
+    } else if (action == QStringLiteral("pin") || action == QStringLiteral("longshot_edit")) {
         if (cfg.capture_pin_copy) (void)copyClipboardImage(image, false);
-        if (spawnPinFromBuffer(image, selection, false) == nullptr) return false;
+        auto* pin = spawnPinFromBuffer(image, selection, false);
+        if (!pin) return false;
+        if (action == QStringLiteral("longshot_edit")) pin->setMarkupToolbarVisible(true);
     } else if (action == QStringLiteral("win_pin")) {
         if (spawnPinFromBuffer(image, selection, true) == nullptr) return false;
     } else if (action == QStringLiteral("ocr_copy") ||
@@ -89,7 +91,7 @@ bool AppController::dispatchSelectionAction(
     } else if (action == QStringLiteral("latex_ocr")) {
         if (openAiRecognitionDialog(image, ui::AiRecognitionMode::Formula) == nullptr) return false;
     } else if (action == QStringLiteral("long_shot")) {
-        if (openLongShotHud(selection) == nullptr) return false;
+        if (openLongShotHud(selection, image) == nullptr) return false;
     } else if (action == QStringLiteral("record")) {
         if (openRecorderHud(selection) == nullptr) return false;
     } else if (action == QStringLiteral("image_edit")) {
@@ -172,26 +174,35 @@ ui::TableMarkdownDialog* AppController::openAiRecognitionDialog(
     return dlg;
 }
 
-ui::LongShotPreviewHud* AppController::openLongShotHud(const contracts::PixelRect& region) {
-    if (activeLongShot_) {
-        activeLongShot_->cancelSession();
-        delete activeLongShot_.data();
-    }
+ui::LongShotPreviewHud* AppController::openLongShotHud(const contracts::PixelRect& region,
+                                                         const contracts::ImageBuffer& initialFrame) {
+    if (!region.isValid()) return nullptr;
+    if (activeLongShot_) activeLongShot_->cancelSession();
     auto* hud = new ui::LongShotPreviewHud(
         region, currentSettings(), services_.longShot.get(), services_.capture.get());
-    hud->setAttribute(Qt::WA_DeleteOnClose, true);
-    connect(hud, &ui::LongShotPreviewHud::finishedWithImage, this,
-            [this, region](const contracts::ImageBuffer& stitched, const QString& act) {
-                dispatchSelectionAction(region, stitched, act, 32);
-            });
+    hud->setAttribute(Qt::WA_DeleteOnClose);
     hud->setSettingsStore(services_.settings.get());
-    hud->startSession();
+    if (!hud->startSession(initialFrame, interactiveUi_)) {
+        delete hud;
+        return nullptr;
+    }
     activeLongShot_ = hud;
     trackManagedWindow(hud);
-    if (interactiveUi_) {
-        hud->show();
-        hud->raise();
-    }
+    const auto release = [this, hud] {
+        if (activeLongShot_ == hud) activeLongShot_.clear();
+        if (desktopEntry_) desktopEntry_->setCaptureActive(false);
+    };
+    if (desktopEntry_ && currentSettings().desktop_hide_screenshot) desktopEntry_->setCaptureActive(true);
+    connect(hud, &ui::LongShotPreviewHud::cancelled, this, release);
+    connect(hud, &ui::LongShotPreviewHud::autoCropSaved, this, [this](bool saved) {
+        if (saved && settingsDialog_) settingsDialog_->applyExternalSettings(currentSettings());
+        else if (!saved) showTrayMessage(QStringLiteral("长截图自动裁剪选项本次已应用，但未能保存"));
+    });
+    connect(hud, &ui::LongShotPreviewHud::finishedWithImage, this,
+            [this, region, release](const contracts::ImageBuffer& stitched, const QString& act) {
+                release();
+                dispatchSelectionAction(region, stitched, act, 32);
+            });
     return hud;
 }
 

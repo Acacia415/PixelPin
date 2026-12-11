@@ -115,6 +115,12 @@ target_link_libraries(test_ui_image_edit PRIVATE pixelpin_ui_workflows Qt6::Test
 add_test(NAME UiImageEditSuite COMMAND test_ui_image_edit)
 set_tests_properties(UiImageEditSuite PROPERTIES LABELS "ui;m4" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_ui_longshot test_ui_longshot.cpp)
+set_target_properties(test_ui_longshot PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_longshot PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiLongShotSuite COMMAND test_ui_longshot)
+set_tests_properties(UiLongShotSuite PROPERTIES LABELS "ui;m4" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_translate_and_longshot_m4
     test_ui_translate_and_longshot_m4.cpp
     "${CMAKE_SOURCE_DIR}/assets/assets.qrc"

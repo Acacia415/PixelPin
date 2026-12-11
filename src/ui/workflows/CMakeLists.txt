@@ -10,6 +10,9 @@ add_library(pixelpin_ui_workflows STATIC
     history_screenshots.cpp
     longshot_preview_hud.hpp
     longshot_preview_hud.cpp
+    longshot_hud_layout.cpp
+    longshot_preview_widgets.cpp
+    longshot_frame_worker.cpp
     image_edit_window.hpp
     image_edit_canvas.cpp
     image_edit_operations.cpp

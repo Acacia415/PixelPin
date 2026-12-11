@@ -46,6 +46,10 @@ public:
         CaptureBackendKind preferred = CaptureBackendKind::Auto,
         HdrToneMapFilter hdrFilter = HdrToneMapFilter::AcesFilmic) = 0;
 
+    [[nodiscard]] virtual ImageBuffer captureRegion(const PixelRect& region) {
+        return composeSelection(captureAllDisplays(CaptureBackendKind::GdiFallback), region);
+    }
+
     [[nodiscard]] virtual ImageBuffer composeSelection(
         const CaptureSnapshot& snapshot, const PixelRect& selection) const = 0;
 };

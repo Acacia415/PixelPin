@@ -83,7 +83,8 @@ public:
     ui::TableMarkdownDialog* openAiRecognitionDialog(
         const contracts::ImageBuffer& image,
         ui::AiRecognitionMode mode);
-    ui::LongShotPreviewHud* openLongShotHud(const contracts::PixelRect& region);
+    ui::LongShotPreviewHud* openLongShotHud(const contracts::PixelRect& region,
+                                           const contracts::ImageBuffer& initialFrame = {});
     ui::RecorderHudWindow* openRecorderHud(const contracts::PixelRect& region);
     ui::ImageEditWindow* openImageEditWindow(const contracts::ImageBuffer& image);
     ui::HistoryCenterDialog* openHistoryCenter();

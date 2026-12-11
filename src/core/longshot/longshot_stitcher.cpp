@@ -1,5 +1,6 @@
 #include "longshot_internal.hpp"
 
+#include <atomic>
 #include <cmath>
 #include <deque>
 #include <mutex>
@@ -96,10 +97,15 @@ public:
         clear();
         config_ = config;
         started_ = true;
-        const auto settings = createSettingsStore();
-        const auto loaded = settings->load().ok ? settings->current() : settings->defaults();
-        autoCrop_ = loaded.long_shot_auto_crop;
-        preferred_ = loaded.long_shot_init_action == 2 ? Axis::Horizontal : Axis::Vertical;
+        SettingsData loaded;
+        if (!config.autoCropOnReverse || config.direction == LongShotDirection::Auto) {
+            const auto settings = createSettingsStore();
+            loaded = settings->load().ok ? settings->current() : settings->defaults();
+        }
+        autoCrop_ = config.autoCropOnReverse.value_or(loaded.long_shot_auto_crop);
+        preferred_ = config.direction == LongShotDirection::Horizontal ||
+            (config.direction == LongShotDirection::Auto && loaded.long_shot_init_action == 2)
+            ? Axis::Horizontal : Axis::Vertical;
     }
 
     StitchUpdate pushAutoFrame(const ImageBuffer& frame, std::stop_token stop) override {
@@ -139,6 +145,8 @@ public:
         clear();
     }
 
+    void setAutoCropOnReverse(bool enabled) override { autoCrop_.store(enabled, std::memory_order_relaxed); }
+
 private:
     void clear() {
         canvas_.clear();
@@ -163,9 +171,16 @@ private:
     }
 
     StitchUpdate update(StitchStatus status, int shift = 0, float confidence = 1.0f, std::string warning = {}) const {
-        const int height = axis_ ? (*axis_ == Axis::Vertical ? canvas_.length() :
-                          canvas_.cross() - trim_.accepted.first - trim_.accepted.last) : first_.height();
-        return {status, preview_, frames_, height, shift, confidence, std::move(warning)};
+        const auto axis = axis_.value_or(preferred_);
+        const bool horizontal = axis == Axis::Horizontal;
+        const int along = axis_ ? canvas_.length() : lengthOf(first_, axis);
+        const int across = axis_ ? canvas_.cross() - trim_.accepted.first - trim_.accepted.last : crossOf(first_, axis);
+        const int visible = horizontal ? width_ : height_;
+        const double start = along > 0 ? std::clamp(viewport_ / along, 0.0, 1.0) : 0.0;
+        const double finish = along > 0 ? std::clamp((viewport_ + visible) / along, start, 1.0) : 1.0;
+        return {status, preview_, frames_, horizontal ? across : along, shift, confidence, std::move(warning),
+                horizontal ? along : across, start, finish,
+                horizontal ? LongShotDirection::Horizontal : LongShotDirection::Vertical, previewRevision_};
     }
 
     StitchUpdate addFirst(const ImageBuffer& frame, std::stop_token stop) {
@@ -176,6 +191,7 @@ private:
         if (stop.stop_requested()) return update(StitchStatus::Idle);
         first_ = std::move(image);
         preview_ = std::move(preview);
+        ++previewRevision_;
         width_ = frame.width();
         height_ = frame.height();
         ++frames_;
@@ -192,7 +208,7 @@ private:
     Analysis findMotion(const ImageBuffer& frame, std::stop_token stop) const {
         if (axis_) return analyze(frame, *axis_, stop);
         auto preferred = analyze(frame, preferred_, stop);
-        if (stop.stop_requested()) return preferred;
+        if (stop.stop_requested() || config_.direction != LongShotDirection::Auto) return preferred;
         const auto other = preferred_ == Axis::Vertical ? Axis::Horizontal : Axis::Vertical;
         auto alternate = analyze(frame, other, stop);
         if (preferred.match.shift && *preferred.match.shift == 0 && alternate.match.shift &&
@@ -239,7 +255,10 @@ private:
         }
     }
 
-    void refreshPreview() { preview_ = canvas_.render(*axis_, trim_.accepted, true); }
+    void refreshPreview() {
+        preview_ = canvas_.render(*axis_, trim_.accepted, true);
+        ++previewRevision_;
+    }
 
     StitchUpdate push(const ImageBuffer& frame, std::stop_token stop) {
         if (stop.stop_requested() || !started_) return update(StitchStatus::Idle);
@@ -300,7 +319,8 @@ private:
     LongShotConfig config_;
     bool started_ = false;
     bool completed_ = false;
-    bool autoCrop_ = false;
+    std::atomic_bool autoCrop_ = false;
+    uint64_t previewRevision_ = 0;
     Axis preferred_ = Axis::Vertical;
     std::optional<Axis> axis_;
     int width_ = 0, height_ = 0, frames_ = 0;

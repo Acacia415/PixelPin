@@ -25,6 +25,22 @@ public:
     }
 
     CaptureSnapshot captureAllDisplays(CaptureBackendKind preferred, HdrToneMapFilter filter) override {
+        return captureDisplays(preferred, filter, {});
+    }
+
+    ImageBuffer captureRegion(const PixelRect& region) override {
+        if (!safeBounds(region) || int64_t(region.width) * region.height > maxPixels) return {};
+#ifdef _WIN32
+        auto image = captureGdiRegion(region);
+        if (!image.empty()) return image;
+#endif
+        return composeSelection(captureDisplays(CaptureBackendKind::GdiFallback, HdrToneMapFilter::Raw, region), region);
+    }
+
+private:
+    static constexpr int64_t maxPixels = 200000000;
+
+    CaptureSnapshot captureDisplays(CaptureBackendKind preferred, HdrToneMapFilter filter, const PixelRect& region) {
         const std::scoped_lock lock(mutex_);
         CaptureSnapshot result;
         const auto topology = displayTopology();
@@ -32,6 +48,7 @@ public:
         if (preferred == CaptureBackendKind::GdiFallback) duplicator_.retainDisplays({});
         else duplicator_.retainDisplays(topology);
         for (const auto& display : topology) {
+            if (region.isValid() && !region.intersection(display.geometry.physical)) continue;
             bounds.push_back(display.geometry.physical);
             ScreenFrame frame;
             frame.display = display.geometry;
@@ -52,8 +69,8 @@ public:
         return result;
     }
 
+public:
     ImageBuffer composeSelection(const CaptureSnapshot& snapshot, const PixelRect& selection) const override {
-        constexpr int64_t maxPixels = 200000000;
         if (snapshot.empty() || !safeBounds(selection) ||
             static_cast<int64_t>(selection.width) * selection.height > maxPixels) return {};
 

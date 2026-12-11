@@ -153,7 +153,7 @@ private slots:
             return makePatternBuffer(220, 120, static_cast<uint8_t>(seedCounter % 255));
         });
 
-        QVERIFY(hud.startSession());
+        QVERIFY(hud.startSession(makePatternBuffer(220, 120, 15)));
         QVERIFY(hud.isVisible());
         QVERIFY(hud.guideOverlay() != nullptr);
         QVERIFY(hud.guideOverlay()->isVisible());
@@ -165,8 +165,9 @@ private slots:
 
         // Manual frame capture x2 -> 3 frames, stitched height 120 + 60 + 60 = 240
         hud.manualCaptureButton()->click();
+        QTRY_COMPARE(hud.frameCount(), 2);
         hud.manualCaptureButton()->click();
-        QCOMPARE(hud.frameCount(), 3);
+        QTRY_COMPARE(hud.frameCount(), 3);
         QCOMPARE(hud.totalHeightPx(), 240);
         QVERIFY(hud.undoFrameButton()->isEnabled());
         QCOMPARE(hud.thumbnailWidget()->viewportRange().first, 0.5);
@@ -175,11 +176,11 @@ private slots:
         // Undo last frame via button and via Ctrl+Z shortcut
         hud.undoFrameButton()->click();
         QCOMPARE(hud.frameCount(), 2);
-        QCOMPARE(hud.totalHeightPx(), 180);
+        QTRY_COMPARE(hud.totalHeightPx(), 180);
 
         QKeyEvent ctrlZ(QEvent::KeyPress, Qt::Key_Z, Qt::ControlModifier);
         QCoreApplication::sendEvent(&hud, &ctrlZ);
-        QCOMPARE(hud.frameCount(), 1);
+        QTRY_COMPARE(hud.frameCount(), 1);
         QCOMPARE(hud.totalHeightPx(), 120);
         QVERIFY(!hud.undoFrameButton()->isEnabled());
 
@@ -198,15 +199,15 @@ private slots:
 
         // Subsequent successful manual capture clears mismatch warning banner
         hud.manualCaptureButton()->click();
-        QVERIFY(hud.mismatchBanner()->isHidden());
+        QTRY_VERIFY(hud.mismatchBanner()->isHidden());
         QCOMPARE(hud.frameCount(), 2);
         QCOMPARE(hud.totalHeightPx(), 180);
 
         // Finish session into "image_edit" action
         QSignalSpy finishSpy(&hud, &pixelpin::ui::LongShotPreviewHud::finishedWithImage);
         hud.editButton()->click();
-        QCOMPARE(finishSpy.count(), 1);
-        QCOMPARE(finishSpy.first().at(1).toString(), QStringLiteral("image_edit"));
+        QTRY_COMPARE(finishSpy.count(), 1);
+        QCOMPARE(finishSpy.first().at(1).toString(), QStringLiteral("longshot_edit"));
         const auto stitched = finishSpy.first().at(0).value<pixelpin::contracts::ImageBuffer>();
         QCOMPARE(stitched.width(), 220);
         QCOMPARE(stitched.height(), 180);
