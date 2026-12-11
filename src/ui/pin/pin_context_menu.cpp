@@ -62,14 +62,29 @@ bool PinWindow::copyImageToClipboard() {
 }
 
 bool PinWindow::openExportSaveDialog() {
+    if (saveDialog_) {
+        if (saveDialog_->isVisible()) {
+            saveDialog_->raise();
+            saveDialog_->activateWindow();
+        }
+        return true;
+    }
     const contracts::ImageBuffer buf = exportImageBuffer(false);
     if (buf.empty()) return false;
     auto* dlg = new OverlaySaveDialog(
         buf, settings_, QString::fromStdString(settings_.capture_directory),
-        settingsStore_, imageCodec_, this);
+        settingsStore_, imageCodec_);
+    saveDialog_ = dlg;
+    const bool restoreVisibility = isVisible();
+    if (restoreVisibility) hide();
     connect(dlg, &OverlaySaveDialog::imageSaved, this, &PinWindow::imageSaved);
+    connect(dlg, &QDialog::finished, this, [this, restoreVisibility]() {
+        saveDialog_.clear();
+        if (restoreVisibility && !closed_) show();
+    });
     connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
-    dlg->openForSettings();
+    emit saveDialogOpened(dlg);
+    dlg->openForSettings(this);
     return true;
 }
 

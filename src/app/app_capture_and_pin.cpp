@@ -51,6 +51,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
     activeCapture_->bindServices(services_.annotations.get(), services_.settings.get(),
                                  services_.imageCodec, services_.translator.get(), services_.ocr.get());
     activeCapture_->bindArchiveStore(services_.pinArchive.get());
+    connect(activeCapture_.get(), &ui::CaptureSession::saveDialogOpened, this, &AppController::trackManagedWindow);
 
     if (desktopEntry_ && cfg.desktop_hide_screenshot) {
         desktopEntry_->setCaptureActive(true);
@@ -255,6 +256,7 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
                 openOcrWindow(buf, cached.ok ? std::optional(cached) : std::nullopt);
             });
     connect(pin, &ui::PinWindow::closedToArchive, this, &AppController::refreshHistoryEntry);
+    connect(pin, &ui::PinWindow::saveDialogOpened, this, &AppController::trackManagedWindow);
     connect(pin, &ui::PinWindow::dragShakeRequested, this, [this, pin]() { onPinDragShake(pin); });
     connect(pin, &ui::PinWindow::taskbarPreferenceChanged, this,
             [this]() { applyUpdatedSettings(currentSettings(), false); });

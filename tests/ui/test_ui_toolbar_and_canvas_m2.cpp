@@ -407,7 +407,7 @@ private slots:
         overlay->toolbar()->actionButton(QStringLiteral("save"))->click();
         QVERIFY(session.isModalOpen());
 
-        auto* saveDlg = overlay->findChild<pixelpin::ui::OverlaySaveDialog*>();
+        auto* saveDlg = session.activeSaveDialog();
         QVERIFY(saveDlg != nullptr);
         saveDlg->filenameEdit()->setText(QStringLiteral("m2_export_test.png"));
         QTRY_VERIFY(saveDlg->saveButton()->isEnabled());
@@ -422,6 +422,8 @@ private slots:
         const QImage loaded(savedFile);
         QVERIFY(!loaded.isNull());
         QCOMPARE(loaded.size(), QSize(160, 120));
+        QVERIFY(saveDlg->isVisible());
+        saveDlg->accept();
     }
 };
 

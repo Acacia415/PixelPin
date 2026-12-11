@@ -12,6 +12,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shobjidl.h>
+#include <shlobj.h>
 #endif
 
 namespace pixelpin::ui {
@@ -36,6 +37,29 @@ struct ReleaseCom {
     template <typename T>
     void operator()(T* object) const { if (object) object->Release(); }
 };
+
+void setInitialFolder(IFileDialog& dialog, const QString& folder) {
+    IShellItem* directory = nullptr;
+    if (SUCCEEDED(SHCreateItemFromParsingName(QDir::toNativeSeparators(folder).toStdWString().c_str(),
+                  nullptr, IID_IShellItem, reinterpret_cast<void**>(&directory))) && directory) {
+        dialog.SetDefaultFolder(directory);
+        dialog.SetFolder(directory);
+        directory->Release();
+    }
+}
+
+QString showAndResolvePath(IFileDialog& dialog, QWidget* owner) {
+    const auto ownerHandle = owner ? reinterpret_cast<HWND>(owner->winId()) : nullptr;
+    if (FAILED(dialog.Show(ownerHandle))) return {};
+    IShellItem* chosen = nullptr;
+    if (FAILED(dialog.GetResult(&chosen)) || !chosen) return {};
+    const std::unique_ptr<IShellItem, ReleaseCom> item(chosen);
+    PWSTR path = nullptr;
+    if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return {};
+    const QString selected = QString::fromWCharArray(path);
+    CoTaskMemFree(path);
+    return selected;
+}
 
 }  // namespace
 #endif
@@ -79,29 +103,57 @@ QString pickNativeSavePath(QWidget* owner, const QString& suggestedPath, const Q
 
     const QFileInfo destination(suggestedPath);
     const QString folder = destination.dir().exists() ? destination.absolutePath() : QDir::tempPath();
-    IShellItem* directory = nullptr;
-    if (SUCCEEDED(SHCreateItemFromParsingName(QDir::toNativeSeparators(folder).toStdWString().c_str(),
-                  nullptr, IID_IShellItem, reinterpret_cast<void**>(&directory))) && directory) {
-        dialog->SetDefaultFolder(directory);
-        dialog->SetFolder(directory);
-        directory->Release();
-    }
+    setInitialFolder(*dialog, folder);
     dialog->SetFileName(destination.fileName().toStdWString().c_str());
-    if (FAILED(dialog->Show(owner ? reinterpret_cast<HWND>(owner->winId()) : nullptr))) return {};
-    IShellItem* chosen = nullptr;
-    if (FAILED(dialog->GetResult(&chosen)) || !chosen) return {};
-    const std::unique_ptr<IShellItem, ReleaseCom> item(chosen);
-    PWSTR path = nullptr;
-    if (FAILED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)) || !path) return {};
-    const QString selected = QString::fromWCharArray(path);
-    CoTaskMemFree(path);
-    return selected;
+    return showAndResolvePath(*dialog, owner);
 #else
     Q_UNUSED(owner);
     Q_UNUSED(suggestedPath);
     Q_UNUSED(formats);
     Q_UNUSED(initialFormat);
     return {};
+#endif
+}
+
+QString pickNativeSaveFolder(QWidget* owner, const QString& directory) {
+#ifdef _WIN32
+    if (!hasNativeSaveDialog()) return {};
+    const ComApartment apartment;
+    if (FAILED(apartment.result) && apartment.result != RPC_E_CHANGED_MODE) return {};
+    IFileOpenDialog* raw = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER, IID_IFileOpenDialog,
+                               reinterpret_cast<void**>(&raw))) || !raw) return {};
+    const std::unique_ptr<IFileOpenDialog, ReleaseCom> dialog(raw);
+    FILEOPENDIALOGOPTIONS options{};
+    dialog->GetOptions(&options);
+    dialog->SetOptions(options | FOS_FORCEFILESYSTEM | FOS_PICKFOLDERS | FOS_PATHMUSTEXIST |
+                       FOS_NOCHANGEDIR | FOS_DONTADDTORECENT | FOS_NOTESTFILECREATE);
+    static constexpr GUID folderState{0xCE43459E, 0x844C, 0x4F40, {0x9A, 0xA6, 0x07, 0x4E, 0x36, 0xB0, 0x21, 0xC5}};
+    dialog->SetClientGuid(folderState);
+    dialog->SetTitle(L"选择保存目录");
+    setInitialFolder(*dialog, directory);
+    return showAndResolvePath(*dialog, owner);
+#else
+    Q_UNUSED(owner);
+    Q_UNUSED(directory);
+    return {};
+#endif
+}
+
+bool revealNativeSavedFile(const QString& path) {
+#ifdef _WIN32
+    if (!QFileInfo(path).isFile()) return false;
+    const ComApartment apartment;
+    if (FAILED(apartment.result) && apartment.result != RPC_E_CHANGED_MODE) return false;
+    PIDLIST_ABSOLUTE item = nullptr;
+    if (FAILED(SHParseDisplayName(QDir::toNativeSeparators(path).toStdWString().c_str(), nullptr, &item, 0, nullptr)) || !item)
+        return false;
+    const bool opened = SUCCEEDED(SHOpenFolderAndSelectItems(item, 0, nullptr, 0));
+    CoTaskMemFree(item);
+    return opened;
+#else
+    Q_UNUSED(path);
+    return false;
 #endif
 }
 

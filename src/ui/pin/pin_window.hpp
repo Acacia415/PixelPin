@@ -23,6 +23,7 @@ class QMimeData;
 namespace pixelpin::ui {
 class PinLiveWindowMirror;
 class PinMultiSelection;
+class OverlaySaveDialog;
 class PinWindow final : public QWidget {
     Q_OBJECT
 public:
@@ -117,6 +118,7 @@ signals:
     void ocrSplitWindowRequested(const contracts::ImageBuffer& image, const contracts::OcrResult& cachedResult);
     void qrReferenceClicked(const QString& payload, bool isQrCode);
     void imageSaved(const QString& filePath);
+    void saveDialogOpened(QWidget* dialog);
     void replacementRequested(const QImage& image);
     void dragShakeRequested();
     void taskbarPreferenceChanged();
@@ -167,6 +169,7 @@ private:
     PinMarkupBridge* markup_ = nullptr;
     PinToastBadge* toast_ = nullptr;
     QPointer<PinPenetrationBar> penetrationBar_;
+    QPointer<OverlaySaveDialog> saveDialog_;
     PinLiveWindowMirror* liveMirror_ = nullptr;
     PinOcrSession ocr_;
     contracts::IPinArchiveStore* archiveStore_ = nullptr;

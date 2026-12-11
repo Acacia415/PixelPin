@@ -2,6 +2,7 @@
 
 #include <QFutureWatcher>
 #include <QImage>
+#include <QPointer>
 #include <QTimer>
 #include <QString>
 
@@ -17,6 +18,7 @@ class QLabel;
 class QFormLayout;
 class QSettings;
 class QSpinBox;
+class QStackedWidget;
 class QLineEdit;
 class QPushButton;
 class QSlider;
@@ -52,7 +54,7 @@ public:
     [[nodiscard]] QPushButton* saveButton() const noexcept { return saveButton_; }
     [[nodiscard]] QLabel* statusLabel() const noexcept { return statusLabel_; }
 
-    void openForSettings();
+    void openForSettings(QWidget* nativeOwner = nullptr);
     bool saveToTargetPath();
     void done(int result) override;
 
@@ -74,6 +76,14 @@ private:
     void previewJobFinished();
     void writeJobFinished();
     void updateSaveActions();
+    [[nodiscard]] QString enteredDirectory() const;
+    [[nodiscard]] bool isSaveDirectory(const QString& directory) const;
+    void refreshPathStatus();
+    void browseSaveDirectory();
+    void showDirectoryTags();
+    [[nodiscard]] bool showSavedPage();
+    void copySavedItem(int actions) const;
+    void rememberSavedExtension();
     void syncPaperControls();
     void useNativeSaveDialog(bool classic);
     bool saveToPath(const QString& outPath, const QString& format, bool overwriteConfirmed);
@@ -98,6 +108,8 @@ private:
     QString writingPath_;
     QString savedPath_;
     QSettings* preferences_ = nullptr;
+    QPointer<QWidget> nativeOwner_;
+    QStackedWidget* views_ = nullptr;
 
     QLineEdit* directoryEdit_ = nullptr;
     QLineEdit* filenameEdit_ = nullptr;
@@ -107,6 +119,7 @@ private:
     SaveImagePreview* preview_ = nullptr;
     QLabel* previewCaption_ = nullptr;
     QLabel* formatNote_ = nullptr;
+    QLabel* pathStatus_ = nullptr;
     QSpinBox* widthInput_ = nullptr;
     QSpinBox* heightInput_ = nullptr;
     QPushButton* resetSize_ = nullptr;

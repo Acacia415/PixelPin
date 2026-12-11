@@ -1,18 +1,31 @@
 #include <atomic>
+#include <thread>
 
+#include <QCheckBox>
+#include <QClipboard>
 #include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
+#include <QMimeData>
 #include <QPushButton>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 #include "pixelpin/fakes/fake_image_codec.hpp"
+#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "ui/foundation/native_save_dialog.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
+#include "ui/pin/pin_window.hpp"
 
 using namespace pixelpin::ui;
 
@@ -44,6 +57,134 @@ class SaveExportTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void nativeClassicSaveCancelLeavesNoOutput() {
+#ifndef _WIN32
+        QSKIP("Windows native dialog required");
+#else
+        if (!hasNativeSaveDialog()) QSKIP("Windows Qt platform required");
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("save-classic-XXXXXX")));
+        QVERIFY(dir.isValid());
+        struct Search {
+            HWND owner = nullptr;
+            std::atomic<bool> found = false;
+            std::atomic<bool> matched = false;
+        };
+        QWidget owner;
+        owner.setWindowTitle(QStringLiteral("PixelPin classic save test owner"));
+        Search search{reinterpret_cast<HWND>(owner.winId())};
+        const auto guiThread = GetCurrentThreadId();
+        const auto dismiss = [&search, guiThread](std::stop_token stop) {
+            while (!stop.stop_requested() && !search.found) {
+                EnumThreadWindows(guiThread, [](HWND window, LPARAM context) -> BOOL {
+                    auto& expected = *reinterpret_cast<Search*>(context);
+                    if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) != expected.owner) return TRUE;
+                    wchar_t name[64]{};
+                    GetClassNameW(window, name, 64);
+                    if (std::wstring_view(name) != L"#32770") return TRUE;
+                    wchar_t title[96]{};
+                    GetWindowTextW(window, title, 96);
+                    expected.matched = std::wstring_view(title) == L"保存图像";
+                    expected.found = PostMessageW(window, WM_CLOSE, 0, 0) != 0;
+                    return !expected.found;
+                }, reinterpret_cast<LPARAM>(&search));
+                QThread::msleep(10);
+            }
+        };
+        std::jthread closer(dismiss);
+        pixelpin::contracts::SettingsData settings;
+        settings.save_dialog_style = 0;
+        pixelpin::contracts::ImageBuffer image(48, 28);
+        image.fillRgba(13, 77, 99, 255);
+        OverlaySaveDialog dialog(image, settings, dir.path());
+        QSignalSpy finished(&dialog, &QDialog::finished);
+        dialog.openForSettings(&owner);
+        QTRY_COMPARE(finished.count(), 1);
+        QVERIFY(search.found && search.matched);
+        QCOMPARE(dialog.result(), static_cast<int>(QDialog::Rejected));
+        QVERIFY(QDir(dir.path()).entryList(QDir::Files).isEmpty());
+#endif
+    }
+
+    void usesEstablishedDirectoryPreferencesAndUpdatesActionsAfterSuccess() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("save-preferences-XXXXXX")));
+        QVERIFY(dir.isValid());
+        QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("tagged")));
+        const QString tagged = QDir::toNativeSeparators(dir.filePath(QStringLiteral("tagged")));
+        const bool hadRoot = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto previousRoot = qgetenv("PIXELPIN_DATA_DIR");
+        const auto reset = qScopeGuard([&]() {
+            if (hadRoot) qputenv("PIXELPIN_DATA_DIR", previousRoot);
+            else qunsetenv("PIXELPIN_DATA_DIR");
+        });
+        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        QSettings preferences(dir.filePath(QStringLiteral("save-dialog.ini")), QSettings::IniFormat);
+        preferences.setValue(QStringLiteral("last_folder"), dir.path());
+        preferences.setValue(QStringLiteral("lock_aspect"), true);
+        preferences.setValue(QStringLiteral("directory_tags"), QVariantMap{{tagged, QStringLiteral("收藏目录")}});
+        preferences.sync();
+        pixelpin::fakes::FakeSettingsStore store;
+        auto cfg = store.current();
+        cfg.save_after_actions = 3;
+        QVERIFY(store.save(cfg).ok);
+        pixelpin::contracts::ImageBuffer image(48, 29);
+        image.fillRgba(42, 51, 89, 255);
+        OverlaySaveDialog dialog(image, cfg, tagged, &store);
+        dialog.openForSettings();
+        QCOMPARE(QDir::fromNativeSeparators(dialog.directoryEdit()->text()), QDir::fromNativeSeparators(dir.path()));
+        auto* lock = dialog.findChild<QCheckBox*>(QStringLiteral("saveLockAspect"));
+        QVERIFY(lock && lock->isChecked());
+        auto* tags = dialog.findChild<QPushButton*>(QStringLiteral("saveDirectoryTags"));
+        QVERIFY(tags);
+        tags->click();
+        auto* menu = dialog.findChild<QMenu*>();
+        QVERIFY(menu);
+        QCOMPARE(menu->actions().first()->text(), QStringLiteral("收藏目录"));
+        menu->actions().first()->trigger();
+        menu->close();
+        QCOMPARE(dialog.directoryEdit()->text(), tagged);
+        dialog.formatCombo()->setCurrentIndex(dialog.formatCombo()->findData(QStringLiteral("bmp")));
+        dialog.filenameEdit()->setText(QStringLiteral("saved"));
+        QTRY_VERIFY(dialog.saveButton()->isEnabled());
+        QVERIFY(dialog.saveToTargetPath());
+        QTRY_VERIFY(!dialog.savedFilePath().isEmpty());
+        QCOMPARE(store.current().save_format, std::string("bmp"));
+        const auto* mime = QApplication::clipboard()->mimeData();
+        QVERIFY(mime && mime->hasUrls() && mime->hasText());
+        QCOMPARE(mime->urls().first().toLocalFile(), dialog.savedFilePath());
+        QCOMPARE(mime->text(), QDir::toNativeSeparators(dialog.savedFilePath()));
+        preferences.sync();
+        QCOMPARE(QDir::fromNativeSeparators(preferences.value(QStringLiteral("last_folder")).toString()),
+                 QDir::fromNativeSeparators(tagged));
+        dialog.accept();
+    }
+
+    void pinIsRestoredAfterCancelAndStaysClosedIfClosedDuringSave() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("pin-save-owner-XXXXXX")));
+        QVERIFY(dir.isValid());
+        pixelpin::contracts::SettingsData settings;
+        settings.capture_directory = dir.path().toStdString();
+        QImage source(72, 45, QImage::Format_RGBA8888);
+        source.fill(Qt::red);
+        PinWindow pin(source, settings);
+        QPointer<OverlaySaveDialog> dialog;
+        connect(&pin, &PinWindow::saveDialogOpened, &pin, [&dialog](QWidget* widget) {
+            dialog = qobject_cast<OverlaySaveDialog*>(widget);
+        });
+        pin.show();
+        QVERIFY(pin.openExportSaveDialog());
+        QVERIFY(dialog && dialog->isVisible());
+        QVERIFY(!pin.isVisible());
+        dialog->reject();
+        QVERIFY(pin.isVisible());
+        QTRY_VERIFY(!dialog);
+        QVERIFY(pin.openExportSaveDialog());
+        QVERIFY(dialog && !pin.isVisible());
+        QVERIFY(pin.close());
+        dialog->reject();
+        QVERIFY(!pin.isVisible());
+        QTRY_VERIFY(!dialog);
+    }
+
     void editedDimensionsReplaceInFlightEncodingAndDoNotRepeatWorkOnSave() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("save-worker-XXXXXX")));
         QVERIFY(dir.isValid());
@@ -64,11 +205,14 @@ private slots:
         QVERIFY(dialog.saveToTargetPath());
         QTRY_VERIFY(!dialog.savedFilePath().isEmpty());
         QCOMPARE(codec->calls.load(), 2);
+        QVERIFY(dialog.findChild<QPushButton*>(QStringLiteral("savedFileDone"))->isVisible());
         QFile file(dialog.savedFilePath());
         QVERIFY(file.open(QIODevice::ReadOnly));
         const auto bytes = file.readAll();
         const auto output = codec->decode({reinterpret_cast<const uint8_t*>(bytes.constData()), static_cast<size_t>(bytes.size())});
         QVERIFY(output);
+        dialog.findChild<QPushButton*>(QStringLiteral("savedFileDone"))->click();
+        QVERIFY(!dialog.isVisible());
         QCOMPARE(output->width(), 63);
         QCOMPARE(output->height(), 35);
     }

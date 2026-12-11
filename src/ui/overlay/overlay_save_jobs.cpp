@@ -96,7 +96,7 @@ void OverlaySaveDialog::previewJobFinished() {
 void OverlaySaveDialog::updateSaveActions() {
     const QString path = targetFilePath();
     const bool enabled = !writing_ && !pickerOpen_ && savedPath_.isEmpty() && !preparedExport_.bytes.isEmpty() &&
-                         !path.isEmpty() && !QFileInfo(path).isDir() &&
+                         !path.isEmpty() && isSaveDirectory(enteredDirectory()) && !QFileInfo(path).isDir() &&
                          (!settingsStore_ || settingsStore_->isStoragePathAllowed(std::filesystem::path(path.toStdU16String()), true));
     saveButton_->setEnabled(enabled);
     if (systemButton_) systemButton_->setEnabled(enabled);
@@ -168,8 +168,10 @@ void OverlaySaveDialog::writeJobFinished() {
     savedPath_ = writingPath_;
     const QString path = savedPath_;
     if (preferences_ && !classicWrite_) preferences_->setValue(QStringLiteral("last_folder"), QFileInfo(path).absolutePath());
+    copySavedItem(settings_.save_after_actions);
+    rememberSavedExtension();
     QPointer<OverlaySaveDialog> lifetime(this);
-    accept();
+    if (!showSavedPage()) accept();
     if (lifetime) emit imageSaved(path);
 }
 

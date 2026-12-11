@@ -16,6 +16,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -27,8 +28,14 @@
 namespace pixelpin::ui {
 
 void OverlaySaveDialog::buildEditor(const QString& directory, const QString& name, const QString& format) {
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(20, 16, 20, 16);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(20, 16, 20, 16);
+    views_ = new QStackedWidget(this);
+    outer->addWidget(views_);
+    auto* editor = new QWidget(views_);
+    views_->addWidget(editor);
+    auto* root = new QVBoxLayout(editor);
+    root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(12);
     auto* title = new QLabel(QStringLiteral("导出图像"), this);
     title->setStyleSheet(QStringLiteral("font-size:21px;font-weight:600;"));
@@ -72,7 +79,22 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     directoryEdit_ = new QLineEdit(directory, formHost);
     directoryEdit_->setCursorPosition(0);
     directoryEdit_->setAccessibleName(QStringLiteral("保存目录"));
-    form->addWidget(directoryEdit_);
+    auto* directoryRow = new QHBoxLayout;
+    directoryRow->addWidget(directoryEdit_, 1);
+    if (hasNativeSaveDialog()) {
+        auto* browse = new QPushButton(QStringLiteral("浏览…"), formHost);
+        browse->setAutoDefault(false);
+        connect(browse, &QPushButton::clicked, this, &OverlaySaveDialog::browseSaveDirectory);
+        directoryRow->addWidget(browse);
+    }
+    if (preferences_) {
+        auto* tags = new QPushButton(QStringLiteral("标签"), formHost);
+        tags->setObjectName(QStringLiteral("saveDirectoryTags"));
+        tags->setAutoDefault(false);
+        connect(tags, &QPushButton::clicked, this, &OverlaySaveDialog::showDirectoryTags);
+        directoryRow->addWidget(tags);
+    }
+    form->addLayout(directoryRow);
 
     form->addWidget(new QLabel(QStringLiteral("文件名和格式"), formHost));
     auto* filenameRow = new QHBoxLayout;
@@ -87,6 +109,10 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     formatCombo_->setCurrentIndex(formatCombo_->findData(format));
     filenameRow->addWidget(formatCombo_);
     form->addLayout(filenameRow);
+    pathStatus_ = new QLabel(formHost);
+    pathStatus_->setObjectName(QStringLiteral("savePathStatus"));
+    pathStatus_->setWordWrap(true);
+    form->addWidget(pathStatus_);
 
     resizeControls_ = new QWidget(formHost);
     auto* sizeForm = new QFormLayout(resizeControls_);
@@ -178,8 +204,9 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     root->addLayout(footer);
 
     connect(saveButton_, &QPushButton::clicked, this, [this]() { saveToTargetPath(); });
-    connect(directoryEdit_, &QLineEdit::textChanged, this, &OverlaySaveDialog::updateSaveActions);
-    connect(filenameEdit_, &QLineEdit::textChanged, this, &OverlaySaveDialog::updateSaveActions);
+    const auto pathChanged = [this]() { refreshPathStatus(); updateSaveActions(); };
+    connect(directoryEdit_, &QLineEdit::textChanged, this, pathChanged);
+    connect(filenameEdit_, &QLineEdit::textChanged, this, pathChanged);
     connect(formatCombo_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::syncFormatControls);
     connect(previewMode_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::refreshPreview);
     connect(paperCombo_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::syncPaperControls);

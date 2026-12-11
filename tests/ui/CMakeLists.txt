@@ -61,7 +61,7 @@ set_tests_properties(UiToolbarAndCanvasM2Suite PROPERTIES
 
 add_executable(test_ui_save_export test_ui_save_export.cpp)
 set_target_properties(test_ui_save_export PROPERTIES AUTOMOC ON)
-target_link_libraries(test_ui_save_export PRIVATE pixelpin_ui_overlay Qt6::Test)
+target_link_libraries(test_ui_save_export PRIVATE pixelpin_ui_overlay pixelpin_ui_pin Qt6::Test)
 add_test(NAME UiSaveExportSuite COMMAND test_ui_save_export)
 set_tests_properties(UiSaveExportSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 

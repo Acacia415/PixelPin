@@ -104,6 +104,7 @@ public:
     SelectionCoordinateDialog* openCoordinateEditor(OverlayScreenWidget* owner = nullptr);
     ToolbarCustomizerDialog* openToolbarCustomizer(OverlayScreenWidget* owner = nullptr, const QString& focusedAction = {});
     OverlaySaveDialog* openSaveDialog(OverlayScreenWidget* owner = nullptr);
+    [[nodiscard]] OverlaySaveDialog* activeSaveDialog() const noexcept { return saveDialog_.data(); }
     [[nodiscard]] MagnifierCoordinateInfo magnifierCoordinates() const noexcept;
     [[nodiscard]] QString magnifierColorText(std::optional<QColor> colorOverride = std::nullopt) const;
     [[nodiscard]] QColor samplePhysicalColor(contracts::PixelPoint point) const;
@@ -113,6 +114,7 @@ public:
     bool handleKeyPress(QKeyEvent* event);
     bool handleKeyRelease(QKeyEvent* event);
 signals:
+    void saveDialogOpened(QWidget* dialog);
     void completed(const contracts::PixelRect& selection, const contracts::ImageBuffer& image, const QString& action);
     void cancelled();
     void failed(const QString& reason);

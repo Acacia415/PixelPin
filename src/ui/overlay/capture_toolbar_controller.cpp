@@ -242,16 +242,16 @@ OverlaySaveDialog* CaptureSession::openSaveDialog(OverlayScreenWidget* owner) {
         settings_,
         QString::fromStdString(settings_.capture_directory),
         settingsStore_,
-        imageCodec_,
-        host);
+        imageCodec_);
     saveDialog_ = dlg;
     refreshAllOverlays(true);
 
     const contracts::PixelRect savedRect = *selection_;
-    connect(dlg, &OverlaySaveDialog::imageSaved, this, [this, savedRect, img](const QString& path) {
+    connect(dlg, &OverlaySaveDialog::imageSaved, this, [this, dlg, savedRect, img](const QString& path) {
         const QString pathCopy = path;
         const contracts::PixelRect rectCopy = savedRect;
         const contracts::ImageBuffer imgCopy = img;
+        if (saveDialog_ == dlg) saveDialog_.clear();
         emit imageSaved(pathCopy);
         if (active_) {
             lastSelection_ = rectCopy;
@@ -264,10 +264,10 @@ OverlaySaveDialog* CaptureSession::openSaveDialog(OverlayScreenWidget* owner) {
             saveDialog_.clear();
             if (active_) refreshAllOverlays(true);
         }
-        dlg->deleteLater();
     });
-
-    dlg->openForSettings();
+    connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
+    emit saveDialogOpened(dlg);
+    dlg->openForSettings(host);
     return dlg;
 }
 

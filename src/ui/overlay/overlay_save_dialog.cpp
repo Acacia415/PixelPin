@@ -83,7 +83,11 @@ OverlaySaveDialog::OverlaySaveDialog(
             preferences_ = new QSettings(QString::fromStdU16String(state.u16string()), QSettings::IniFormat, this);
             preferences_->setFallbacksEnabled(false);
         }
-        if (dirPath.isEmpty()) dirPath = QString::fromStdU16String((root / "captures").u16string());
+        if (dirPath.isEmpty()) {
+            const auto captures = root / "captures";
+            dirPath = QString::fromStdU16String(captures.u16string());
+            if (settingsStore_->isStoragePathAllowed(captures, true)) QDir().mkpath(dirPath);
+        }
     }
     if (dirPath.isEmpty()) dirPath = QDir::tempPath();
     if (preferences_ && settings_.save_dialog_style != 0) {
@@ -98,8 +102,9 @@ OverlaySaveDialog::OverlaySaveDialog(
     if (!contracts::imageFormatForExtension(fmt.toStdString())) fmt = QStringLiteral("png");
     const QString stem = expandSaveFilenameTemplate(QString::fromStdString(settings_.save_manual_template), fmt);
 
-    buildEditor(QDir::cleanPath(dirPath), stem, fmt);
+    buildEditor(QDir::toNativeSeparators(QDir::cleanPath(dirPath)), stem, fmt);
     initializeJobs();
+    refreshPathStatus();
     syncResizeControls();
     syncFormatControls();
 }
@@ -113,7 +118,7 @@ int OverlaySaveDialog::selectedQuality() const {
 }
 
 QString OverlaySaveDialog::targetFilePath() const {
-    const QString dir = directoryEdit_->text().trimmed();
+    const QString dir = enteredDirectory();
     QString base = filenameEdit_->text().trimmed();
     static const QRegularExpression invalidName(
         QStringLiteral(R"pixpin([\\/:*?"<>|\x00-\x1f]|[. ]$|^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$))pixpin"),
@@ -150,10 +155,12 @@ void OverlaySaveDialog::syncFormatControls() {
         notes.append(QStringLiteral("%1 不支持透明背景").arg(fmt.toUpper()));
     formatNote_->setText(notes.join(QStringLiteral("。")));
     formatNote_->setVisible(!notes.isEmpty());
+    refreshPathStatus();
     refreshPreview();
 }
 
-void OverlaySaveDialog::openForSettings() {
+void OverlaySaveDialog::openForSettings(QWidget* nativeOwner) {
+    nativeOwner_ = nativeOwner ? nativeOwner : parentWidget();
     if (settings_.save_dialog_style == 0 && hasNativeSaveDialog()) {
         QTimer::singleShot(0, this, [this]() { useNativeSaveDialog(true); });
     } else {
@@ -181,7 +188,7 @@ void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
     QPointer<OverlaySaveDialog> lifetime(this);
     pickerOpen_ = true;
     updateSaveActions();
-    const QString chosen = pickNativeSavePath(classic ? parentWidget() : this, initialPath, formats, selectedFormat());
+    const QString chosen = pickNativeSavePath(classic ? nativeOwner_.data() : this, initialPath, formats, selectedFormat());
     if (!lifetime) return;
     pickerOpen_ = false;
     updateSaveActions();
