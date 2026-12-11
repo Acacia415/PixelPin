@@ -1,10 +1,14 @@
 #include "ui/overlay/save_export_job.hpp"
 
 #include <QBuffer>
+#include <QClipboard>
 #include <QDir>
 #include <QFileInfo>
+#include <QGuiApplication>
+#include <QMimeData>
 #include <QSaveFile>
 #include <QTemporaryFile>
+#include <QUrl>
 
 namespace pixelpin::ui {
 
@@ -66,6 +70,15 @@ QString writePreparedSaveExport(const QString& path, const QByteArray& bytes, bo
         output.setAutoRemove(false);
     }
     return {};
+}
+
+void copySavedExportToClipboard(const QString& path, int actions) {
+    auto* clipboard = QGuiApplication::clipboard();
+    if (!clipboard || actions == 0 || path.isEmpty()) return;
+    auto* mime = new QMimeData;
+    if (actions & 1) mime->setUrls({QUrl::fromLocalFile(path)});
+    if (actions & 2) mime->setText(QDir::toNativeSeparators(path));
+    clipboard->setMimeData(mime);
 }
 
 }  // namespace pixelpin::ui

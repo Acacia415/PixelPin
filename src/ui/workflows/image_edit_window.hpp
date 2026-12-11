@@ -13,6 +13,7 @@
 #include <QString>
 #include <QWidget>
 
+#include "common/save_filename_template.hpp"
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
@@ -107,6 +108,7 @@ public:
         contracts::ISettingsStore* settingsStore = nullptr,
         QWidget* parent = nullptr, std::shared_ptr<const contracts::IImageCodec> imageCodec = {});
 
+    void setSaveFilenameContext(const SaveFilenameContext& context) { saveFilenameContext_ = context; }
     [[nodiscard]] const QImage& currentImage() const noexcept { return canvas_->image(); }
     [[nodiscard]] contracts::ImageBuffer currentImageBuffer() const;
     [[nodiscard]] StripEditCanvas* canvas() const noexcept { return canvas_; }
@@ -153,6 +155,7 @@ private:
     contracts::SettingsData settings_{};
     contracts::ISettingsStore* settingsStore_ = nullptr;
     std::shared_ptr<const contracts::IImageCodec> imageCodec_;
+    SaveFilenameContext saveFilenameContext_;
     std::vector<QImage> history_;
     std::size_t historyIndex_ = 0;
     QColor padColor_ = Qt::white;

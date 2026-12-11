@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <QWidget>
 
+#include "common/save_filename_template.hpp"
 #include "pixelpin/contracts/geometry.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
@@ -138,6 +139,7 @@ private:
     void openPinOcrConfirmation(ui::PinWindow* pin, int flag, const QString& text);
     void handleDesktopActionKey(const QString& key);
     void handleGlobalMouseGesture(const contracts::MouseGestureEvent& event);
+    void updateCaptureSaveContext();
     void trackManagedWindow(QWidget* window);
     void closeAllManagedWindows();
 
@@ -171,6 +173,7 @@ private:
     QImage lastCaptureImage_;
     QString pendingCaptureAction_;
     QString lastQuickSavedPath_;
+    SaveFilenameContext captureSaveContext_;
     int captureTriggerCount_ = 0;
     int pinTriggerCount_ = 0;
     bool interactiveUi_ = false;

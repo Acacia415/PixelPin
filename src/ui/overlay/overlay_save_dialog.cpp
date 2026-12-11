@@ -6,7 +6,6 @@
 #include <filesystem>
 
 #include <QComboBox>
-#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QLabel>
@@ -14,7 +13,6 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
-#include <QRegularExpression>
 #include <QSettings>
 #include <QSignalBlocker>
 #include <QSlider>
@@ -23,20 +21,7 @@
 namespace pixelpin::ui {
 
 QString expandSaveFilenameTemplate(const QString& rawTemplate, const QString& fallbackExt) {
-    QString tmpl = rawTemplate.trimmed();
-    if (tmpl.isEmpty()) {
-        tmpl = QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$.") + fallbackExt;
-    }
-    const QDateTime now = QDateTime::currentDateTime();
-    int start = tmpl.indexOf(QLatin1Char('$'));
-    while (start >= 0) {
-        const int end = tmpl.indexOf(QLatin1Char('$'), start + 1);
-        if (end < 0) break;
-        const QString pattern = tmpl.mid(start + 1, end - start - 1);
-        tmpl.replace(start, end - start + 1, now.toString(pattern));
-        start = tmpl.indexOf(QLatin1Char('$'), start);
-    }
-    const QFileInfo fi(tmpl);
+    const QFileInfo fi(expandSaveTemplate(rawTemplate, fallbackExt));
     return fi.completeBaseName().isEmpty() ? QStringLiteral("PixelPin_Capture") : fi.completeBaseName();
 }
 
@@ -46,7 +31,7 @@ OverlaySaveDialog::OverlaySaveDialog(
     const QString& initialDirectory,
     contracts::ISettingsStore* settingsStore,
     std::shared_ptr<const contracts::IImageCodec> imageCodec,
-    QWidget* parent)
+    QWidget* parent, const SaveFilenameContext& filenameContext)
     : GlassDialog(parent, QString::fromStdString(settings.glass_effect),
                   QColor(QString::fromStdString(settings.theme_color)), resolveEffectiveDarkMode(settings.theme_mode)),
       imageSize_(QSize(imageBuffer.width(), imageBuffer.height())),
@@ -100,7 +85,22 @@ OverlaySaveDialog::OverlaySaveDialog(
     if (fmt == QStringLiteral("jpeg")) fmt = QStringLiteral("jpg");
     if (fmt == QStringLiteral("tif")) fmt = QStringLiteral("tiff");
     if (!contracts::imageFormatForExtension(fmt.toStdString())) fmt = QStringLiteral("png");
-    const QString stem = expandSaveFilenameTemplate(QString::fromStdString(settings_.save_manual_template), fmt);
+    auto filename = filenameContext;
+    filename.imageSize = previewImage_.size();
+    const QString rendered = expandSaveTemplate(QString::fromStdString(settings_.save_manual_template), fmt, filename);
+    QString stem = QStringLiteral("PixelPin_Capture");
+    if (isValidSaveFilename(rendered)) {
+        const QFileInfo suggestion(rendered);
+        QString extension = suggestion.suffix().toLower();
+        if (extension == QStringLiteral("jpeg")) extension = QStringLiteral("jpg");
+        if (extension == QStringLiteral("tif")) extension = QStringLiteral("tiff");
+        if (contracts::imageFormatForExtension(extension.toStdString())) {
+            fmt = extension;
+            stem = suggestion.completeBaseName();
+        } else {
+            stem = rendered;
+        }
+    }
 
     buildEditor(QDir::toNativeSeparators(QDir::cleanPath(dirPath)), stem, fmt);
     initializeJobs();
@@ -120,10 +120,7 @@ int OverlaySaveDialog::selectedQuality() const {
 QString OverlaySaveDialog::targetFilePath() const {
     const QString dir = enteredDirectory();
     QString base = filenameEdit_->text().trimmed();
-    static const QRegularExpression invalidName(
-        QStringLiteral(R"pixpin([\\/:*?"<>|\x00-\x1f]|[. ]$|^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$))pixpin"),
-        QRegularExpression::CaseInsensitiveOption);
-    if (base.isEmpty() || invalidName.match(base).hasMatch() || !QDir::isAbsolutePath(dir)) return {};
+    if (!isValidSaveFilename(base) || !QDir::isAbsolutePath(dir)) return {};
     const QString ext = selectedFormat();
     if (!base.endsWith(QLatin1Char('.') + ext, Qt::CaseInsensitive)) {
         base += QLatin1Char('.') + ext;

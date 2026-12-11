@@ -242,7 +242,7 @@ OverlaySaveDialog* CaptureSession::openSaveDialog(OverlayScreenWidget* owner) {
         settings_,
         QString::fromStdString(settings_.capture_directory),
         settingsStore_,
-        imageCodec_);
+        imageCodec_, nullptr, saveFilenameContext_);
     saveDialog_ = dlg;
     refreshAllOverlays(true);
 

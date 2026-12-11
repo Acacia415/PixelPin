@@ -319,7 +319,7 @@ bool ImageEditWindow::copyAndClose() {
 void ImageEditWindow::openSaveDialog() {
     auto* dialog = new OverlaySaveDialog(
         currentImageBuffer(), settings_, QString::fromStdString(settings_.capture_directory),
-        settingsStore_, imageCodec_, this);
+        settingsStore_, imageCodec_, this, saveFilenameContext_);
     connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
     dialog->openForSettings();
 }

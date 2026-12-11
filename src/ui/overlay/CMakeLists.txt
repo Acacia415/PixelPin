@@ -50,6 +50,7 @@ target_include_directories(pixelpin_ui_overlay PUBLIC
 )
 
 target_link_libraries(pixelpin_ui_overlay PUBLIC
+    pixelpin_save_templates
     pixelpin_ui_toolbar
     pixelpin_ui_foundation
     pixelpin_contracts

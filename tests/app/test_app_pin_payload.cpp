@@ -148,11 +148,13 @@ private slots:
         pixelpin::contracts::ImageBuffer image(32, 24);
         image.fillRgba(24, 98, 213, 137);
         for (const auto* extension : {"webp", "tiff", "bmp", "avif"}) {
-            cfg.save_format = extension;
+            cfg.save_quick_template = std::string("export_%width%x%height%.") + extension;
             controller.applyUpdatedSettings(cfg);
             const auto path = controller.quickSaveBuffer(image);
-            QCOMPARE(QFileInfo(path).suffix(), QString::fromLatin1(extension));
+            QCOMPARE(QFileInfo(path).fileName(), QStringLiteral("export_32x24.%1").arg(QString::fromLatin1(extension)));
             QVERIFY(QFileInfo(path).size() > 12);
+            const auto duplicate = controller.quickSaveBuffer(image);
+            QCOMPARE(QFileInfo(duplicate).fileName(), QStringLiteral("export_32x24_1.%1").arg(QString::fromLatin1(extension)));
         }
     }
 

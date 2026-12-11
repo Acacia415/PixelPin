@@ -1,17 +1,13 @@
 #include "ui/overlay/overlay_save_dialog.hpp"
 
-#include <QApplication>
 #include <QCheckBox>
-#include <QClipboard>
 #include <QDir>
 #include <QFileInfo>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QMimeData>
 #include <QPushButton>
 #include <QSettings>
 #include <QStackedWidget>
-#include <QUrl>
 #include <QVBoxLayout>
 
 #include "ui/foundation/native_save_dialog.hpp"
@@ -20,12 +16,7 @@
 namespace pixelpin::ui {
 
 void OverlaySaveDialog::copySavedItem(int actions) const {
-    auto* clipboard = QApplication::clipboard();
-    if (!clipboard || actions == 0 || savedPath_.isEmpty()) return;
-    auto* mime = new QMimeData;
-    if (actions & 1) mime->setUrls({QUrl::fromLocalFile(savedPath_)});
-    if (actions & 2) mime->setText(QDir::toNativeSeparators(savedPath_));
-    clipboard->setMimeData(mime);
+    copySavedExportToClipboard(savedPath_, actions);
 }
 
 void OverlaySaveDialog::rememberSavedExtension() {

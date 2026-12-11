@@ -33,5 +33,6 @@ PreparedSaveExport prepareSaveExport(const QImage& source, const SaveExportOptio
                                      const std::shared_ptr<const contracts::IImageCodec>& codec,
                                      bool preparePreview, const std::function<bool()>& cancelled);
 QString writePreparedSaveExport(const QString& path, const QByteArray& bytes, bool replaceExisting);
+void copySavedExportToClipboard(const QString& path, int actions);
 
 }  // namespace pixelpin::ui

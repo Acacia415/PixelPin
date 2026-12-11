@@ -104,6 +104,7 @@ public:
     SelectionCoordinateDialog* openCoordinateEditor(OverlayScreenWidget* owner = nullptr);
     ToolbarCustomizerDialog* openToolbarCustomizer(OverlayScreenWidget* owner = nullptr, const QString& focusedAction = {});
     OverlaySaveDialog* openSaveDialog(OverlayScreenWidget* owner = nullptr);
+    void setSaveFilenameContext(const SaveFilenameContext& context) { saveFilenameContext_ = context; }
     [[nodiscard]] OverlaySaveDialog* activeSaveDialog() const noexcept { return saveDialog_.data(); }
     [[nodiscard]] MagnifierCoordinateInfo magnifierCoordinates() const noexcept;
     [[nodiscard]] QString magnifierColorText(std::optional<QColor> colorOverride = std::nullopt) const;
@@ -160,6 +161,7 @@ private:
     QPointer<SelectionCoordinateDialog> coordinateEditor_;
     QPointer<ToolbarCustomizerDialog> customizerDialog_;
     QPointer<OverlaySaveDialog> saveDialog_;
+    SaveFilenameContext saveFilenameContext_;
     OverlayScreenWidget* manualToolbarOwner_ = nullptr;
     std::optional<QPoint> manualToolbarPos_;
     contracts::PixelPoint cursor_{0, 0}, dragStart_{0, 0}, lastDragPoint_{0, 0};

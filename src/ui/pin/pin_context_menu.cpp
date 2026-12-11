@@ -73,7 +73,7 @@ bool PinWindow::openExportSaveDialog() {
     if (buf.empty()) return false;
     auto* dlg = new OverlaySaveDialog(
         buf, settings_, QString::fromStdString(settings_.capture_directory),
-        settingsStore_, imageCodec_);
+        settingsStore_, imageCodec_, nullptr, saveFilenameContext_);
     saveDialog_ = dlg;
     const bool restoreVisibility = isVisible();
     if (restoreVisibility) hide();

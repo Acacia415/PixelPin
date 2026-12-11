@@ -57,6 +57,28 @@ class SaveExportTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void savedFilenameUsesTheSharedLegacySyntaxAndSourceContext() {
+        const QDateTime timestamp(QDate(2026, 12, 11), QTime(20, 30, 40), Qt::UTC);
+        const pixelpin::SaveFilenameContext variables{QStringLiteral("A/B? C"), QStringLiteral("paint.exe"), QSize(84, 63)};
+        QCOMPARE(pixelpin::expandSaveTemplate(QStringLiteral("%process!%_%title#3%_%width%x%height%_$HH-mm$"),
+                                             QStringLiteral("png"), variables, timestamp),
+                 QStringLiteral("paint_A-B_84x63_20-30.png"));
+        QCOMPARE(pixelpin::expandSaveTemplate(QStringLiteral("$$-%%-%timestampS%"), QStringLiteral("webp"), variables, timestamp),
+                 QStringLiteral("$-%-%1.webp").arg(timestamp.toSecsSinceEpoch()));
+        QVERIFY(pixelpin::expandSaveTemplate(QStringLiteral("%API_KEY%"), QStringLiteral("png"), variables).isEmpty());
+        QVERIFY(!pixelpin::isValidSaveFilename(QStringLiteral("CON.png")));
+
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("save-template-XXXXXX")));
+        QVERIFY(dir.isValid());
+        pixelpin::contracts::SettingsData cfg;
+        cfg.save_manual_template = "%process!%_%width%x%height%.bmp";
+        pixelpin::contracts::ImageBuffer image(84, 63);
+        image.fillRgba(1, 2, 3, 255);
+        OverlaySaveDialog dialog(image, cfg, dir.path(), nullptr, {}, nullptr, variables);
+        QCOMPARE(dialog.selectedFormat(), QStringLiteral("bmp"));
+        QCOMPARE(QFileInfo(dialog.targetFilePath()).fileName(), QStringLiteral("paint_84x63.bmp"));
+    }
+
     void nativeClassicSaveCancelLeavesNoOutput() {
 #ifndef _WIN32
         QSKIP("Windows native dialog required");

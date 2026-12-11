@@ -6,6 +6,7 @@
 #include <QRect>
 #include <QTimer>
 #include <QWidget>
+#include "common/save_filename_template.hpp"
 #include "pixelpin/contracts/geometry.hpp"
 #include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
 #include "pixelpin/contracts/i_annotation_engine.hpp"
@@ -105,6 +106,7 @@ public:
     [[nodiscard]] contracts::ImageBuffer exportImageBuffer(bool forceOriginal = false) const;
     bool copyImageToClipboard();
     bool openExportSaveDialog();
+    void setSaveFilenameContext(const SaveFilenameContext& context) { saveFilenameContext_ = context; }
     [[nodiscard]] contracts::PinArchiveItem toArchiveItem() const;
     bool playAttentionShake();
     [[nodiscard]] QMenu* buildContextMenu(QWidget* parent = nullptr, std::optional<QPoint> global = std::nullopt);
@@ -170,6 +172,7 @@ private:
     PinToastBadge* toast_ = nullptr;
     QPointer<PinPenetrationBar> penetrationBar_;
     QPointer<OverlaySaveDialog> saveDialog_;
+    SaveFilenameContext saveFilenameContext_;
     PinLiveWindowMirror* liveMirror_ = nullptr;
     PinOcrSession ocr_;
     contracts::IPinArchiveStore* archiveStore_ = nullptr;

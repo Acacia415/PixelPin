@@ -71,6 +71,8 @@ macro(add_optional_module dir_path)
     endif()
 endmacro()
 
+add_subdirectory("src/common")
+
 if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/core/CMakeLists.txt")
     add_subdirectory("src/core")
 else()

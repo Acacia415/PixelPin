@@ -6,6 +6,7 @@
 #include <QTimer>
 #include <QString>
 
+#include "common/save_filename_template.hpp"
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
@@ -39,7 +40,7 @@ public:
         const QString& initialDirectory = {},
         contracts::ISettingsStore* settingsStore = nullptr,
         std::shared_ptr<const contracts::IImageCodec> imageCodec = {},
-        QWidget* parent = nullptr);
+        QWidget* parent = nullptr, const SaveFilenameContext& filenameContext = {});
 
     [[nodiscard]] QString targetFilePath() const;
     [[nodiscard]] const QString& savedFilePath() const noexcept { return savedPath_; }

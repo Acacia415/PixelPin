@@ -7,4 +7,4 @@ add_library(pixelpin_core_config STATIC
     settings_json_io.cpp
     pixconf_transfer.cpp
 )
-target_link_libraries(pixelpin_core_config PUBLIC pixelpin_contracts PRIVATE Qt6::Gui)
+target_link_libraries(pixelpin_core_config PUBLIC pixelpin_contracts PRIVATE Qt6::Gui pixelpin_save_templates)

@@ -1,0 +1,19 @@
+#pragma once
+
+#include <QDateTime>
+#include <QSize>
+#include <QString>
+
+namespace pixelpin {
+
+struct SaveFilenameContext {
+    QString title;
+    QString process;
+    QSize imageSize;
+};
+
+QString expandSaveTemplate(const QString& text, const QString& extension, const SaveFilenameContext& context = {},
+                           const QDateTime& now = QDateTime::currentDateTime());
+[[nodiscard]] bool isValidSaveFilename(const QString& name);
+
+}  // namespace pixelpin

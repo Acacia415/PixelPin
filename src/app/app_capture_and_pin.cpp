@@ -44,6 +44,7 @@ ui::CaptureSession* AppController::triggerCapture(const QString& presetAction, b
 ui::CaptureSession* AppController::startCaptureSession(const QString& presetAction, bool showOverlays, bool polygon) {
     if (!services_.capture || (activeCapture_ && activeCapture_->isActive())) return nullptr;
     activeCapture_.reset();
+    updateCaptureSaveContext();
     pendingCaptureAction_ = presetAction;
     const auto cfg = currentSettings();
     activeCapture_ = std::make_unique<ui::CaptureSession>(
@@ -51,6 +52,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
     activeCapture_->bindServices(services_.annotations.get(), services_.settings.get(),
                                  services_.imageCodec, services_.translator.get(), services_.ocr.get());
     activeCapture_->bindArchiveStore(services_.pinArchive.get());
+    activeCapture_->setSaveFilenameContext(captureSaveContext_);
     connect(activeCapture_.get(), &ui::CaptureSession::saveDialogOpened, this, &AppController::trackManagedWindow);
 
     if (desktopEntry_ && cfg.desktop_hide_screenshot) {
@@ -214,40 +216,9 @@ ui::PinWindow* AppController::spawnPinFromFile(const QString& filePath) {
     return pinResolvedPayload(ui::resolvePinMime(&mime, mask));
 }
 
-QString AppController::quickSaveBuffer(const contracts::ImageBuffer& image) {
-    if (image.empty() || !services_.imageCodec) return {};
-    const auto cfg = currentSettings();
-    QString targetDir = QString::fromStdString(cfg.capture_directory).trimmed();
-    if (targetDir.isEmpty() && services_.settings) {
-        const auto fallbackDir = services_.settings->storagePolicy().dataDirectory / "captures";
-        targetDir = QString::fromStdWString(fallbackDir.wstring());
-    }
-    if (targetDir.isEmpty()) targetDir = QDir::tempPath();
-
-    QString ext = QString::fromStdString(cfg.save_format).trimmed().toLower();
-    if (ext == QStringLiteral("jpeg")) ext = QStringLiteral("jpg");
-    if (ext == QStringLiteral("tif")) ext = QStringLiteral("tiff");
-    const auto configuredFormat = contracts::imageFormatForExtension(ext.toStdString());
-    if (!configuredFormat) ext = QStringLiteral("png");
-    const auto fmt = configuredFormat.value_or(contracts::EncodedImageFormat::Png);
-    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyy-MM-dd_HH-mm-ss_zzz"));
-    const QString outPath = QDir(targetDir).filePath(QStringLiteral("PixelPin_%1.%2").arg(stamp, ext));
-    const std::filesystem::path fsOut(outPath.toStdWString());
-    if (services_.settings && !services_.settings->isStoragePathAllowed(fsOut, true)) return {};
-    QDir().mkpath(QFileInfo(outPath).absolutePath());
-    const auto encoded = services_.imageCodec->encode(image, fmt, cfg.save_quality, cfg.save_write_exif);
-    if (encoded.empty()) return {};
-    QFile f(outPath);
-    if (!f.open(QIODevice::WriteOnly)) return {};
-    if (f.write(reinterpret_cast<const char*>(encoded.data()), static_cast<qint64>(encoded.size())) <= 0) return {};
-    f.close();
-    lastQuickSavedPath_ = outPath;
-    emit quickSaveCompleted(outPath);
-    return outPath;
-}
-
 void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
     pin->setAttribute(Qt::WA_DeleteOnClose, true);
+    pin->setSaveFilenameContext(captureSaveContext_);
     auto document = services_.annotations ? services_.annotations->createEmptyDocument() : nullptr;
     pin->bindServices(services_.ocr.get(), nullptr, services_.pinArchive.get(), services_.settings.get(), runInitialOcr,
                       std::move(document), ocrWorker_.get(), services_.imageCodec);
