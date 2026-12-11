@@ -9,6 +9,7 @@ add_library(pixelpin_ui_pin STATIC
     pin_markup_bridge.cpp
     pin_live_window_mirror.hpp
     pin_live_window_mirror.cpp
+    pin_native_window_source.cpp
     pin_window.hpp
     pin_window.cpp
     pin_context_menu.cpp
@@ -30,6 +31,10 @@ set_target_properties(pixelpin_ui_pin PROPERTIES
     AUTORCC ON
     AUTOUIC ON
 )
+
+if(WIN32)
+    target_link_libraries(pixelpin_ui_pin PRIVATE dwmapi user32 gdi32)
+endif()
 
 target_include_directories(pixelpin_ui_pin PUBLIC
     "${CMAKE_SOURCE_DIR}/src"

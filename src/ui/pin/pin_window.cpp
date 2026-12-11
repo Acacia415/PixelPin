@@ -230,6 +230,7 @@ void PinWindow::setTextSelectable(bool selectable) {
 
 void PinWindow::attachLiveMirror(PinLiveWindowMirror* mirror) {
     liveMirror_ = mirror;
+    if (mirror && mirror->hasNativeSource()) textSelectable_ = false;
     update();
     emit stateChanged();
 }
@@ -237,6 +238,7 @@ void PinWindow::attachLiveMirror(PinLiveWindowMirror* mirror) {
 void PinWindow::detachLiveMirror(PinLiveWindowMirror* mirror) {
     if (liveMirror_ == mirror) {
         liveMirror_ = nullptr;
+        if (mirror->hasNativeSource()) textSelectable_ = settings_.pin_default_text_selectable;
         if (ocrEngine_ && textSelectable_) runSilentOcr();
         update();
         emit stateChanged();
@@ -260,6 +262,14 @@ void PinWindow::setPinTitle(const QString& title) {
 }
 
 QImage PinWindow::exportImage(bool forceOriginal) const {
+    if (liveMirror_) {
+        const QImage frame = liveMirror_->captureSource();
+        if (!frame.isNull()) {
+            if (forceOriginal || settings_.pin_export_original) return frame;
+            return markup_->composeAnnotatedImage(applyViewportImageTransform(frame, viewport_.rotationDeg,
+                viewport_.flipHorizontal, viewport_.flipVertical));
+        }
+    }
     if (forceOriginal || settings_.pin_export_original) return baseImage_;
     return markup_->composeAnnotatedImage(transformedImage_);
 }
@@ -346,7 +356,10 @@ void PinWindow::moveEvent(QMoveEvent* event) {
 }
 
 void PinWindow::closeEvent(QCloseEvent* event) {
-    if (liveMirror_) liveMirror_->stop();
+    if (liveMirror_) {
+        liveMirror_->stop();
+        recordHistoryOnClose_ = false;
+    }
     if (!penetrationBar_.isNull()) penetrationBar_->hide();
     markup_->setToolbarVisible(false);
     if (!closed_) {

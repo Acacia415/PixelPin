@@ -173,17 +173,27 @@ ui::PinWindow* AppController::spawnPinFromImage(
     const auto cfg = currentSettings();
     const auto displays = originRect && cfg.pin_position == 0 && services_.capture
         ? services_.capture->enumerateDisplays() : std::vector<contracts::DisplayGeometry>{};
-    auto* pin = new ui::PinWindow(image, cfg, originRect, nullptr, displays);
+    std::unique_ptr<ui::PinWindow> provisional;
+    if (liveWindowMirror && originRect && interactiveUi_) {
+        if (auto source = ui::PinNativeWindowSource::detect(*originRect)) {
+            const auto roi = source->screenSelection();
+            const QImage fallback = image.copy(roi.x - originRect->x, roi.y - originRect->y, roi.width, roi.height);
+            provisional = std::make_unique<ui::PinWindow>(fallback, cfg, roi, nullptr, displays);
+            auto* mirror = new ui::PinLiveWindowMirror(provisional.get(), std::move(source), provisional.get());
+            if (!mirror->start()) provisional.reset();
+        }
+        if (!provisional && trayIcon_ && trayIcon_->isVisible()) {
+            trayIcon_->showMessage(QStringLiteral("PixelPin"),
+                QStringLiteral("未能映射源窗口，已创建静态图片贴图。"), QSystemTrayIcon::Information, 3500);
+        }
+    }
+    auto* pin = provisional ? provisional.release() : new ui::PinWindow(image, cfg, originRect, nullptr, displays);
     if (services_.pinArchive) {
         std::string activeGroup = "default";
         for (const auto& g : services_.pinArchive->listGroups()) {
             if (g.active) { activeGroup = g.id; break; }
         }
         pin->setGroupId(QString::fromStdString(activeGroup));
-    }
-    if (liveWindowMirror && originRect.has_value() && services_.capture) {
-        auto* mirror = new ui::PinLiveWindowMirror(pin, services_.capture.get(), *originRect, pin);
-        if (interactiveUi_) mirror->start(15);
     }
     if (!cfg.pin_keep_hidden_on_new) setPinsUserHidden(false);
     registerPin(pin, true);

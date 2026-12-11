@@ -14,8 +14,13 @@
 #include "pixelpin/fakes/fake_ocr_engine.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
 #include "ui/pin/pin_image_identity.hpp"
+#include "ui/pin/pin_live_window_mirror.hpp"
 #include "ui/pin/pin_multi_selection.hpp"
 #include "ui/pin/pin_window.hpp"
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 using pixelpin::contracts::SettingsData;
 using pixelpin::ui::PinWindow;
@@ -49,6 +54,135 @@ class PinMouseTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void windowsRoiMirrorsAnOccludedWindowAndTracksSourceState() {
+#ifndef _WIN32
+        QSKIP("Requires Win32 window composition");
+#else
+        if (QApplication::platformName() != QStringLiteral("windows")) QSKIP("Requires the Windows Qt platform plugin");
+        const QRect available = QApplication::primaryScreen()->availableGeometry();
+        auto source = std::make_unique<QWidget>(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+        source->setWindowTitle(QStringLiteral("PixelPin ROI fixture"));
+        source->setGeometry(available.x() + 160, available.y() + 100, 240, 180);
+        source->setAutoFillBackground(true);
+        const QColor green(42, 165, 79);
+        QPalette palette = source->palette();
+        palette.setColor(QPalette::Window, green);
+        source->setPalette(palette);
+        source->show();
+        source->raise();
+        QVERIFY(QTest::qWaitForWindowExposed(source.get()));
+
+        const HWND sourceHandle = reinterpret_cast<HWND>(source->winId());
+        POINT physical{35, 42};
+        QVERIFY(ClientToScreen(sourceHandle, &physical));
+        const pixelpin::contracts::PixelRect selection{physical.x, physical.y, 112, 82};
+        auto target = pixelpin::ui::PinNativeWindowSource::detect(selection);
+        QVERIFY(target);
+        QCOMPARE(target->screenSelection(), selection);
+
+        QImage fallback(112, 82, QImage::Format_RGB32);
+        fallback.fill(Qt::red);
+        PinWindow pin(fallback);
+        pin.move(source->pos() + QPoint(260, 20));
+        pixelpin::ui::PinLiveWindowMirror mirror(&pin, std::move(target));
+        QVERIFY(mirror.start());
+        pin.show();
+        pin.raise();
+        QVERIFY(QTest::qWaitForWindowExposed(&pin));
+        QVERIFY(mirror.usesNativeCompositor());
+        QWidget cover(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+        cover.setGeometry(source->geometry());
+        cover.setAutoFillBackground(true);
+        QPalette coverPalette = cover.palette();
+        coverPalette.setColor(QPalette::Window, Qt::black);
+        cover.setPalette(coverPalette);
+        cover.show();
+        cover.raise();
+        QVERIFY(QTest::qWaitForWindowExposed(&cover));
+        const auto pinCenter = [&]() {
+            const QPoint logical = pin.contentRect().center();
+            POINT p{qRound(logical.x() * pin.devicePixelRatioF()), qRound(logical.y() * pin.devicePixelRatioF())};
+            ClientToScreen(reinterpret_cast<HWND>(pin.winId()), &p);
+            const auto dc = GetDC(nullptr);
+            const auto rgb = GetPixel(dc, p.x, p.y);
+            ReleaseDC(nullptr, dc);
+            return QColor(GetRValue(rgb), GetGValue(rgb), GetBValue(rgb));
+        };
+        const auto nearly = [](const QColor& a, const QColor& b) {
+            return qAbs(a.red() - b.red()) < 30 && qAbs(a.green() - b.green()) < 30 &&
+                   qAbs(a.blue() - b.blue()) < 30;
+        };
+        QTRY_VERIFY2_WITH_TIMEOUT(nearly(pinCenter(), green), qPrintable(pinCenter().name()), 2000);
+        const QColor purple(131, 52, 194);
+        palette.setColor(QPalette::Window, purple);
+        source->setPalette(palette);
+        source->update();
+        QTRY_VERIFY2_WITH_TIMEOUT(nearly(pinCenter(), purple), qPrintable(pinCenter().name()), 2000);
+
+        source->showMinimized();
+        QTRY_COMPARE_WITH_TIMEOUT(mirror.sourceState(), pixelpin::ui::PinSourceState::Minimized, 2000);
+        source->showNormal();
+        QTRY_COMPARE_WITH_TIMEOUT(mirror.sourceState(), pixelpin::ui::PinSourceState::Active, 2000);
+        source.reset();
+        QTRY_COMPARE_WITH_TIMEOUT(mirror.sourceState(), pixelpin::ui::PinSourceState::Closed, 2000);
+        QVERIFY(!mirror.usesNativeCompositor());
+        pin.close();
+#endif
+    }
+
+    void windowsRoiRestoresTheSourceWindowAndFreezesTheCurrentImage() {
+#ifndef _WIN32
+        QSKIP("Requires Win32 window composition");
+#else
+        if (QApplication::platformName() != QStringLiteral("windows")) QSKIP("Requires the Windows Qt platform plugin");
+        const QRect available = QApplication::primaryScreen()->availableGeometry();
+        QWidget source(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+        source.setWindowTitle(QStringLiteral("PixelPin hidden-source fixture"));
+        source.setGeometry(available.x() + 200, available.y() + 110, 190, 130);
+        source.setAutoFillBackground(true);
+        QPalette palette = source.palette();
+        const QColor blue(29, 118, 211);
+        palette.setColor(QPalette::Window, blue);
+        source.setPalette(palette);
+        source.show();
+        source.raise();
+        QVERIFY(QTest::qWaitForWindowExposed(&source));
+        const HWND handle = reinterpret_cast<HWND>(source.winId());
+        RECT original{};
+        QVERIFY(GetWindowRect(handle, &original));
+        const auto originalStyle = GetWindowLongPtrW(handle, GWL_EXSTYLE);
+        const pixelpin::contracts::PixelRect selection{original.left + 16, original.top + 18, 108, 81};
+        auto target = pixelpin::ui::PinNativeWindowSource::detect(selection);
+        QVERIFY(target);
+
+        QImage fallback(108, 81, QImage::Format_RGB32);
+        fallback.fill(Qt::red);
+        SettingsData settings;
+        settings.pin_hide_original_window = true;
+        PinWindow pin(fallback, settings);
+        pixelpin::ui::PinLiveWindowMirror mirror(&pin, std::move(target));
+        QVERIFY(mirror.start());
+        RECT beforeFreeze{};
+        QVERIFY(GetWindowRect(handle, &beforeFreeze));
+        QVERIFY(beforeFreeze.left != original.left || beforeFreeze.top != original.top);
+        QVERIFY(GetWindowLongPtrW(handle, GWL_EXSTYLE) & WS_EX_TOOLWINDOW);
+        pin.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&pin));
+
+        // Export and freeze read the source window rather than the initial capture.
+        const QImage snapshot = pin.exportImage();
+        QCOMPARE(snapshot.size(), QSize(108, 81));
+        QCOMPARE(snapshot.pixelColor(52, 45), blue);
+        QVERIFY(mirror.freezeToStaticImage());
+        QVERIFY(!pin.isLiveWindowPin());
+        QCOMPARE(pin.exportImage().pixelColor(52, 45), blue);
+        RECT restored{};
+        QVERIFY(GetWindowRect(handle, &restored));
+        QVERIFY(EqualRect(&original, &restored));
+        QCOMPARE(GetWindowLongPtrW(handle, GWL_EXSTYLE), originalStyle);
+#endif
+    }
+
     void placementUsesTheCaptureMonitorMappingAndCanRestoreVisibility() {
         const auto* screen = QApplication::primaryScreen();
         const QRect logical = screen->geometry();
