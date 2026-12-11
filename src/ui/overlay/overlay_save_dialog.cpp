@@ -1,5 +1,6 @@
 #include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/foundation/native_save_dialog.hpp"
+#include "ui/foundation/theme_manager.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -7,56 +8,19 @@
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
-#include <QFile>
 #include <QFileInfo>
-#include <QFormLayout>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QPainter>
 #include <QPointer>
 #include <QPushButton>
 #include <QSaveFile>
-#include <QShortcut>
-#include <QTimer>
+#include <QRegularExpression>
+#include <QSettings>
 #include <QSlider>
-#include <QVBoxLayout>
+#include <QTimer>
 
 namespace pixelpin::ui {
-
-namespace {
-
-class SaveImagePreviewCard final : public QWidget {
-public:
-    explicit SaveImagePreviewCard(const QImage& image, QWidget* parent)
-        : QWidget(parent), image_(image) {
-        setMinimumSize(180, 150);
-    }
-
-protected:
-    void paintEvent(QPaintEvent* /*event*/) override {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing, true);
-        p.setPen(Qt::NoPen);
-        p.setBrush(QColor(QStringLiteral("#e7eef8")));
-        p.drawRoundedRect(QRectF(rect()), 10.0, 10.0);
-        if (!image_.isNull()) {
-            const QRect area = rect().adjusted(12, 12, -12, -12);
-            const QSize scaled = image_.size().scaled(area.size(), Qt::KeepAspectRatio);
-            const QRectF dst(area.center().x() - scaled.width() * 0.5, area.center().y() - scaled.height() * 0.5,
-                             scaled.width(), scaled.height());
-            p.fillRect(dst, Qt::white);
-            p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-            p.drawImage(dst, image_, QRectF(image_.rect()));
-        }
-    }
-
-private:
-    QImage image_;
-};
-
-}  // namespace
 
 QString expandSaveFilenameTemplate(const QString& rawTemplate, const QString& fallbackExt) {
     QString tmpl = rawTemplate.trimmed();
@@ -83,24 +47,51 @@ OverlaySaveDialog::OverlaySaveDialog(
     contracts::ISettingsStore* settingsStore,
     contracts::IImageCodec* imageCodec,
     QWidget* parent)
-    : GlassDialog(parent, QString::fromStdString(settings.glass_effect)),
+    : GlassDialog(parent, QString::fromStdString(settings.glass_effect),
+                  QColor(QString::fromStdString(settings.theme_color)), resolveEffectiveDarkMode(settings.theme_mode)),
       rawBuffer_(imageBuffer),
+      imageSize_(QSize(imageBuffer.width(), imageBuffer.height())),
       settings_(settings),
       settingsStore_(settingsStore),
       imageCodec_(imageCodec) {
     setObjectName(QStringLiteral("overlaySaveDialog"));
     setWindowTitle(QStringLiteral("导出图像"));
+    setThemedCaption(true);
+    setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     setWindowFlag(Qt::WindowStaysOnTopHint, true);
-    resize(520, 340);
+    setMinimumHeight(330);
+    resize(1200, 800);
 
     if (!rawBuffer_.empty()) {
         const QImage view(rawBuffer_.data(), rawBuffer_.width(), rawBuffer_.height(), rawBuffer_.stride(), QImage::Format_RGBA8888);
         previewImage_ = view.copy();
+        for (int y = 0; y < rawBuffer_.height() && !hasTransparency_; ++y) {
+            const auto* pixels = rawBuffer_.rowPtr(y);
+            for (int x = 0; x < rawBuffer_.width(); ++x) {
+                if (pixels[4 * x + 3] == 255) continue;
+                hasTransparency_ = true;
+                break;
+            }
+        }
     }
 
     QString dirPath = initialDirectory.trimmed();
     if (dirPath.isEmpty()) dirPath = QString::fromStdString(settings_.capture_directory).trimmed();
+    if (settingsStore_) {
+        const auto root = settingsStore_->storagePolicy().dataDirectory;
+        const auto state = root / "save-dialog.ini";
+        if (settingsStore_->isStoragePathAllowed(state, true)) {
+            preferences_ = new QSettings(QString::fromStdU16String(state.u16string()), QSettings::IniFormat, this);
+            preferences_->setFallbacksEnabled(false);
+        }
+        if (dirPath.isEmpty()) dirPath = QString::fromStdU16String((root / "captures").u16string());
+    }
     if (dirPath.isEmpty()) dirPath = QDir::tempPath();
+    if (preferences_ && settings_.save_dialog_style != 0) {
+        const QString savedDir = preferences_->value(QStringLiteral("last_folder")).toString();
+        if (QFileInfo(savedDir).isDir() && settingsStore_->isStoragePathAllowed(std::filesystem::path(savedDir.toStdU16String()), true))
+            dirPath = savedDir;
+    }
 
     QString fmt = QString::fromStdString(settings_.save_format).trimmed().toLower();
     if (fmt == QStringLiteral("jpeg")) fmt = QStringLiteral("jpg");
@@ -108,72 +99,8 @@ OverlaySaveDialog::OverlaySaveDialog(
     if (!contracts::imageFormatForExtension(fmt.toStdString())) fmt = QStringLiteral("png");
     const QString stem = expandSaveFilenameTemplate(QString::fromStdString(settings_.save_manual_template), fmt);
 
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(16, 14, 16, 14);
-    root->setSpacing(12);
-
-    auto* body = new QHBoxLayout();
-    body->setSpacing(14);
-    body->addWidget(new SaveImagePreviewCard(previewImage_, this), 1);
-
-    auto* formHost = new QWidget(this);
-    auto* form = new QFormLayout(formHost);
-    form->setContentsMargins(0, 0, 0, 0);
-    form->setSpacing(8);
-
-    directoryEdit_ = new QLineEdit(QDir::cleanPath(dirPath), formHost);
-    filenameEdit_ = new QLineEdit(stem, formHost);
-    formatCombo_ = new QComboBox(formHost);
-    for (const QString& f : {QStringLiteral("webp"), QStringLiteral("png"), QStringLiteral("tiff"),
-                             QStringLiteral("jpg"), QStringLiteral("bmp"), QStringLiteral("avif")}) {
-        formatCombo_->addItem(f.toUpper(), f);
-    }
-    const int fIdx = formatCombo_->findData(fmt);
-    if (fIdx >= 0) formatCombo_->setCurrentIndex(fIdx);
-
-    auto* qRow = new QHBoxLayout();
-    qualitySlider_ = new QSlider(Qt::Horizontal, formHost);
-    qualitySlider_->setRange(0, 100);
-    qualitySlider_->setValue(std::clamp(settings_.save_quality, 0, 100));
-    qualityValueLabel_ = new QLabel(QStringLiteral("%1%").arg(qualitySlider_->value()), formHost);
-    qRow->addWidget(qualitySlider_, 1);
-    qRow->addWidget(qualityValueLabel_);
-
-    form->addRow(QStringLiteral("保存目录"), directoryEdit_);
-    form->addRow(QStringLiteral("文件名"), filenameEdit_);
-    form->addRow(QStringLiteral("图像格式"), formatCombo_);
-    form->addRow(QStringLiteral("图像质量"), qRow);
-    body->addWidget(formHost, 1);
-    root->addLayout(body, 1);
-
-    statusLabel_ = new QLabel(this);
-    statusLabel_->setStyleSheet(QStringLiteral("color: #dc2626; font-size: 12px;"));
-    statusLabel_->hide();
-    root->addWidget(statusLabel_);
-
-    auto* footer = new QHBoxLayout();
-    if (hasNativeSaveDialog()) {
-        auto* useSystem = new QPushButton(QStringLiteral("使用系统保存对话框"), this);
-        connect(useSystem, &QPushButton::clicked, this, [this]() { useNativeSaveDialog(false); });
-        auto* shortcut = new QShortcut(QKeySequence(Qt::Key_F6), this);
-        connect(shortcut, &QShortcut::activated, this, [this]() { useNativeSaveDialog(false); });
-        footer->addWidget(useSystem);
-    }
-    footer->addStretch(1);
-    cancelButton_ = new QPushButton(QStringLiteral("取消"), this);
-    saveButton_ = new QPushButton(QStringLiteral("保存"), this);
-    saveButton_->setObjectName(QStringLiteral("primary"));
-    saveButton_->setDefault(true);
-    footer->addWidget(cancelButton_);
-    footer->addWidget(saveButton_);
-    root->addLayout(footer);
-
-    connect(cancelButton_, &QPushButton::clicked, this, &QDialog::reject);
-    connect(saveButton_, &QPushButton::clicked, this, &OverlaySaveDialog::saveToTargetPath);
-    connect(formatCombo_, &QComboBox::currentIndexChanged, this, [this](int) { syncFormatControls(); });
-    connect(qualitySlider_, &QSlider::valueChanged, this, [this](int v) {
-        qualityValueLabel_->setText(QStringLiteral("%1%").arg(v));
-    });
+    buildEditor(QDir::cleanPath(dirPath), stem, fmt);
+    syncResizeControls();
     syncFormatControls();
 }
 
@@ -188,7 +115,10 @@ int OverlaySaveDialog::selectedQuality() const {
 QString OverlaySaveDialog::targetFilePath() const {
     const QString dir = directoryEdit_->text().trimmed();
     QString base = filenameEdit_->text().trimmed();
-    if (base.isEmpty()) base = QStringLiteral("PixelPin_Capture");
+    static const QRegularExpression invalidName(
+        QStringLiteral(R"pixpin([\\/:*?"<>|\x00-\x1f]|[. ]$|^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$))pixpin"),
+        QRegularExpression::CaseInsensitiveOption);
+    if (base.isEmpty() || invalidName.match(base).hasMatch() || !QDir::isAbsolutePath(dir)) return {};
     const QString ext = selectedFormat();
     if (!base.endsWith(QLatin1Char('.') + ext, Qt::CaseInsensitive)) {
         base += QLatin1Char('.') + ext;
@@ -200,22 +130,40 @@ void OverlaySaveDialog::syncFormatControls() {
     const QString fmt = selectedFormat();
     const bool lossy = (fmt == QStringLiteral("jpg") || fmt == QStringLiteral("webp") || fmt == QStringLiteral("avif"));
     qualitySlider_->setEnabled(lossy);
-    qualityValueLabel_->setEnabled(lossy);
+    qualityValueLabel_->setText(lossy ? QString::number(selectedQuality()) : QStringLiteral("—"));
+    QStringList notes;
+    if (!lossy) notes.append(QStringLiteral("%1 不支持质量调整").arg(fmt.toUpper()));
+    if (fmt == QStringLiteral("tiff")) notes.append(QStringLiteral("分辨率 300 DPI"));
+    if (hasTransparency_ && (fmt == QStringLiteral("jpg") || fmt == QStringLiteral("bmp")))
+        notes.append(QStringLiteral("%1 不支持透明背景").arg(fmt.toUpper()));
+    formatNote_->setText(notes.join(QStringLiteral("。")));
+    formatNote_->setVisible(!notes.isEmpty());
+    refreshPreview();
 }
 
 void OverlaySaveDialog::openForSettings() {
     if (settings_.save_dialog_style == 0 && hasNativeSaveDialog()) {
         QTimer::singleShot(0, this, [this]() { useNativeSaveDialog(true); });
     } else {
-        open();
+        showModernDialog();
     }
 }
 
 void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
-    QStringList formats;
-    for (int index = 0; index < formatCombo_->count(); ++index) formats.append(formatCombo_->itemData(index).toString());
+    const QString initialPath = targetFilePath();
+    if (initialPath.isEmpty() || !validExportSize()) {
+        statusLabel_->setText(QStringLiteral("请选择有效的保存位置及图像尺寸"));
+        if (classic) showModernDialog();
+        return;
+    }
+    QStringList formats{selectedFormat()};
+    if (classic) {
+        formats.clear();
+        for (int index = 0; index < formatCombo_->count(); ++index)
+            formats.append(formatCombo_->itemData(index).toString());
+    }
     QPointer<OverlaySaveDialog> lifetime(this);
-    const QString chosen = pickNativeSavePath(classic ? parentWidget() : this, targetFilePath(), formats, selectedFormat());
+    const QString chosen = pickNativeSavePath(classic ? parentWidget() : this, initialPath, formats, selectedFormat());
     if (!lifetime) return;
     if (chosen.isEmpty()) {
         if (classic) reject();
@@ -224,7 +172,12 @@ void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
     QString format = QFileInfo(chosen).suffix().toLower();
     if (format == QStringLiteral("jpeg")) format = QStringLiteral("jpg");
     if (format == QStringLiteral("tif")) format = QStringLiteral("tiff");
-    if (!saveToPath(chosen, formats.contains(format) ? format : selectedFormat(), true) && classic && lifetime) open();
+    if (!formats.contains(format)) {
+        statusLabel_->setText(QStringLiteral("图像保存格式无效"));
+        if (classic) showModernDialog();
+        return;
+    }
+    if (!saveToPath(chosen, format, true) && classic && lifetime) showModernDialog();
 }
 
 bool OverlaySaveDialog::saveToTargetPath() { return saveToPath(targetFilePath(), selectedFormat(), false); }
@@ -232,6 +185,11 @@ bool OverlaySaveDialog::saveToTargetPath() { return saveToPath(targetFilePath(),
 bool OverlaySaveDialog::saveToPath(const QString& outPath, const QString& format, bool overwriteConfirmed) {
     if (previewImage_.isNull() || rawBuffer_.empty()) {
         statusLabel_->setText(QStringLiteral("当前没有可导出的图像数据"));
+        statusLabel_->show();
+        return false;
+    }
+    if (outPath.isEmpty() || !validExportSize()) {
+        statusLabel_->setText(QStringLiteral("请选择有效的保存位置及图像尺寸"));
         statusLabel_->show();
         return false;
     }
@@ -257,13 +215,21 @@ bool OverlaySaveDialog::saveToPath(const QString& outPath, const QString& format
         return false;
     }
 
+    const QSize outputSize = exportSize();
+    const bool resized = outputSize != previewImage_.size();
+    const QImage exportImage = resized ? previewImage_.scaled(outputSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
+                                      : previewImage_;
     bool ok = false;
-    if (imageCodec_) {
+    if (imageCodec_ && !exportImage.isNull()) {
         const auto selected = contracts::imageFormatForExtension(format.toStdString());
-        const auto encoded = selected ? imageCodec_->encode(rawBuffer_, *selected, selectedQuality()) : std::vector<uint8_t>{};
+        const auto resizedBuffer = resized
+            ? contracts::ImageBuffer::fromRaw(exportImage.constBits(), exportImage.width(), exportImage.height(), exportImage.bytesPerLine())
+            : contracts::ImageBuffer{};
+        const auto encoded = selected ? imageCodec_->encode(resized ? resizedBuffer : rawBuffer_, *selected, selectedQuality())
+                                      : std::vector<uint8_t>{};
         ok = !encoded.empty() && file.write(reinterpret_cast<const char*>(encoded.data()), static_cast<qint64>(encoded.size())) == static_cast<qint64>(encoded.size());
     } else {
-        ok = previewImage_.save(&file, format.toLatin1().constData(), selectedQuality());
+        ok = exportImage.save(&file, format.toLatin1().constData(), selectedQuality());
     }
     if (!ok || !file.commit()) {
         statusLabel_->setText(QStringLiteral("写入图像文件失败"));
@@ -273,7 +239,9 @@ bool OverlaySaveDialog::saveToPath(const QString& outPath, const QString& format
 
     const QString emittedPath = QFileInfo(outPath).absoluteFilePath();
     savedPath_ = emittedPath;
-    statusLabel_->hide();
+    if (preferences_ && settings_.save_dialog_style != 0)
+        preferences_->setValue(QStringLiteral("last_folder"), QFileInfo(emittedPath).absolutePath());
+    statusLabel_->clear();
     QPointer<OverlaySaveDialog> lifetime(this);
     accept();
     if (lifetime) emit imageSaved(emittedPath);

@@ -267,11 +267,6 @@ OverlaySaveDialog* CaptureSession::openSaveDialog(OverlayScreenWidget* owner) {
         dlg->deleteLater();
     });
 
-    dlg->adjustSize();
-    if (host) {
-        const QPoint c = host->geometry().center();
-        dlg->move(c.x() - dlg->width() / 2, c.y() - dlg->height() / 2);
-    }
     dlg->openForSettings();
     return dlg;
 }

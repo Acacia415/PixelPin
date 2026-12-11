@@ -6,6 +6,7 @@
 #include <QApplication>
 #include <QCheckBox>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDir>
 #include <QDropEvent>
 #include <QDragEnterEvent>
@@ -19,6 +20,7 @@
 #include <QPlainTextEdit>
 #include <QPointer>
 #include <QScopeGuard>
+#include <QSpinBox>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QtTest>
@@ -109,9 +111,21 @@ private slots:
         capture->setSelection(pixelpin::contracts::PixelRect{15, 20, 78, 62});
         auto* save = capture->openSaveDialog();
         QVERIFY(save);
+        auto* width = save->findChild<QSpinBox*>(QStringLiteral("saveWidth"));
+        auto* height = save->findChild<QSpinBox*>(QStringLiteral("saveHeight"));
+        auto* lock = save->findChild<QCheckBox*>(QStringLiteral("saveLockAspect"));
+        auto* units = save->findChild<QComboBox*>(QStringLiteral("saveSizeUnit"));
+        QVERIFY(width && height && lock && units);
+        lock->setChecked(true);
+        width->setValue(39);
+        QCOMPARE(height->value(), 31);
+        units->setCurrentIndex(1);
+        QCOMPARE(width->value(), 50);
+        QCOMPARE(height->value(), 50);
+        QCOMPARE(save->exportSize(), QSize(39, 31));
         save->filenameEdit()->setText(QStringLiteral("chosen"));
         QVERIFY(save->saveToTargetPath());
-        QVERIFY(QFileInfo::exists(dir.filePath(QStringLiteral("chosen.png"))));
+        QCOMPARE(QImage(dir.filePath(QStringLiteral("chosen.png"))).size(), QSize(39, 31));
         QVERIFY(controller.lastQuickSavedPath().isEmpty());
         QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("*.png")}, QDir::Files), QStringList{QStringLiteral("chosen.png")});
     }
