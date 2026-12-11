@@ -16,5 +16,6 @@ QJsonObject writePinMetadata(const PinArchiveItem& item, QJsonObject metadata);
 bool readPinMetadata(const QJsonObject& metadata, PinArchiveItem& item);
 void recordArea(const StoragePolicyInfo& policy, const PixelRect& area, int maxHistory);
 std::vector<PixelRect> readAreas(const StoragePolicyInfo& policy);
+void trimAreas(const StoragePolicyInfo& policy, int limit);
 
 }  // namespace pixelpin::core::archive

@@ -69,14 +69,17 @@ void HistoryCenterDialog::populateScreenshots(const QString& query) {
     }
 }
 
-void HistoryCenterDialog::pruneInvalidScreenshots() {
-    if (pinMode() || !confirmRemoval(QStringLiteral("清理无法读取的历史截图？"))) return;
+void HistoryCenterDialog::pruneInvalidEntries() {
+    const bool pins = pinMode();
+    if (!confirmRemoval(pins ? QStringLiteral("清理无法读取的已关闭贴图？") : QStringLiteral("清理无法读取的历史截图？"))) return;
     int removed = 0;
-    for (const auto& entry : store_->listScreenshots()) {
+    if (pins) removed = store_->pruneInvalidClosedPins();
+    else for (const auto& entry : store_->listScreenshots()) {
         if (historySelectionImage(*store_, entry).empty() && store_->removeScreenshot(entry.key)) ++removed;
     }
     populateGrid();
     statusLabel_->setText(QStringLiteral("已清理 %1 项").arg(removed));
+    if (removed > 0) emit archiveChanged();
 }
 
 }  // namespace pixelpin::ui

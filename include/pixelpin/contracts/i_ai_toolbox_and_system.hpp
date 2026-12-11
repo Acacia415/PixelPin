@@ -57,16 +57,22 @@ public:
     [[nodiscard]] virtual std::vector<PinGroup> listGroups() const = 0;
     virtual bool upsertGroup(const PinGroup& group) = 0;
     virtual bool deleteGroup(const std::string& groupId) = 0;
-    virtual std::string savePin(const PinArchiveItem& item) = 0;
+    virtual std::string savePin(const PinArchiveItem& item, int32_t maxClosedHistory = 99999) = 0;
     [[nodiscard]] virtual std::vector<PinArchiveItem> loadGroupPins(const std::string& groupId, bool includeClosed = true) const = 0;
     virtual bool removePin(const std::string& pinId) = 0;
+    virtual bool discardClosedPin(const std::string& pinId, int64_t closedAtEpochNs) = 0;
+    virtual int32_t pruneInvalidClosedPins() = 0;
+    virtual void trimClosedPins(int32_t limit) = 0;
+    [[nodiscard]] virtual bool hasClosedPins() const = 0;
     virtual void recordCaptureArea(const PixelRect& area, int32_t maxHistory = 100) = 0;
     [[nodiscard]] virtual std::vector<PixelRect> recentCaptureAreas() const = 0;
+    virtual void trimCaptureAreas(int32_t limit) = 0;
     virtual bool recordScreenshot(const ImageBuffer& frame, PixelRect frameBounds, PixelRect selection,
                                   PixelPoint desktopOrigin, int32_t maxHistory) = 0;
     [[nodiscard]] virtual std::vector<ScreenshotHistoryEntry> listScreenshots(int32_t limit = 99999) const = 0;
     [[nodiscard]] virtual ImageBuffer readScreenshotFrame(const ScreenshotHistoryEntry& entry) const = 0;
     virtual bool removeScreenshot(const std::string& key) = 0;
+    virtual void trimScreenshots(int32_t limit) = 0;
 };
 
 class ISystemIntegration {

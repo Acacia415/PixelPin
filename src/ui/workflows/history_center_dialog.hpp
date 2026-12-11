@@ -62,6 +62,7 @@ signals:
     void pinRestoreRequested(const contracts::PinArchiveItem& item);
     void screenshotPinRequested(const contracts::ImageBuffer& image);
     void activeGroupChanged(const QString& groupId);
+    void archiveChanged();
 
 protected:
     void showEvent(QShowEvent* event) override;
@@ -74,7 +75,7 @@ private:
     [[nodiscard]] bool pinMode() const;
     void updatePagination(int count);
     [[nodiscard]] bool confirmRemoval(const QString& text);
-    void pruneInvalidScreenshots();
+    void pruneInvalidEntries();
 
     std::unique_ptr<fakes::FakePinArchiveStore> fallbackStore_;
     contracts::IPinArchiveStore* store_ = nullptr;

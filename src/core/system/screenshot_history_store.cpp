@@ -119,6 +119,19 @@ bool recordScreenshot(const StoragePolicyInfo& policy, const ImageBuffer& frame,
     return false;
 }
 
+void trimScreenshots(const StoragePolicyInfo& policy, int limit) {
+    limit = std::clamp(limit, 0, maxHistoryCount);
+    const auto folder = historyDirectory(policy);
+    const auto lockPath = childPath(policy, folder, QStringLiteral("index.json.lock"));
+    if (lockPath.empty() || !QFileInfo(config::fileName(folder)).isDir()) return;
+    QLockFile lock(config::fileName(lockPath));
+    if (!lock.tryLock(2000)) return;
+    std::vector<ScreenshotHistoryEntry> entries;
+    if (!readIndex(policy, folder, entries) || entries.size() <= std::size_t(limit)) return;
+    const auto items = std::span(entries);
+    commitIndex(policy, folder, items.last(limit), items.first(items.size() - limit));
+}
+
 std::vector<ScreenshotHistoryEntry> listScreenshots(const StoragePolicyInfo& policy, int limit) {
     if (limit <= 0) return {};
     std::vector<ScreenshotHistoryEntry> entries;

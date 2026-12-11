@@ -123,7 +123,7 @@ HistoryCenterDialog::HistoryCenterDialog(
     connect(grid_, &QListWidget::itemActivated, this, [this](QListWidgetItem*) { restoreSelectedItem(); });
     connect(restoreButton_, &QPushButton::clicked, this, &HistoryCenterDialog::restoreSelectedItem);
     connect(removeButton_, &QPushButton::clicked, this, &HistoryCenterDialog::deleteSelectedItem);
-    connect(pruneButton_, &QPushButton::clicked, this, &HistoryCenterDialog::pruneInvalidScreenshots);
+    connect(pruneButton_, &QPushButton::clicked, this, &HistoryCenterDialog::pruneInvalidEntries);
     connect(prevButton_, &QPushButton::clicked, this, [this]() { stepPage(-1); });
     connect(nextButton_, &QPushButton::clicked, this, [this]() { stepPage(1); });
     connect(groupMenu_, &QMenu::aboutToShow, this, &HistoryCenterDialog::rebuildGroupMenu);
@@ -269,7 +269,6 @@ void HistoryCenterDialog::updatePagination(int count) {
 
 void HistoryCenterDialog::populateGrid() {
     groupCombo_->setEnabled(pinMode());
-    pruneButton_->setEnabled(!pinMode());
     ++gridRevision_;
     thumbnailPool_.clear();
     grid_->clear();
@@ -350,9 +349,16 @@ bool HistoryCenterDialog::deleteSelectedItem() {
     if (!item || !item->isSelected()) return false;
     const bool removePin = pinMode();
     const auto id = item->data(Qt::UserRole).toString().toStdString();
+    std::optional<int64_t> closed;
+    if (removePin) {
+        const auto entry = pagePins_.find(id);
+        if (entry == pagePins_.end() || !entry->second.closedAtEpochNs) return false;
+        closed = entry->second.closedAtEpochNs;
+    }
     if (!confirmRemoval(QStringLiteral("删除选中的历史记录？"))) return false;
-    if (!(removePin ? store_->removePin(id) : store_->removeScreenshot(id))) return false;
+    if (!(closed ? store_->discardClosedPin(id, *closed) : store_->removeScreenshot(id))) return false;
     populateGrid();
+    emit archiveChanged();
     return true;
 }
 

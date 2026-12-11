@@ -9,5 +9,6 @@ bool recordScreenshot(const StoragePolicyInfo& policy, const ImageBuffer& frame,
 std::vector<ScreenshotHistoryEntry> listScreenshots(const StoragePolicyInfo& policy, int limit);
 ImageBuffer readScreenshotFrame(const StoragePolicyInfo& policy, const ScreenshotHistoryEntry& entry);
 bool removeScreenshot(const StoragePolicyInfo& policy, const std::string& key);
+void trimScreenshots(const StoragePolicyInfo& policy, int limit);
 
 }  // namespace pixelpin::core::archive

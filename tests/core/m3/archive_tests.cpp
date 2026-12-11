@@ -207,6 +207,10 @@ TEST_F(ArchiveTest, CaptureAreasDeduplicateAndKeepMostRecentOnRestart) {
     const auto reader = createPinArchiveStore();
     ASSERT_EQ(reader->recentCaptureAreas(), (std::vector<PixelRect>{{-450, 42, 64, 60}, {70, -600, 12, 8}}));
     EXPECT_TRUE(QFile::exists(temp_.filePath("history_areas.json")));
+    reader->trimCaptureAreas(1);
+    EXPECT_EQ(reader->recentCaptureAreas(), (std::vector<PixelRect>{{70, -600, 12, 8}}));
+    reader->trimCaptureAreas(0);
+    EXPECT_TRUE(createPinArchiveStore()->recentCaptureAreas().empty());
 }
 
 TEST_F(ArchiveTest, RestoresPythonScreenshotHistoryAndPersistsBoundedNativeEntries) {
@@ -249,6 +253,11 @@ TEST_F(ArchiveTest, RestoresPythonScreenshotHistoryAndPersistsBoundedNativeEntri
     ASSERT_FALSE(reopened->readScreenshotFrame(recent.front()).empty());
     EXPECT_TRUE(reopened->removeScreenshot(recent.front().key));
     EXPECT_TRUE(reopened->listScreenshots().empty());
+    ASSERT_TRUE(reopened->recordScreenshot(image, {-100, 5, 40, 28}, {-90, 10, 10, 10}, {-120, 0}, 2));
+    ASSERT_FALSE(directory.entryList({"*.png"}, QDir::Files).empty());
+    reopened->trimScreenshots(0);
+    EXPECT_TRUE(reopened->listScreenshots().empty());
+    EXPECT_TRUE(directory.entryList({"*.png"}, QDir::Files).empty());
 
     ASSERT_TRUE(index.open(QIODevice::WriteOnly | QIODevice::Truncate));
     ASSERT_GT(index.write("damaged legacy archive"), 0);
@@ -257,6 +266,49 @@ TEST_F(ArchiveTest, RestoresPythonScreenshotHistoryAndPersistsBoundedNativeEntri
     ASSERT_TRUE(index.open(QIODevice::ReadOnly));
     EXPECT_EQ(index.readAll(), "damaged legacy archive");
     EXPECT_TRUE(directory.entryList({"*.png"}, QDir::Files).empty());
+}
+
+TEST_F(ArchiveTest, LimitsClosedPinsAndKeepsReopenedAndActiveItems) {
+    const auto store = createPinArchiveStore();
+    auto pin = samplePin();
+    pin.id = "active";
+    ASSERT_EQ(store->savePin(pin), pin.id);
+    for (int step = 0; step != 3; ++step) {
+        pin.id = "closed-" + std::to_string(step);
+        pin.closedAtEpochNs = 1796850000000000000ll + step;
+        ASSERT_EQ(store->savePin(pin, 2), pin.id);
+    }
+    EXPECT_TRUE(store->hasClosedPins());
+    const auto recent = store->loadGroupPins("default");
+    ASSERT_EQ(recent.size(), 3u);
+    EXPECT_EQ(recent[1].id, "closed-1");
+    EXPECT_EQ(recent[2].id, "closed-2");
+
+    pin.closedAtEpochNs.reset();
+    ASSERT_EQ(store->savePin(pin, 2), pin.id);
+    EXPECT_FALSE(store->discardClosedPin(pin.id, 1796850000000000002ll));
+    store->trimClosedPins(0);
+    EXPECT_FALSE(store->hasClosedPins());
+    EXPECT_EQ(store->loadGroupPins("default", false).size(), 2u);
+
+    pin.id = "corrupt-closed";
+    pin.closedAtEpochNs = 1796850001000000000ll;
+    ASSERT_EQ(store->savePin(pin), pin.id);
+    const auto connection = QStringLiteral("pin-history-corruption");
+    {
+        auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+        db.setDatabaseName(temp_.filePath("pin-history.sqlite3"));
+        ASSERT_TRUE(db.open());
+        QSqlQuery query(db);
+        ASSERT_TRUE(query.exec("UPDATE pins SET image=x'00' WHERE key IN ('active','corrupt-closed')"));
+    }
+    QSqlDatabase::removeDatabase(connection);
+    EXPECT_EQ(store->pruneInvalidClosedPins(), 1);
+    EXPECT_FALSE(store->hasClosedPins());
+    EXPECT_TRUE(store->savePin(pin).empty());
+    pin.id = "active";
+    pin.closedAtEpochNs.reset();
+    EXPECT_EQ(store->savePin(pin), "active");
 }
 
 }  // namespace

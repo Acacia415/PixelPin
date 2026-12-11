@@ -95,7 +95,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
                 activeCapture_->recordCaptureHistory(sel);
                 if (desktopEntry_) {
                     desktopEntry_->setCaptureActive(false);
-                    desktopEntry_->setHistoryEntryEnabled(true);
+                    refreshHistoryEntry();
                 }
                 dispatchSelectionAction(sel, img, act);
             });
@@ -248,9 +248,7 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
             [this](const contracts::ImageBuffer& buf, const contracts::OcrResult& cached) {
                 openOcrWindow(buf, cached);
             });
-    connect(pin, &ui::PinWindow::closedToArchive, this, [this](const contracts::PinArchiveItem&) {
-        if (desktopEntry_) desktopEntry_->setHistoryEntryEnabled(true);
-    });
+    connect(pin, &ui::PinWindow::closedToArchive, this, &AppController::refreshHistoryEntry);
     std::erase_if(openPins_, [](const auto& existing) { return existing.isNull(); });
     openPins_.emplace_back(pin);
     trackManagedWindow(pin);

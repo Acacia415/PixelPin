@@ -124,6 +124,8 @@ private:
     void restoreLastClosedPin();
     void togglePinsVisibility();
     void setupDesktopEntry();
+    void refreshHistoryEntry();
+    void applyHistoryLimits(const contracts::SettingsData& settings);
     void restoreStartupPinsIfConfigured();
     void registerPin(ui::PinWindow* pin, bool runInitialOcr);
     void restorePinFromHistory(const contracts::PinArchiveItem& item);
@@ -155,6 +157,8 @@ private:
     QPointer<ui::RecorderHudWindow> activeRecorder_;
     QPointer<ui::ImageEditWindow> lastImageEditor_;
 
+    struct HistoryLimits { int areas, screenshots, pins; };
+    std::optional<HistoryLimits> historyLimits_;
     std::optional<contracts::PixelRect> lastSelection_;
     QString pendingCaptureAction_;
     QString lastQuickSavedPath_;

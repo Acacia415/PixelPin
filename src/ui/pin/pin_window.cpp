@@ -209,7 +209,6 @@ void PinWindow::setOcrResult(const contracts::OcrResult& result) {
     ocrCompleted_ = result.ok;
     update();
 }
-
 void PinWindow::setTextSelectable(bool selectable) {
     if (textSelectable_ == selectable) return;
     textSelectable_ = selectable;
@@ -329,11 +328,12 @@ void PinWindow::closeEvent(QCloseEvent* event) {
     markup_->setToolbarVisible(false);
     if (!closed_) {
         closed_ = true;
-        if (recordHistoryOnClose_ && settings_.pin_history_limit > 0) {
+        const int historyLimit = settingsStore_ ? settingsStore_->current().pin_history_limit : settings_.pin_history_limit;
+        if (recordHistoryOnClose_ && historyLimit > 0) {
             auto item = toArchiveItem();
             item.hidden = false;
             item.closedAtEpochNs = QDateTime::currentMSecsSinceEpoch() * 1'000'000;
-            if (archiveStore_) item.id = archiveStore_->savePin(item);
+            if (archiveStore_) item.id = archiveStore_->savePin(item, historyLimit);
             emit closedToArchive(item);
         } else if (archiveStore_ && !archiveId_.isEmpty()) {
             archiveStore_->removePin(archiveId_.toStdString());

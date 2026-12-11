@@ -44,6 +44,7 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     }
     refreshAppearanceAndIcons();
     setupDesktopEntry();
+    applyHistoryLimits(currentSettings());
     bindConfiguredHotkeys();
     delayedCaptureTimer_.setSingleShot(true);
     connect(&delayedCaptureTimer_, &QTimer::timeout, this, [this]() { triggerCapture(); });
@@ -166,11 +167,7 @@ void AppController::dispatchTrayAction(int action) {
 void AppController::setupDesktopEntry() {
     desktopEntry_ = std::make_unique<ui::DesktopEntryController>(currentSettings());
     desktopEntry_->setHiddenReason(QStringLiteral("headless"), !interactiveUi_);
-    if (services_.pinArchive) {
-        const bool hasHistory = !services_.pinArchive->loadGroupPins("default").empty() ||
-                                !services_.pinArchive->listScreenshots(1).empty();
-        desktopEntry_->setHistoryEntryEnabled(hasHistory);
-    }
+    refreshHistoryEntry();
 
     connect(desktopEntry_.get(), &ui::DesktopEntryController::actionRequested,
             this, &AppController::handleDesktopActionKey);
@@ -228,6 +225,7 @@ void AppController::applyUpdatedSettings(const contracts::SettingsData& updated,
     }
     refreshAppearanceAndIcons();
     bindConfiguredHotkeys();
+    applyHistoryLimits(services_.settings ? currentSettings() : updated);
     if (desktopEntry_) {
         desktopEntry_->applySettings(updated);
     }

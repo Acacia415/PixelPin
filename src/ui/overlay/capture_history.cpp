@@ -68,14 +68,15 @@ void CaptureSession::loadCaptureHistory() {
 void CaptureSession::recordCaptureHistory(contracts::PixelRect selection) const {
     if (!history_ || snapshot_.frames.empty()) return;
     const auto& state = *history_;
-    state.store->recordCaptureArea(selection, settings_.capture_history_areas_limit);
-    if (settings_.capture_history_screenshots_limit <= 0) return;
+    const auto settings = settingsStore_ ? settingsStore_->current() : settings_;
+    state.store->recordCaptureArea(selection, settings.capture_history_areas_limit);
+    if (settings.capture_history_screenshots_limit <= 0) return;
     const auto screen = bestScreen(snapshot_.frames, selection);
     const auto& frame = snapshot_.frames[screen];
     const auto& live = state.replacedScreen == screen ? state.liveImage : frame.image;
     const auto desktop = snapshot_.virtualBounds;
     state.store->recordScreenshot(live, frame.display.physical, selection, {desktop.x, desktop.y},
-                                  settings_.capture_history_screenshots_limit);
+                                  settings.capture_history_screenshots_limit);
 }
 
 void CaptureSession::applyHistorySelection(const contracts::PixelRect& target) {

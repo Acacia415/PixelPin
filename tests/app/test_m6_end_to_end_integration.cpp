@@ -345,6 +345,14 @@ private slots:
         history->gridWidget()->setCurrentRow(0);
         QVERIFY(history->restoreSelectedItem());
         QCOMPARE(controller.openPinCount(), std::size_t(2));
+        auto historySettings = controller.currentSettings();
+        historySettings.capture_history_areas_limit = 0;
+        historySettings.capture_history_screenshots_limit = 0;
+        controller.applyUpdatedSettings(historySettings);
+        QVERIFY(controller.services().pinArchive->listScreenshots().empty());
+        QVERIFY(controller.services().pinArchive->recentCaptureAreas().empty());
+        QCOMPARE(controller.openPinCount(), std::size_t(2));
+        QCOMPARE(history->gridWidget()->count(), 0);
 
         // 2. Quick-save workflow through real ImageCodec
         const QString englishFixture = QDir(sourceRoot).filePath(

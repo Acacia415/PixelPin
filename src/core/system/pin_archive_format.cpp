@@ -119,27 +119,40 @@ bool readPinMetadata(const QJsonObject& metadata, PinArchiveItem& item) {
                     item.screenBounds);
 }
 
-void recordArea(const StoragePolicyInfo& policy, const PixelRect& area, int maxHistory) {
-    maxHistory = std::clamp(maxHistory, 0, maxHistoryCount);
-    if (maxHistory == 0 || !validRect(area)) return;
-    const auto origin = virtualOrigin();
-    const auto relative = translate(area, -int64_t(origin.x), -int64_t(origin.y));
-    if (!relative) return;
+namespace {
+
+void updateAreas(const StoragePolicyInfo& policy, int limit, std::optional<PixelRect> newArea) {
+    limit = std::clamp(limit, 0, maxHistoryCount);
     const auto path = config::permittedPath(policy, policy.dataDirectory / "history_areas.json");
     const auto lockPath = config::permittedPath(policy, policy.dataDirectory / "history_areas.json.lock");
-    if (path.empty() || lockPath.empty() || !QDir().mkpath(config::fileName(path.parent_path()))) return;
+    if (path.empty() || lockPath.empty()) return;
+    if (newArea) {
+        if (!QDir().mkpath(config::fileName(path.parent_path()))) return;
+    } else if (!QFile::exists(config::fileName(path))) return;
     QLockFile lock(config::fileName(lockPath));
     if (!lock.tryLock(2000)) return;
     std::vector<PixelRect> entries;
     if (!loadRelativeAreas(path, entries)) return;
-    if (entries.empty() || entries.back() != *relative) entries.push_back(*relative);
-    if (entries.size() > static_cast<std::size_t>(maxHistory))
-        entries.erase(entries.begin(), entries.end() - maxHistory);
+    const bool appended = newArea && (entries.empty() || entries.back() != *newArea);
+    if (appended) entries.push_back(*newArea);
+    if (!appended && entries.size() <= std::size_t(limit)) return;
+    if (entries.size() > std::size_t(limit)) entries.erase(entries.begin(), entries.end() - limit);
     QJsonArray areas;
     for (const auto& rect : entries)
         areas.append(QJsonObject{{"dx", rect.x}, {"dy", rect.y}, {"width", rect.width}, {"height", rect.height}});
     config::writeObject(path, {{"version", 1}, {"areas", areas}}, maxAreaBytes);
 }
+
+}  // namespace
+
+void recordArea(const StoragePolicyInfo& policy, const PixelRect& area, int maxHistory) {
+    if (maxHistory <= 0 || !validRect(area)) return;
+    const auto origin = virtualOrigin();
+    if (const auto relative = translate(area, -int64_t(origin.x), -int64_t(origin.y)))
+        updateAreas(policy, maxHistory, relative);
+}
+
+void trimAreas(const StoragePolicyInfo& policy, int limit) { updateAreas(policy, limit, std::nullopt); }
 
 std::vector<PixelRect> readAreas(const StoragePolicyInfo& policy) {
     const auto path = config::permittedPath(policy, policy.dataDirectory / "history_areas.json");

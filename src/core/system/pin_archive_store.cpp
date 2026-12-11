@@ -97,6 +97,23 @@ private:
     const QString name_;
 };
 
+bool trimClosedRecords(QSqlQuery& query, int limit) {
+    const QString oldest = QStringLiteral("SELECT key FROM pins WHERE closed IS NOT NULL ORDER BY closed DESC, key DESC LIMIT -1 OFFSET ?");
+    const int keep = std::clamp(limit, 0, maxHistoryCount);
+    return exec(query, QStringLiteral("DELETE FROM pin_group_members WHERE pin_key IN (") + oldest + u')', {keep}) &&
+           exec(query, QStringLiteral("DELETE FROM pins WHERE key IN (") + oldest + u')', {keep});
+}
+
+bool discardRecord(QSqlQuery& query, const QString& id, std::optional<int64_t> expectedClosed) {
+    const auto closed = expectedClosed ? QVariant(qint64(*expectedClosed)) : QVariant();
+    if (!query.exec("BEGIN IMMEDIATE")) return false;
+    if (exec(query, "DELETE FROM pins WHERE key=? AND (? IS NULL OR closed=?)", {id, closed, closed}) &&
+        query.numRowsAffected() == 1 && exec(query, "DELETE FROM pin_group_members WHERE pin_key=?", {id}) &&
+        exec(query, "INSERT OR IGNORE INTO discarded_pin_keys VALUES (?)", {id}) && query.exec("COMMIT")) return true;
+    query.exec("ROLLBACK");
+    return false;
+}
+
 bool writeActive(QSqlQuery& query, const QString& group) {
     return exec(query, "UPDATE pin_group_active SET group_key=? WHERE id=1", {group});
 }
@@ -180,7 +197,7 @@ public:
                query.exec("COMMIT");
     }
 
-    std::string savePin(const PinArchiveItem& item) override {
+    std::string savePin(const PinArchiveItem& item, int32_t maxClosedHistory) override {
         const auto group = idFor(item.groupId);
         const auto id = item.id.empty() ? QUuid::createUuid().toString(QUuid::Id128) : idFor(item.id);
         const auto epoch = item.createdAtEpochMs > 0 ? item.createdAtEpochMs : QDateTime::currentMSecsSinceEpoch();
@@ -216,7 +233,7 @@ public:
             {id, qint64(epoch * nanosPerMillis), closed, metadata, "native-v2:" + QUuid::createUuid().toString(QUuid::Id128),
             png, preserveDisplay}) ||
             !exec(query, "INSERT INTO pin_group_members VALUES (?, ?) ON CONFLICT(pin_key) DO UPDATE SET group_key=excluded.group_key",
-                  {id, group}) || !query.exec("COMMIT")) return {};
+                  {id, group}) || (item.closedAtEpochNs && !trimClosedRecords(query, maxClosedHistory)) || !query.exec("COMMIT")) return {};
         return id.toStdString();
     }
 
@@ -249,19 +266,52 @@ public:
         return items;
     }
 
-    bool removePin(const std::string& pinId) override {
-        const auto id = idFor(pinId);
-        if (id.isEmpty()) return false;
+    bool removePin(const std::string& pinId) override { return removeByKey(pinId, std::nullopt); }
+
+    bool discardClosedPin(const std::string& pinId, int64_t closedAtEpochNs) override {
+        return removeByKey(pinId, closedAtEpochNs);
+    }
+
+    int32_t pruneInvalidClosedPins() override {
+        ArchiveDatabase connection(policy_, false);
+        if (!connection.ready) return 0;
+        QSqlQuery query(connection.db);
+        if (!exec(query, R"(SELECT key, closed, metadata, CASE WHEN length(image)<=? THEN image END
+                             FROM pins WHERE closed IS NOT NULL)", {qint64(maxImageBytes)})) return 0;
+        const auto codec = createImageCodec();
+        std::vector<std::pair<QString, int64_t>> invalid;
+        while (query.next()) {
+            auto image = readImage(*codec, query.value(3).toByteArray());
+            PinArchiveItem item;
+            if (image) {
+                item.image = std::move(*image);
+                if (readPinMetadata(QJsonDocument::fromJson(query.value(2).toByteArray()).object(), item)) continue;
+            }
+            invalid.emplace_back(query.value(0).toString(), query.value(1).toLongLong());
+        }
+        query.finish();
+        int32_t removed = 0;
+        for (const auto& [id, closed] : invalid) if (discardRecord(query, id, closed)) ++removed;
+        return removed;
+    }
+
+    bool hasClosedPins() const override {
         ArchiveDatabase connection(policy_, false);
         if (!connection.ready) return false;
         QSqlQuery query(connection.db);
-        return query.exec("BEGIN IMMEDIATE") && exec(query, "DELETE FROM pins WHERE key=?", {id}) &&
-               query.numRowsAffected() == 1 && exec(query, "DELETE FROM pin_group_members WHERE pin_key=?", {id}) &&
-               exec(query, "INSERT OR IGNORE INTO discarded_pin_keys VALUES (?)", {id}) && query.exec("COMMIT");
+        return query.exec("SELECT 1 FROM pins WHERE closed IS NOT NULL LIMIT 1") && query.next();
+    }
+
+    void trimClosedPins(int32_t limit) override {
+        ArchiveDatabase connection(policy_, false);
+        if (!connection.ready) return;
+        QSqlQuery query(connection.db);
+        if (query.exec("BEGIN IMMEDIATE") && trimClosedRecords(query, limit)) query.exec("COMMIT");
     }
 
     void recordCaptureArea(const PixelRect& area, int32_t limit) override { recordArea(policy_, area, limit); }
     std::vector<PixelRect> recentCaptureAreas() const override { return readAreas(policy_); }
+    void trimCaptureAreas(int32_t limit) override { trimAreas(policy_, limit); }
 
     bool recordScreenshot(const ImageBuffer& frame, PixelRect frameBounds, PixelRect selection,
                           PixelPoint desktopOrigin, int32_t maxHistory) override {
@@ -274,8 +324,18 @@ public:
         return archive::readScreenshotFrame(policy_, entry);
     }
     bool removeScreenshot(const std::string& key) override { return archive::removeScreenshot(policy_, key); }
+    void trimScreenshots(int32_t limit) override { archive::trimScreenshots(policy_, limit); }
 
 private:
+    bool removeByKey(const std::string& pinId, std::optional<int64_t> expectedClosed) const {
+        const auto id = idFor(pinId);
+        if (id.isEmpty()) return false;
+        ArchiveDatabase connection(policy_, false);
+        if (!connection.ready) return false;
+        QSqlQuery query(connection.db);
+        return discardRecord(query, id, expectedClosed);
+    }
+
     const StoragePolicyInfo policy_ = config::resolveStoragePolicy();
 };
 

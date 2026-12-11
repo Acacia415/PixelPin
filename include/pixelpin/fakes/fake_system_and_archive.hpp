@@ -7,6 +7,7 @@
 #include <span>
 #include <stop_token>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
@@ -16,7 +17,6 @@ namespace pixelpin::fakes {
 class FakePinArchiveStore final : public contracts::IPinArchiveStore {
 public:
     FakePinArchiveStore() { groups_.push_back({"default", "Default", true, 0}); }
-
     [[nodiscard]] std::vector<contracts::PinGroup> listGroups() const override { return groups_; }
 
     bool upsertGroup(const contracts::PinGroup& group) override {
@@ -38,16 +38,15 @@ public:
         return groups_.size() != oldSize;
     }
 
-    std::string savePin(const contracts::PinArchiveItem& item) override {
+    std::string savePin(const contracts::PinArchiveItem& item, int32_t maxClosedHistory = 99999) override {
         auto copy = item;
-        if (copy.id.empty()) { copy.id = "pin-" + std::to_string(++seq_); }
-        for (auto& p : pins_) {
-            if (p.id == copy.id) { p = copy; return copy.id; }
-        }
-        pins_.push_back(copy);
-        return copy.id;
+        if (copy.id.empty()) copy.id = "pin-" + std::to_string(++seq_);
+        const auto key = copy.id;
+        if (const auto pos = std::ranges::find(pins_, key, &contracts::PinArchiveItem::id); pos != pins_.end()) *pos = std::move(copy);
+        else pins_.push_back(std::move(copy));
+        if (item.closedAtEpochNs) trimClosedPins(maxClosedHistory);
+        return key;
     }
-
     [[nodiscard]] std::vector<contracts::PinArchiveItem> loadGroupPins(
         const std::string& groupId, bool includeClosed = true) const override {
         std::vector<contracts::PinArchiveItem> out;
@@ -64,16 +63,35 @@ public:
         return pins_.size() != oldSize;
     }
 
+    bool discardClosedPin(const std::string& pinId, int64_t closedAtEpochNs) override {
+        return std::erase_if(pins_, [&](const auto& pin) { return pin.id == pinId && pin.closedAtEpochNs == closedAtEpochNs; }) != 0;
+    }
+    int32_t pruneInvalidClosedPins() override {
+        return int32_t(std::erase_if(pins_, [](const auto& pin) { return pin.closedAtEpochNs && pin.image.empty(); }));
+    }
+    bool hasClosedPins() const override {
+        return std::ranges::any_of(pins_, [](const auto& pin) { return pin.closedAtEpochNs.has_value(); });
+    }
+    void trimClosedPins(int32_t limit) override {
+        std::vector<std::pair<int64_t, std::string>> closed;
+        for (const auto& pin : pins_) if (pin.closedAtEpochNs) closed.emplace_back(*pin.closedAtEpochNs, pin.id);
+        limit = std::max(0, limit);
+        if (closed.size() <= std::size_t(limit)) return;
+        std::ranges::sort(closed, std::greater{});
+        for (auto it = closed.begin() + limit; it != closed.end(); ++it) removePin(it->second);
+    }
+
     void recordCaptureArea(const contracts::PixelRect& area, int32_t maxHistory = 100) override {
         if (maxHistory <= 0 || !area.isValid()) return;
         if (areas_.empty() || areas_.back() != area) areas_.push_back(area);
-        if (maxHistory > 0 && static_cast<int32_t>(areas_.size()) > maxHistory) {
-            areas_.erase(areas_.begin(), areas_.end() - maxHistory);
-        }
+        trimCaptureAreas(maxHistory);
     }
 
     [[nodiscard]] std::vector<contracts::PixelRect> recentCaptureAreas() const override { return areas_; }
-
+    void trimCaptureAreas(int32_t limit) override {
+        limit = std::max(0, limit);
+        if (areas_.size() > std::size_t(limit)) areas_.erase(areas_.begin(), areas_.end() - limit);
+    }
     bool recordScreenshot(const contracts::ImageBuffer& frame, contracts::PixelRect frameBounds,
                           contracts::PixelRect selection, contracts::PixelPoint desktopOrigin, int32_t maxHistory) override {
         if (frame.empty() || !frameBounds.isValid() || !selection.isValid() || maxHistory <= 0) return false;
@@ -104,7 +122,11 @@ public:
         const std::scoped_lock lock(screenshotMutex_);
         return std::erase_if(screenshots_, [&](const auto& entry) { return entry.first.key == key; }) != 0;
     }
-
+    void trimScreenshots(int32_t limit) override {
+        const std::scoped_lock lock(screenshotMutex_);
+        limit = std::max(0, limit);
+        if (screenshots_.size() > std::size_t(limit)) screenshots_.erase(screenshots_.begin(), screenshots_.end() - limit);
+    }
 private:
     uint64_t seq_ = 0;
     std::vector<contracts::PinGroup> groups_;
