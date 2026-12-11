@@ -11,6 +11,7 @@ add_library(pixelpin_ui_overlay STATIC
     overlay_save_dialog.cpp
     overlay_save_layout.cpp
     save_image_preview.cpp
+    save_pdf_export.cpp
     overlay_translate_layer.hpp
     overlay_translate_layer.cpp
     overlay_canvas_bridge.hpp

@@ -45,6 +45,13 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     previewMode_->setObjectName(QStringLiteral("savePreviewMode"));
     previewMode_->addItems({QStringLiteral("原图"), QStringLiteral("导出预览 · F6")});
     previewHeader->addWidget(previewMode_);
+    previewPage_ = new QSpinBox(previewCard);
+    previewPage_->setObjectName(QStringLiteral("savePdfPreviewPage"));
+    previewPage_->setRange(1, 1);
+    previewPage_->setPrefix(QStringLiteral("第 "));
+    previewPage_->setSuffix(QStringLiteral(" 页"));
+    previewPage_->hide();
+    previewHeader->addWidget(previewPage_);
     previewColumn->addLayout(previewHeader);
     preview_ = new SaveImagePreview(previewCard);
     previewColumn->addWidget(preview_, 1);
@@ -74,13 +81,15 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     formatCombo_ = new QComboBox(formHost);
     formatCombo_->setAccessibleName(QStringLiteral("图像格式"));
     for (const QString& ext : {QStringLiteral("webp"), QStringLiteral("png"), QStringLiteral("tiff"),
-                               QStringLiteral("jpg"), QStringLiteral("bmp"), QStringLiteral("avif")})
+                               QStringLiteral("jpg"), QStringLiteral("bmp"), QStringLiteral("avif"), QStringLiteral("pdf")})
         formatCombo_->addItem(ext.toUpper(), ext);
     formatCombo_->setCurrentIndex(formatCombo_->findData(format));
     filenameRow->addWidget(formatCombo_);
     form->addLayout(filenameRow);
 
-    auto* sizeForm = new QFormLayout;
+    resizeControls_ = new QWidget(formHost);
+    auto* sizeForm = new QFormLayout(resizeControls_);
+    sizeForm->setContentsMargins(0, 0, 0, 0);
     unitCombo_ = new QComboBox(formHost);
     unitCombo_->setObjectName(QStringLiteral("saveSizeUnit"));
     unitCombo_->addItems({QStringLiteral("像素"), QStringLiteral("百分比")});
@@ -107,9 +116,11 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     resizeActions->addWidget(lock);
     resizeActions->addWidget(resetSize_);
     sizeForm->addRow(resizeActions);
-    form->addLayout(sizeForm);
+    form->addWidget(resizeControls_);
 
-    auto* qualityRow = new QHBoxLayout;
+    qualityControls_ = new QWidget(formHost);
+    auto* qualityRow = new QHBoxLayout(qualityControls_);
+    qualityRow->setContentsMargins(0, 0, 0, 0);
     qualityRow->addWidget(new QLabel(QStringLiteral("质量"), formHost));
     qualitySlider_ = new QSlider(Qt::Horizontal, formHost);
     qualitySlider_->setAccessibleName(QStringLiteral("质量"));
@@ -118,10 +129,32 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     qualityRow->addWidget(qualitySlider_, 1);
     qualityValueLabel_ = new QLabel(formHost);
     qualityRow->addWidget(qualityValueLabel_);
-    form->addLayout(qualityRow);
+    form->addWidget(qualityControls_);
     formatNote_ = new QLabel(formHost);
     formatNote_->setWordWrap(true);
     form->addWidget(formatNote_);
+
+    pdfControls_ = new QWidget(formHost);
+    paperForm_ = new QFormLayout(pdfControls_);
+    paperForm_->setContentsMargins(0, 0, 0, 0);
+    paperCombo_ = new QComboBox(pdfControls_);
+    paperCombo_->setObjectName(QStringLiteral("savePdfPaper"));
+    paperCombo_->addItems({QStringLiteral("A4"), QStringLiteral("A3"), QStringLiteral("原始尺寸")});
+    orientationCombo_ = new QComboBox(pdfControls_);
+    orientationCombo_->setObjectName(QStringLiteral("savePdfOrientation"));
+    orientationCombo_->addItems({QStringLiteral("纵向"), QStringLiteral("横向")});
+    marginCombo_ = new QComboBox(pdfControls_);
+    marginCombo_->setObjectName(QStringLiteral("savePdfMargins"));
+    marginCombo_->addItems({QStringLiteral("普通"), QStringLiteral("无"), QStringLiteral("窄"),
+                           QStringLiteral("适中"), QStringLiteral("宽")});
+    paginationCombo_ = new QComboBox(pdfControls_);
+    paginationCombo_->setObjectName(QStringLiteral("savePdfPagination"));
+    paginationCombo_->addItems({QStringLiteral("单页"), QStringLiteral("多页")});
+    paperForm_->addRow(QStringLiteral("纸张"), paperCombo_);
+    paperForm_->addRow(QStringLiteral("方向"), orientationCombo_);
+    paperForm_->addRow(QStringLiteral("页边距"), marginCombo_);
+    paperForm_->addRow(QStringLiteral("分页"), paginationCombo_);
+    form->addWidget(pdfControls_);
     form->addStretch();
     scroll->setWidget(formHost);
     body->addWidget(scroll, 2);
@@ -146,6 +179,11 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     connect(saveButton_, &QPushButton::clicked, this, [this]() { saveToTargetPath(); });
     connect(formatCombo_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::syncFormatControls);
     connect(previewMode_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::refreshPreview);
+    connect(paperCombo_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::syncPaperControls);
+    connect(orientationCombo_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::refreshPreview);
+    connect(marginCombo_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::refreshPreview);
+    connect(paginationCombo_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::refreshPreview);
+    connect(previewPage_, &QSpinBox::valueChanged, this, &OverlaySaveDialog::refreshPreview);
     connect(unitCombo_, &QComboBox::currentIndexChanged, this, [this](int index) {
         imageSize_.setPercent(index == 1);
         syncResizeControls();
@@ -167,7 +205,7 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
         syncResizeControls();
     });
     connect(new QShortcut(QKeySequence(Qt::Key_F6), this), &QShortcut::activated, this,
-            [this]() { previewMode_->setCurrentIndex(1 - previewMode_->currentIndex()); });
+            [this]() { if (!pdfMode_) previewMode_->setCurrentIndex(1 - previewMode_->currentIndex()); });
     connect(new QShortcut(QKeySequence(QStringLiteral("Ctrl+W")), this), &QShortcut::activated,
             this, &QDialog::reject);
 
@@ -232,7 +270,45 @@ void OverlaySaveDialog::syncResizeControls() {
     refreshPreview();
 }
 
+std::optional<SavePdfPlan> OverlaySaveDialog::currentPdfPlan() const {
+    const SavePdfOptions options{
+        static_cast<SavePdfPaper>(paperCombo_->currentIndex()),
+        orientationCombo_->currentIndex() == 1 ? QPageLayout::Landscape : QPageLayout::Portrait,
+        static_cast<SavePdfMargins>(marginCombo_->currentIndex()),
+        paginationCombo_->currentIndex() == 1
+    };
+    return planSavePdf(previewImage_, options);
+}
+
+void OverlaySaveDialog::syncPaperControls() {
+    const bool original = paperCombo_->currentIndex() == static_cast<int>(SavePdfPaper::Original);
+    if (original) {
+        const QSignalBlocker blockOrientation(orientationCombo_);
+        const QSignalBlocker blockMargin(marginCombo_);
+        const QSignalBlocker blockPagination(paginationCombo_);
+        orientationCombo_->setCurrentIndex(0);
+        marginCombo_->setCurrentIndex(static_cast<int>(SavePdfMargins::None));
+        paginationCombo_->setCurrentIndex(0);
+    }
+    orientationCombo_->setEnabled(!original);
+    marginCombo_->setEnabled(!original);
+    refreshPreview();
+}
+
 void OverlaySaveDialog::refreshPreview() {
+    if (pdfMode_) {
+        const auto plan = currentPdfPlan();
+        const QSignalBlocker blockPage(previewPage_);
+        const int pageCount = plan ? plan->pageCount : 0;
+        previewPage_->setRange(1, std::max(1, pageCount));
+        previewPage_->setVisible(pageCount > 1);
+        paperForm_->setRowVisible(paginationCombo_, plan && plan->canPaginate);
+        preview_->setImage(plan ? renderSavePdfPreview(previewImage_, *plan, previewPage_->value() - 1) : QImage{});
+        previewCaption_->setText(plan ? QStringLiteral("PDF · %1 页").arg(pageCount) : QStringLiteral("PDF 页面预览"));
+        saveButton_->setEnabled(plan.has_value());
+        return;
+    }
+    previewPage_->hide();
     const bool showExport = previewMode_->currentIndex() == 1;
     const QSize shown = showExport ? exportSize() : previewImage_.size();
     const bool canExport = validExportSize();

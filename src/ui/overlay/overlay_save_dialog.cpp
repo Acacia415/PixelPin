@@ -17,6 +17,7 @@
 #include <QSaveFile>
 #include <QRegularExpression>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QSlider>
 #include <QTimer>
 
@@ -128,11 +129,23 @@ QString OverlaySaveDialog::targetFilePath() const {
 
 void OverlaySaveDialog::syncFormatControls() {
     const QString fmt = selectedFormat();
+    const bool wasPdf = pdfMode_;
+    pdfMode_ = fmt == QStringLiteral("pdf");
+    resizeControls_->setVisible(!pdfMode_);
+    qualityControls_->setVisible(!pdfMode_);
+    previewMode_->setVisible(!pdfMode_);
+    pdfControls_->setVisible(pdfMode_);
+    if (pdfMode_ != wasPdf) {
+        const QSignalBlocker blockPagination(paginationCombo_);
+        paginationCombo_->setCurrentIndex(0);
+        imageSize_.reset();
+        syncResizeControls();
+    }
     const bool lossy = (fmt == QStringLiteral("jpg") || fmt == QStringLiteral("webp") || fmt == QStringLiteral("avif"));
     qualitySlider_->setEnabled(lossy);
     qualityValueLabel_->setText(lossy ? QString::number(selectedQuality()) : QStringLiteral("—"));
     QStringList notes;
-    if (!lossy) notes.append(QStringLiteral("%1 不支持质量调整").arg(fmt.toUpper()));
+    if (!lossy && !pdfMode_) notes.append(QStringLiteral("%1 不支持质量调整").arg(fmt.toUpper()));
     if (fmt == QStringLiteral("tiff")) notes.append(QStringLiteral("分辨率 300 DPI"));
     if (hasTransparency_ && (fmt == QStringLiteral("jpg") || fmt == QStringLiteral("bmp")))
         notes.append(QStringLiteral("%1 不支持透明背景").arg(fmt.toUpper()));
@@ -151,7 +164,8 @@ void OverlaySaveDialog::openForSettings() {
 
 void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
     const QString initialPath = targetFilePath();
-    if (initialPath.isEmpty() || !validExportSize()) {
+    const bool validOutput = pdfMode_ ? currentPdfPlan().has_value() : validExportSize();
+    if (initialPath.isEmpty() || !validOutput) {
         statusLabel_->setText(QStringLiteral("请选择有效的保存位置及图像尺寸"));
         if (classic) showModernDialog();
         return;
@@ -159,8 +173,10 @@ void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
     QStringList formats{selectedFormat()};
     if (classic) {
         formats.clear();
-        for (int index = 0; index < formatCombo_->count(); ++index)
-            formats.append(formatCombo_->itemData(index).toString());
+        for (int index = 0; index < formatCombo_->count(); ++index) {
+            const QString ext = formatCombo_->itemData(index).toString();
+            if (ext != QStringLiteral("pdf")) formats.append(ext);
+        }
     }
     QPointer<OverlaySaveDialog> lifetime(this);
     const QString chosen = pickNativeSavePath(classic ? parentWidget() : this, initialPath, formats, selectedFormat());
@@ -188,7 +204,9 @@ bool OverlaySaveDialog::saveToPath(const QString& outPath, const QString& format
         statusLabel_->show();
         return false;
     }
-    if (outPath.isEmpty() || !validExportSize()) {
+    const bool pdf = format == QStringLiteral("pdf");
+    const auto pdfPlan = pdf ? currentPdfPlan() : std::nullopt;
+    if (outPath.isEmpty() || (pdf ? !pdfPlan.has_value() : !validExportSize())) {
         statusLabel_->setText(QStringLiteral("请选择有效的保存位置及图像尺寸"));
         statusLabel_->show();
         return false;
@@ -220,7 +238,10 @@ bool OverlaySaveDialog::saveToPath(const QString& outPath, const QString& format
     const QImage exportImage = resized ? previewImage_.scaled(outputSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
                                       : previewImage_;
     bool ok = false;
-    if (imageCodec_ && !exportImage.isNull()) {
+    if (pdfPlan) {
+        const auto bytes = encodeSavePdf(previewImage_, *pdfPlan);
+        ok = !bytes.isEmpty() && file.write(bytes) == bytes.size();
+    } else if (imageCodec_ && !exportImage.isNull()) {
         const auto selected = contracts::imageFormatForExtension(format.toStdString());
         const auto resizedBuffer = resized
             ? contracts::ImageBuffer::fromRaw(exportImage.constBits(), exportImage.width(), exportImage.height(), exportImage.bytesPerLine())

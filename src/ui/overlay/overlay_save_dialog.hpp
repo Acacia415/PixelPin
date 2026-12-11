@@ -8,9 +8,11 @@
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/overlay/save_image_size.hpp"
+#include "ui/overlay/save_pdf_export.hpp"
 
 class QComboBox;
 class QLabel;
+class QFormLayout;
 class QSettings;
 class QSpinBox;
 class QLineEdit;
@@ -61,6 +63,8 @@ private:
     void syncResizeControls();
     void refreshPreview();
     [[nodiscard]] bool validExportSize() const;
+    [[nodiscard]] std::optional<SavePdfPlan> currentPdfPlan() const;
+    void syncPaperControls();
     void useNativeSaveDialog(bool classic);
     bool saveToPath(const QString& outPath, const QString& format, bool overwriteConfirmed);
 
@@ -68,6 +72,7 @@ private:
     QImage previewImage_;
     SaveImageSize imageSize_;
     bool hasTransparency_ = false;
+    bool pdfMode_ = false;
     contracts::SettingsData settings_;
     contracts::ISettingsStore* settingsStore_ = nullptr;
     contracts::IImageCodec* imageCodec_ = nullptr;
@@ -85,6 +90,15 @@ private:
     QSpinBox* widthInput_ = nullptr;
     QSpinBox* heightInput_ = nullptr;
     QPushButton* resetSize_ = nullptr;
+    QWidget* resizeControls_ = nullptr;
+    QWidget* qualityControls_ = nullptr;
+    QWidget* pdfControls_ = nullptr;
+    QComboBox* paperCombo_ = nullptr;
+    QComboBox* orientationCombo_ = nullptr;
+    QComboBox* marginCombo_ = nullptr;
+    QComboBox* paginationCombo_ = nullptr;
+    QFormLayout* paperForm_ = nullptr;
+    QSpinBox* previewPage_ = nullptr;
     QSlider* qualitySlider_ = nullptr;
     QLabel* qualityValueLabel_ = nullptr;
     QLabel* statusLabel_ = nullptr;
