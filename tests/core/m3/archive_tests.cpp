@@ -45,6 +45,41 @@ PinArchiveItem samplePin(std::string group = "default") {
     return item;
 }
 
+TEST_F(ArchiveTest, PersistsDisplayPixelsAndTheCompleteThumbnailState) {
+    const auto archive = createPinArchiveStore();
+    auto pin = samplePin();
+    pin.windowPosition = PixelPoint{-434, 18};
+    pin.devicePixelRatio = 1.5;
+    pin.locked = true;
+    pin.textSelectable = false;
+    pin.imageTransformed = true;
+    pin.flipHorizontal = true;
+    pin.thumbnail = PinArchiveThumbnail{{0.25, 1.5, 6.0, 7.25}, 53, 42, 0.75, PixelPoint{-501, 4}, true};
+    pin.displayImage = ImageBuffer(pin.image.width(), pin.image.height());
+    pin.displayImage.fillRgba(50, 25, 75, 130);
+    const auto id = archive->savePin(pin);
+    ASSERT_FALSE(id.empty());
+    const auto records = archive->loadGroupPins("default");
+    ASSERT_EQ(records.size(), 1u);
+    const auto& restored = records.front();
+    EXPECT_EQ(restored.windowPosition, pin.windowPosition);
+    EXPECT_EQ(restored.devicePixelRatio, pin.devicePixelRatio);
+    EXPECT_EQ(restored.locked, pin.locked);
+    EXPECT_EQ(restored.textSelectable, pin.textSelectable);
+    EXPECT_EQ(restored.imageTransformed, pin.imageTransformed);
+    EXPECT_EQ(restored.flipHorizontal, pin.flipHorizontal);
+    ASSERT_TRUE(restored.thumbnail);
+    EXPECT_EQ(restored.thumbnail->sourceRect, pin.thumbnail->sourceRect);
+    EXPECT_EQ(restored.thumbnail->normalPosition, pin.thumbnail->normalPosition);
+    EXPECT_EQ(restored.thumbnail->normalScale, pin.thumbnail->normalScale);
+    EXPECT_TRUE(std::ranges::equal(restored.image.bytes(), pin.image.bytes()));
+    EXPECT_TRUE(std::ranges::equal(restored.displayImage.bytes(), pin.displayImage.bytes()));
+    pin.id = id;
+    pin.displayImage = {};
+    ASSERT_EQ(archive->savePin(pin), id);
+    EXPECT_TRUE(archive->loadGroupPins("default").front().displayImage.empty());
+}
+
 TEST_F(ArchiveTest, PersistsGroupsImagesAndMetadataAcrossInstances) {
     auto writer = createPinArchiveStore();
     ASSERT_EQ(writer->listGroups().size(), 1u);

@@ -12,6 +12,7 @@ add_library(pixelpin_ui_pin STATIC
     pin_native_window_source.cpp
     pin_window.hpp
     pin_window.cpp
+    pin_window_archive.cpp
     pin_context_menu.cpp
     pin_input_router.cpp
     pin_mouse_actions.cpp

@@ -1,0 +1,75 @@
+#include <QtTest>
+
+#include "ui/pin/pin_window.hpp"
+
+using pixelpin::ui::PinWindow;
+using pixelpin::contracts::ImageBuffer;
+using pixelpin::contracts::PinArchiveItem;
+using pixelpin::contracts::PinArchiveThumbnail;
+using pixelpin::contracts::PixelPoint;
+using pixelpin::contracts::SettingsData;
+
+class PinArchiveUiTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void legacySnapshotRestoresIndependentDisplayAndThumbnailState() {
+        PinArchiveItem original;
+        original.image = ImageBuffer(120, 80);
+        original.displayImage = ImageBuffer(120, 80);
+        original.image.fillRgba(210, 30, 51, 255);
+        original.displayImage.fillRgba(30, 57, 192, 255);
+        original.windowPosition = PixelPoint{30, 40};
+        original.screenBounds = {30, 40, 58, 47};
+        original.devicePixelRatio = 1.5;
+        original.scale = 0.5;
+        original.locked = true;
+        original.textSelectable = false;
+        original.thumbnailCollapsed = true;
+        original.thumbnail = PinArchiveThumbnail{{8.25, 9.5, 60.0, 43.0}, 58, 47, 0.75, {}, true};
+        SettingsData settings;
+        settings.pin_ensure_displayed = false;
+        const auto restored = PinWindow::fromArchiveItem(original, settings);
+        QCOMPARE(restored->pos(), QPoint(30, 40));
+        QCOMPARE(restored->size(), QSize(58, 47) + QSize(28, 28));
+        QVERIFY(restored->isThumbnailCollapsed());
+        QVERIFY(restored->viewportState().locked);
+        QVERIFY(!restored->isTextSelectable());
+        QCOMPARE(restored->exportImage(true).pixelColor(0, 0), QColor(210, 30, 51));
+        QCOMPARE(restored->exportImage().pixelColor(0, 0), QColor(30, 57, 192));
+
+        const auto snapshot = restored->toArchiveItem();
+        QVERIFY(snapshot.thumbnail);
+        QCOMPARE(snapshot.thumbnail->sourceRect, original.thumbnail->sourceRect);
+        QCOMPARE(snapshot.thumbnail->normalScale, 0.75);
+        QCOMPARE(snapshot.devicePixelRatio, 1.5);
+        restored->setThumbnailCollapsed(false);
+        QCOMPARE(restored->zoom(), 0.75);
+        QVERIFY(!restored->isThumbnailCollapsed());
+    }
+
+    void transformedNativeSnapshotRoundTripsWithoutRepeatingItsTransforms() {
+        const SettingsData settings;
+        QImage image(60, 30, QImage::Format_RGBA8888);
+        image.fill(QColor(10, 20, 30, 255));
+        image.setPixelColor(4, 7, QColor(100, 23, 190, 255));
+        PinWindow pin(image, settings);
+        pin.toggleFlipVertical();
+        pin.rotateBy90();
+        const auto displayed = pin.exportImage();
+        auto snapshot = pin.toArchiveItem();
+        QVERIFY(snapshot.imageTransformed);
+        QVERIFY(snapshot.flipVertical);
+        QCOMPARE(snapshot.image.width(), displayed.width());
+        QCOMPARE(snapshot.image.height(), displayed.height());
+
+        const auto restored = PinWindow::fromArchiveItem(snapshot, settings);
+        QCOMPARE(restored->exportImage(), displayed);
+        QCOMPARE(restored->exportImage(true), image);
+        QCOMPARE(restored->rotationDegrees(), 90);
+        QVERIFY(restored->viewportState().flipVertical);
+    }
+};
+
+QTEST_MAIN(PinArchiveUiTest)
+#include "test_ui_pin_archive.moc"

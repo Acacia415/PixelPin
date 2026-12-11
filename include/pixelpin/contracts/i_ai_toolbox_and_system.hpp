@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -31,6 +32,14 @@ public:
     virtual bool exportDocument(const DocumentRecognitionResult& doc, DocumentExportFormat fmt, const std::filesystem::path& outPath) const = 0;
 };
 
+struct PinArchiveThumbnail {
+    std::array<double, 4> sourceRect{};
+    int32_t width = 60, height = 60;
+    double normalScale = 1.0;
+    std::optional<PixelPoint> normalPosition;
+    bool moved = false;
+};
+
 struct PinArchiveItem {
     std::string id, groupId = "default", title;
     PixelRect screenBounds;
@@ -41,6 +50,13 @@ struct PinArchiveItem {
     ImageBuffer image;
     bool hidden = false;
     std::optional<int64_t> closedAtEpochNs;
+    std::optional<PixelPoint> windowPosition;
+    double devicePixelRatio = 1.0;
+    bool locked = false;
+    std::optional<bool> textSelectable;
+    std::optional<PinArchiveThumbnail> thumbnail;
+    ImageBuffer displayImage;
+    bool imageTransformed = false, flipHorizontal = false, flipVertical = false;
 };
 
 struct PinGroup { std::string id = "default", name = "默认"; bool active = true; int64_t updatedAtEpochMs = 0; };

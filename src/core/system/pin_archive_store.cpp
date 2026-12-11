@@ -177,6 +177,13 @@ public:
         const auto codec = createImageCodec();
         const auto png = pngBytes(*codec, item.image);
         if (png.isEmpty() || png.size() > maxImageBytes) return {};
+        QVariant display;
+        if (!item.displayImage.empty()) {
+            if (item.displayImage.width() != item.image.width() || item.displayImage.height() != item.image.height()) return {};
+            const auto data = pngBytes(*codec, item.displayImage);
+            if (data.isEmpty() || data.size() > maxImageBytes) return {};
+            display = data;
+        }
         ArchiveDatabase connection(policy_, true);
         if (!connection.ready) return {};
         QSqlQuery query(connection.db);
@@ -190,18 +197,18 @@ public:
         if (query.next()) {
             prior = QJsonDocument::fromJson(query.value(0).toByteArray()).object();
             const auto previous = query.value(1).toByteArray();
-            if (!previous.isEmpty()) {
+            if (!item.windowPosition && !previous.isEmpty()) {
                 if (previous == png) preserveDisplay = true;
                 else if (const auto decoded = readImage(*codec, previous)) preserveDisplay = samePixels(*decoded, item.image);
             }
         }
         const auto metadata = QString::fromUtf8(QJsonDocument(writePinMetadata(item, prior)).toJson(QJsonDocument::Compact));
         const auto closed = item.closedAtEpochNs ? QVariant(qint64(*item.closedAtEpochNs)) : QVariant();
-        if (!exec(query, R"(INSERT INTO pins VALUES (?, ?, ?, ?, ?, ?, NULL)
+        if (!exec(query, R"(INSERT INTO pins VALUES (?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(key) DO UPDATE SET closed=excluded.closed, metadata=excluded.metadata, pixels=excluded.pixels,
-            display=CASE WHEN ? THEN pins.display ELSE NULL END, image=excluded.image)",
+            display=CASE WHEN excluded.display IS NULL AND ? THEN pins.display ELSE excluded.display END, image=excluded.image)",
             {id, qint64(epoch * nanosPerMillis), closed, metadata, "native-v2:" + QUuid::createUuid().toString(QUuid::Id128),
-            png, preserveDisplay}) ||
+            png, display, preserveDisplay}) ||
             !exec(query, "INSERT INTO pin_group_members VALUES (?, ?) ON CONFLICT(pin_key) DO UPDATE SET group_key=excluded.group_key",
                   {id, group}) || (item.closedAtEpochNs && !trimClosedRecords(query, maxClosedHistory)) || !query.exec("COMMIT")) return {};
         return id.toStdString();
@@ -214,11 +221,12 @@ public:
         if (!connection.ready) return {};
         QSqlQuery query(connection.db);
         query.setForwardOnly(true);
-        if (!exec(query, R"(SELECT p.key, p.created, p.metadata, p.image, p.closed FROM pins AS p
+        if (!exec(query, R"(SELECT p.key, p.created, p.metadata, p.image, p.closed,
+            CASE WHEN length(p.display)<=? THEN p.display END FROM pins AS p
             LEFT JOIN pin_group_members AS m ON p.key=m.pin_key
             WHERE COALESCE(m.group_key,'default')=? AND length(p.image)<=? AND (? OR p.closed IS NULL)
             ORDER BY p.created, p.key)",
-            {group, qint64(maxImageBytes), includeClosed})) return {};
+            {qint64(maxImageBytes), group, qint64(maxImageBytes), includeClosed})) return {};
         const auto codec = createImageCodec();
         std::vector<PinArchiveItem> items;
         while (query.next()) {
@@ -230,6 +238,11 @@ public:
             item.createdAtEpochMs = query.value(1).toLongLong() / nanosPerMillis;
             item.image = std::move(*image);
             if (!query.isNull(4)) item.closedAtEpochNs = query.value(4).toLongLong();
+            if (!query.isNull(5)) {
+                auto display = readImage(*codec, query.value(5).toByteArray());
+                if (display && display->width() == item.image.width() && display->height() == item.image.height())
+                    item.displayImage = std::move(*display);
+            }
             if (readPinMetadata(QJsonDocument::fromJson(query.value(2).toByteArray()).object(), item))
                 items.push_back(std::move(item));
         }

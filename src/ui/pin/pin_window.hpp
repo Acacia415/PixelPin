@@ -163,7 +163,7 @@ private:
     void startContentDrag();
     [[nodiscard]] double clampZoom(double zoom) const noexcept;
     contracts::SettingsData settings_{};
-    QImage baseImage_, transformedImage_;
+    QImage baseImage_, displayImage_, transformedImage_;
     PinViewportState viewport_{};
     PinMouseState mouse_;
     PinThumbnailState thumbnail_{};

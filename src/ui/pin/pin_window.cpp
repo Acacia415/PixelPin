@@ -66,35 +66,6 @@ PinWindow::~PinWindow() {
     }
 }
 
-std::unique_ptr<PinWindow> PinWindow::fromArchiveItem(
-    const contracts::PinArchiveItem& item,
-    const contracts::SettingsData& settings) {
-    auto win = std::make_unique<PinWindow>(item.image, settings);
-    if (item.screenBounds.isValid()) {
-        const QPoint archivedCenter(item.screenBounds.x + item.screenBounds.width / 2,
-                                    item.screenBounds.y + item.screenBounds.height / 2);
-        if (auto* screen = QApplication::screenAt(archivedCenter); screen && win->windowHandle()) {
-            win->windowHandle()->setScreen(screen);
-            win->dpr_ = std::max(0.1, screen->devicePixelRatio());
-        }
-    }
-    win->archiveId_ = QString::fromStdString(item.id);
-    win->groupId_ = item.groupId.empty() ? QStringLiteral("default") : QString::fromStdString(item.groupId);
-    win->setPinTitle(QString::fromStdString(item.title));
-    win->setAlwaysOnTop(item.topmost);
-    win->setPinOpacityPercent(item.opacityPercent, false);
-    const int steps = (((item.rotationDeg / 90) % 4) + 4) % 4;
-    for (int i = 0; i < steps; ++i) win->rotateBy90(true);
-    win->setZoom(item.scale);
-    if (item.screenBounds.isValid()) {
-        win->move(item.screenBounds.x - kShadowMargin, item.screenBounds.y - kShadowMargin);
-    }
-    if (item.thumbnailCollapsed) win->setThumbnailCollapsed(true);
-    win->userHidden_ = item.hidden;
-    win->archiveDirty_ = item.closedAtEpochNs.has_value();
-    return win;
-}
-
 void PinWindow::initCommon() {
     setObjectName(QStringLiteral("pinWindow"));
     setWindowTitle(QStringLiteral("PixelPin 贴图"));
@@ -156,7 +127,8 @@ void PinWindow::bindServices(
 }
 void PinWindow::rebuildTransformedImage() {
     transformedImage_ = applyViewportImageTransform(
-        baseImage_, viewport_.rotationDeg, viewport_.flipHorizontal, viewport_.flipVertical);
+        displayImage_.isNull() ? baseImage_ : displayImage_,
+        viewport_.rotationDeg, viewport_.flipHorizontal, viewport_.flipVertical);
 }
 
 QRect PinWindow::contentRect() const noexcept {
@@ -279,6 +251,7 @@ void PinWindow::updateLiveFrame(const QImage& nextFrame) {
     if (nextFrame.isNull()) return;
     const bool sizeChanged = (nextFrame.size() != baseImage_.size());
     baseImage_ = nextFrame.copy();
+    displayImage_ = {};
     rebuildTransformedImage();
     if (sizeChanged && !thumbnail_.collapsed) setZoom(viewport_.zoom);
     else update();
@@ -301,25 +274,6 @@ contracts::ImageBuffer PinWindow::exportImageBuffer(bool forceOriginal) const {
     return bufferFromQImage(exportImage(forceOriginal));
 }
 
-contracts::PinArchiveItem PinWindow::toArchiveItem() const {
-    contracts::PinArchiveItem item;
-    item.id = archiveId_.toStdString();
-    item.groupId = groupId_.isEmpty() ? "default" : groupId_.toStdString();
-    item.title = pinTitle_.toStdString();
-    const QRect gcr = globalContentRect();
-    item.screenBounds = {gcr.x(), gcr.y(), gcr.width(), gcr.height()};
-    item.scale = viewport_.zoom;
-    item.opacityPercent = viewport_.opacityPercent;
-    item.rotationDeg = viewport_.rotationDeg;
-    item.topmost = viewport_.topmost;
-    item.thumbnailCollapsed = thumbnail_.collapsed;
-    item.createdAtEpochMs = QDateTime::currentMSecsSinceEpoch();
-    item.hidden = userHidden_;
-    const auto raster = exportImage();
-    item.image = bufferFromQImage(settings_.pin_export_original || item.rotationDeg == 0
-        ? raster : raster.transformed(QTransform().rotate(-item.rotationDeg)));
-    return item;
-}
 void PinWindow::setUserHidden(bool hidden) {
     if (userHidden_ == hidden) return;
     userHidden_ = hidden;
