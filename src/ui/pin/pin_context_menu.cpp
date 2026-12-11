@@ -31,7 +31,15 @@ bool PinWindow::copySelectedTextToClipboard() {
 }
 
 bool PinWindow::copyAllTextToClipboard() {
-    if (!ocrCompleted_ && ocrEngine_) runSilentOcr();
+    if (!ocr_.completed && ocr_.engine) {
+        if (ocr_.worker) {
+            ocr_.copyWhenReady = true;
+            if (runSilentOcr()) return true;
+            ocr_.copyWhenReady = false;
+        } else {
+            runSilentOcr();
+        }
+    }
     const QString txt = ocrLayer_.fullText(settings_.ocr_layout == 1);
     if (txt.isEmpty()) return false;
     if ((settings_.ocr_confirmation & 4) && isSignalConnected(QMetaMethod::fromSignal(&PinWindow::ocrConfirmationRequested))) {
@@ -127,11 +135,11 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
     if (isOcrLayerActive()) {
         menu->addAction(QStringLiteral("全选识别文本"), this, [this]() { ocrLayer_.selectAll(); update(); });
     }
-    auto* text = toggle(menu->addAction(QStringLiteral("可选择文字")), textSelectable_);
+    auto* text = toggle(menu->addAction(QStringLiteral("可选择文字")), ocr_.selectable);
     connect(text, &QAction::triggered, this, &PinWindow::setTextSelectable);
     menu->addAction(QStringLiteral("识别文字"), this, [this]() {
-        if (!textSelectable_) setTextSelectable(true);
-        else runSilentOcr();
+        if (!ocr_.selectable) setTextSelectable(true);
+        else runSilentOcr(true);
     });
 
     const auto workflow = [this](QMenu* target, const QString& label, const QString& action) {
@@ -246,7 +254,6 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     } else if (event->modifiers() == Qt::NoModifier) {
         switch (event->key()) {
         case Qt::Key_O:
-            if (!ocrCompleted_ && ocrEngine_) runSilentOcr();
             emit ocrSplitWindowRequested(exportImageBuffer(false), ocrLayer_.rawResult());
             break;
         case Qt::Key_R: rotateBy90(true); break;

@@ -1,8 +1,12 @@
 #include "ui/pin/pin_window_chrome.hpp"
 #include "ui/pin/pin_window.hpp"
+#include "ui/pin/pin_multi_selection.hpp"
+#include "ui/pin/pin_title_bar.hpp"
 
 #include <QApplication>
 #include <QDialog>
+#include <QEvent>
+#include <QScreen>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -72,6 +76,56 @@ void PinWindow::setAlwaysOnTop(bool topmost, bool interactive) {
     syncAuxiliaryBars();
     if (interactive) toast_->showToast(topmost ? QStringLiteral("窗口置顶") : QStringLiteral("取消窗口置顶"));
     emit stateChanged();
+}
+
+void PinWindow::syncAuxiliaryBars() {
+    if (auto* bar = findChild<PinTitleBar*>(QStringLiteral("pinTitleBar"), Qt::FindDirectChildrenOnly)) bar->sync();
+    if (markup_) markup_->syncToolbarPlacement();
+    if (viewport_.clickThrough && isVisible() && settings_.pin_through_toolbar) {
+        if (penetrationBar_.isNull()) penetrationBar_ = new PinPenetrationBar(this);
+        penetrationBar_->syncFromPin();
+        penetrationBar_->adjustSize();
+        const QRect gcr = globalContentRect();
+        QScreen* scr = QApplication::screenAt(gcr.center());
+        if (!scr) scr = QApplication::primaryScreen();
+        const QRect avail = scr ? scr->availableGeometry() : QRect(0, 0, 1920, 1080);
+        penetrationBar_->move(placePinAuxiliaryBar(gcr, penetrationBar_->size(), avail, 8));
+        penetrationBar_->show();
+        penetrationBar_->raise();
+    } else if (!penetrationBar_.isNull()) {
+        penetrationBar_->hide();
+    }
+}
+
+void PinWindow::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    if (viewport_.shadowEntrance < 1.0) shadowTimer_.start();
+    syncWindowChrome();
+    syncAuxiliaryBars();
+}
+
+void PinWindow::hideEvent(QHideEvent* event) {
+    QWidget::hideEvent(event);
+    if (!isVisible()) {
+        PinMultiSelection::instance().remove(*this);
+        syncAuxiliaryBars();
+    }
+}
+
+void PinWindow::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange) syncAuxiliaryBars();
+    if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
+        const auto mods = settings_.pin_mouse_multi_select & 0xFFFF0000;
+        const bool holding = mods && (QApplication::queryKeyboardModifiers().toInt() & mods) == mods;
+        PinMultiSelection::instance().recordActive(*this, holding);
+    }
+}
+
+void PinWindow::moveEvent(QMoveEvent* event) {
+    QWidget::moveEvent(event);
+    archiveDirty_ = true;
+    syncAuxiliaryBars();
 }
 
 }  // namespace pixelpin::ui

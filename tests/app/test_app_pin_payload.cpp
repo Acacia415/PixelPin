@@ -1,4 +1,7 @@
 #include <algorithm>
+#include <atomic>
+#include <condition_variable>
+#include <mutex>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -34,10 +37,101 @@ using pixelpin::app::AppController;
 using pixelpin::app::ServiceRegistry;
 using pixelpin::ui::PinWindow;
 
+namespace {
+
+class ControlledOcr final : public pixelpin::contracts::IOcrEngine {
+public:
+    pixelpin::contracts::OcrResult recognize(const pixelpin::contracts::ImageBuffer&,
+        const pixelpin::contracts::OcrOptions&, std::stop_token stop) override {
+        const int request = ++started;
+        std::unique_lock lock(mutex);
+        if (!ready.wait(lock, stop, [&]() { return released >= request; })) {
+            ++cancelled;
+            return {};
+        }
+        pixelpin::contracts::OcrResult result;
+        result.ok = true;
+        result.fullText = "OCR output";
+        return result;
+    }
+
+    std::vector<pixelpin::contracts::QrCodeHit> scanQrCodes(
+        const pixelpin::contracts::ImageBuffer&, std::stop_token) override { return {}; }
+    std::vector<pixelpin::contracts::OcrLanguageComponent> languageCatalog() const override { return {}; }
+    void releaseIdleResources() override {}
+
+    void release(int request) {
+        const std::scoped_lock lock(mutex);
+        released = request;
+        ready.notify_all();
+    }
+
+    std::atomic<int> started = 0, cancelled = 0;
+
+private:
+    std::mutex mutex;
+    std::condition_variable_any ready;
+    int released = 0;
+};
+
+}  // namespace
+
 class AppPinPayloadTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void directOcrRunsOffThreadAndDoesNotOverwriteNewClipboardContents() {
+        const auto engine = std::make_shared<ControlledOcr>();
+        auto services = ServiceRegistry::createDefault(false);
+        services.ocr = engine;
+        AppController controller(std::move(services));
+        pixelpin::contracts::ImageBuffer image(32, 24);
+        image.fillRgba(10, 30, 50, 255);
+        const pixelpin::contracts::PixelRect bounds{0, 0, image.width(), image.height()};
+        auto* clipboard = QApplication::clipboard();
+        clipboard->setText(QStringLiteral("before"));
+        QVERIFY(controller.dispatchSelectionAction(bounds, image, QStringLiteral("ocr_copy")));
+        QTRY_COMPARE(engine->started.load(), 1);
+        QCOMPARE(clipboard->text(), QStringLiteral("before"));
+        clipboard->setText(QStringLiteral("new clipboard content"));
+        QTRY_COMPARE(engine->cancelled.load(), 1);
+        QCOMPARE(clipboard->text(), QStringLiteral("new clipboard content"));
+
+        QVERIFY(controller.dispatchSelectionAction(bounds, image, QStringLiteral("ocr_copy")));
+        QTRY_COMPARE(engine->started.load(), 2);
+        engine->release(2);
+        QTRY_COMPARE(clipboard->text(), QStringLiteral("OCR output"));
+    }
+
+    void closingPinsAndRecognitionWindowsCancelsPendingOcr() {
+        const auto engine = std::make_shared<ControlledOcr>();
+        auto services = ServiceRegistry::createDefault(false);
+        services.ocr = engine;
+        AppController controller(std::move(services));
+        QImage source(48, 36, QImage::Format_RGBA8888);
+        source.fill(Qt::red);
+        auto cfg = controller.currentSettings();
+        cfg.pin_default_text_selectable = true;
+        cfg.shortcuts_disabled = true;
+        controller.applyUpdatedSettings(cfg, false);
+
+        auto* pin = controller.spawnPinFromImage(source);
+        QVERIFY(pin);
+        QTRY_COMPARE(engine->started.load(), 1);
+        pin->requestClose();
+        QTRY_COMPARE(engine->cancelled.load(), 1);
+        QCOMPARE(controller.openPinCount(), std::size_t(0));
+
+        pixelpin::contracts::ImageBuffer image(32, 24);
+        image.fillRgba(60, 60, 80, 255);
+        auto* window = controller.openOcrWindow(image);
+        QVERIFY(window);
+        QTRY_COMPARE(engine->started.load(), 2);
+        QVERIFY(window->editor()->toPlainText().isEmpty());
+        window->close();
+        QTRY_COMPARE(engine->cancelled.load(), 2);
+    }
+
     void unpinPromptsOnceAndUsesTheSavedTaskbarPreference() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("pin-taskbar-XXXXXX")));
         QVERIFY(dir.isValid());

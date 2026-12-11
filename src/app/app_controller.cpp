@@ -6,11 +6,13 @@
 
 #include <QApplication>
 #include <QColor>
+#include <QClipboard>
 #include <QFileInfo>
 #include <QTimer>
 
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/foundation/theme_manager.hpp"
+#include "ui/foundation/ocr_worker.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
@@ -36,9 +38,16 @@ enum class TrayAction { Capture = 1, Pin = 2, Configuration = 4, Shortcuts = 8, 
 
 AppController::AppController(ServiceRegistry services, QObject* parent)
     : QObject(parent),
-      services_(std::move(services)) {
+      services_(std::move(services)),
+      ocrWorker_(services_.ocr ? std::make_unique<ui::OcrWorker>(services_.ocr) : nullptr) {
     ensurePixelPinResourcesInitialized();
     ui::ensureFoundationIconsInitialized();
+    connect(QApplication::clipboard(), &QClipboard::dataChanged, this, [this]() {
+        if (clipboardOcr_) {
+            clipboardOcr_->request_stop();
+            clipboardOcr_.reset();
+        }
+    });
     if (services_.settings) {
         services_.settings->load();
     }

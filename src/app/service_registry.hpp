@@ -23,7 +23,7 @@ struct ServiceRegistry {
     std::unique_ptr<contracts::IElementDetector> elementDetector;
     std::unique_ptr<contracts::IGlobalInputManager> globalInput;
     std::unique_ptr<contracts::IAnnotationEngine> annotations;
-    std::unique_ptr<contracts::IOcrEngine> ocr;
+    std::shared_ptr<contracts::IOcrEngine> ocr;
     std::unique_ptr<contracts::ITranslatorService> translator;
     std::unique_ptr<contracts::ILongShotStitcher> longShot;
     std::unique_ptr<contracts::IScreenRecorder> recorder;

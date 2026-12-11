@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QLockFile>
 #include <QPlainTextEdit>
+#include <QPushButton>
 #include <QSaveFile>
 #include <QStackedWidget>
 
@@ -74,11 +75,16 @@ void OcrSplitWindow::configureCopyConfirmation(int flag, const QString& initialT
     languageLabel_->hide();
     if (auto* hint = findChild<QLabel*>(QStringLiteral("ocrLinkedSelectionHint"))) hint->hide();
     editor_->setPlainText(initialText);
+    copyButton_->setEnabled(!initialText.isEmpty());
     rightStack_->setCurrentWidget(editor_);
     statusLabel_->setText(QStringLiteral("识别完成"));
 }
 
 void OcrSplitWindow::closeEvent(QCloseEvent* event) {
+    if (request_) {
+        request_->request_stop();
+        request_.reset();
+    }
     if (confirmationFlag_ && !confirmationClosing_) {
         confirmationClosing_ = true;
         if (copyOnClose_ && !copiedBeforeClosing_) copyActiveText();

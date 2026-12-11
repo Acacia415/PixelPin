@@ -250,9 +250,9 @@ void PinWindow::rotateBy90(bool clockwise) {
     viewport_.rotationDeg = (((viewport_.rotationDeg + (clockwise ? 90 : -90)) % 360) + 360) % 360;
     rebuildTransformedImage();
     ocrLayer_.clear();
-    ocrCompleted_ = false;
+    ocr_.completed = false;
     setZoom(viewport_.zoom);
-    if (ocrEngine_ && textSelectable_ && !isLiveWindowPin()) runSilentOcr();
+    if (ocr_.engine && ocr_.selectable && !isLiveWindowPin()) runSilentOcr();
 }
 
 void PinWindow::toggleFlipHorizontal() {
@@ -260,7 +260,7 @@ void PinWindow::toggleFlipHorizontal() {
     viewport_.flipHorizontal = !viewport_.flipHorizontal;
     rebuildTransformedImage();
     ocrLayer_.clear();
-    ocrCompleted_ = false;
+    ocr_.completed = false;
     update();
     emit stateChanged();
 }
@@ -270,7 +270,7 @@ void PinWindow::toggleFlipVertical() {
     viewport_.flipVertical = !viewport_.flipVertical;
     rebuildTransformedImage();
     ocrLayer_.clear();
-    ocrCompleted_ = false;
+    ocr_.completed = false;
     update();
     emit stateChanged();
 }

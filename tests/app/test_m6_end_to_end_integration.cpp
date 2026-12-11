@@ -413,8 +413,7 @@ private slots:
             QVERIFY(controller.dispatchSelectionAction(
                 {0, 0, fixtureBuf.width(), fixtureBuf.height()}, fixtureBuf, QStringLiteral("ocr")));
             QVERIFY(controller.lastOcrWindow() != nullptr);
-            const QString recognized = controller.lastOcrWindow()->editor()->toPlainText().trimmed();
-            QVERIFY2(!recognized.isEmpty(), "Real PP-OCRv6 engine should recognize text into OcrSplitWindow");
+            QTRY_VERIFY_WITH_TIMEOUT(!controller.lastOcrWindow()->editor()->toPlainText().trimmed().isEmpty(), 20'000);
         }
 
         // 5. Real AI Toolbox Table Recognition & XLSX export + ImageEdit + LongShot + Recorder + Settings

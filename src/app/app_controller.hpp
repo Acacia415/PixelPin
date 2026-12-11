@@ -32,6 +32,7 @@ class HistoryCenterDialog;
 class ImageEditWindow;
 class LongShotPreviewHud;
 class OcrSplitWindow;
+class OcrWorker;
 class PinWindow;
 class RecorderHudWindow;
 class SettingsDialogShell;
@@ -141,6 +142,8 @@ private:
     void closeAllManagedWindows();
 
     ServiceRegistry services_;
+    std::unique_ptr<ui::OcrWorker> ocrWorker_;
+    std::shared_ptr<std::stop_source> clipboardOcr_;
     QIcon appIcon_;
     QIcon trayVisualIcon_;
     std::unique_ptr<QMenu> trayMenu_;

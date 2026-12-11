@@ -297,10 +297,11 @@ bool PinWindow::replaceFromMime(const QMimeData* mime) {
     markup_->setAnnotationsHidden(false);
     baseImage_ = image;
     rebuildTransformedImage();
+    ocr_.cancel();
     ocrLayer_.clear();
-    ocrCompleted_ = false;
+    ocr_.completed = false;
     setZoom(viewport_.zoom);
-    if (ocrEngine_ && textSelectable_) runSilentOcr();
+    if (ocr_.engine && ocr_.selectable) runSilentOcr();
     return true;
 }
 

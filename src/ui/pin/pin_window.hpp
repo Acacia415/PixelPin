@@ -9,13 +9,13 @@
 #include "pixelpin/contracts/geometry.hpp"
 #include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
 #include "pixelpin/contracts/i_annotation_engine.hpp"
-#include "pixelpin/contracts/i_ocr_engine.hpp"
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/pin/pin_markup_bridge.hpp"
 #include "ui/pin/pin_mouse_actions.hpp"
 #include "ui/pin/pin_ocr_text_layer.hpp"
+#include "ui/pin/pin_ocr_session.hpp"
 #include "ui/pin/pin_thumbnail_collapse.hpp"
 #include "ui/pin/pin_viewport_transform.hpp"
 class QMenu;
@@ -37,7 +37,8 @@ public:
         const contracts::PinArchiveItem& item, const contracts::SettingsData& settings = {});
     void bindServices(contracts::IOcrEngine* ocrEngine, contracts::IAnnotationEngine* annotationEngine = nullptr,
                       contracts::IPinArchiveStore* archiveStore = nullptr, contracts::ISettingsStore* settingsStore = nullptr,
-                      bool runInitialOcr = true, std::unique_ptr<contracts::IAnnotationEngine> document = {});
+                      bool runInitialOcr = true, std::unique_ptr<contracts::IAnnotationEngine> document = {},
+                      OcrWorker* worker = nullptr);
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
     [[nodiscard]] const PinViewportState& viewportState() const noexcept { return viewport_; }
     void applySettings(const contracts::SettingsData& settings);
@@ -70,10 +71,10 @@ public:
     [[nodiscard]] const PinMarkupBridge& markup() const noexcept { return *markup_; }
     void setMarkupToolbarVisible(bool visible);
     [[nodiscard]] bool isMarkupToolbarVisible() const noexcept { return markup_->isToolbarVisible(); }
-    bool runSilentOcr();
+    bool runSilentOcr(bool restart = false);
     void setOcrResult(const contracts::OcrResult& result);
     void setTextSelectable(bool selectable);
-    [[nodiscard]] bool isTextSelectable() const noexcept { return textSelectable_; }
+    [[nodiscard]] bool isTextSelectable() const noexcept { return ocr_.selectable; }
     [[nodiscard]] bool isOcrLayerActive() const noexcept;
     [[nodiscard]] PinOcrTextLayer& ocrLayer() noexcept { return ocrLayer_; }
     [[nodiscard]] const PinOcrTextLayer& ocrLayer() const noexcept { return ocrLayer_; }
@@ -167,14 +168,13 @@ private:
     PinToastBadge* toast_ = nullptr;
     QPointer<PinPenetrationBar> penetrationBar_;
     PinLiveWindowMirror* liveMirror_ = nullptr;
-    contracts::IOcrEngine* ocrEngine_ = nullptr;
+    PinOcrSession ocr_;
     contracts::IPinArchiveStore* archiveStore_ = nullptr;
     contracts::ISettingsStore* settingsStore_ = nullptr;
     QString archiveId_, groupId_ = QStringLiteral("default"), pinTitle_;
     QTimer shadowTimer_;
     double dpr_ = 1.0;
     std::optional<int> opacityBeforePenetration_;
-    bool textSelectable_ = true, ocrCompleted_ = false;
     bool recordHistoryOnClose_ = true, closed_ = false, userHidden_ = false, archiveDirty_ = true;
 };
 }  // namespace pixelpin::ui

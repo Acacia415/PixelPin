@@ -1,8 +1,10 @@
 #include "ui/pin/pin_window.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
+#include "ui/foundation/ocr_worker.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <utility>
 
 #include <QApplication>
 #include <QCloseEvent>
@@ -11,8 +13,6 @@
 #include <QWindow>
 
 #include "ui/pin/pin_live_window_mirror.hpp"
-#include "ui/pin/pin_multi_selection.hpp"
-#include "ui/pin/pin_title_bar.hpp"
 
 namespace pixelpin::ui {
 
@@ -108,7 +108,7 @@ void PinWindow::initCommon() {
     viewport_.topmost = settings_.pin_default_topmost;
     viewport_.borderRadius = 6.0;
     viewport_.shadowEntrance = 0.25;
-    textSelectable_ = settings_.pin_default_text_selectable;
+    ocr_.selectable = settings_.pin_default_text_selectable;
     setWindowOpacity(viewport_.opacityPercent / 100.0);
     if (!viewport_.topmost) setWindowFlag(Qt::WindowStaysOnTopHint, false);
 
@@ -141,14 +141,17 @@ void PinWindow::bindServices(
     contracts::IOcrEngine* ocrEngine,
     contracts::IAnnotationEngine* annotationEngine,
     contracts::IPinArchiveStore* archiveStore,
-    contracts::ISettingsStore* settingsStore, bool runInitialOcr, std::unique_ptr<contracts::IAnnotationEngine> document) {
-    ocrEngine_ = ocrEngine;
+    contracts::ISettingsStore* settingsStore, bool runInitialOcr, std::unique_ptr<contracts::IAnnotationEngine> document,
+    OcrWorker* worker) {
+    ocr_.cancel();
+    ocr_.engine = ocrEngine;
+    ocr_.worker = worker;
     archiveStore_ = archiveStore;
     settingsStore_ = settingsStore;
     if (document) markup_->canvas().adoptAnnotationDocument(std::move(document));
     else markup_->setAnnotationEngine(annotationEngine);
     markup_->canvas().bindMarkingServices(ocrEngine, settingsStore);
-    if (runInitialOcr && ocrEngine_ && textSelectable_ && !isLiveWindowPin()) runSilentOcr();
+    if (runInitialOcr && ocr_.engine && ocr_.selectable && !isLiveWindowPin()) runSilentOcr();
 }
 void PinWindow::rebuildTransformedImage() {
     transformedImage_ = applyViewportImageTransform(
@@ -198,41 +201,65 @@ void PinWindow::setMarkupToolbarVisible(bool visible) {
 }
 
 bool PinWindow::isOcrLayerActive() const noexcept {
-    if (!textSelectable_ || isLiveWindowPin() || markup_->isToolbarVisible()) return false;
+    if (!ocr_.selectable || isLiveWindowPin() || markup_->isToolbarVisible()) return false;
     if (thumbnail_.collapsed && !settings_.pin_text_selectable_in_thumbnail) return false;
     return ocrLayer_.hasText() || !ocrLayer_.qrCodes().empty();
 }
 
-bool PinWindow::runSilentOcr() {
-    if (!ocrEngine_ || transformedImage_.isNull()) return false;
+bool PinWindow::runSilentOcr(bool restart) {
+    if (!ocr_.engine || transformedImage_.isNull() || closed_ || isLiveWindowPin()) return false;
+    const qint64 imageKey = transformedImage_.cacheKey();
+    if (ocr_.request && !restart && ocr_.imageKey == imageKey) return true;
+    ocr_.cancel();
     contracts::OcrOptions opts;
     opts.language = settings_.ocr_language;
     opts.applicationLanguage = ocrApplicationLanguage(settings_.app_language);
     opts.removeSpaces = settings_.ocr_remove_spaces;
     opts.detectQrCodes = settings_.capture_qrcode_detect > 0;
-    const contracts::OcrResult res = ocrEngine_->recognize(bufferFromQImage(transformedImage_), opts);
-    if (!res.ok) return false;
-    setOcrResult(res);
-    return true;
+    auto input = bufferFromQImage(transformedImage_);
+    if (ocr_.worker) {
+        ocr_.imageKey = imageKey;
+        ocr_.request = ocr_.worker->submit(*this, std::move(input), std::move(opts),
+            [this, imageKey](contracts::OcrResult result) {
+                ocr_.request.reset();
+                if (closed_) return;
+                if (transformedImage_.cacheKey() != imageKey) {
+                    if (ocr_.selectable || ocr_.copyWhenReady) runSilentOcr();
+                    return;
+                }
+                const bool copy = std::exchange(ocr_.copyWhenReady, false);
+                if (!result.ok) {
+                    if (copy) toast_->showToast(QStringLiteral("未能识别到可复制文字"));
+                    return;
+                }
+                setOcrResult(result);
+                if (copy) copyAllTextToClipboard();
+            });
+        return bool(ocr_.request);
+    }
+    const auto result = ocr_.engine->recognize(input, opts);
+    if (result.ok) setOcrResult(result);
+    return result.ok;
 }
 
 void PinWindow::setOcrResult(const contracts::OcrResult& result) {
+    ocr_.cancel();
     ocrLayer_.setOcrResult(result);
-    ocrCompleted_ = result.ok;
+    ocr_.completed = result.ok;
     update();
 }
 void PinWindow::setTextSelectable(bool selectable) {
-    if (textSelectable_ == selectable) return;
-    textSelectable_ = selectable;
-    if (!textSelectable_) ocrLayer_.clearSelection();
-    else if (!ocrCompleted_ && ocrEngine_ && !isLiveWindowPin()) runSilentOcr();
+    if (ocr_.selectable == selectable) return;
+    ocr_.selectable = selectable;
+    if (!ocr_.selectable) ocrLayer_.clearSelection();
+    else if (!ocr_.completed && ocr_.engine && !isLiveWindowPin()) runSilentOcr();
     update();
     emit stateChanged();
 }
 
 void PinWindow::attachLiveMirror(PinLiveWindowMirror* mirror) {
     liveMirror_ = mirror;
-    if (mirror && mirror->hasNativeSource()) textSelectable_ = false;
+    if (mirror && mirror->hasNativeSource()) ocr_.selectable = false;
     update();
     emit stateChanged();
 }
@@ -240,8 +267,8 @@ void PinWindow::attachLiveMirror(PinLiveWindowMirror* mirror) {
 void PinWindow::detachLiveMirror(PinLiveWindowMirror* mirror) {
     if (liveMirror_ == mirror) {
         liveMirror_ = nullptr;
-        if (mirror->hasNativeSource()) textSelectable_ = settings_.pin_default_text_selectable;
-        if (ocrEngine_ && textSelectable_) runSilentOcr();
+        if (mirror->hasNativeSource()) ocr_.selectable = settings_.pin_default_text_selectable;
+        if (ocr_.engine && ocr_.selectable) runSilentOcr();
         update();
         emit stateChanged();
     }
@@ -306,57 +333,8 @@ void PinWindow::saveOpenArchive() {
     archiveDirty_ = false;
 }
 
-void PinWindow::syncAuxiliaryBars() {
-    if (auto* bar = findChild<PinTitleBar*>(QStringLiteral("pinTitleBar"), Qt::FindDirectChildrenOnly)) bar->sync();
-    if (markup_) markup_->syncToolbarPlacement();
-    if (viewport_.clickThrough && isVisible() && settings_.pin_through_toolbar) {
-        if (penetrationBar_.isNull()) penetrationBar_ = new PinPenetrationBar(this);
-        penetrationBar_->syncFromPin();
-        penetrationBar_->adjustSize();
-        const QRect gcr = globalContentRect();
-        QScreen* scr = QApplication::screenAt(gcr.center());
-        if (!scr) scr = QApplication::primaryScreen();
-        const QRect avail = scr ? scr->availableGeometry() : QRect(0, 0, 1920, 1080);
-        penetrationBar_->move(placePinAuxiliaryBar(gcr, penetrationBar_->size(), avail, 8));
-        penetrationBar_->show();
-        penetrationBar_->raise();
-    } else if (!penetrationBar_.isNull()) {
-        penetrationBar_->hide();
-    }
-}
-
-void PinWindow::showEvent(QShowEvent* event) {
-    QWidget::showEvent(event);
-    if (viewport_.shadowEntrance < 1.0) shadowTimer_.start();
-    syncWindowChrome();
-    syncAuxiliaryBars();
-}
-
-void PinWindow::hideEvent(QHideEvent* event) {
-    QWidget::hideEvent(event);
-    if (!isVisible()) {
-        PinMultiSelection::instance().remove(*this);
-        syncAuxiliaryBars();
-    }
-}
-
-void PinWindow::changeEvent(QEvent* event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::WindowStateChange) syncAuxiliaryBars();
-    if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
-        const auto mods = settings_.pin_mouse_multi_select & 0xFFFF0000;
-        const bool holding = mods && (QApplication::queryKeyboardModifiers().toInt() & mods) == mods;
-        PinMultiSelection::instance().recordActive(*this, holding);
-    }
-}
-
-void PinWindow::moveEvent(QMoveEvent* event) {
-    QWidget::moveEvent(event);
-    archiveDirty_ = true;
-    syncAuxiliaryBars();
-}
-
 void PinWindow::closeEvent(QCloseEvent* event) {
+    ocr_.cancel();
     if (liveMirror_) {
         liveMirror_->stop();
         recordHistoryOnClose_ = false;

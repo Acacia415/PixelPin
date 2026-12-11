@@ -259,10 +259,10 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
     pin->setAttribute(Qt::WA_DeleteOnClose, true);
     auto document = services_.annotations ? services_.annotations->createEmptyDocument() : nullptr;
     pin->bindServices(services_.ocr.get(), nullptr, services_.pinArchive.get(), services_.settings.get(), runInitialOcr,
-                      std::move(document));
+                      std::move(document), ocrWorker_.get());
     connect(pin, &ui::PinWindow::ocrSplitWindowRequested, this,
             [this](const contracts::ImageBuffer& buf, const contracts::OcrResult& cached) {
-                openOcrWindow(buf, cached);
+                openOcrWindow(buf, cached.ok ? std::optional(cached) : std::nullopt);
             });
     connect(pin, &ui::PinWindow::closedToArchive, this, &AppController::refreshHistoryEntry);
     connect(pin, &ui::PinWindow::dragShakeRequested, this, [this, pin]() { onPinDragShake(pin); });

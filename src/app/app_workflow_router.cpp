@@ -12,6 +12,7 @@
 
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
+#include "ui/foundation/ocr_worker.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
@@ -49,15 +50,28 @@ bool AppController::dispatchSelectionAction(
         if (spawnPinFromBuffer(image, selection, true) == nullptr) return false;
     } else if (action == QStringLiteral("ocr_copy") ||
                (action == QStringLiteral("ocr") && !(cfg.ocr_confirmation & 1))) {
-        if (!services_.ocr) return false;
+        if (!ocrWorker_ || image.empty()) return false;
+        if (clipboardOcr_) clipboardOcr_->request_stop();
         contracts::OcrOptions options;
         options.language = cfg.ocr_language;
         options.applicationLanguage = ui::ocrApplicationLanguage(cfg.app_language);
         options.removeSpaces = cfg.ocr_remove_spaces;
-        const auto result = services_.ocr->recognize(image, options);
-        if (!result.ok) return false;
-        QApplication::clipboard()->setText(QString::fromStdString(result.fullText));
+        clipboardOcr_ = ocrWorker_->submit(*this, image, std::move(options), [this](contracts::OcrResult result) {
+            clipboardOcr_.reset();
+            const QString text = QString::fromStdString(result.fullText);
+            if (result.ok && !text.trimmed().isEmpty()) {
+                QApplication::clipboard()->setText(text);
+            } else if (trayIcon_ && trayIcon_->isVisible()) {
+                trayIcon_->showMessage(QStringLiteral("PixelPin"), QStringLiteral("未能识别到可复制文字"),
+                                       QSystemTrayIcon::Information, 3500);
+            }
+        });
+        if (!clipboardOcr_) return false;
     } else if (action == QStringLiteral("ocr")) {
+        if (clipboardOcr_) {
+            clipboardOcr_->request_stop();
+            clipboardOcr_.reset();
+        }
         auto* window = openOcrWindow(image);
         if (!window) return false;
         window->configureCopyConfirmation(1, {}, services_.settings.get());
@@ -87,12 +101,9 @@ bool AppController::dispatchSelectionAction(
 ui::OcrSplitWindow* AppController::openOcrWindow(
     const contracts::ImageBuffer& image, std::optional<contracts::OcrResult> cachedResult) {
     if (image.empty()) return nullptr;
-    const bool hadCached = cachedResult.has_value();
-    auto* win = new ui::OcrSplitWindow(image, currentSettings(), services_.ocr.get(), std::move(cachedResult));
+    auto* win = new ui::OcrSplitWindow(image, currentSettings(), services_.ocr.get(),
+                                       std::move(cachedResult), nullptr, ocrWorker_.get());
     win->setAttribute(Qt::WA_DeleteOnClose, true);
-    if (!hadCached) {
-        win->runRecognition();
-    }
     lastOcrWindow_ = win;
     trackManagedWindow(win);
     if (interactiveUi_) {
@@ -109,7 +120,7 @@ void AppController::openPinOcrConfirmation(ui::PinWindow* pin, int flag, const Q
     const bool selectedOnly = flag == 2;
     const auto buffer = selectedOnly ? contracts::ImageBuffer{} : pin->exportImageBuffer();
     const auto cached = selectedOnly ? std::nullopt : std::optional(pin->ocrLayer().rawResult());
-    auto* window = new ui::OcrSplitWindow(buffer, currentSettings(), services_.ocr.get(), cached, pin);
+    auto* window = new ui::OcrSplitWindow(buffer, currentSettings(), services_.ocr.get(), cached, pin, ocrWorker_.get());
     window->setAttribute(Qt::WA_DeleteOnClose, true);
     window->setObjectName(QStringLiteral("pinOcrConfirmation"));
     window->configureCopyConfirmation(flag, text, services_.settings.get());

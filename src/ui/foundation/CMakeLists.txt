@@ -7,6 +7,7 @@ add_library(pixelpin_ui_foundation STATIC
     watermark_text_dialog.cpp
     builtin_key_router.cpp
     ocr_application_language.cpp
+    ocr_worker.cpp
     color_picker_controls.hpp
     color_picker_controls.cpp
     modern_color_picker.hpp

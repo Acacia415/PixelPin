@@ -45,11 +45,13 @@ OcrSplitWindow::OcrSplitWindow(
     const contracts::SettingsData& settings,
     contracts::IOcrEngine* ocrEngine,
     std::optional<contracts::OcrResult> cachedResult,
-    QWidget* parent)
+    QWidget* parent,
+    OcrWorker* worker)
     : GlassDialog(parent, QString::fromStdString(settings.glass_effect)),
       sourceBuffer_(imageBuffer),
       sourceImage_(imageFromOcrBuffer(imageBuffer)),
       settings_(settings),
+      worker_(worker),
       layoutMode_(std::clamp(settings.ocr_layout, 0, 2)),
       removeSpaces_(settings.ocr_remove_spaces) {
     setObjectName(QStringLiteral("ocrSplitWindow"));
@@ -261,62 +263,6 @@ OcrSplitWindow::OcrSplitWindow(
     } else {
         runRecognition();
     }
-}
-
-void OcrSplitWindow::setOcrEngine(contracts::IOcrEngine* ocrEngine) {
-    if (ocrEngine) {
-        ocrEngine_ = ocrEngine;
-        fallbackOcr_.reset();
-    } else {
-        if (!fallbackOcr_) fallbackOcr_ = std::make_unique<fakes::FakeOcrEngine>();
-        ocrEngine_ = fallbackOcr_.get();
-    }
-    if (languageCombo_) refreshRecognitionLanguages();
-}
-
-void OcrSplitWindow::refreshRecognitionLanguages() {
-    const QSignalBlocker blocker(languageCombo_);
-    const auto preferred = languageCombo_->count() == 0 ? QString::fromStdString(settings_.ocr_language)
-                                                       : languageCombo_->currentData().toString();
-    languageCombo_->clear();
-    languageCombo_->addItem(QStringLiteral("跟随软件"), QStringLiteral("follow_software"));
-    for (const auto& language : ocrEngine_->languageCatalog()) {
-        if (language.source == contracts::OcrLanguageSource::Unavailable) continue;
-        languageCombo_->addItem(QString::fromStdString(language.displayName), QString::fromStdString(language.tag));
-    }
-    auto index = languageCombo_->findData(preferred, Qt::UserRole, Qt::MatchFixedString);
-    if (index < 0 && !preferred.isEmpty()) {
-        languageCombo_->addItem(preferred, preferred);
-        index = languageCombo_->count() - 1;
-    }
-    languageCombo_->setCurrentIndex(std::max(0, index));
-}
-
-bool OcrSplitWindow::runRecognition() {
-    if (!ocrEngine_ || sourceBuffer_.empty()) return false;
-    contracts::OcrOptions opts;
-    opts.language = languageCombo_ ? languageCombo_->currentData().toString().toStdString() : settings_.ocr_language;
-    opts.applicationLanguage = ocrApplicationLanguage(settings_.app_language);
-    opts.mergeParagraphs = (layoutMode_ != 2);
-    opts.removeSpaces = removeSpaces_;
-    opts.detectQrCodes = (settings_.capture_qrcode_detect > 0);
-    const contracts::OcrResult res = ocrEngine_->recognize(sourceBuffer_, opts);
-    applyOcrResult(res);
-    return res.ok;
-}
-
-void OcrSplitWindow::applyOcrResult(const contracts::OcrResult& result) {
-    currentResult_ = result;
-    imagePane_->setOcrResult(result);
-    rebuildFormattedDocument();
-    rightStack_->setCurrentIndex((result.ok && !imagePane_->textLayer().cells().empty()) ? 0 : 1);
-    statusLabel_->setText(result.ok
-                              ? QStringLiteral("%1 行 · %2 ms").arg(result.lines.size()).arg(result.elapsedMs)
-                              : QString::fromStdString(result.errorMessage));
-    if (!result.qrCodes.empty()) {
-        showReferenceBanner(QString::fromStdString(result.qrCodes.front().payload), true);
-    }
-    emit recognitionUpdated(currentResult_);
 }
 
 void OcrSplitWindow::rebuildFormattedDocument() {

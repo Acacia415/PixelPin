@@ -33,6 +33,7 @@ namespace pixelpin::contracts { class ISettingsStore; }
 namespace pixelpin::ui {
 
 class ToggleSwitchWidget;
+class OcrWorker;
 
 class OcrImagePane final : public QWidget {
     Q_OBJECT
@@ -81,8 +82,7 @@ public:
         const contracts::SettingsData& settings = {},
         contracts::IOcrEngine* ocrEngine = nullptr,
         std::optional<contracts::OcrResult> cachedResult = std::nullopt,
-        QWidget* parent = nullptr);
-
+        QWidget* parent = nullptr, OcrWorker* worker = nullptr);
     void setOcrEngine(contracts::IOcrEngine* ocrEngine);
     bool runRecognition();
     void applyOcrResult(const contracts::OcrResult& result);
@@ -135,6 +135,8 @@ private:
     contracts::SettingsData settings_{};
     std::unique_ptr<fakes::FakeOcrEngine> fallbackOcr_;
     contracts::IOcrEngine* ocrEngine_ = nullptr;
+    OcrWorker* worker_ = nullptr;
+    std::shared_ptr<std::stop_source> request_;
     contracts::OcrResult currentResult_{};
 
     int layoutMode_ = 0;
