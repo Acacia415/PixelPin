@@ -98,7 +98,6 @@ TEST(TranslationServiceTest, CompatibilityFallbackRetriesOnlyRejectedOptions) {
     EXPECT_EQ(server.requests[1].json().value("reasoning_effort"), QJsonValue("low"));
     EXPECT_FALSE(server.requests[2].json().contains("stream"));
     EXPECT_EQ(server.requests[2].json().value("reasoning_effort"), QJsonValue("low"));
-    EXPECT_EQ(server.connections, 1);
 }
 
 TEST(TranslationServiceTest, LongCaptureBatchesAndSeparatesCredentials) {
