@@ -5,6 +5,7 @@
 #include <vector>
 
 #include <QString>
+#include <QThreadPool>
 
 #include "pixelpin/contracts/geometry.hpp"
 #include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
@@ -30,6 +31,7 @@ public:
         contracts::IPinArchiveStore* archiveStore = nullptr,
         const QString& glassEffect = QStringLiteral("liquid"),
         QWidget* parent = nullptr);
+    ~HistoryCenterDialog() override;
 
     void setArchiveStore(contracts::IPinArchiveStore* archiveStore);
     [[nodiscard]] contracts::IPinArchiveStore& archiveStore() noexcept { return *store_; }
@@ -58,7 +60,7 @@ public:
 
 signals:
     void pinRestoreRequested(const contracts::PinArchiveItem& item);
-    void captureAreaRestoreRequested(const contracts::PixelRect& area);
+    void screenshotPinRequested(const contracts::ImageBuffer& image);
     void activeGroupChanged(const QString& groupId);
 
 protected:
@@ -68,13 +70,20 @@ private:
     void populateGrid();
     void rebuildGroupMenu();
     void updateSelectionButtons();
+    void populateScreenshots(const QString& query);
+    [[nodiscard]] bool pinMode() const;
+    void updatePagination(int count);
+    [[nodiscard]] bool confirmRemoval(const QString& text);
+    void pruneInvalidScreenshots();
 
     std::unique_ptr<fakes::FakePinArchiveStore> fallbackStore_;
     contracts::IPinArchiveStore* store_ = nullptr;
     int page_ = 0;
 
     std::unordered_map<std::string, contracts::PinArchiveItem> pagePins_;
-    std::vector<contracts::PixelRect> pageAreas_;
+    std::unordered_map<std::string, contracts::ScreenshotHistoryEntry> pageScreenshots_;
+    QThreadPool thumbnailPool_;
+    uint64_t gridRevision_ = 0;
 
     QComboBox* kindCombo_ = nullptr;
     QComboBox* groupCombo_ = nullptr;
@@ -86,6 +95,7 @@ private:
     QPushButton* prevButton_ = nullptr;
     QPushButton* nextButton_ = nullptr;
     QPushButton* removeButton_ = nullptr;
+    QPushButton* pruneButton_ = nullptr;
     QPushButton* restoreButton_ = nullptr;
 };
 

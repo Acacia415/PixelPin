@@ -168,7 +168,7 @@ void AppController::setupDesktopEntry() {
     desktopEntry_->setHiddenReason(QStringLiteral("headless"), !interactiveUi_);
     if (services_.pinArchive) {
         const bool hasHistory = !services_.pinArchive->loadGroupPins("default").empty() ||
-                                !services_.pinArchive->recentCaptureAreas().empty();
+                                !services_.pinArchive->listScreenshots(1).empty();
         desktopEntry_->setHistoryEntryEnabled(hasHistory);
     }
 

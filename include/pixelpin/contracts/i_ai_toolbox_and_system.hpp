@@ -45,6 +45,12 @@ struct PinArchiveItem {
 
 struct PinGroup { std::string id = "default", name = "Default"; bool active = true; int64_t updatedAtEpochMs = 0; };
 
+struct ScreenshotHistoryEntry {
+    std::string key, imageFile;
+    // Both rectangles use the virtual desktop origin at the time of capture.
+    PixelRect selection, frameBounds;
+};
+
 class IPinArchiveStore {
 public:
     virtual ~IPinArchiveStore() = default;
@@ -56,6 +62,11 @@ public:
     virtual bool removePin(const std::string& pinId) = 0;
     virtual void recordCaptureArea(const PixelRect& area, int32_t maxHistory = 100) = 0;
     [[nodiscard]] virtual std::vector<PixelRect> recentCaptureAreas() const = 0;
+    virtual bool recordScreenshot(const ImageBuffer& frame, PixelRect frameBounds, PixelRect selection,
+                                  PixelPoint desktopOrigin, int32_t maxHistory) = 0;
+    [[nodiscard]] virtual std::vector<ScreenshotHistoryEntry> listScreenshots(int32_t limit = 99999) const = 0;
+    [[nodiscard]] virtual ImageBuffer readScreenshotFrame(const ScreenshotHistoryEntry& entry) const = 0;
+    virtual bool removeScreenshot(const std::string& key) = 0;
 };
 
 class ISystemIntegration {

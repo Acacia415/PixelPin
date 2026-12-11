@@ -4,6 +4,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QComboBox>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -262,7 +263,8 @@ private slots:
             QVERIFY(history->restoreSelectedItem());
             QCOMPARE(visibleTitles(), QStringList{QStringLiteral("closed")});
             QCOMPARE(controller.openPinCount(), std::size_t(4));
-            QVERIFY(history->restoreSelectedItem());
+            QCOMPARE(history->gridWidget()->count(), 0);
+            QVERIFY(!history->restoreSelectedItem());
             QCOMPARE(controller.openPinCount(), std::size_t(4));
             QCOMPARE(controller.services().pinArchive->loadGroupPins("default", false).size(), std::size_t(3));
             for (auto* widget : QApplication::topLevelWidgets()) {
@@ -335,6 +337,14 @@ private slots:
         auto* history = controller.openHistoryCenter();
         QVERIFY(history != nullptr);
         QVERIFY(!controller.services().pinArchive->recentCaptureAreas().empty());
+        const auto entries = controller.services().pinArchive->listScreenshots();
+        QCOMPARE(entries.size(), std::size_t(1));
+        QVERIFY(!controller.services().pinArchive->readScreenshotFrame(entries.front()).empty());
+        history->kindCombo()->setCurrentIndex(1);
+        QCOMPARE(history->gridWidget()->count(), 1);
+        history->gridWidget()->setCurrentRow(0);
+        QVERIFY(history->restoreSelectedItem());
+        QCOMPARE(controller.openPinCount(), std::size_t(2));
 
         // 2. Quick-save workflow through real ImageCodec
         const QString englishFixture = QDir(sourceRoot).filePath(

@@ -291,8 +291,10 @@ private slots:
 
     void testHistoryCenterPinGroupsArchiveAndRestore() {
         pixelpin::fakes::FakePinArchiveStore fakeArchive;
-        fakeArchive.recordCaptureArea({20, 30, 320, 180});
-        fakeArchive.recordCaptureArea({100, 120, 640, 360});
+        pixelpin::contracts::ImageBuffer frame(100, 80);
+        frame.fillRgba(15, 35, 55);
+        QVERIFY(fakeArchive.recordScreenshot(frame, {0, 0, 100, 80}, {20, 30, 30, 20}, {}, 100));
+        QVERIFY(fakeArchive.recordScreenshot(frame, {-50, -30, 100, 80}, {-40, -20, 50, 40}, {-50, -30}, 100));
 
         pixelpin::ui::HistoryCenterDialog center(&fakeArchive);
         center.show();
@@ -334,17 +336,19 @@ private slots:
         QCOMPARE(restoredPin->groupId(), QStringLiteral("design"));
         QCOMPARE(restoredPin->transformedImage().size(), QSize(190, 130));
 
-        // Switch to historical capture areas and restore an area
         center.searchEdit()->clear();
         center.kindCombo()->setCurrentIndex(1);
         QCOMPARE(center.gridWidget()->count(), 2);
-        center.gridWidget()->setCurrentRow(1);
+        center.gridWidget()->setCurrentRow(0);
+        QTRY_VERIFY(!center.gridWidget()->currentItem()->icon().isNull());
 
-        QSignalSpy restoreAreaSpy(&center, &pixelpin::ui::HistoryCenterDialog::captureAreaRestoreRequested);
+        QSignalSpy screenshotSpy(&center, &pixelpin::ui::HistoryCenterDialog::screenshotPinRequested);
         center.restoreButton()->click();
-        QCOMPARE(restoreAreaSpy.count(), 1);
-        QCOMPARE(restoreAreaSpy.first().at(0).value<pixelpin::contracts::PixelRect>(),
-                 (pixelpin::contracts::PixelRect{100, 120, 640, 360}));
+        QCOMPARE(screenshotSpy.count(), 1);
+        const auto screenshot = screenshotSpy.first().at(0).value<pixelpin::contracts::ImageBuffer>();
+        QCOMPARE(screenshot.width(), 50);
+        QCOMPARE(screenshot.height(), 40);
+        QCOMPARE(screenshot.data()[0], 15);
 
         // Default group cannot be deleted; custom group can be deleted
         QVERIFY(!center.deletePinGroup(QStringLiteral("default")));

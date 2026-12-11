@@ -1,6 +1,7 @@
 #include <gtest/gtest.h>
 #include <QDir>
 #include <QFile>
+#include <QImage>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -206,6 +207,56 @@ TEST_F(ArchiveTest, CaptureAreasDeduplicateAndKeepMostRecentOnRestart) {
     const auto reader = createPinArchiveStore();
     ASSERT_EQ(reader->recentCaptureAreas(), (std::vector<PixelRect>{{-450, 42, 64, 60}, {70, -600, 12, 8}}));
     EXPECT_TRUE(QFile::exists(temp_.filePath("history_areas.json")));
+}
+
+TEST_F(ArchiveTest, RestoresPythonScreenshotHistoryAndPersistsBoundedNativeEntries) {
+    const QDir directory(temp_.filePath("screenshot_history"));
+    ASSERT_TRUE(QDir().mkpath(directory.path()));
+    QImage frame(40, 28, QImage::Format_RGBA8888);
+    frame.fill(QColor(21, 87, 125, 220));
+    ASSERT_TRUE(frame.save(directory.filePath("legacy.png"), "PNG"));
+    QFile index(directory.filePath("index.json"));
+    ASSERT_TRUE(index.open(QIODevice::WriteOnly));
+    ASSERT_GT(index.write(R"({"version":1,"items":[
+      {"key":"1796000000000_legacy","dx":9,"dy":8,"width":18,"height":12,"frame_dx":3,"frame_dy":5,
+       "frame_width":40,"frame_height":28,"image_file":"legacy.png"},
+      {"key":"incorrect-file","dx":0,"dy":0,"width":4,"height":4,"frame_dx":0,"frame_dy":0,
+       "frame_width":4,"frame_height":4,"image_file":"index.json"}
+    ]})"), 0);
+    index.close();
+
+    const auto archive = createPinArchiveStore();
+    const auto entries = archive->listScreenshots();
+    ASSERT_EQ(entries.size(), 1u);
+    EXPECT_EQ(entries.front().key, "1796000000000_legacy");
+    EXPECT_EQ(entries.front().selection, (PixelRect{9, 8, 18, 12}));
+    EXPECT_EQ(entries.front().frameBounds, (PixelRect{3, 5, 40, 28}));
+    const auto image = archive->readScreenshotFrame(entries.front());
+    ASSERT_EQ(image.width(), 40);
+    EXPECT_EQ(image.height(), 28);
+    EXPECT_EQ(image.data()[0], 21);
+    EXPECT_EQ(image.data()[3], 220);
+    EXPECT_TRUE(archive->listScreenshots(0).empty());
+    EXPECT_FALSE(archive->recordScreenshot(image, {-100, 5, 40, 28}, {-90, 10, 10, 10}, {-120, 0}, 0));
+
+    ASSERT_TRUE(archive->recordScreenshot(image, {-100, 5, 40, 28}, {-90, 10, 10, 10}, {-120, 0}, 1));
+    EXPECT_FALSE(QFile::exists(directory.filePath("legacy.png")));
+    const auto reopened = createPinArchiveStore();
+    const auto recent = reopened->listScreenshots();
+    ASSERT_EQ(recent.size(), 1u);
+    EXPECT_EQ(recent.front().selection, (PixelRect{30, 10, 10, 10}));
+    EXPECT_EQ(recent.front().frameBounds, (PixelRect{20, 5, 40, 28}));
+    ASSERT_FALSE(reopened->readScreenshotFrame(recent.front()).empty());
+    EXPECT_TRUE(reopened->removeScreenshot(recent.front().key));
+    EXPECT_TRUE(reopened->listScreenshots().empty());
+
+    ASSERT_TRUE(index.open(QIODevice::WriteOnly | QIODevice::Truncate));
+    ASSERT_GT(index.write("damaged legacy archive"), 0);
+    index.close();
+    EXPECT_FALSE(reopened->recordScreenshot(image, {-100, 5, 40, 28}, {-90, 10, 10, 10}, {-120, 0}, 1));
+    ASSERT_TRUE(index.open(QIODevice::ReadOnly));
+    EXPECT_EQ(index.readAll(), "damaged legacy archive");
+    EXPECT_TRUE(directory.entryList({"*.png"}, QDir::Files).empty());
 }
 
 }  // namespace

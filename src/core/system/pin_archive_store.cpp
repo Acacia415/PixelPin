@@ -1,4 +1,5 @@
 #include "pin_archive_format.hpp"
+#include "screenshot_history_store.hpp"
 
 #include <QDateTime>
 #include <QDir>
@@ -261,6 +262,18 @@ public:
 
     void recordCaptureArea(const PixelRect& area, int32_t limit) override { recordArea(policy_, area, limit); }
     std::vector<PixelRect> recentCaptureAreas() const override { return readAreas(policy_); }
+
+    bool recordScreenshot(const ImageBuffer& frame, PixelRect frameBounds, PixelRect selection,
+                          PixelPoint desktopOrigin, int32_t maxHistory) override {
+        return archive::recordScreenshot(policy_, frame, frameBounds, selection, desktopOrigin, maxHistory);
+    }
+    std::vector<ScreenshotHistoryEntry> listScreenshots(int32_t limit) const override {
+        return archive::listScreenshots(policy_, limit);
+    }
+    ImageBuffer readScreenshotFrame(const ScreenshotHistoryEntry& entry) const override {
+        return archive::readScreenshotFrame(policy_, entry);
+    }
+    bool removeScreenshot(const std::string& key) override { return archive::removeScreenshot(policy_, key); }
 
 private:
     const StoragePolicyInfo policy_ = config::resolveStoragePolicy();

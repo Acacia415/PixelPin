@@ -15,6 +15,7 @@
 
 #include "pixelpin/fakes/fake_capture_backend.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
+#include "pixelpin/fakes/fake_system_and_archive.hpp"
 #include "ui/foundation/watermark.hpp"
 #include "pixelpin/fakes/fake_element_detector.hpp"
 #include "ui/overlay/capture_session.hpp"
@@ -308,6 +309,58 @@ private slots:
         QVERIFY(session.commit(QStringLiteral("pin")));
         const auto saved = complete.front().at(1).value<pixelpin::contracts::ImageBuffer>();
         QVERIFY(std::ranges::equal(saved.bytes(), stamped.bytes()));
+    }
+
+    void testLegacyHistoryShortcutsSwapTheCorrectScreenAndReturnToLive() {
+        using namespace pixelpin::contracts;
+        pixelpin::fakes::FakeCaptureBackend capture;
+        pixelpin::fakes::FakePinArchiveStore archive;
+        SettingsData settings;
+        settings.capture_history_areas_limit = 2;
+        settings.capture_history_screenshots_limit = 1;
+        const PixelRect older{-350, 30, 50, 70}, latest{30, 10, 60, 40};
+        archive.recordCaptureArea({400, 500, 160, 120});
+        archive.recordCaptureArea(older);
+        archive.recordCaptureArea(latest);
+        pixelpin::ui::CaptureSession session(capture, settings);
+        session.bindArchiveStore(&archive);
+        const auto snapshot = capture.captureAllDisplays(CaptureBackendKind::Auto);
+        const auto leftFrame = snapshot.frames[1].display.physical;
+        const PixelPoint origin{snapshot.virtualBounds.x, snapshot.virtualBounds.y};
+        const ImageBuffer& live = snapshot.frames[1].image;
+        ImageBuffer history(25, 15);
+        history.fillRgba(21, 31, 41);
+        QVERIFY(archive.recordScreenshot(history, leftFrame, older, origin, 1));
+        QVERIFY(session.start());
+
+        const auto press = [&](int key, Qt::KeyboardModifiers buttons = Qt::NoModifier) {
+            QKeyEvent event(QEvent::KeyPress, key, buttons);
+            return session.handleKeyPress(&event);
+        };
+        QVERIFY(press(Qt::Key_R));
+        QCOMPARE(session.selection().value(), latest);
+        QVERIFY(press(Qt::Key_R));
+        QCOMPARE(session.selection().value(), older);
+        QVERIFY(press(Qt::Key_R));
+        QCOMPARE(session.selection().value(), older);
+        QVERIFY(press(Qt::Key_R, Qt::ShiftModifier));
+        QCOMPARE(session.selection().value(), latest);
+
+        QVERIFY(press(Qt::Key_PageUp));
+        QCOMPARE(session.selection().value(), older);
+        QCOMPARE(session.snapshot().frames[1].image.width(), leftFrame.width);
+        QCOMPARE(session.screenWindows()[1]->screenFrame().image.data()[0], 21);
+        QCOMPARE(session.currentAnnotatedSelectionImage().data()[0], 21);
+        QVERIFY(press(Qt::Key_PageDown));
+        QCOMPARE(session.selection().value(), older);
+        QVERIFY(std::ranges::equal(session.snapshot().frames[1].image.bytes(), live.bytes()));
+
+        QVERIFY(press(Qt::Key_PageUp));
+        session.recordCaptureHistory(older);
+        const auto recorded = archive.listScreenshots();
+        QCOMPARE(recorded.size(), std::size_t(1));
+        QVERIFY(std::ranges::equal(archive.readScreenshotFrame(recorded.front()).bytes(), live.bytes()));
+        session.cancel();
     }
 
     void testPxDpInfoBarCoordinateEditorAndCommit() {

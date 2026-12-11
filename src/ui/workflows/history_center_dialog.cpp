@@ -14,18 +14,19 @@
 #include <QListWidget>
 #include <QListWidgetItem>
 #include <QMenu>
+#include <QMessageBox>
 #include <QPainter>
 #include <QPixmap>
 #include <QPushButton>
 #include <QVBoxLayout>
 
-#include "ui/foundation/theme_manager.hpp"
+#include "history_screenshots.hpp"
 
 namespace pixelpin::ui {
 
 namespace {
 
-constexpr QSize kThumbIconSize(128, 88);
+constexpr QSize kThumbIconSize = historyThumbnailSize;
 
 QIcon makePinThumbnailIcon(const contracts::ImageBuffer& buf) {
     QPixmap canvas(kThumbIconSize);
@@ -41,18 +42,9 @@ QIcon makePinThumbnailIcon(const contracts::ImageBuffer& buf) {
     return QIcon(canvas);
 }
 
-QIcon makeAreaThumbnailIcon(const contracts::PixelRect& area) {
-    QPixmap canvas(kThumbIconSize);
-    canvas.fill(QColor(QStringLiteral("#eff6ff")));
-    QPainter p(&canvas);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setPen(QPen(QColor(QStringLiteral("#1677ff")), 1.6, Qt::DashLine));
-    p.setBrush(QColor(22, 119, 255, 28));
-    p.drawRoundedRect(QRectF(18, 14, kThumbIconSize.width() - 36, kThumbIconSize.height() - 28), 5.0, 5.0);
-    p.setFont(labelFont(8.5, true));
-    p.setPen(QColor(QStringLiteral("#1e40af")));
-    p.drawText(canvas.rect(), Qt::AlignCenter, QStringLiteral("%1 × %2").arg(area.width).arg(area.height));
-    return QIcon(canvas);
+QString pinDate(const contracts::PinArchiveItem& pin) {
+    if (!pin.closedAtEpochNs) return {};
+    return QDateTime::fromMSecsSinceEpoch(*pin.closedAtEpochNs / 1'000'000).toString(QStringLiteral("yyyy-MM-dd HH:mm"));
 }
 
 }  // namespace
@@ -63,7 +55,8 @@ HistoryCenterDialog::HistoryCenterDialog(
     QWidget* parent)
     : GlassDialog(parent, glassEffect) {
     setObjectName(QStringLiteral("historyCenterDialog"));
-    setWindowTitle(QStringLiteral("历史记录与贴图组"));
+    setWindowTitle(QStringLiteral("历史记录"));
+    thumbnailPool_.setMaxThreadCount(1);
     resize(690, 500);
     setArchiveStore(archiveStore);
 
@@ -74,14 +67,14 @@ HistoryCenterDialog::HistoryCenterDialog(
     auto* filterRow = new QHBoxLayout();
     filterRow->setSpacing(8);
     kindCombo_ = new QComboBox(this);
-    kindCombo_->addItem(QStringLiteral("已归档贴图"), QStringLiteral("pin"));
-    kindCombo_->addItem(QStringLiteral("历史截图选区"), QStringLiteral("area"));
+    kindCombo_->addItem(QStringLiteral("已关闭贴图"), QStringLiteral("pin"));
+    kindCombo_->addItem(QStringLiteral("历史截图"), QStringLiteral("screenshot"));
 
     groupCombo_ = new QComboBox(this);
     groupCombo_->setMinimumWidth(130);
 
     searchEdit_ = new QLineEdit(this);
-    searchEdit_->setPlaceholderText(QStringLiteral("搜索名称、贴图组或编号"));
+    searchEdit_->setPlaceholderText(QStringLiteral("搜索名称、时间或编号"));
 
     groupMenu_ = new QMenu(this);
     manageButton_ = new QPushButton(QStringLiteral("贴图组"), this);
@@ -100,7 +93,7 @@ HistoryCenterDialog::HistoryCenterDialog(
     grid_->setResizeMode(QListView::Adjust);
     grid_->setMovement(QListView::Static);
     grid_->setIconSize(kThumbIconSize);
-    grid_->setGridSize(QSize(148, 126));
+    grid_->setGridSize(QSize(148, 122));
     grid_->setSpacing(4);
     root->addWidget(grid_, 1);
 
@@ -109,6 +102,7 @@ HistoryCenterDialog::HistoryCenterDialog(
     prevButton_ = new QPushButton(QStringLiteral("上一页"), this);
     nextButton_ = new QPushButton(QStringLiteral("下一页"), this);
     statusLabel_ = new QLabel(this);
+    pruneButton_ = new QPushButton(QStringLiteral("清理失效项"), this);
     removeButton_ = new QPushButton(QStringLiteral("删除记录"), this);
     restoreButton_ = new QPushButton(QStringLiteral("重贴"), this);
     restoreButton_->setObjectName(QStringLiteral("primary"));
@@ -117,6 +111,7 @@ HistoryCenterDialog::HistoryCenterDialog(
     footer->addWidget(nextButton_);
     footer->addWidget(statusLabel_);
     footer->addStretch(1);
+    footer->addWidget(pruneButton_);
     footer->addWidget(removeButton_);
     footer->addWidget(restoreButton_);
     root->addLayout(footer);
@@ -128,6 +123,7 @@ HistoryCenterDialog::HistoryCenterDialog(
     connect(grid_, &QListWidget::itemActivated, this, [this](QListWidgetItem*) { restoreSelectedItem(); });
     connect(restoreButton_, &QPushButton::clicked, this, &HistoryCenterDialog::restoreSelectedItem);
     connect(removeButton_, &QPushButton::clicked, this, &HistoryCenterDialog::deleteSelectedItem);
+    connect(pruneButton_, &QPushButton::clicked, this, &HistoryCenterDialog::pruneInvalidScreenshots);
     connect(prevButton_, &QPushButton::clicked, this, [this]() { stepPage(-1); });
     connect(nextButton_, &QPushButton::clicked, this, [this]() { stepPage(1); });
     connect(groupMenu_, &QMenu::aboutToShow, this, &HistoryCenterDialog::rebuildGroupMenu);
@@ -135,7 +131,15 @@ HistoryCenterDialog::HistoryCenterDialog(
     refresh();
 }
 
+HistoryCenterDialog::~HistoryCenterDialog() {
+    thumbnailPool_.clear();
+    thumbnailPool_.waitForDone();
+}
+
 void HistoryCenterDialog::setArchiveStore(contracts::IPinArchiveStore* archiveStore) {
+    ++gridRevision_;
+    thumbnailPool_.clear();
+    thumbnailPool_.waitForDone();
     if (archiveStore) {
         store_ = archiveStore;
         fallbackStore_.reset();
@@ -251,110 +255,103 @@ void HistoryCenterDialog::stepPage(int delta) {
     populateGrid();
 }
 
-void HistoryCenterDialog::populateGrid() {
-    const bool pinMode = (kindCombo_->currentData().toString() == QStringLiteral("pin"));
-    groupCombo_->setEnabled(pinMode);
-    restoreButton_->setText(pinMode ? QStringLiteral("重贴") : QStringLiteral("恢复选区"));
-    removeButton_->setEnabled(false);
-    restoreButton_->setEnabled(false);
+bool HistoryCenterDialog::pinMode() const {
+    return kindCombo_->currentData().toString() == QStringLiteral("pin");
+}
 
-    const QString query = searchEdit_->text().trimmed();
+void HistoryCenterDialog::updatePagination(int count) {
+    const int pages = std::max(1, (count + kPageSize - 1) / kPageSize);
+    page_ = std::clamp(page_, 0, pages - 1);
+    prevButton_->setEnabled(page_ > 0);
+    nextButton_->setEnabled(page_ + 1 < pages);
+    statusLabel_->setText(QStringLiteral("%1 项 · %2/%3 页").arg(count).arg(page_ + 1).arg(pages));
+}
+
+void HistoryCenterDialog::populateGrid() {
+    groupCombo_->setEnabled(pinMode());
+    pruneButton_->setEnabled(!pinMode());
+    ++gridRevision_;
+    thumbnailPool_.clear();
     grid_->clear();
     pagePins_.clear();
-    pageAreas_.clear();
+    pageScreenshots_.clear();
+    const auto query = searchEdit_->text().trimmed();
+    if (!pinMode()) {
+        populateScreenshots(query);
+        updateSelectionButtons();
+        return;
+    }
 
-    if (pinMode) {
-        const QString groupFilter = groupCombo_->currentData().toString();
-        std::vector<contracts::PinArchiveItem> allPins;
-        for (const auto& g : store_->listGroups()) {
-            if (!groupFilter.isEmpty() && QString::fromStdString(g.id) != groupFilter) continue;
-            auto groupItems = store_->loadGroupPins(g.id);
-            allPins.insert(allPins.end(), groupItems.begin(), groupItems.end());
+    const auto groupFilter = groupCombo_->currentData().toString();
+    std::vector<contracts::PinArchiveItem> filtered;
+    for (const auto& group : store_->listGroups()) {
+        if (!groupFilter.isEmpty() && QString::fromStdString(group.id) != groupFilter) continue;
+        for (auto& pin : store_->loadGroupPins(group.id)) {
+            if (!pin.closedAtEpochNs) continue;
+            const auto title = pin.title.empty() ? QStringLiteral("贴图") : QString::fromStdString(pin.title);
+            const auto searchable = title + u' ' + pinDate(pin) + u' ' + QString::fromStdString(pin.id);
+            if (searchable.contains(query, Qt::CaseInsensitive)) filtered.push_back(std::move(pin));
         }
-        std::vector<contracts::PinArchiveItem> filtered;
-        for (const auto& p : allPins) {
-            const QString title = p.title.empty() ? QStringLiteral("贴图") : QString::fromStdString(p.title);
-            const QString hay = QStringLiteral("%1 %2 %3 %4x%5")
-                                    .arg(title, QString::fromStdString(p.groupId), QString::fromStdString(p.id))
-                                    .arg(p.image.width()).arg(p.image.height());
-            if (query.isEmpty() || hay.contains(query, Qt::CaseInsensitive)) {
-                filtered.push_back(p);
-            }
-        }
-        const int totalPages = std::max(1, (static_cast<int>(filtered.size()) + kPageSize - 1) / kPageSize);
-        page_ = std::clamp(page_, 0, totalPages - 1);
-        prevButton_->setEnabled(page_ > 0);
-        nextButton_->setEnabled(page_ + 1 < totalPages);
-        statusLabel_->setText(QStringLiteral("%1 项 · %2/%3 页").arg(filtered.size()).arg(page_ + 1).arg(totalPages));
-
-        const int start = page_ * kPageSize;
-        const int end = std::min(static_cast<int>(filtered.size()), start + kPageSize);
-        for (int i = start; i < end; ++i) {
-            const auto& entry = filtered[static_cast<std::size_t>(i)];
-            const QString title = entry.title.empty() ? QStringLiteral("贴图") : QString::fromStdString(entry.title);
-            const QString caption = QStringLiteral("%1\n[%2]").arg(title, QString::fromStdString(entry.groupId));
-            auto* item = new QListWidgetItem(makePinThumbnailIcon(entry.image), caption);
-            item->setData(Qt::UserRole, QString::fromStdString(entry.id));
-            grid_->addItem(item);
-            pagePins_[entry.id] = entry;
-        }
-    } else {
-        std::vector<contracts::PixelRect> filtered;
-        for (const auto& area : store_->recentCaptureAreas()) {
-            const QString hay = QStringLiteral("%1x%2 (%3,%4)").arg(area.width).arg(area.height).arg(area.x).arg(area.y);
-            if (query.isEmpty() || hay.contains(query, Qt::CaseInsensitive)) filtered.push_back(area);
-        }
-        const int totalPages = std::max(1, (static_cast<int>(filtered.size()) + kPageSize - 1) / kPageSize);
-        page_ = std::clamp(page_, 0, totalPages - 1);
-        prevButton_->setEnabled(page_ > 0);
-        nextButton_->setEnabled(page_ + 1 < totalPages);
-        statusLabel_->setText(QStringLiteral("%1 项 · %2/%3 页").arg(filtered.size()).arg(page_ + 1).arg(totalPages));
-
-        const int start = page_ * kPageSize;
-        const int end = std::min(static_cast<int>(filtered.size()), start + kPageSize);
-        for (int i = start; i < end; ++i) {
-            const auto& area = filtered[static_cast<std::size_t>(i)];
-            const int localIdx = static_cast<int>(pageAreas_.size());
-            pageAreas_.push_back(area);
-            auto* item = new QListWidgetItem(
-                makeAreaThumbnailIcon(area),
-                QStringLiteral("%1 × %2\n(%3, %4)").arg(area.width).arg(area.height).arg(area.x).arg(area.y));
-            item->setData(Qt::UserRole, localIdx);
-            grid_->addItem(item);
-        }
+    }
+    std::ranges::sort(filtered, std::greater{}, &contracts::PinArchiveItem::closedAtEpochNs);
+    updatePagination(int(filtered.size()));
+    const int start = page_ * kPageSize;
+    const int end = std::min(int(filtered.size()), start + kPageSize);
+    for (int i = start; i < end; ++i) {
+        auto& pin = filtered[i];
+        const auto title = pin.title.empty() ? QStringLiteral("贴图") : QString::fromStdString(pin.title);
+        const auto when = pinDate(pin);
+        const auto caption = when.isEmpty() ? title : title + u'\n' + when;
+        auto* item = new QListWidgetItem(makePinThumbnailIcon(pin.image), caption);
+        item->setToolTip(caption);
+        item->setData(Qt::UserRole, QString::fromStdString(pin.id));
+        grid_->addItem(item);
+        const auto id = pin.id;
+        pagePins_[id] = std::move(pin);
     }
     updateSelectionButtons();
 }
 
 void HistoryCenterDialog::updateSelectionButtons() {
-    const bool hasSel = (grid_->currentItem() != nullptr);
-    const bool pinMode = (kindCombo_->currentData().toString() == QStringLiteral("pin"));
-    restoreButton_->setEnabled(hasSel);
-    removeButton_->setEnabled(hasSel && pinMode);
+    const bool hasSelection = grid_->currentItem() && grid_->currentItem()->isSelected();
+    restoreButton_->setEnabled(hasSelection);
+    removeButton_->setEnabled(hasSelection);
 }
 
 bool HistoryCenterDialog::restoreSelectedItem() {
     auto* item = grid_->currentItem();
-    if (!item) return false;
-    const bool pinMode = (kindCombo_->currentData().toString() == QStringLiteral("pin"));
-    if (pinMode) {
-        const std::string id = item->data(Qt::UserRole).toString().toStdString();
+    if (!item || !item->isSelected()) return false;
+    const auto id = item->data(Qt::UserRole).toString().toStdString();
+    if (pinMode()) {
         const auto it = pagePins_.find(id);
         if (it == pagePins_.end()) return false;
-        emit pinRestoreRequested(it->second);
+        const auto pin = it->second;
+        emit pinRestoreRequested(pin);
         return true;
     }
-    const int idx = item->data(Qt::UserRole).toInt();
-    if (idx < 0 || static_cast<std::size_t>(idx) >= pageAreas_.size()) return false;
-    emit captureAreaRestoreRequested(pageAreas_[static_cast<std::size_t>(idx)]);
+    const auto it = pageScreenshots_.find(id);
+    if (it == pageScreenshots_.end()) return false;
+    const auto image = historySelectionImage(*store_, it->second);
+    if (image.empty()) {
+        statusLabel_->setText(QStringLiteral("历史截图已丢失或损坏"));
+        return false;
+    }
+    emit screenshotPinRequested(image);
     return true;
+}
+
+bool HistoryCenterDialog::confirmRemoval(const QString& text) {
+    return QMessageBox::question(this, QStringLiteral("历史记录"), text, QMessageBox::Yes | QMessageBox::No,
+                                 QMessageBox::No) == QMessageBox::Yes;
 }
 
 bool HistoryCenterDialog::deleteSelectedItem() {
     auto* item = grid_->currentItem();
-    if (!item || kindCombo_->currentData().toString() != QStringLiteral("pin")) return false;
-    const std::string id = item->data(Qt::UserRole).toString().toStdString();
-    if (!store_->removePin(id)) return false;
+    if (!item || !item->isSelected()) return false;
+    const bool removePin = pinMode();
+    const auto id = item->data(Qt::UserRole).toString().toStdString();
+    if (!confirmRemoval(QStringLiteral("删除选中的历史记录？"))) return false;
+    if (!(removePin ? store_->removePin(id) : store_->removeScreenshot(id))) return false;
     populateGrid();
     return true;
 }

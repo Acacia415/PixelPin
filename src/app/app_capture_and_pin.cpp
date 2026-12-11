@@ -83,6 +83,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
         *services_.capture, cfg, services_.elementDetector.get(), lastSelection_, this);
     activeCapture_->bindServices(services_.annotations.get(), services_.settings.get(),
                                  services_.imageCodec.get(), services_.translator.get(), services_.ocr.get());
+    activeCapture_->bindArchiveStore(services_.pinArchive.get());
 
     if (desktopEntry_ && cfg.desktop_hide_screenshot) {
         desktopEntry_->setCaptureActive(true);
@@ -91,7 +92,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
     connect(activeCapture_.get(), &ui::CaptureSession::completed, this,
             [this](const contracts::PixelRect& sel, const contracts::ImageBuffer& img, const QString& act) {
                 lastSelection_ = sel;
-                if (services_.pinArchive) services_.pinArchive->recordCaptureArea(sel);
+                activeCapture_->recordCaptureHistory(sel);
                 if (desktopEntry_) {
                     desktopEntry_->setCaptureActive(false);
                     desktopEntry_->setHistoryEntryEnabled(true);

@@ -4,6 +4,7 @@ add_library(pixelpin_ui_workflows STATIC
     ocr_split_window.cpp
     history_center_dialog.hpp
     history_center_dialog.cpp
+    history_screenshots.cpp
     longshot_preview_hud.hpp
     longshot_preview_hud.cpp
     image_edit_window.hpp

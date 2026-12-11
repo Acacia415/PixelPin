@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <span>
 #include <stop_token>
 #include <string>
@@ -64,20 +65,53 @@ public:
     }
 
     void recordCaptureArea(const contracts::PixelRect& area, int32_t maxHistory = 100) override {
-        if (!area.isValid()) { return; }
-        areas_.push_back(area);
+        if (maxHistory <= 0 || !area.isValid()) return;
+        if (areas_.empty() || areas_.back() != area) areas_.push_back(area);
         if (maxHistory > 0 && static_cast<int32_t>(areas_.size()) > maxHistory) {
-            areas_.erase(areas_.begin());
+            areas_.erase(areas_.begin(), areas_.end() - maxHistory);
         }
     }
 
     [[nodiscard]] std::vector<contracts::PixelRect> recentCaptureAreas() const override { return areas_; }
+
+    bool recordScreenshot(const contracts::ImageBuffer& frame, contracts::PixelRect frameBounds,
+                          contracts::PixelRect selection, contracts::PixelPoint desktopOrigin, int32_t maxHistory) override {
+        if (frame.empty() || !frameBounds.isValid() || !selection.isValid() || maxHistory <= 0) return false;
+        const auto key = std::to_string(++seq_);
+        frameBounds.x -= desktopOrigin.x;
+        frameBounds.y -= desktopOrigin.y;
+        selection.x -= desktopOrigin.x;
+        selection.y -= desktopOrigin.y;
+        const std::scoped_lock lock(screenshotMutex_);
+        screenshots_.push_back({{key, key + ".png", selection, frameBounds}, frame});
+        if (screenshots_.size() > static_cast<std::size_t>(maxHistory))
+            screenshots_.erase(screenshots_.begin(), screenshots_.end() - maxHistory);
+        return true;
+    }
+    std::vector<contracts::ScreenshotHistoryEntry> listScreenshots(int32_t limit = 99999) const override {
+        const std::scoped_lock lock(screenshotMutex_);
+        std::vector<contracts::ScreenshotHistoryEntry> result;
+        const auto count = std::min(screenshots_.size(), std::size_t(std::max(0, limit)));
+        for (auto it = screenshots_.end() - count; it != screenshots_.end(); ++it) result.push_back(it->first);
+        return result;
+    }
+    contracts::ImageBuffer readScreenshotFrame(const contracts::ScreenshotHistoryEntry& entry) const override {
+        const std::scoped_lock lock(screenshotMutex_);
+        for (const auto& [metadata, frame] : screenshots_) if (metadata.key == entry.key) return frame;
+        return {};
+    }
+    bool removeScreenshot(const std::string& key) override {
+        const std::scoped_lock lock(screenshotMutex_);
+        return std::erase_if(screenshots_, [&](const auto& entry) { return entry.first.key == key; }) != 0;
+    }
 
 private:
     uint64_t seq_ = 0;
     std::vector<contracts::PinGroup> groups_;
     std::vector<contracts::PinArchiveItem> pins_;
     std::vector<contracts::PixelRect> areas_;
+    mutable std::mutex screenshotMutex_;
+    std::vector<std::pair<contracts::ScreenshotHistoryEntry, contracts::ImageBuffer>> screenshots_;
 };
 
 class FakeSystemIntegration final : public contracts::ISystemIntegration {

@@ -10,10 +10,6 @@
 #include "../windows/physical_dpi_context.hpp"
 
 namespace pixelpin::core::archive {
-namespace {
-
-constexpr int maxHistoryCount = 99999;
-constexpr int maxAreaBytes = 16 * 1024 * 1024;
 
 bool validRect(PixelRect rect) {
     return rect.isValid() && int64_t(rect.x) + rect.width <= INT32_MAX &&
@@ -32,6 +28,20 @@ bool readRect(const QJsonArray& row, PixelRect& rect) {
     rect = {fields[0], fields[1], fields[2], fields[3]};
     return validRect(rect);
 }
+
+std::optional<PixelRect> translate(PixelRect rect, int64_t x, int64_t y) {
+    x += rect.x;
+    y += rect.y;
+    if (x < INT32_MIN || y < INT32_MIN || x > INT32_MAX || y > INT32_MAX) return {};
+    rect.x = static_cast<int>(x);
+    rect.y = static_cast<int>(y);
+    if (!validRect(rect)) return {};
+    return rect;
+}
+
+namespace {
+
+constexpr int maxAreaBytes = 16 * 1024 * 1024;
 
 PixelPoint virtualOrigin() {
 #ifdef _WIN32
@@ -54,16 +64,6 @@ bool loadRelativeAreas(const config::Path& path, std::vector<PixelRect>& result)
             result.push_back(rect);
     }
     return true;
-}
-
-std::optional<PixelRect> translate(PixelRect rect, int64_t x, int64_t y) {
-    x += rect.x;
-    y += rect.y;
-    if (x < INT32_MIN || y < INT32_MIN || x > INT32_MAX || y > INT32_MAX) return {};
-    rect.x = static_cast<int>(x);
-    rect.y = static_cast<int>(y);
-    if (!validRect(rect)) return {};
-    return rect;
 }
 
 }  // namespace

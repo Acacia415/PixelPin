@@ -26,7 +26,7 @@
 #include "ui/toolbar/toolbar_customizer_dialog.hpp"
 
 class QKeyEvent;
-
+namespace pixelpin::contracts { class IPinArchiveStore; }
 namespace pixelpin::ui {
 class OverlayScreenWidget;
 class CaptureSession final : public QObject {
@@ -40,6 +40,8 @@ public:
     void bindServices(contracts::IAnnotationEngine* annotationEngine, contracts::ISettingsStore* settingsStore = nullptr,
                       contracts::IImageCodec* imageCodec = nullptr, contracts::ITranslatorService* translatorService = nullptr,
                       contracts::IOcrEngine* ocrEngine = nullptr);
+    void bindArchiveStore(contracts::IPinArchiveStore* store);
+    void recordCaptureHistory(contracts::PixelRect selection) const;
     bool startInPlaceTranslation();
     bool start();
     void showOverlays();
@@ -87,7 +89,6 @@ public:
     [[nodiscard]] bool isShiftDown() const noexcept { return shiftDown_; }
     void moveCursor(contracts::PixelPoint point);
     [[nodiscard]] SelectionHandle selectionHandleAt(contracts::PixelPoint point) const noexcept;
-
     void beginDrag(contracts::PixelPoint point, bool manual = false);
     void updateDrag(contracts::PixelPoint point);
     void endDrag(contracts::PixelPoint point);
@@ -95,7 +96,6 @@ public:
     bool handleWheel(contracts::PixelPoint point, int delta);
     void handleRightClick(contracts::PixelPoint point);
     void triggerConfiguredClickAction(contracts::PixelPoint point, int actionCode);
-
     [[nodiscard]] OverlayScreenWidget* informationOwner(const contracts::PixelRect& rect) const;
     [[nodiscard]] OverlayScreenWidget* toolbarOwner(const contracts::PixelRect& rect) const;
     [[nodiscard]] std::optional<QPoint> manualToolbarPosition(const OverlayScreenWidget* win) const noexcept;
@@ -106,14 +106,12 @@ public:
     SelectionCoordinateDialog* openCoordinateEditor(OverlayScreenWidget* owner = nullptr);
     ToolbarCustomizerDialog* openToolbarCustomizer(OverlayScreenWidget* owner = nullptr, const QString& focusedAction = {});
     OverlaySaveDialog* openSaveDialog(OverlayScreenWidget* owner = nullptr);
-
     [[nodiscard]] MagnifierCoordinateInfo magnifierCoordinates() const noexcept;
     [[nodiscard]] QString magnifierColorText(std::optional<QColor> colorOverride = std::nullopt) const;
     [[nodiscard]] QColor samplePhysicalColor(contracts::PixelPoint point) const;
     bool switchMagnifierColorFormat();
     bool switchMagnifierCoordinateMode();
     bool copyMagnifierColorToClipboard();
-
     bool handleKeyPress(QKeyEvent* event);
     bool handleKeyRelease(QKeyEvent* event);
 signals:
@@ -135,7 +133,12 @@ private:
     void disposeSession();
     [[nodiscard]] contracts::ImageBuffer applyPolygonMask(contracts::ImageBuffer image) const;
     bool handlePolygonKey(int key);
-
+    bool stepHistoryArea(int direction);
+    bool stepHistoryImage(int direction);
+    void applyHistorySelection(const contracts::PixelRect& target);
+    void loadCaptureHistory();
+    struct CaptureHistory;
+    std::unique_ptr<CaptureHistory> history_;
     contracts::ICaptureBackend& captureBackend_;
     contracts::SettingsData settings_;
     contracts::IElementDetector* detector_ = nullptr;
@@ -144,12 +147,10 @@ private:
     contracts::CaptureSnapshot snapshot_;
     std::vector<contracts::DisplayGeometry> displayList_;
     std::vector<std::unique_ptr<OverlayScreenWidget>> windows_;
-
     OverlayCanvasBridge canvasBridge_;
     OverlayTranslateLayer translateLayer_;
     mutable QImage cachedCleanSelection_;
     mutable std::optional<contracts::PixelRect> cachedCleanRect_;
-
     MeasurementOptions measurementOptions_;
     MagnifierOptions magnifierOptions_;
     HoverTransitionController hoverTransition_;
@@ -158,12 +159,10 @@ private:
     QPointer<OverlaySaveDialog> saveDialog_;
     OverlayScreenWidget* manualToolbarOwner_ = nullptr;
     std::optional<QPoint> manualToolbarPos_;
-
     contracts::PixelPoint cursor_{0, 0}, dragStart_{0, 0}, lastDragPoint_{0, 0};
     std::optional<contracts::PixelRect> selection_, originalSelection_, lastSelection_, hoverRawRect_, clickCandidate_;
     contracts::ElementHitStack hoverStack_;
     std::optional<double> lockedAspectRatio_;
-
     std::vector<QPointF> polygonVertices_;
     QPainterPath polygonClip_;
     WatermarkStamp watermark_;

@@ -2,10 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
-
 #include <QGuiApplication>
 
 #include "ui/overlay/overlay_screen_widget.hpp"
+#include "ui/overlay/capture_history.hpp"
 
 namespace pixelpin::ui {
 
@@ -67,6 +67,7 @@ bool CaptureSession::start() {
         emit failed(QStringLiteral("无法捕获显示器画面"));
         return false;
     }
+    loadCaptureHistory();
     if (!settings_.mark_remember_last_tool_screenshot) {
         canvasBridge_.setActiveToolSlot(QString{});
     }

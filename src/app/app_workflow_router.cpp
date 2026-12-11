@@ -184,13 +184,8 @@ ui::HistoryCenterDialog* AppController::openHistoryCenter() {
                 this, &AppController::restorePinFromHistory);
         connect(historyDialog_.get(), &ui::HistoryCenterDialog::activeGroupChanged,
                 this, &AppController::updatePinGroupVisibility);
-        connect(historyDialog_.get(), &ui::HistoryCenterDialog::captureAreaRestoreRequested, this,
-                [this](const contracts::PixelRect& area) {
-                    lastSelection_ = area;
-                    if (auto* cap = startCaptureSession(QString{}, interactiveUi_)) {
-                        cap->setSelection(area);
-                    }
-                });
+        connect(historyDialog_.get(), &ui::HistoryCenterDialog::screenshotPinRequested, this,
+                [this](const contracts::ImageBuffer& image) { (void)spawnPinFromBuffer(image); });
     }
     historyDialog_->refresh();
     if (interactiveUi_) {
@@ -227,6 +222,7 @@ void AppController::restorePinFromHistory(const contracts::PinArchiveItem& item)
     }
     pin->setUserHidden(false);
     pin->saveOpenArchive();
+    if (historyDialog_) historyDialog_->refresh();
     pin->show();
     pin->raise();
     pin->activateWindow();

@@ -162,10 +162,16 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (id == "capture.copy" || id == "capture.confirm") return commit(QStringLiteral("copy"));
     if (id == "capture.save") return openSaveDialog() != nullptr;
     if (id == "capture.translate") return startInPlaceTranslation();
+    if (id == "capture.history_area_prev") { stepHistoryArea(-1); return true; }
+    if (id == "capture.history_area_next") { stepHistoryArea(1); return true; }
+    if (id == "capture.history_image_prev") { stepHistoryImage(-1); return true; }
+    if (id == "capture.history_image_next") { stepHistoryImage(1); return true; }
     if (id == "capture.full") {
         const auto* screen = cursorScreenFrame();
-        if (!screen) return false;
-        setSelection(screen->display.physical);
+        if (screen && !dragging_ && !isModalOpen() && !canvasBridge_.isAnnotationDragging()) {
+            const auto physical = screen->display.physical;
+            applyHistorySelection(selection_ == physical ? snapshot_.virtualBounds : physical);
+        }
         return true;
     }
     if (id == "capture.color") return copyMagnifierColorToClipboard();
