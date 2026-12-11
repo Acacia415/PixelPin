@@ -23,7 +23,8 @@ enum class AnnotationKind : uint8_t {
     Spotlight = 10,
     MagnifierLens = 11,
     FeatheredText = 12,
-    SmartErase = 13
+    SmartErase = 13,
+    Watermark = 14
 };
 
 struct RgbaColor {
@@ -48,6 +49,13 @@ struct AnnotationStyle {
     bool operator==(const AnnotationStyle&) const = default;
 };
 
+struct AnnotationWatermarkPlacement {
+    int32_t position = 0, gap = 20;
+    double angle = 315.0;
+    int64_t createdAtEpochMs = 0;
+    bool operator==(const AnnotationWatermarkPlacement&) const = default;
+};
+
 struct AnnotationPrimitive {
     uint64_t id = 0;
     AnnotationKind kind = AnnotationKind::Rectangle;
@@ -60,6 +68,7 @@ struct AnnotationPrimitive {
     std::string text;
     bool visible = true;
     std::vector<PixelRect> mosaicRegions{};
+    AnnotationWatermarkPlacement watermark{};
     bool operator==(const AnnotationPrimitive&) const = default;
 };
 

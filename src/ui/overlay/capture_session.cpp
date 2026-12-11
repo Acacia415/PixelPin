@@ -49,6 +49,7 @@ bool CaptureSession::start() {
     polygonMode_ = false;
     toolbarHidden_ = false;
     qrLayer_.reset(settings_.capture_qrcode_detect);
+    pendingAutomaticWatermark_ = settings_.watermark_auto_add_screenshot;
     polygonVertices_.clear();
     polygonClip_ = {};
     auto preferred = contracts::CaptureBackendKind::Auto;
@@ -147,6 +148,7 @@ bool CaptureSession::commit(const QString& action) {
     if (!active_) return false;
     const auto targetSel = selection_.has_value() ? selection_ : displaySelection();
     if (!targetSel.has_value() || !targetSel->isValid()) return false;
+    ensureAutomaticWatermark();
     canvasBridge_.commitInlineTextEditor(*targetSel);
     const auto composed = currentAnnotatedSelectionImage();
     if (composed.empty()) {
@@ -190,7 +192,6 @@ void CaptureSession::setSelection(const std::optional<contracts::PixelRect>& rec
     refreshAllOverlays(true);
     emit selectionChanged(selection_);
 }
-
 void CaptureSession::setMeasurementOptions(const MeasurementOptions& options) {
     if (options == measurementOptions_) return;
     measurementOptions_ = options;
@@ -198,7 +199,6 @@ void CaptureSession::setMeasurementOptions(const MeasurementOptions& options) {
     refreshAllOverlays(true);
     emit measurementOptionsChanged(measurementOptions_);
 }
-
 void CaptureSession::setShowAuxiliary(bool visible) {
     if (showAuxiliary_ != visible) {
         showAuxiliary_ = visible;
@@ -355,7 +355,6 @@ void CaptureSession::updateDrag(contracts::PixelPoint point) {
         selection_ = computeDragRect(dragStart_, point, snapshot_.virtualBounds, effectiveAspectRatio(), altDown_);
     }
 }
-
 void CaptureSession::endDrag(contracts::PixelPoint point) {
     if (!dragging_) return;
     cursor_ = point;
@@ -387,6 +386,7 @@ QString CaptureSession::informationText(const contracts::PixelRect& rect) const 
     return formatMeasurementText(rect, measurementOptions_, displayList_);
 }
 void CaptureSession::refreshAllOverlays(bool syncMagnifiers) {
+    if (active_ && selection_ && !dragging_) ensureAutomaticWatermark();
     qrLayer_.refresh(*this);
     if (active_ && selection_ && !dragging_ && canvasBridge_.isAutoMosaicActive())
         canvasBridge_.refreshAutoMosaic(cleanSelectionImage());

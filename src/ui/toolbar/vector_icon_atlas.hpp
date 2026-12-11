@@ -13,6 +13,7 @@
 
 #include "pixelpin/contracts/annotation_types.hpp"
 #include "pixelpin/contracts/geometry.hpp"
+#include "ui/foundation/watermark.hpp"
 
 class QPainter;
 
@@ -40,6 +41,8 @@ struct ToolbarUiStyle {
     contracts::AnnotationKind spotlightKind = contracts::AnnotationKind::Spotlight;
     contracts::AnnotationStyle coreStyle{};
     AutomaticMosaicStyle autoMosaic;
+    WatermarkPreferences watermark;
+    bool watermarkMode = false;
     bool automaticMosaic = false, smartEraseAvailable = false;
     int sizeIndex = 1;  // 0 -> 2px, 1 -> 4px, 2 -> 8px
 

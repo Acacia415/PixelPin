@@ -4,6 +4,7 @@ add_library(pixelpin_ui_toolbar STATIC
     annotation_subbar.hpp
     annotation_subbar.cpp
     annotation_mosaic_controls.cpp
+    annotation_watermark_controls.cpp
     toolbar_item_widgets.hpp
     toolbar_item_widgets.cpp
     capture_main_toolbar.hpp

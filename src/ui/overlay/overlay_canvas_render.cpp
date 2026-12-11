@@ -196,11 +196,13 @@ void OverlayCanvasBridge::paintAnnotations(
         return id != 0 && !engine_->findById(id);
     });
     for (const auto& item : engine_->primitives()) {
+        if (item.kind == contracts::AnnotationKind::Watermark) continue;
         if (!paintSmartErasePreview(worldPainter, item, selection, cleanSelectionImage))
             paintAnnotationPrimitive(worldPainter, item, selection, cleanSelectionImage);
     }
     if (draftPreview_ && !paintSmartErasePreview(worldPainter, *draftPreview_, selection, cleanSelectionImage))
         paintAnnotationPrimitive(worldPainter, *draftPreview_, selection, cleanSelectionImage);
+    paintDocumentWatermark(worldPainter, selection);
     if (isAutoMosaicActive()) autoMosaic_.paint(worldPainter, selection, *engine_);
     if (focusedId_.has_value()) {
         if (const auto* f = engine_->findById(*focusedId_)) {
@@ -211,11 +213,17 @@ void OverlayCanvasBridge::paintAnnotations(
 }
 
 contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(
-    const contracts::ImageBuffer& cleanSelectionBuffer, const contracts::PixelRect& /*selection*/) const {
+    const contracts::ImageBuffer& cleanSelectionBuffer, const contracts::PixelRect& selection) const {
     if (cleanSelectionBuffer.empty() || engine_->primitives().empty()) {
         return cleanSelectionBuffer;
     }
-    return engine_->rasterize(cleanSelectionBuffer);
+    auto output = engine_->rasterize(cleanSelectionBuffer);
+    if (!output.empty()) {
+        QImage image(output.data(), output.width(), output.height(), output.stride(), QImage::Format_RGBA8888);
+        QPainter painter(&image);
+        paintDocumentWatermark(painter, {0, 0, selection.width, selection.height});
+    }
+    return output;
 }
 
 }  // namespace pixelpin::ui

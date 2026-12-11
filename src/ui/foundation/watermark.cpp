@@ -9,6 +9,7 @@
 #include <QFontMetricsF>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLockFile>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPainterPathStroker>
@@ -31,19 +32,19 @@ QJsonObject readState(const QString& path) {
     return QJsonDocument::fromJson(file.read(32768)).object();
 }
 
-QImage buildTile(const QJsonObject& state, int position) {
-    const auto expanded = expandWatermarkTemplate(state.value("text").toString().left(2048));
+QImage buildTile(const contracts::AnnotationPrimitive& item, int position) {
+    const auto expanded = QString::fromStdString(item.text);
     if (expanded.trimmed().isEmpty()) return {};
-    const auto family = state.value("font_family").toString().trimmed().left(128);
+    const auto family = QString::fromStdString(item.style.fontFamily);
     QFont font = family.isEmpty() ? QFont() : QFont(family);
-    font.setPointSize(qBound(8, qRound(state.value("font_size").toDouble(18)), 80));
+    font.setPointSize(qBound(8, item.style.fontSize, 80));
     const QFontMetricsF metrics(font);
     const auto lines = expanded.split(u'\n');
     const double lineHeight = qMax(1.0, metrics.height());
     double width = 0;
     for (const auto& line : lines) width = qMax(width, metrics.horizontalAdvance(line));
-    const int gap = qBound(0, qRound(state.value("gap").toDouble(20)), 100);
-    const bool outline = state.value("outline").toBool(false);
+    const int gap = qBound(0, item.watermark.gap, 100);
+    const bool outline = item.style.featheredOutline;
     const double outlineRadius = outline ? qMax(8, QFontInfo(font).pixelSize()) * 0.1 : 0;
     const double margin = (position == 0 ? 2.0 * gap * lineHeight / 100.0 : 0.1 * lineHeight) + outlineRadius;
 
@@ -54,9 +55,8 @@ QImage buildTile(const QJsonObject& state, int position) {
     if (image.isNull()) return {};
     image.fill(Qt::transparent);
 
-    QColor textColor(state.value("color").toString(QStringLiteral("#ff0f00")));
-    if (!textColor.isValid()) textColor = QColor("#ff0f00");
-    textColor.setAlphaF(qBound(10, qRound(state.value("opacity").toDouble(30)), 100) / 100.0);
+    const auto rgba = item.style.strokeColor;
+    const QColor textColor(rgba.r, rgba.g, rgba.b, rgba.a);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::TextAntialiasing);
@@ -88,6 +88,23 @@ QImage buildTile(const QJsonObject& state, int position) {
     return image;
 }
 
+template <typename Update>
+bool writeState(const contracts::ISettingsStore& store, const Update& apply) {
+    const auto path = pathFor(store);
+    if (path.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath())) return false;
+    auto lockFile = store.storagePolicy().dataDirectory / "watermark_state.json.lock";
+    if (!store.isStoragePathAllowed(lockFile, true)) return false;
+    QLockFile lock(QString::fromStdWString(lockFile.wstring()));
+    if (!lock.tryLock(1000)) return false;
+    auto state = readState(path);
+    apply(state);
+    const auto data = QJsonDocument(state).toJson(QJsonDocument::Compact);
+    if (data.size() > 32768) return false;
+    QSaveFile file(path);
+    file.setDirectWriteFallback(false);
+    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
+}
+
 }  // namespace
 
 QString watermarkTemplate(const contracts::ISettingsStore& store) {
@@ -95,13 +112,54 @@ QString watermarkTemplate(const contracts::ISettingsStore& store) {
 }
 
 bool saveWatermarkTemplate(const contracts::ISettingsStore& store, const QString& text) {
-    const auto path = pathFor(store);
-    if (path.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath())) return false;
-    auto state = readState(path);
-    state.insert("text", text.left(2048));
-    QSaveFile file(path);
-    const auto data = QJsonDocument(state).toJson(QJsonDocument::Compact);
-    return file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit();
+    return writeState(store, [&](QJsonObject& state) { state.insert("text", text.left(2048)); });
+}
+
+WatermarkPreferences loadWatermarkPreferences(const contracts::ISettingsStore* store) {
+    WatermarkPreferences result;
+    if (!store) return result;
+    const auto state = readState(pathFor(*store));
+    result.text = state.value("text").toString().left(2048);
+    result.fontFamily = state.value("font_family").toString().trimmed().left(128);
+    const auto color = QColor(state.value("color").toString());
+    if (color.isValid()) result.color = color;
+    result.fontSize = qBound(8, qRound(state.value("font_size").toDouble(18)), 80);
+    result.opacity = qBound(10, qRound(state.value("opacity").toDouble(30)), 100);
+    result.gap = qBound(0, qRound(state.value("gap").toDouble(20)), 100);
+    const int position = state.value("position").toInt();
+    result.position = position >= 0 && position <= 7 ? position : 0;
+    result.angle = std::fmod(state.value("angle").toDouble(315), 360.0);
+    if (result.angle < 0) result.angle += 360;
+    result.outline = state.value("outline").toBool();
+    return result;
+}
+
+bool saveWatermarkPreferences(const contracts::ISettingsStore& store, const WatermarkPreferences& preferences) {
+    return writeState(store, [&](QJsonObject& state) {
+        state.insert("text", preferences.text.left(2048));
+        state.insert("color", preferences.color.name());
+        state.insert("font_family", preferences.fontFamily.left(128));
+        state.insert("font_size", preferences.fontSize);
+        state.insert("opacity", preferences.opacity);
+        state.insert("gap", preferences.gap);
+        state.insert("position", preferences.position);
+        state.insert("angle", preferences.angle);
+        state.insert("outline", preferences.outline);
+    });
+}
+
+contracts::AnnotationPrimitive makeWatermarkAnnotation(const WatermarkPreferences& preferences, int64_t timestamp) {
+    contracts::AnnotationPrimitive item;
+    item.kind = contracts::AnnotationKind::Watermark;
+    item.text = expandWatermarkTemplate(preferences.text.left(2048), QDateTime::fromMSecsSinceEpoch(timestamp)).toStdString();
+    item.style.fontFamily = preferences.fontFamily.toStdString();
+    item.style.fontSize = preferences.fontSize;
+    item.style.featheredOutline = preferences.outline;
+    const auto color = preferences.color;
+    item.style.strokeColor = {uint8_t(color.red()), uint8_t(color.green()), uint8_t(color.blue()),
+                              uint8_t(qRound(qBound(10, preferences.opacity, 100) * 255.0 / 100.0))};
+    item.watermark = {preferences.position, preferences.gap, preferences.angle, timestamp};
+    return item;
 }
 
 QString expandWatermarkTemplate(const QString& text, const QDateTime& time) {
@@ -120,13 +178,12 @@ QString expandWatermarkTemplate(const QString& text, const QDateTime& time) {
     return output;
 }
 
-WatermarkStamp WatermarkStamp::load(const contracts::ISettingsStore& store) {
-    const auto state = readState(pathFor(store));
+WatermarkStamp WatermarkStamp::fromAnnotation(const contracts::AnnotationPrimitive& item) {
     WatermarkStamp stamp;
-    const int position = state.value("position").toInt();
+    const int position = item.watermark.position;
     stamp.position_ = position >= 0 && position <= 7 ? position : 0;
-    stamp.angle_ = std::fmod(state.value("angle").toDouble(315), 360.0);
-    stamp.tile_ = buildTile(state, stamp.position_);
+    stamp.angle_ = item.watermark.angle;
+    stamp.tile_ = buildTile(item, stamp.position_);
     return stamp;
 }
 

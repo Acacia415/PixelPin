@@ -305,6 +305,14 @@ private slots:
         const auto stamped = session.currentAnnotatedSelectionImage();
         QVERIFY(!stamped.empty());
         QVERIFY(!std::ranges::equal(plain.bytes(), stamped.bytes()));
+        QVERIFY(session.canvasBridge().undo());
+        QVERIFY(std::ranges::equal(plain.bytes(), session.currentAnnotatedSelectionImage().bytes()));
+        QKeyEvent watermark(QEvent::KeyPress, Qt::Key_J, Qt::ShiftModifier);
+        QVERIFY(session.handleKeyPress(&watermark));
+        QCOMPARE(session.canvasBridge().activeToolSlot(), QStringLiteral("text"));
+        QVERIFY(session.canvasBridge().uiStyle().watermarkMode);
+        const auto manual = session.currentAnnotatedSelectionImage();
+        QVERIFY(std::ranges::equal(manual.bytes(), stamped.bytes()));
         QSignalSpy complete(&session, &pixelpin::ui::CaptureSession::completed);
         QVERIFY(session.commit(QStringLiteral("pin")));
         const auto saved = complete.front().at(1).value<pixelpin::contracts::ImageBuffer>();

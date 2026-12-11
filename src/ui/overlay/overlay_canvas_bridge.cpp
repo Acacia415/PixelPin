@@ -37,6 +37,7 @@ OverlayCanvasBridge::~OverlayCanvasBridge() { cancelInlineTextEditor(); }
 
 void OverlayCanvasBridge::setExternalEngine(contracts::IAnnotationEngine* externalEngine) {
     erasePreviews_.clear();
+    cachedWatermark_.reset();
     if (externalEngine) {
         if (externalEngine != ownedEngine_.get()) ownedEngine_.reset();
         engine_ = externalEngine;
@@ -145,6 +146,7 @@ bool OverlayCanvasBridge::beginPointerInteraction(
         if (autoMosaic_.toggle(canvasPt, uiStyle_.autoMosaic, *engine_)) emit canvasChanged();
         return true;
     }
+    if (activeSlot_ == QStringLiteral("text") && uiStyle_.watermarkMode) return true;
 
     focusedId_.reset();
     secondaryEditing_ = continuingExistingStroke_ = false;

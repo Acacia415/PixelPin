@@ -1,6 +1,7 @@
 #include "ui/overlay/capture_session.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include <QPainter>
 
@@ -16,11 +17,10 @@ void CaptureSession::bindServices(
     contracts::ITranslatorService* translatorService,
     contracts::IOcrEngine* ocrEngine) {
     canvasBridge_.setExternalEngine(annotationEngine);
-    canvasBridge_.bindAutoMosaicServices(ocrEngine, settingsStore);
+    canvasBridge_.bindMarkingServices(ocrEngine, settingsStore);
     translateLayer_.setServices(translatorService, ocrEngine);
     qrLayer_.bindEngine(ocrEngine);
     settingsStore_ = settingsStore;
-    watermark_ = settingsStore_ && settings_.watermark_auto_add_screenshot ? WatermarkStamp::load(*settingsStore_) : WatermarkStamp{};
     imageCodec_ = imageCodec;
 }
 
@@ -68,17 +68,12 @@ contracts::ImageBuffer CaptureSession::currentAnnotatedSelectionImage() const {
     if (!sel.has_value() || !sel->isValid()) return {};
     const contracts::ImageBuffer raw = captureBackend_.composeSelection(snapshot_, *sel);
     if (raw.empty()) return {};
-    auto translated = translateLayer_.composeTranslatedSelection(raw, *sel);
-    if (!watermark_.isEmpty() && !translated.empty()) {
-        QImage output(translated.data(), translated.width(), translated.height(), translated.stride(), QImage::Format_RGBA8888);
-        QPainter painter(&output);
-        watermark_.paint(painter, QRectF(output.rect()));
-    }
+    const auto translated = translateLayer_.composeTranslatedSelection(raw, *sel);
     return applyPolygonMask(canvasBridge_.composeAnnotatedSelection(translated, *sel));
 }
 
-void CaptureSession::paintAutomaticWatermark(QPainter& painter, const contracts::PixelRect& area) const {
-    watermark_.paint(painter, QRectF(area.x, area.y, area.width, area.height));
+void CaptureSession::ensureAutomaticWatermark() {
+    if (std::exchange(pendingAutomaticWatermark_, false)) canvasBridge_.ensureWatermark();
 }
 
 OverlayScreenWidget* CaptureSession::toolbarOwner(const contracts::PixelRect& rect) const {

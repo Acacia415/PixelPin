@@ -196,6 +196,7 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     }
 
     buildAutomaticMosaicControls();
+    buildWatermarkControls();
     const QString comboQss = subbarComboStylesheet();
     comboTextFont_ = new QComboBox(this);
     comboTextFont_->setObjectName(QStringLiteral("textAnnotationFontCombo"));
@@ -235,11 +236,7 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
         auto* sw = new ColorSwatchButton(QColor(QString::fromLatin1(hex)), this, false);
         swatches_.push_back(sw);
         layout_->addWidget(sw);
-        connect(sw, &QAbstractButton::clicked, this, [this, sw]() {
-            auto next = style_;
-            next.setQStrokeColor(sw->swatchColor());
-            emitUpdatedStyle(next);
-        });
+        connect(sw, &QAbstractButton::clicked, this, [this, sw]() { setToolbarColor(sw->swatchColor()); });
     }
     customSwatch_ = new ColorSwatchButton(QColor(QStringLiteral("#3388ff")), this, true);
     layout_->addWidget(customSwatch_);
@@ -279,6 +276,8 @@ void AnnotationSubBar::setIconScale(double scale) {
     }
     btnSmartErase_->setIconScale(scale_);
     btnMosaicSync_->setIconScale(scale_);
+    for (auto* b : {btnPlainText_, btnWatermark_, btnWatermarkText_, btnWatermarkStyle_, btnWatermarkOutline_})
+        b->setIconScale(scale_);
     for (auto* d : sizeDots_) d->setIconScale(scale_);
     for (auto* sw : swatches_) sw->setIconScale(scale_);
     customSwatch_->setIconScale(scale_);
@@ -313,12 +312,14 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     syncAutomaticMosaicControls(isMosaic);
     btnSpotlight_->setVisible(isSpot); btnSpotlight_->setSelectedState(style_.spotlightKind == contracts::AnnotationKind::Spotlight);
     btnMagnify_->setVisible(isSpot); btnMagnify_->setSelectedState(style_.spotlightKind == contracts::AnnotationKind::MagnifierLens);
-    btnTextOutline_->setVisible(isText); btnTextOutline_->setSelectedState(style_.coreStyle.featheredOutline);
+    const bool plain = isText && !style_.watermarkMode;
+    syncWatermarkControls(isText);
+    btnTextOutline_->setVisible(plain); btnTextOutline_->setSelectedState(style_.coreStyle.featheredOutline);
     btnClear_->setVisible(isEraser);
-    comboTextFont_->setVisible(isText);
-    comboTextSize_->setVisible(isText);
+    comboTextFont_->setVisible(plain);
+    comboTextSize_->setVisible(plain);
 
-    if (isText) {
+    if (plain) {
         const QSignalBlocker bf(comboTextFont_), bs(comboTextSize_);
         const int fIdx = comboTextFont_->findData(QString::fromStdString(style_.coreStyle.fontFamily));
         if (fIdx >= 0) comboTextFont_->setCurrentIndex(fIdx);
@@ -335,7 +336,7 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
         sizeDots_[static_cast<std::size_t>(i)]->setSelectedState(style_.sizeIndex == i);
     }
 
-    const QColor activeColor = style_.qStrokeColor();
+    const QColor activeColor = isText && style_.watermarkMode ? style_.watermark.color : style_.qStrokeColor();
     bool matchedPreset = false;
     for (auto* sw : swatches_) {
         sw->setVisible(showColors);
@@ -360,12 +361,9 @@ void AnnotationSubBar::emitUpdatedStyle(const ToolbarUiStyle& next) {
 }
 
 void AnnotationSubBar::openCustomColorPicker() {
-    ModernColorPickerDialog dlg(style_.qStrokeColor(), window(), effect_);
-    if (dlg.exec() == QDialog::Accepted) {
-        auto next = style_;
-        next.setQStrokeColor(dlg.selectedColor());
-        emitUpdatedStyle(next);
-    }
+    const auto color = activeSlot_ == QStringLiteral("text") && style_.watermarkMode ? style_.watermark.color : style_.qStrokeColor();
+    ModernColorPickerDialog dlg(color, window(), effect_);
+    if (dlg.exec() == QDialog::Accepted) setToolbarColor(dlg.selectedColor());
 }
 
 void AnnotationSubBar::paintEvent(QPaintEvent* /*event*/) {

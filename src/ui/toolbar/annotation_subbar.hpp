@@ -112,6 +112,10 @@ private:
     void openCustomColorPicker();
     void buildAutomaticMosaicControls();
     void syncAutomaticMosaicControls(bool active);
+    void buildWatermarkControls();
+    void syncWatermarkControls(bool active);
+    void openWatermarkStyle();
+    void setToolbarColor(const QColor& color);
 
     QString effect_ = QStringLiteral("liquid");
     QImage backdrop_;
@@ -135,6 +139,9 @@ private:
     SubPillButton* btnSpotlight_ = nullptr;
     SubPillButton* btnMagnify_ = nullptr;
     SubPillButton* btnTextOutline_ = nullptr;
+    SubPillButton *btnPlainText_ = nullptr, *btnWatermark_ = nullptr, *btnWatermarkText_ = nullptr,
+                  *btnWatermarkStyle_ = nullptr, *btnWatermarkOutline_ = nullptr;
+    QComboBox* watermarkPosition_ = nullptr;
     SubPillButton* btnClear_ = nullptr;
 
     QComboBox* comboTextFont_ = nullptr;

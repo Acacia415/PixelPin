@@ -15,7 +15,6 @@
 #include "pixelpin/contracts/i_element_detector.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
-#include "ui/foundation/watermark.hpp"
 #include "ui/overlay/capture_qr_layer.hpp"
 #include "ui/overlay/magnifier_hud.hpp"
 #include "ui/overlay/overlay_canvas_bridge.hpp"
@@ -78,7 +77,6 @@ public:
     bool finishPolygon();
     [[nodiscard]] QPainterPath polygonPath() const;
     void paintPolygonDraft(QPainter& painter, const QColor& color) const;
-    void paintAutomaticWatermark(QPainter& painter, const contracts::PixelRect& area) const;
     void setSelection(const std::optional<contracts::PixelRect>& rect);
     void setMeasurementOptions(const MeasurementOptions& options);
     void setShowAuxiliary(bool visible);
@@ -134,6 +132,7 @@ private:
     void disposeSession();
     [[nodiscard]] contracts::ImageBuffer applyPolygonMask(contracts::ImageBuffer image) const;
     bool handlePolygonKey(int key);
+    void ensureAutomaticWatermark();
     bool stepHistoryArea(int direction);
     bool stepHistoryImage(int direction);
     void applyHistorySelection(const contracts::PixelRect& target);
@@ -167,7 +166,7 @@ private:
     std::optional<double> lockedAspectRatio_;
     std::vector<QPointF> polygonVertices_;
     QPainterPath polygonClip_;
-    WatermarkStamp watermark_;
+    bool pendingAutomaticWatermark_ = false;
     bool polygonMode_ = false;
     SelectionHandle dragHandle_ = SelectionHandle::None;
     bool active_ = false, dragging_ = false, hoverClickPending_ = false;

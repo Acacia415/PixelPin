@@ -42,7 +42,8 @@ public:
     [[nodiscard]] const contracts::IAnnotationEngine& engine() const noexcept { return *engine_; }
     void setExternalEngine(contracts::IAnnotationEngine* externalEngine);
     void adoptAnnotationDocument(std::unique_ptr<contracts::IAnnotationEngine> document);
-    void bindAutoMosaicServices(contracts::IOcrEngine* ocr, contracts::ISettingsStore* store);
+    void bindMarkingServices(contracts::IOcrEngine* ocr, contracts::ISettingsStore* store);
+    void ensureWatermark();
     void refreshAutoMosaic(const QImage& cleanImage);
     bool hoverAutoMosaic(contracts::PixelPoint point, contracts::PixelRect selection);
     bool adjustAutoMosaicStrength(int delta);
@@ -117,6 +118,8 @@ private:
         const contracts::PixelRect& selection) const;
     [[nodiscard]] contracts::AnnotationPrimitive buildDraftPrimitive(
         contracts::PixelPoint currentCanvasPt, bool shiftPressed) const;
+    bool syncWatermarkDocument(bool ensure);
+    void paintDocumentWatermark(QPainter& painter, const contracts::PixelRect& selection) const;
     bool paintSmartErasePreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
                                 const contracts::PixelRect& selection, const QImage& clean) const;
     void openInlineTextEditor(
@@ -128,6 +131,9 @@ private:
     QString activeSlot_;
     ToolbarUiStyle uiStyle_{};
     AutoMosaicLayer autoMosaic_;
+    contracts::ISettingsStore* markingStore_ = nullptr;
+    mutable std::optional<contracts::AnnotationPrimitive> cachedWatermark_;
+    mutable WatermarkStamp watermarkStamp_;
     struct ErasePreview {
         contracts::AnnotationPrimitive item;
         QImage pixels;

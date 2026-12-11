@@ -40,7 +40,7 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel) : QWi
         {"geometry", "矩形 / 椭圆", "Shift+1", true},
         {"pencil", "画笔 / 荧光笔", "Shift+5", true},
         {"arrow", "箭头 / 直线 / 折线", "Shift+3", true},
-        {"text", "文字", "Shift+8", false},
+        {"text", "文字 / 水印", "Shift+8", true},
         {"serial", "递增序号", "Shift+4", false},
         {"mosaic", "马赛克 / 模糊", "Shift+7", true},
         {"eraser", "橡皮擦", "Shift+9", false},
@@ -252,6 +252,8 @@ void CaptureMainToolbar::cycleToolSubmode(const QString& slot) {
     } else if (slot == QStringLiteral("arrow")) {
         next.arrowKind = (next.arrowKind == contracts::AnnotationKind::Arrow) ? contracts::AnnotationKind::Line
             : ((next.arrowKind == contracts::AnnotationKind::Line) ? contracts::AnnotationKind::Polyline : contracts::AnnotationKind::Arrow);
+    } else if (slot == QStringLiteral("text")) {
+        next.watermarkMode = !next.watermarkMode;
     } else if (slot == QStringLiteral("mosaic")) {
         if (next.mosaicKind == contracts::AnnotationKind::Mosaic) next.mosaicKind = contracts::AnnotationKind::GaussianBlur;
         else if (next.mosaicKind == contracts::AnnotationKind::GaussianBlur && next.smartEraseAvailable)
@@ -261,10 +263,9 @@ void CaptureMainToolbar::cycleToolSubmode(const QString& slot) {
         next.spotlightKind = (next.spotlightKind == contracts::AnnotationKind::Spotlight)
             ? contracts::AnnotationKind::MagnifierLens : contracts::AnnotationKind::Spotlight;
     }
-    style_ = next;
     if (activeSlot_ != slot) emit toolSelected(slot);
-    syncAnnotationState(slot, style_, undoButton_->isEnabled());
-    emit styleChanged(style_);
+    syncAnnotationState(slot, next, undoButton_->isEnabled());
+    emit styleChanged(next);
 }
 
 QRectF CaptureMainToolbar::mainBarRect() const noexcept {

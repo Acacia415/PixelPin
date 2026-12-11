@@ -12,6 +12,7 @@ void OverlayCanvasBridge::setActiveToolSlot(const QString& slotOrEmpty) {
     draftPoints_.clear();
     draftPreview_.reset();
     dragging_ = false;
+    if (activeSlot_ == QStringLiteral("text") && uiStyle_.watermarkMode) syncWatermarkDocument(true);
     emit canvasChanged();
 }
 
@@ -25,7 +26,7 @@ bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
     };
     using contracts::AnnotationKind;
     static constexpr Binding bindings[] = {
-        {"marks.geometry", "geometry"}, {"marks.serial", "serial"}, {"marks.text", "text"},
+        {"marks.geometry", "geometry"}, {"marks.serial", "serial"}, {"marks.text", "text"}, {"marks.watermark", "text"},
         {"marks.mosaic", "mosaic"}, {"marks.mosaic_auto", "mosaic"}, {"marks.eraser", "eraser"}, {"marks.spotlight", "spotlight"},
         {"marks.line", "arrow", &ToolbarUiStyle::arrowKind, AnnotationKind::Line},
         {"marks.arrow", "arrow", &ToolbarUiStyle::arrowKind, AnnotationKind::Arrow},
@@ -39,13 +40,16 @@ bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
     auto next = uiStyle_;
     if (action == "marks.mosaic" || action == "marks.mosaic_auto")
         next.automaticMosaic = action == "marks.mosaic_auto";
+    if (action == "marks.text" || action == "marks.watermark") next.watermarkMode = action == "marks.watermark";
     if (found->submode) next.*(found->submode) = found->kind;
     const bool styleChanged = uiStyle_ != next;
     uiStyle_ = next;
     if (activeSlot_ != slot) {
         focusedId_.reset();
         setActiveToolSlot(slot);
-    } else if (styleChanged) emit canvasChanged();
+    } else if ((action == "marks.watermark" && syncWatermarkDocument(true)) || styleChanged) {
+        emit canvasChanged();
+    }
     return true;
 }
 
@@ -54,8 +58,12 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
         autoMosaic_.save(style.autoMosaic);
         autoMosaic_.updateStyle(style.autoMosaic, *engine_);
     }
+    const bool watermarkChanged = style.watermark != uiStyle_.watermark;
     uiStyle_ = style;
-    if (isAutoMosaicActive()) focusedId_.reset();
+    const bool watermarkActive = activeSlot_ == QStringLiteral("text") && style.watermarkMode;
+    if (watermarkChanged && markingStore_) saveWatermarkPreferences(*markingStore_, style.watermark);
+    if (watermarkChanged || watermarkActive) syncWatermarkDocument(watermarkActive);
+    if (isAutoMosaicActive() || watermarkActive) focusedId_.reset();
     if (focusedId_.has_value()) {
         if (const auto* existing = engine_->findById(*focusedId_)) {
             contracts::AnnotationPrimitive updated = *existing;
@@ -66,8 +74,10 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
     emit canvasChanged();
 }
 
-void OverlayCanvasBridge::bindAutoMosaicServices(contracts::IOcrEngine* ocr, contracts::ISettingsStore* store) {
+void OverlayCanvasBridge::bindMarkingServices(contracts::IOcrEngine* ocr, contracts::ISettingsStore* store) {
+    markingStore_ = store;
     uiStyle_.autoMosaic = autoMosaic_.bind(ocr, store);
+    uiStyle_.watermark = loadWatermarkPreferences(store);
     uiStyle_.smartEraseAvailable = engine_->supportsSmartErase();
 }
 

@@ -4,6 +4,7 @@ add_library(pixelpin_ui_foundation STATIC
     dwm_glass_helper.hpp
     dwm_glass_helper.cpp
     watermark.cpp
+    watermark_text_dialog.cpp
     builtin_key_router.cpp
     ocr_application_language.cpp
     color_picker_controls.hpp

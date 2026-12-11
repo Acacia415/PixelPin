@@ -10,7 +10,7 @@ ImageBuffer render(std::span<const AnnotationPrimitive> items, const ImageBuffer
     const QImage clean(base.data(), base.width(), base.height(), base.stride(), QImage::Format_RGBA8888);
     QImage canvas(out.data(), out.width(), out.height(), out.stride(), QImage::Format_RGBA8888);
     for (const auto& item : items) {
-        if (!item.visible) continue;
+        if (!item.visible || item.kind == AnnotationKind::Watermark) continue;
         if (effectKind(item.kind)) {
             drawEffect(canvas, clean, item);
             continue;

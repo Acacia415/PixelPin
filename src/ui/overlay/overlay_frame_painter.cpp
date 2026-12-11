@@ -249,6 +249,8 @@ void paintAnnotationPrimitive(
             }
             break;
         }
+        case contracts::AnnotationKind::Watermark:
+            break;
         case contracts::AnnotationKind::FeatheredText: {
             const QString txt = QString::fromStdString(item.text);
             if (txt.isEmpty()) break;

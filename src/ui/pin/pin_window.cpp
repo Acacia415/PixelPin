@@ -136,7 +136,7 @@ void PinWindow::bindServices(
     settingsStore_ = settingsStore;
     if (document) markup_->canvas().adoptAnnotationDocument(std::move(document));
     else markup_->setAnnotationEngine(annotationEngine);
-    markup_->canvas().bindAutoMosaicServices(ocrEngine, settingsStore);
+    markup_->canvas().bindMarkingServices(ocrEngine, settingsStore);
     if (runInitialOcr && ocrEngine_ && textSelectable_ && !isLiveWindowPin()) runSilentOcr();
 }
 void PinWindow::rebuildTransformedImage() {
