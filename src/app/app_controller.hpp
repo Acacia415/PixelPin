@@ -145,6 +145,11 @@ private:
     void queueAutomaticSave(const contracts::ImageBuffer& image, int actionFlags);
     void completeQuickSave(const QString& path, const contracts::SettingsData& settings);
     void handleQuickSaveNotice();
+    void invalidateClipboardIntent();
+    bool copyClipboardImage(const contracts::ImageBuffer& image, bool report, bool pasteAfterCopy = false);
+    void schedulePasteAfterCopy();
+    [[nodiscard]] contracts::ImageBuffer scaleCopyForDisplay(const contracts::ImageBuffer& image,
+                                                            const contracts::PixelRect& selection, int targetPercent) const;
     void showTrayMessage(const QString& message, QSystemTrayIcon::MessageIcon icon = QSystemTrayIcon::Information,
                          int milliseconds = 3500);
     void trackManagedWindow(QWidget* window);
@@ -154,6 +159,7 @@ private:
     QThreadPool captureSavePool_;
     std::unique_ptr<ui::OcrWorker> ocrWorker_;
     std::shared_ptr<std::stop_source> clipboardOcr_;
+    quint64 clipboardGeneration_ = 0;
     QIcon appIcon_;
     QIcon trayVisualIcon_;
     std::unique_ptr<QMenu> trayMenu_;

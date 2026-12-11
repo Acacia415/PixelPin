@@ -117,6 +117,7 @@ signals:
     void stateChanged();
     void textCopied(const QString& text);
     void imageCopied();
+    void copyImageRequested(const contracts::ImageBuffer& image);
     void ocrSplitWindowRequested(const contracts::ImageBuffer& image, const contracts::OcrResult& cachedResult);
     void qrReferenceClicked(const QString& payload, bool isQrCode);
     void imageSaved(const QString& filePath);

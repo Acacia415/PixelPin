@@ -6,6 +6,8 @@ add_library(pixelpin_app_shell STATIC
     app_controller.hpp
     app_controller.cpp
     app_capture_and_pin.cpp
+    app_clipboard_images.cpp
+    app_focused_paste.cpp
     app_save_workflows.cpp
     app_auto_save_ledger.cpp
     app_history_preferences.cpp

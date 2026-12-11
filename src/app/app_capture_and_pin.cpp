@@ -222,6 +222,8 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
             });
     connect(pin, &ui::PinWindow::closedToArchive, this, &AppController::refreshHistoryEntry);
     connect(pin, &ui::PinWindow::saveDialogOpened, this, &AppController::trackManagedWindow);
+    connect(pin, &ui::PinWindow::copyImageRequested, this,
+            [this](const contracts::ImageBuffer& image) { (void)copyClipboardImage(image, false); });
     connect(pin, &ui::PinWindow::dragShakeRequested, this, [this, pin]() { onPinDragShake(pin); });
     connect(pin, &ui::PinWindow::taskbarPreferenceChanged, this,
             [this]() { applyUpdatedSettings(currentSettings(), false); });

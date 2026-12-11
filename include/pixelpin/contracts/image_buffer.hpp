@@ -65,6 +65,15 @@ public:
 
     [[nodiscard]] bool empty() const noexcept { return pixels_.empty() || width_ <= 0 || height_ <= 0; }
     [[nodiscard]] bool isValid() const noexcept { return !empty(); }
+    [[nodiscard]] bool hasTransparency() const noexcept {
+        for (int32_t y = 0; y < height_; ++y) {
+            const auto* pixels = rowPtr(y);
+            for (int32_t x = 0; x < width_; ++x) {
+                if (pixels[x * 4 + 3] != 255) return true;
+            }
+        }
+        return false;
+    }
     [[nodiscard]] int32_t width() const noexcept { return width_; }
     [[nodiscard]] int32_t height() const noexcept { return height_; }
     [[nodiscard]] int32_t stride() const noexcept { return stride_; }

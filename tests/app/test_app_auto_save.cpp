@@ -1,15 +1,18 @@
+#include <QClipboard>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMimeData>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 
 #include "app/app_auto_save_ledger.hpp"
 #include "app/app_controller.hpp"
+#include "pixelpin/fakes/fake_capture_backend.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
 
 using namespace pixelpin::app;
@@ -28,6 +31,64 @@ class AutoSaveTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void transparentClipboardCopyPublishesBothMimeTypesAndDiscardsStaleFiles() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("capture-clipboard-XXXXXX")));
+        QVERIFY(dir.isValid());
+        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
+        const bool hadRoot = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto restore = qScopeGuard([&]() {
+            if (hadRoot) qputenv("PIXELPIN_DATA_DIR", oldRoot);
+            else qunsetenv("PIXELPIN_DATA_DIR");
+        });
+        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        AppController app(ServiceRegistry::createDefault(false));
+        auto settings = app.currentSettings();
+        settings.capture_directory = dir.path().toStdString();
+        settings.clipboard_image_file_format = 4;
+        settings.save_manual_template = "clipboard_%width%.jpg";
+        app.applyUpdatedSettings(settings);
+        auto* clipboard = QApplication::clipboard();
+        clipboard->setText(QStringLiteral("before"));
+        pixelpin::contracts::ImageBuffer image(41, 28);
+        image.fillRgba(23, 91, 227, 180);
+        QVERIFY(app.dispatchSelectionAction({}, image, QStringLiteral("copy")));
+        QTRY_VERIFY(clipboard->mimeData()->hasImage() && clipboard->mimeData()->hasUrls());
+        const auto* mime = clipboard->mimeData();
+        const QString folder = dir.filePath(QStringLiteral("clipboard"));
+        const QString path = mime->urls().first().toLocalFile();
+        QCOMPARE(QDir::cleanPath(QFileInfo(path).absolutePath()), QDir::cleanPath(folder));
+        QCOMPARE(QFileInfo(path).fileName(), QStringLiteral("clipboard_41.png"));
+        QCOMPARE(qvariant_cast<QImage>(mime->imageData()).pixelColor(0, 0), QColor(23, 91, 227, 180));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(mime->data(QStringLiteral("image/png")), file.readAll());
+        file.close();
+
+        QVERIFY(app.dispatchSelectionAction({}, image, QStringLiteral("copy")));
+        clipboard->setText(QStringLiteral("new clipboard owner"));
+        QSignalSpy quick(&app, &AppController::quickSaveCompleted);
+        QVERIFY(app.dispatchSelectionAction({}, image, QStringLiteral("quick_save")));
+        QTRY_COMPARE(quick.count(), 1);
+        QTRY_COMPARE(QDir(folder).entryList(QDir::Files), QStringList{QStringLiteral("clipboard_41.png")});
+        QCOMPARE(clipboard->text(), QStringLiteral("new clipboard owner"));
+    }
+
+    void copyUsesTheDpiOfTheSelectedMonitor() {
+        auto services = ServiceRegistry::createDefault(false);
+        services.capture = std::make_unique<pixelpin::fakes::FakeCaptureBackend>();
+        AppController app(std::move(services));
+        auto settings = app.currentSettings();
+        settings.capture_zoom_out_on_copy = 100;
+        settings.clipboard_image_file_format = -1;
+        app.applyUpdatedSettings(settings);
+        QVERIFY(app.startCaptureSession({}, false));
+        pixelpin::contracts::ImageBuffer image(100, 50);
+        image.fillRgba(10, 20, 30, 255);
+        QVERIFY(app.dispatchSelectionAction({-200, 50, 100, 50}, image, QStringLiteral("copy")));
+        QCOMPARE(QApplication::clipboard()->image().size(), QSize(80, 40));
+        QVERIFY(!QApplication::clipboard()->mimeData()->hasUrls());
+    }
+
     void actionFlagsRouteAutomaticFilesAndLeaveQuickSaveStateIndependent() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("capture-autosave-XXXXXX")));
         QVERIFY(dir.isValid());

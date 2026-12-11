@@ -28,12 +28,6 @@ namespace pixelpin::app {
 
 namespace {
 
-QImage bufferToClipboardImage(const contracts::ImageBuffer& buffer) {
-    if (buffer.empty()) return {};
-    const QImage view(buffer.data(), buffer.width(), buffer.height(), buffer.stride(), QImage::Format_RGBA8888);
-    return view.copy();
-}
-
 int automaticSaveFlags(const QString& action) {
     if (action == QStringLiteral("copy")) return 1;
     if (action == QStringLiteral("pin")) return 2;
@@ -50,21 +44,22 @@ int automaticSaveFlags(const QString& action) {
 bool AppController::dispatchSelectionAction(
     const contracts::PixelRect& selection, const contracts::ImageBuffer& image, const QString& action,
     int additionalAutoSaveFlags) {
-    queueAutomaticSave(image, automaticSaveFlags(action) | additionalAutoSaveFlags);
     const auto cfg = currentSettings();
+    const auto reduced = action == QStringLiteral("copy")
+        ? scaleCopyForDisplay(image, selection, cfg.capture_zoom_out_on_copy) : contracts::ImageBuffer{};
+    const auto& workingImage = reduced.empty() ? image : reduced;
+    queueAutomaticSave(workingImage, automaticSaveFlags(action) | additionalAutoSaveFlags);
     if (action == QStringLiteral("copy")) {
-        if (QClipboard* cb = QApplication::clipboard()) cb->setImage(bufferToClipboardImage(image));
+        if (!copyClipboardImage(workingImage, true, cfg.capture_paste_after_copy && selection.isValid())) return false;
     } else if (action == QStringLiteral("pin")) {
-        if (cfg.capture_pin_copy && QApplication::clipboard()) {
-            QApplication::clipboard()->setImage(bufferToClipboardImage(image));
-        }
+        if (cfg.capture_pin_copy) (void)copyClipboardImage(image, false);
         if (spawnPinFromBuffer(image, selection, false) == nullptr) return false;
     } else if (action == QStringLiteral("win_pin")) {
         if (spawnPinFromBuffer(image, selection, true) == nullptr) return false;
     } else if (action == QStringLiteral("ocr_copy") ||
                (action == QStringLiteral("ocr") && !(cfg.ocr_confirmation & 1))) {
         if (!ocrWorker_ || image.empty()) return false;
-        if (clipboardOcr_) clipboardOcr_->request_stop();
+        invalidateClipboardIntent();
         contracts::OcrOptions options;
         options.language = cfg.ocr_language;
         options.applicationLanguage = ui::ocrApplicationLanguage(cfg.app_language);
@@ -80,10 +75,7 @@ bool AppController::dispatchSelectionAction(
         });
         if (!clipboardOcr_) return false;
     } else if (action == QStringLiteral("ocr")) {
-        if (clipboardOcr_) {
-            clipboardOcr_->request_stop();
-            clipboardOcr_.reset();
-        }
+        invalidateClipboardIntent();
         auto* window = openOcrWindow(image);
         if (!window) return false;
         window->configureCopyConfirmation(1, {}, services_.settings.get());
@@ -225,7 +217,7 @@ ui::ImageEditWindow* AppController::openImageEditWindow(const contracts::ImageBu
             [this](const contracts::ImageBuffer& edited, const QString& act) {
                 const contracts::PixelRect rect = lastSelection_.value_or(
                     contracts::PixelRect{0, 0, edited.width(), edited.height()});
-                dispatchSelectionAction(rect, edited, act);
+                dispatchSelectionAction(act == QStringLiteral("copy") ? contracts::PixelRect{} : rect, edited, act);
             });
     lastImageEditor_ = editor;
     trackManagedWindow(editor);

@@ -49,14 +49,7 @@ OverlaySaveDialog::OverlaySaveDialog(
     if (!imageBuffer.empty()) {
         const QImage view(imageBuffer.data(), imageBuffer.width(), imageBuffer.height(), imageBuffer.stride(), QImage::Format_RGBA8888);
         previewImage_ = view.copy();
-        for (int y = 0; y < imageBuffer.height() && !hasTransparency_; ++y) {
-            const auto* pixels = imageBuffer.rowPtr(y);
-            for (int x = 0; x < imageBuffer.width(); ++x) {
-                if (pixels[4 * x + 3] == 255) continue;
-                hasTransparency_ = true;
-                break;
-            }
-        }
+        hasTransparency_ = imageBuffer.hasTransparency();
     }
 
     QString dirPath = initialDirectory.trimmed();

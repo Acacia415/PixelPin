@@ -55,7 +55,12 @@ bool PinWindow::copyAllTextToClipboard() {
 bool PinWindow::copyImageToClipboard() {
     const QImage out = exportImage(false);
     if (out.isNull()) return false;
-    if (auto* cb = QApplication::clipboard()) cb->setImage(out);
+    if (isSignalConnected(QMetaMethod::fromSignal(&PinWindow::copyImageRequested))) {
+        const auto rgba = out.convertToFormat(QImage::Format_RGBA8888);
+        emit copyImageRequested(contracts::ImageBuffer::fromRaw(rgba.constBits(), rgba.width(), rgba.height(), rgba.bytesPerLine()));
+    } else if (auto* cb = QApplication::clipboard()) {
+        cb->setImage(out);
+    }
     toast_->showToast(QStringLiteral("已复制贴图图像"));
     emit imageCopied();
     return true;
