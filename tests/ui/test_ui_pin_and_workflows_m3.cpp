@@ -224,10 +224,10 @@ private slots:
         QCOMPARE(pin.markup().canvas().uiStyle().pencilKind, pixelpin::contracts::AnnotationKind::Highlighter);
         delete pinMenu;
 
-        // Collapse to thumbnail tag (120x120 content) and expand back to 1.5x zoom
+        // Collapse to thumbnail tag (60x60 content) and expand back to 1.5x zoom
         pin.setThumbnailCollapsed(true);
         QVERIFY(pin.isThumbnailCollapsed());
-        QCOMPARE(pin.contentRect().size(), QSize(120, 120));
+        QCOMPARE(pin.contentRect().size(), QSize(60, 60));
         pin.setThumbnailCollapsed(false);
         QVERIFY(!pin.isThumbnailCollapsed());
         QCOMPARE(pin.zoom(), 1.5);

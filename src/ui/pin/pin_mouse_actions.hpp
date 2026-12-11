@@ -11,6 +11,12 @@ namespace pixelpin::ui {
 
 struct PinMouseState {
     QPointF pressGlobal;
+    std::optional<QRectF> roiSelection;
+    QRectF resizeStart, resizeCrop;
+    Qt::Edges resizeEdges;
+    QPoint dragOffset;
+    QPointF roiPanLastLocal;
+    bool draggingWindow = false, panningThumbnailRoi = false;
     int64_t click = 0;
     Qt::MouseButton button = Qt::NoButton;
     bool moved = false;
@@ -22,6 +28,8 @@ struct PinMouseState {
 int64_t pinClickBinding(Qt::MouseButton button, Qt::KeyboardModifiers modifiers, bool doubleClick = false);
 int64_t pinDragBinding(Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
 int64_t pinWheelBinding(Qt::KeyboardModifiers modifiers);
+Qt::Edges pinResizeEdges(const QPointF& point, const QRectF& content, int margin);
+Qt::CursorShape pinResizeCursor(Qt::Edges edges);
 std::optional<QPointF> pinScaleAnchor(int mode, const QRectF& content, const QPointF& mouse);
 
 }  // namespace pixelpin::ui

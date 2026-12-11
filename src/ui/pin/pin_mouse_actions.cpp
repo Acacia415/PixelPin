@@ -166,12 +166,7 @@ void PinWindow::wheelEvent(QWheelEvent* event) {
         event->accept();
         return;
     }
-    if (thumbnail_.collapsed) {
-        if (settings_.pin_wheel_zoom_in_thumbnail) {
-            thumbnail_.sourceCropRect = zoomThumbnailSourceCrop(thumbnail_.sourceCropRect, qRound(120 * steps), transformedImage_.size());
-            update();
-        }
-    } else {
+    if (!thumbnail_.collapsed || settings_.pin_wheel_zoom_in_thumbnail) {
         setZoom(computeNextWheelZoom(viewport_.zoom, qRound(120 * steps), settings_.pin_wheel_step,
                                      settings_.pin_wheel_fine_step, !coarse), *anchor);
     }

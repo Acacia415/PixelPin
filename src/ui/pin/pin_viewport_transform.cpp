@@ -45,7 +45,7 @@ double computeNextWheelZoom(
     const int pct = std::max(1, fineMode ? fineStepPercent : stepPercent);
     const double steps = static_cast<double>(wheelDelta) / 120.0;
     const double next = currentZoom + steps * pct / 100.0;
-    return std::clamp(next, 0.05, 20.0);
+    return next;
 }
 
 QRect computeZoomedPinGeometry(
@@ -210,14 +210,25 @@ void PinToastBadge::paintEvent(QPaintEvent* /*event*/) {
     p.drawText(rect(), Qt::AlignCenter, text_);
 }
 
+double PinWindow::clampZoom(double zoom) const noexcept {
+    const double largestSide = std::max(1, std::max(transformedImage_.width(), transformedImage_.height()));
+    const double pixels = std::max(1.0, double(transformedImage_.width()) * transformedImage_.height());
+    const double maximum = std::min({8.0, 8192.0 / largestSide, std::sqrt(16'000'000.0 / pixels)});
+    return std::clamp(zoom, std::min(0.05, maximum), maximum);
+}
+
 void PinWindow::setZoom(double newZoom, std::optional<QPointF> anchorLocal) {
-    if (thumbnail_.collapsed) return;
-    const double clamped = std::clamp(newZoom, 0.05, 20.0);
+    const double clamped = clampZoom(newZoom);
     const QPointF anchor = anchorLocal.value_or(QRectF(contentRect()).center());
-    const QRect nextGeom = computeZoomedPinGeometry(
-        geometry(), anchor, viewport_.zoom, clamped, transformedImage_.size(), dpr_, kShadowMargin);
-    viewport_.zoom = clamped;
-    setGeometry(nextGeom);
+    if (thumbnail_.collapsed) {
+        applyThumbnailGeometry(scalePinThumbnail(thumbnail_.sourceCropRect, QRectF(contentRect()), pos(),
+            anchor, transformedImage_.size(), clamped, dpr_, settings_.pin_thumbnail_zoom_mode == 1));
+    } else {
+        const QRect nextGeom = computeZoomedPinGeometry(
+            geometry(), anchor, viewport_.zoom, clamped, transformedImage_.size(), dpr_, kShadowMargin);
+        viewport_.zoom = clamped;
+        setGeometry(nextGeom);
+    }
     syncAuxiliaryBars();
     update();
     emit stateChanged();

@@ -16,17 +16,12 @@ PinThumbnailCollapseResult computePinThumbnailCollapse(
     int thumbnailLogicalSize,
     int shadowMargin) noexcept {
     PinThumbnailCollapseResult out;
-    const double safeDpr = std::max(0.5, dpr);
-    const double safeZoom = std::max(0.05, currentZoom);
+    const double safeDpr = std::max(0.1, dpr);
     const int imgW = std::max(1, sourceImageSize.width());
     const int imgH = std::max(1, sourceImageSize.height());
-    const int targetSide = std::max(48, thumbnailLogicalSize);
-
-    const int logicalFullW = std::max(1, static_cast<int>(std::lround(imgW * safeZoom / safeDpr)));
-    const int logicalFullH = std::max(1, static_cast<int>(std::lround(imgH * safeZoom / safeDpr)));
-    const int contentW = std::min(targetSide, logicalFullW);
-    const int contentH = std::min(targetSide, logicalFullH);
-    out.logicalContentSize = QSize(std::max(24, contentW), std::max(24, contentH));
+    const int targetSide = std::max(1, thumbnailLogicalSize);
+    const double safeZoom = std::max(currentZoom, targetSide * safeDpr / std::min(imgW, imgH));
+    out.logicalContentSize = QSize(targetSide, targetSide);
     out.thumbnailZoom = safeZoom;
 
     const double cropW = std::min<double>(imgW, out.logicalContentSize.width() * safeDpr / safeZoom);
@@ -97,20 +92,59 @@ QRectF panThumbnailSourceCrop(
     return QRectF(nx, ny, w, h);
 }
 
-QRectF zoomThumbnailSourceCrop(
-    const QRectF& currentCrop,
-    int wheelDelta,
-    const QSize& sourceImageSize) noexcept {
-    if (wheelDelta == 0 || currentCrop.isEmpty()) return currentCrop;
-    const double maxW = std::max(1, sourceImageSize.width());
-    const double maxH = std::max(1, sourceImageSize.height());
-    const double scale = (wheelDelta > 0) ? 0.88 : (1.0 / 0.88);
-    const double nw = std::clamp(currentCrop.width() * scale, std::min(16.0, maxW), maxW);
-    const double nh = std::clamp(currentCrop.height() * scale, std::min(16.0, maxH), maxH);
-    const QPointF c = currentCrop.center();
-    const double nx = std::clamp(c.x() - nw * 0.5, 0.0, std::max(0.0, maxW - nw));
-    const double ny = std::clamp(c.y() - nh * 0.5, 0.0, std::max(0.0, maxH - nh));
-    return QRectF(nx, ny, nw, nh);
+PinThumbnailCollapseResult scalePinThumbnail(
+    const QRectF& crop, const QRectF& localContent, const QPoint& windowPos, const QPointF& anchor,
+    const QSize& sourceImageSize, double zoom, double dpr, bool contentOnly) noexcept {
+    const double rx = std::clamp((anchor.x() - localContent.left()) / localContent.width(), 0.0, 1.0);
+    const double ry = std::clamp((anchor.y() - localContent.top()) / localContent.height(), 0.0, 1.0);
+    if (contentOnly) {
+        const double imgW = std::max(1, sourceImageSize.width());
+        const double imgH = std::max(1, sourceImageSize.height());
+        const double newZoom = std::max({zoom, localContent.width() * dpr / imgW,
+                                             localContent.height() * dpr / imgH});
+        const double w = std::min(imgW, localContent.width() * dpr / newZoom);
+        const double h = std::min(imgH, localContent.height() * dpr / newZoom);
+        const double x = std::clamp(crop.left() + rx * (crop.width() - w), 0.0, imgW - w);
+        const double y = std::clamp(crop.top() + ry * (crop.height() - h), 0.0, imgH - h);
+        return {newZoom, QRectF(x, y, w, h), localContent.size().toSize(), windowPos};
+    }
+    const QSize size(std::max(1, qRound(crop.width() * zoom / dpr)),
+                     std::max(1, qRound(crop.height() * zoom / dpr)));
+    const QPointF newAnchor = localContent.topLeft() + QPointF(rx * size.width(), ry * size.height());
+    return {zoom, crop, size, (QPointF(windowPos) + anchor - newAnchor).toPoint()};
+}
+
+void PinWindow::applyThumbnailGeometry(const PinThumbnailCollapseResult& geometry) {
+    viewport_.zoom = geometry.thumbnailZoom;
+    thumbnail_.sourceCropRect = geometry.sourceCropRect;
+    thumbnail_.logicalContentSize = geometry.logicalContentSize;
+    thumbnail_.movedWhileCollapsed |= geometry.windowPos != pos();
+    setGeometry(QRect(geometry.windowPos, geometry.logicalContentSize.grownBy(
+        QMargins(kShadowMargin, kShadowMargin, kShadowMargin, kShadowMargin))));
+}
+
+bool PinWindow::setThumbnailRegionFromLocalRect(const QRectF& localRect) {
+    if (viewport_.locked && (settings_.pin_lock_type & 1)) return false;
+    const QRectF clipped = localRect.normalized().intersected(QRectF(contentRect()));
+    if (clipped.width() < 4.0 || clipped.height() < 4.0) return false;
+    const auto from = mapLocalToSource(clipped.topLeft(), true);
+    const auto to = mapLocalToSource(clipped.bottomRight(), true);
+    if (!from || !to) return false;
+    const QRectF crop(*from, *to);
+    const QSize size(std::max(24, qRound(clipped.width())), std::max(24, qRound(clipped.height())));
+    const QPoint position = pos() + clipped.topLeft().toPoint() - QPoint(kShadowMargin, kShadowMargin);
+    if (!thumbnail_.collapsed) {
+        thumbnail_.savedNormalZoom = viewport_.zoom;
+        thumbnail_.savedNormalPos = pos();
+    }
+    if (markup_->isToolbarVisible()) markup_->setToolbarVisible(false);
+    thumbnail_.collapsed = true;
+    thumbnail_.movedWhileCollapsed = true;
+    applyThumbnailGeometry({std::max(0.05, size.width() * dpr_ / std::max(1.0, crop.width())), crop, size, position});
+    syncAuxiliaryBars();
+    update();
+    emit stateChanged();
+    return true;
 }
 
 void PinWindow::setThumbnailCollapsed(bool collapsed, std::optional<QPointF> anchorGlobal) {
@@ -124,12 +158,8 @@ void PinWindow::setThumbnailCollapsed(bool collapsed, std::optional<QPointF> anc
             transformedImage_.size(), dpr_, viewport_.zoom, QRectF(globalContentRect()),
             anchorGlobal, kDefaultPinThumbnailLogicalSize, kShadowMargin);
         thumbnail_.collapsed = true;
-        thumbnail_.sourceCropRect = res.sourceCropRect;
-        thumbnail_.logicalContentSize = res.logicalContentSize;
-        viewport_.zoom = res.thumbnailZoom;
-        setGeometry(QRect(res.windowPos,
-                          QSize(res.logicalContentSize.width() + kShadowMargin * 2,
-                                res.logicalContentSize.height() + kShadowMargin * 2)));
+        applyThumbnailGeometry(res);
+        thumbnail_.movedWhileCollapsed = false;
     } else {
         const QRectF thumbGlobal(globalContentRect());
         const QRectF crop = thumbnail_.sourceCropRect;

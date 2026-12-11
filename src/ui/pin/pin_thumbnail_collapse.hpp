@@ -10,7 +10,7 @@
 
 namespace pixelpin::ui {
 
-inline constexpr int kDefaultPinThumbnailLogicalSize = 120;
+inline constexpr int kDefaultPinThumbnailLogicalSize = 60;
 
 struct PinThumbnailCollapseResult {
     double thumbnailZoom = 1.0;
@@ -50,9 +50,8 @@ struct PinThumbnailState {
     const QPointF& sourceDelta,
     const QSize& sourceImageSize) noexcept;
 
-[[nodiscard]] QRectF zoomThumbnailSourceCrop(
-    const QRectF& currentCrop,
-    int wheelDelta,
-    const QSize& sourceImageSize) noexcept;
+[[nodiscard]] PinThumbnailCollapseResult scalePinThumbnail(
+    const QRectF& crop, const QRectF& localContent, const QPoint& windowPos, const QPointF& anchor,
+    const QSize& sourceImageSize, double zoom, double dpr, bool contentOnly) noexcept;
 
 }  // namespace pixelpin::ui

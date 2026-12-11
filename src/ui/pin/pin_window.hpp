@@ -62,7 +62,6 @@ public:
     [[nodiscard]] bool isFlippedHorizontal() const noexcept { return viewport_.flipHorizontal; }
     [[nodiscard]] bool isFlippedVertical() const noexcept { return viewport_.flipVertical; }
     void resetViewportTransform();
-
     void setBorderRadius(double radiusPx);
     [[nodiscard]] double borderRadius() const noexcept { return viewport_.borderRadius; }
     void setAlwaysOnTop(bool topmost);
@@ -77,7 +76,6 @@ public:
     void setThumbnailCollapsed(bool collapsed, std::optional<QPointF> anchorGlobal = std::nullopt);
     [[nodiscard]] bool isThumbnailCollapsed() const noexcept { return thumbnail_.collapsed; }
     [[nodiscard]] const PinThumbnailState& thumbnailState() const noexcept { return thumbnail_; }
-
     [[nodiscard]] PinMarkupBridge& markup() noexcept { return *markup_; }
     [[nodiscard]] const PinMarkupBridge& markup() const noexcept { return *markup_; }
     void setMarkupToolbarVisible(bool visible);
@@ -153,6 +151,10 @@ private:
     void openContextMenuAt(const QPoint& global);
     void requestMouseClose(bool destroy);
     void resetMouseView(const QPointF& position);
+    bool setThumbnailRegionFromLocalRect(const QRectF& localRect);
+    void applyThumbnailGeometry(const PinThumbnailCollapseResult& geometry);
+    void resizeFromMouse(const QPointF& global);
+    [[nodiscard]] double clampZoom(double zoom) const noexcept;
     contracts::SettingsData settings_{};
     QImage baseImage_, transformedImage_;
     PinViewportState viewport_{};
@@ -170,11 +172,9 @@ private:
     QTimer shadowTimer_;
     double dpr_ = 1.0;
     std::optional<int> opacityBeforePenetration_;
-    bool textSelectable_ = true, ocrCompleted_ = false, draggingWindow_ = false, panningThumbnailRoi_ = false;
+    bool textSelectable_ = true, ocrCompleted_ = false;
     bool recordHistoryOnClose_ = true, closed_ = false, userHidden_ = false, archiveDirty_ = true;
     int shakeCount_ = 0;
-    QPoint dragOffset_;
-    QPointF roiPanLastLocal_;
 };
 
 }  // namespace pixelpin::ui

@@ -1,6 +1,7 @@
 #include "ui/pin/pin_window.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include <QApplication>
@@ -22,6 +23,8 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
     mouse_.button = event->button();
     mouse_.pressGlobal = event->globalPosition();
     mouse_.moved = false;
+    mouse_.roiSelection.reset();
+    mouse_.resizeEdges = {};
     mouse_.suppressContextMenu = false;
     if (event->button() == Qt::LeftButton && source && markup_->beginPointerAtSource(
             *source, transformedImage_.size(), modifiers.testFlag(Qt::AltModifier), modifiers.testFlag(Qt::ShiftModifier))) {
@@ -39,14 +42,28 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
     }
     const bool locked = viewport_.locked && (settings_.pin_lock_type & 1);
     if (!locked && thumbnail_.collapsed && drag && drag == settings_.pin_move_roi_region) {
-        panningThumbnailRoi_ = true;
-        roiPanLastLocal_ = local;
+        mouse_.panningThumbnailRoi = true;
+        mouse_.roiPanLastLocal = local;
+        setCursor(Qt::ClosedHandCursor);
+        event->accept();
+        return;
+    }
+    if (!locked && drag && drag == settings_.pin_select_roi_region) {
+        mouse_.roiSelection.emplace(local, local);
         event->accept();
         return;
     }
     const bool ignoreOcr = drag && drag == settings_.pin_mouse_adjust_ignore_ocr;
     const bool adjust = ignoreOcr || (drag && drag == settings_.pin_mouse_adjust);
     if (!locked && adjust) {
+        if (settings_.pin_border_resize) mouse_.resizeEdges = pinResizeEdges(local, QRectF(contentRect()), kShadowMargin);
+        if (mouse_.resizeEdges) {
+            mouse_.resizeStart = QRectF(globalContentRect());
+            mouse_.resizeCrop = thumbnail_.sourceCropRect;
+            setCursor(pinResizeCursor(mouse_.resizeEdges));
+            event->accept();
+            return;
+        }
         if (!ignoreOcr && isOcrLayerActive()) {
             if (const auto badge = ocrLayer_.hitTestBadge(local, QRectF(contentRect()), visibleSourceRect())) {
                 mouse_.click = 0;
@@ -63,8 +80,8 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
             ocrLayer_.clearSelection();
             update();
         }
-        draggingWindow_ = true;
-        dragOffset_ = event->globalPosition().toPoint() - frameGeometry().topLeft();
+        mouse_.draggingWindow = true;
+        mouse_.dragOffset = event->globalPosition().toPoint() - frameGeometry().topLeft();
         setCursor(Qt::ClosedHandCursor);
         event->accept();
         return;
@@ -92,22 +109,41 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    if (panningThumbnailRoi_) {
-        const QPointF deltaLocal = roiPanLastLocal_ - local;
-        roiPanLastLocal_ = local;
+    if (mouse_.roiSelection) {
+        const QPointF delta = local - mouse_.roiSelection->topLeft();
+        mouse_.moved |= std::abs(delta.x()) >= 4.0 || std::abs(delta.y()) >= 4.0;
+        mouse_.roiSelection->setBottomRight(local);
+        if (mouse_.moved) update();
+        event->accept();
+        return;
+    }
+    if (mouse_.resizeEdges) {
+        mouse_.moved = true;
+        resizeFromMouse(event->globalPosition());
+        event->accept();
+        return;
+    }
+    if (mouse_.panningThumbnailRoi) {
+        const QPointF deltaLocal = mouse_.roiPanLastLocal - local;
+        mouse_.roiPanLastLocal = local;
         const QRectF cr(contentRect());
         if (!cr.isEmpty()) {
             const QPointF srcDelta(
                 deltaLocal.x() * thumbnail_.sourceCropRect.width() / cr.width(),
                 deltaLocal.y() * thumbnail_.sourceCropRect.height() / cr.height());
-            thumbnail_.sourceCropRect = panThumbnailSourceCrop(thumbnail_.sourceCropRect, srcDelta, transformedImage_.size());
-            update();
+            const QRectF crop = panThumbnailSourceCrop(thumbnail_.sourceCropRect, srcDelta, transformedImage_.size());
+            if (crop != thumbnail_.sourceCropRect) {
+                thumbnail_.sourceCropRect = crop;
+                thumbnail_.movedWhileCollapsed = true;
+                update();
+                emit stateChanged();
+            }
         }
         event->accept();
         return;
     }
-    if (draggingWindow_) {
-        move(event->globalPosition().toPoint() - dragOffset_);
+    if (mouse_.draggingWindow) {
+        move(event->globalPosition().toPoint() - mouse_.dragOffset);
         if (thumbnail_.collapsed) thumbnail_.movedWhileCollapsed = true;
         event->accept();
         return;
@@ -120,6 +156,9 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
     }
     if (markup_->hasActiveTool() && QRectF(contentRect()).contains(local)) {
         setCursor(markup_->canvas().activeToolSlot() == QStringLiteral("text") ? Qt::IBeamCursor : Qt::CrossCursor);
+    } else if (const auto edges = settings_.pin_border_resize && !(viewport_.locked && (settings_.pin_lock_type & 1))
+                   ? pinResizeEdges(local, QRectF(contentRect()), kShadowMargin) : Qt::Edges{}; edges) {
+        setCursor(pinResizeCursor(edges));
     } else if (isOcrLayerActive()) {
         if (ocrLayer_.hitTestBadge(local, QRectF(contentRect()), visibleSourceRect()).has_value()) {
             setCursor(Qt::PointingHandCursor);
@@ -152,14 +191,22 @@ void PinWindow::mouseReleaseEvent(QMouseEvent* event) {
             event->accept();
             return;
         }
-        const bool wasDragging = draggingWindow_ || panningThumbnailRoi_;
+        const bool wasDragging = mouse_.draggingWindow || mouse_.panningThumbnailRoi || bool(mouse_.resizeEdges);
         const bool right = mouse_.button == Qt::RightButton;
+        const auto roi = std::exchange(mouse_.roiSelection, std::nullopt);
         const bool moved = mouse_.moved;
         const auto click = std::exchange(mouse_.click, 0);
         mouse_.button = Qt::NoButton;
-        draggingWindow_ = panningThumbnailRoi_ = false;
+        mouse_.draggingWindow = mouse_.panningThumbnailRoi = false;
+        mouse_.resizeEdges = {};
         if (wasDragging) setCursor(Qt::OpenHandCursor);
         if (right) mouse_.suppressContextMenu |= moved || click != 0;
+        if (roi && moved) {
+            setThumbnailRegionFromLocalRect(QRectF(roi->topLeft(), event->position()));
+            update();
+            event->accept();
+            return;
+        }
         if ((!moved && dispatchMouseClick(click, *event)) || wasDragging) {
             event->accept();
             return;
@@ -171,7 +218,9 @@ void PinWindow::mouseReleaseEvent(QMouseEvent* event) {
 void PinWindow::mouseDoubleClickEvent(QMouseEvent* event) {
     mouse_.click = 0;
     mouse_.button = Qt::NoButton;
-    draggingWindow_ = panningThumbnailRoi_ = false;
+    mouse_.roiSelection.reset();
+    mouse_.draggingWindow = mouse_.panningThumbnailRoi = false;
+    mouse_.resizeEdges = {};
     if (event->button() == Qt::RightButton) mouse_.suppressContextMenu = true;
     if (dispatchMouseClick(pinClickBinding(event->button(), event->modifiers(), true), *event)) {
         event->accept();
