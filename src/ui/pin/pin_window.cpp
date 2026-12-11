@@ -1,5 +1,5 @@
 #include "ui/pin/pin_window.hpp"
-
+#include "ui/foundation/ocr_application_language.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -195,6 +195,7 @@ bool PinWindow::runSilentOcr() {
     if (!ocrEngine_ || transformedImage_.isNull()) return false;
     contracts::OcrOptions opts;
     opts.language = settings_.ocr_language;
+    opts.applicationLanguage = ocrApplicationLanguage(settings_.app_language);
     opts.removeSpaces = settings_.ocr_remove_spaces;
     opts.detectQrCodes = settings_.capture_qrcode_detect > 0;
     const contracts::OcrResult res = ocrEngine_->recognize(bufferFromQImage(transformedImage_), opts);

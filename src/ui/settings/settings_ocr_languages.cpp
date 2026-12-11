@@ -77,7 +77,7 @@ void SettingsDialogShell::bindOcrLanguage(SettingsRows* rows) {
         auto* summary = new QLabel(&dialog);
         layout->addWidget(summary);
         const auto modelsDir = settingsStore_->storagePolicy().dataDirectory / "ocr_models";
-        auto* hint = new QLabel(QStringLiteral("本地离线扩展模型目录：%1\n内置模型支持简体中文和英文。将兼容的 PP-OCR ONNX 识别模型放入此目录后，点击刷新状态。")
+        auto* hint = new QLabel(QStringLiteral("本地离线扩展模型目录：%1\n将兼容的 PP-OCR ONNX 识别模型放入此目录，或在 Windows 安装语言组件，然后点击刷新状态。")
             .arg(QString::fromStdWString(modelsDir.wstring())), &dialog);
         hint->setWordWrap(true);
         layout->addWidget(hint);
@@ -112,7 +112,8 @@ void SettingsDialogShell::bindOcrLanguage(SettingsRows* rows) {
                 if (ready) ++installed;
                 if (entry.tag == data_.ocr_language) selected = i;
                 const auto source = entry.source == OcrLanguageSource::Bundled ? QStringLiteral("内置 PP-OCRv6") :
-                    entry.source == OcrLanguageSource::LocalModel ? QStringLiteral("本地 ONNX 模型") : QStringLiteral("—");
+                    entry.source == OcrLanguageSource::LocalModel ? QStringLiteral("本地 ONNX 模型") :
+                    entry.source == OcrLanguageSource::WindowsComponent ? QStringLiteral("Windows 本地系统 OCR") : QStringLiteral("—");
                 table->setItem(i, 0, new QTableWidgetItem(QString::fromStdString(entry.displayName)));
                 table->setItem(i, 1, new QTableWidgetItem(QString::fromStdString(entry.tag)));
                 auto* status = new QTableWidgetItem(ready ? QStringLiteral("已就绪") : QStringLiteral("未安装"));

@@ -1,6 +1,7 @@
 add_library(pixelpin_core_ocr STATIC
     ort_session_pool.cpp
     ocr_language_packs.cpp
+    windows_ocr.cpp
     ppocr_det_rec.cpp
     dbnet_regions.cpp
     ocr_paragraph_layout.cpp
@@ -11,6 +12,9 @@ add_library(pixelpin_core_ocr STATIC
     third_party/quirc/version_db.c
 )
 target_link_libraries(pixelpin_core_ocr PUBLIC pixelpin_contracts PRIVATE pixelpin_core_config Qt6::Gui)
+if(WIN32)
+    target_link_libraries(pixelpin_core_ocr PRIVATE runtimeobject)
+endif()
 if(TARGET pixelpin::onnxruntime)
     get_target_property(_ort_headers pixelpin::onnxruntime INTERFACE_INCLUDE_DIRECTORIES)
     target_include_directories(pixelpin_core_ocr SYSTEM PRIVATE "${_ort_headers}")

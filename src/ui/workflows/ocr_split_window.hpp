@@ -119,6 +119,7 @@ protected:
 
 private:
     void rebuildFormattedDocument();
+    void refreshRecognitionLanguages();
     void onImageSelectionChanged();
     void onEditorCursorOrSelectionChanged();
     void applyEditorExtraSelections();

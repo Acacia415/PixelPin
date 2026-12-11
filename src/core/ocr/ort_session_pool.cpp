@@ -1,9 +1,11 @@
 #include "ocr_internal.hpp"
 #include "ocr_language_packs.hpp"
+#include "windows_ocr.hpp"
 
 #include <algorithm>
 
 #include <chrono>
+#include <exception>
 #include <mutex>
 #include <stdexcept>
 
@@ -163,20 +165,7 @@ public:
             if (image.empty()) throw std::runtime_error("OCR requires an image");
             if (options.detectQrCodes) result.qrCodes = scanQrCodes(image, stop);
             if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
-            config::Path recognitionWeights;
-            const auto tag = canonicalOcrTag(options.language);
-            if (!automaticLanguage(tag) && (!bundledLanguage(tag) || !modelFilesPresent(true))) {
-                const auto packs = discoverLocalOcrPacks();
-                const auto pack = std::ranges::find_if(packs, [&](const auto& item) {
-                    return canonicalOcrTag(item.tag) == tag;
-                });
-                if (pack != packs.end()) recognitionWeights = pack->weights;
-                else if (!bundledLanguage(tag))
-                    throw std::runtime_error("The installed offline models do not support language: " + options.language);
-            }
-            const auto models = acquire(recognitionWeights);
-            if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
-            result.lines = recognizeLines(image, *models, stop);
+            result.lines = recognizeText(image, options, stop);
             if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
             assembleText(result, options);
         } catch (const std::exception& error) {
@@ -197,7 +186,7 @@ public:
     }
 
     std::vector<OcrLanguageComponent> languageCatalog() const override {
-        return makeOcrCatalog(modelFilesPresent(true), modelFilesPresent(false));
+        return makeOcrCatalog(modelFilesPresent(true), modelFilesPresent(false), installedWindowsOcrLanguages());
     }
 
     void releaseIdleResources() override {
@@ -206,6 +195,39 @@ public:
     }
 
 private:
+    std::vector<OcrLine> recognizeText(const ImageBuffer& image, const OcrOptions& options, std::stop_token stop) {
+        config::Path recognitionWeights;
+        const bool followsSoftware = options.language == "follow_software" && !options.applicationLanguage.empty();
+        const auto& language = followsSoftware ? options.applicationLanguage : options.language;
+        const auto tag = canonicalOcrTag(language);
+        const bool automatic = automaticLanguage(tag);
+        const bool builtIn = bundledLanguage(tag);
+        if (!automatic && (!builtIn || !modelFilesPresent(true))) {
+            const auto packs = discoverLocalOcrPacks();
+            const auto pack = std::ranges::find_if(packs, [&](const auto& item) { return canonicalOcrTag(item.tag) == tag; });
+            if (pack != packs.end()) recognitionWeights = pack->weights;
+        }
+
+        std::exception_ptr localError;
+        if (automatic || builtIn || !recognitionWeights.empty()) {
+            try {
+                const auto models = acquire(recognitionWeights);
+                if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
+                return recognizeLines(image, *models, stop);
+            } catch (const std::exception&) {
+                localError = std::current_exception();
+            }
+        }
+        if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
+        if (auto windows = recognizeWithWindows(image, automatic ? std::string_view{} : language, stop)) return std::move(*windows);
+        if (followsSoftware) {
+            if (auto windows = recognizeWithWindows(image, {}, stop)) return std::move(*windows);
+        }
+        if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
+        if (localError) std::rethrow_exception(localError);
+        throw std::runtime_error("The installed offline models and Windows OCR do not support language: " + std::string(language));
+    }
+
     std::shared_ptr<const Models> acquire(const config::Path& recognitionWeights) {
         const QFileInfo info(config::fileName(recognitionWeights));
         const auto mtime = info.lastModified();

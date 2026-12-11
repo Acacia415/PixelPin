@@ -162,6 +162,37 @@ TEST(OcrTest, DiscoversLocalPacksAndLoadsTheExplicitRecognizer) {
     EXPECT_EQ(engine->recognize(buffer, {.language = "ja-JP", .detectQrCodes = false}).fullText, result.fullText);
 }
 
+TEST(OcrTest, UsesInstalledWindowsOcrWhenBundledModelsAreUnavailable) {
+    const QTemporaryDir emptyModels(QDir::temp().filePath("pixelpin-ocr-winrt-XXXXXX"));
+    ASSERT_TRUE(emptyModels.isValid());
+    const auto previousModelDirectory = qgetenv("PIXELPIN_OCR_MODEL_DIR");
+    ASSERT_TRUE(qputenv("PIXELPIN_OCR_MODEL_DIR", emptyModels.path().toUtf8()));
+    const auto restoreEnvironment = qScopeGuard([&] {
+        if (previousModelDirectory.isNull()) qunsetenv("PIXELPIN_OCR_MODEL_DIR");
+        else qputenv("PIXELPIN_OCR_MODEL_DIR", previousModelDirectory);
+    });
+
+    const auto engine = createOcrEngine();
+    const auto catalog = engine->languageCatalog();
+    const auto language = std::ranges::find_if(catalog, [](const auto& entry) {
+        return entry.source == OcrLanguageSource::WindowsComponent &&
+               (entry.tag.starts_with("zh-Hans") || entry.tag == "zh-CN" || entry.tag.starts_with("en-"));
+    });
+    if (language == catalog.end()) GTEST_SKIP() << "Windows has no suitable Chinese or English OCR component";
+    const bool english = language->tag.starts_with("en-");
+    const auto image = QImage(english ? "fixtures/english.png" : "fixtures/chinese.png").convertToFormat(QImage::Format_RGBA8888);
+    ASSERT_FALSE(image.isNull());
+    const auto buffer = ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(), image.bytesPerLine());
+    const auto result = engine->recognize(buffer, {.language = language->tag, .detectQrCodes = false, .removeSpaces = true});
+    ASSERT_TRUE(result.ok) << result.errorMessage;
+    EXPECT_NE(result.fullText.find(english ? "PixelPin" : "\u50cf\u7d20\u622a\u56fe"), std::string::npos) << result.fullText;
+    ASSERT_FALSE(result.lines.empty());
+    ASSERT_FALSE(result.lines.front().words.empty());
+    EXPECT_TRUE((PixelRect{0, 0, image.width(), image.height()}).intersection(result.lines.front().words.front().bounds).has_value());
+    const auto automatic = engine->recognize(buffer, {.detectQrCodes = false, .removeSpaces = true, .applicationLanguage = language->tag});
+    EXPECT_EQ(automatic.fullText, result.fullText) << automatic.errorMessage;
+}
+
 TEST(OcrTest, CancellationAndUnsupportedLanguageReturnExplicitStatus) {
     const auto engine = createOcrEngine();
     ImageBuffer image(16, 16);
@@ -171,7 +202,7 @@ TEST(OcrTest, CancellationAndUnsupportedLanguageReturnExplicitStatus) {
     auto result = engine->recognize(image, {}, cancel.get_token());
     EXPECT_FALSE(result.ok);
     EXPECT_EQ(result.errorMessage, "OCR cancelled");
-    result = engine->recognize(image, {.language = "ja-JP", .detectQrCodes = false});
+    result = engine->recognize(image, {.language = "qaa-Qaaa-XZ", .detectQrCodes = false});
     EXPECT_FALSE(result.ok);
     EXPECT_NE(result.errorMessage.find("offline models"), std::string::npos);
 }

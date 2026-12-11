@@ -11,6 +11,7 @@
 #include <QTimer>
 
 #include "ui/desktop/fixed_toolbar_widget.hpp"
+#include "ui/foundation/ocr_application_language.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
@@ -50,6 +51,7 @@ bool AppController::dispatchSelectionAction(
         if (!services_.ocr) return false;
         contracts::OcrOptions options;
         options.language = cfg.ocr_language;
+        options.applicationLanguage = ui::ocrApplicationLanguage(cfg.app_language);
         options.removeSpaces = cfg.ocr_remove_spaces;
         const auto result = services_.ocr->recognize(image, options);
         if (!result.ok) return false;

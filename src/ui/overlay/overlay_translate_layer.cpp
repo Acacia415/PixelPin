@@ -1,4 +1,5 @@
 #include "ui/overlay/overlay_translate_layer.hpp"
+#include "ui/foundation/ocr_application_language.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -246,6 +247,7 @@ bool OverlayTranslateLayer::startInPlaceTranslation(
             || req.provider == contracts::TranslateProviderKind::OpenAiCompatible)) {
         contracts::OcrOptions ocrOpts;
         ocrOpts.language = settings.ocr_language;
+        ocrOpts.applicationLanguage = ocrApplicationLanguage(settings.app_language);
         ocrOpts.mergeParagraphs = true;
         ocrOpts.detectQrCodes = false;
         const auto ocrRes = ocrEngine_->recognize(selectionBuffer, ocrOpts, stopSource_.get_token());

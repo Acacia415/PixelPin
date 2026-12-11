@@ -104,7 +104,8 @@ std::vector<LocalOcrPack> discoverLocalOcrPacks() {
     return packs;
 }
 
-std::vector<contracts::OcrLanguageComponent> makeOcrCatalog(bool bundledReady, bool localReady) {
+std::vector<contracts::OcrLanguageComponent> makeOcrCatalog(bool bundledReady, bool localReady,
+    std::span<const contracts::OcrLanguageComponent> windowsLanguages) {
     using namespace contracts;
     std::vector<OcrLanguageComponent> result;
     const auto packs = localReady ? discoverLocalOcrPacks() : std::vector<LocalOcrPack>{};
@@ -113,12 +114,23 @@ std::vector<contracts::OcrLanguageComponent> makeOcrCatalog(bool bundledReady, b
         const auto local = std::ranges::find_if(packs, [&](const auto& pack) { return canonicalOcrTag(pack.tag) == entry.tag; });
         if (builtIn && bundledReady) result.push_back({entry.tag, entry.name, OcrLanguageSource::Bundled});
         else if (local != packs.end()) result.push_back({local->tag, local->displayName, OcrLanguageSource::LocalModel});
-        else result.push_back({entry.tag, entry.name, OcrLanguageSource::Unavailable});
+        else {
+            const auto windows = std::ranges::find_if(windowsLanguages, [&](const auto& component) {
+                return canonicalOcrTag(component.tag) == entry.tag;
+            });
+            if (windows != windowsLanguages.end()) result.push_back(*windows);
+            else result.push_back({entry.tag, entry.name, OcrLanguageSource::Unavailable});
+        }
     }
     for (const auto& pack : packs) {
         const auto tag = canonicalOcrTag(pack.tag);
         if (std::ranges::any_of(result, [&](const auto& entry) { return canonicalOcrTag(entry.tag) == tag; })) continue;
         result.push_back({pack.tag, pack.displayName, OcrLanguageSource::LocalModel});
+    }
+    for (const auto& component : windowsLanguages) {
+        const auto tag = canonicalOcrTag(component.tag);
+        if (std::ranges::none_of(result, [&](const auto& entry) { return canonicalOcrTag(entry.tag) == tag; }))
+            result.push_back(component);
     }
     return result;
 }

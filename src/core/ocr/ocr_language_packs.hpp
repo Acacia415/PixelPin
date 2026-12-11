@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -16,6 +17,7 @@ struct LocalOcrPack {
 
 [[nodiscard]] std::string canonicalOcrTag(std::string_view tag);
 [[nodiscard]] std::vector<LocalOcrPack> discoverLocalOcrPacks();
-[[nodiscard]] std::vector<contracts::OcrLanguageComponent> makeOcrCatalog(bool bundledReady, bool localReady);
+[[nodiscard]] std::vector<contracts::OcrLanguageComponent> makeOcrCatalog(bool bundledReady, bool localReady,
+    std::span<const contracts::OcrLanguageComponent> windowsLanguages);
 
 }  // namespace pixelpin::core::ocr

@@ -245,9 +245,13 @@ private slots:
 
         pixelpin::contracts::SettingsData cfg{};
         cfg.ocr_layout = 2;  // Preserve line breaks initially
+        cfg.ocr_language = "en-US";
 
         pixelpin::ui::OcrSplitWindow ocrWin(makeTestBuffer(300, 180), cfg, &fakeOcr);
         ocrWin.show();
+        QCOMPARE(ocrWin.languageCombo()->currentData().toString(), QStringLiteral("en-US"));
+        QVERIFY(ocrWin.languageCombo()->findData(QStringLiteral("zh-Hans-CN")) >= 0);
+        QCOMPARE(ocrWin.languageCombo()->findData(QStringLiteral("ja-JP")), -1);
         QVERIFY(!ocrWin.grab().isNull());
         QCOMPARE(ocrWin.editor()->toPlainText(), QStringLiteral("Alpha Beta\nGamma Alpha"));
 

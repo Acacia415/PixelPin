@@ -15,6 +15,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QShortcut>
+#include <QSignalBlocker>
 #include <QSizeGrip>
 #include <QSplitter>
 #include <QStackedWidget>
@@ -24,6 +25,7 @@
 #include <QVBoxLayout>
 
 #include "ui/foundation/theme_manager.hpp"
+#include "ui/foundation/ocr_application_language.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
 
 namespace pixelpin::ui {
@@ -208,10 +210,7 @@ OcrSplitWindow::OcrSplitWindow(
     footer->addStretch(1);
     footer->addWidget(new QLabel(QStringLiteral("识别语言"), this));
     languageCombo_ = new QComboBox(this);
-    languageCombo_->addItem(QStringLiteral("跟随软件"), QStringLiteral("follow_software"));
-    languageCombo_->addItem(QStringLiteral("中英混合"), QStringLiteral("zh-Hans"));
-    languageCombo_->addItem(QStringLiteral("English"), QStringLiteral("en"));
-    languageCombo_->addItem(QStringLiteral("日本語"), QStringLiteral("ja"));
+    refreshRecognitionLanguages();
     footer->addWidget(languageCombo_);
     footer->addWidget(new QSizeGrip(this));
     root->addLayout(footer);
@@ -265,12 +264,32 @@ void OcrSplitWindow::setOcrEngine(contracts::IOcrEngine* ocrEngine) {
         if (!fallbackOcr_) fallbackOcr_ = std::make_unique<fakes::FakeOcrEngine>();
         ocrEngine_ = fallbackOcr_.get();
     }
+    if (languageCombo_) refreshRecognitionLanguages();
+}
+
+void OcrSplitWindow::refreshRecognitionLanguages() {
+    const QSignalBlocker blocker(languageCombo_);
+    const auto preferred = languageCombo_->count() == 0 ? QString::fromStdString(settings_.ocr_language)
+                                                       : languageCombo_->currentData().toString();
+    languageCombo_->clear();
+    languageCombo_->addItem(QStringLiteral("跟随软件"), QStringLiteral("follow_software"));
+    for (const auto& language : ocrEngine_->languageCatalog()) {
+        if (language.source == contracts::OcrLanguageSource::Unavailable) continue;
+        languageCombo_->addItem(QString::fromStdString(language.displayName), QString::fromStdString(language.tag));
+    }
+    auto index = languageCombo_->findData(preferred, Qt::UserRole, Qt::MatchFixedString);
+    if (index < 0 && !preferred.isEmpty()) {
+        languageCombo_->addItem(preferred, preferred);
+        index = languageCombo_->count() - 1;
+    }
+    languageCombo_->setCurrentIndex(std::max(0, index));
 }
 
 bool OcrSplitWindow::runRecognition() {
     if (!ocrEngine_ || sourceBuffer_.empty()) return false;
     contracts::OcrOptions opts;
     opts.language = languageCombo_ ? languageCombo_->currentData().toString().toStdString() : settings_.ocr_language;
+    opts.applicationLanguage = ocrApplicationLanguage(settings_.app_language);
     opts.mergeParagraphs = (layoutMode_ != 2);
     opts.removeSpaces = removeSpaces_;
     opts.detectQrCodes = (settings_.capture_qrcode_detect > 0);

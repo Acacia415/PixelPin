@@ -45,6 +45,7 @@ struct OcrOptions {
     bool detectQrCodes = true;
     bool removeSpaces = false;
     int punctuationMode = 0;
+    std::string applicationLanguage{};
 };
 
 struct OcrResult {
@@ -57,7 +58,7 @@ struct OcrResult {
     int64_t elapsedMs = 0;
 };
 
-enum class OcrLanguageSource { Unavailable, Bundled, LocalModel };
+enum class OcrLanguageSource { Unavailable, Bundled, LocalModel, WindowsComponent };
 struct OcrLanguageComponent {
     std::string tag, displayName;
     OcrLanguageSource source = OcrLanguageSource::Unavailable;
