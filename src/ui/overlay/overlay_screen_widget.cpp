@@ -270,6 +270,7 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
         painter.save();
         if (!polygon.isEmpty()) painter.setClipPath(polygon, Qt::IntersectClip);
         session_->translateLayer().paintInPlaceBlocks(painter, *sel);
+        session_->paintAutomaticWatermark(painter, *sel);
         session_->canvasBridge().paintAnnotations(painter, *sel, session_->cleanSelectionImage());
         painter.restore();
     }
@@ -315,6 +316,7 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
         painter.scale(scaleX, scaleY);
         painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
         session_->translateLayer().paintInPlaceBlocks(painter, *dispSel);
+        session_->paintAutomaticWatermark(painter, *dispSel);
         session_->canvasBridge().paintAnnotations(painter, *dispSel, session_->cleanSelectionImage());
         painter.restore();
 

@@ -3,6 +3,7 @@ add_library(pixelpin_ui_foundation STATIC
     theme_manager.cpp
     dwm_glass_helper.hpp
     dwm_glass_helper.cpp
+    watermark.cpp
     color_picker_controls.hpp
     color_picker_controls.cpp
     modern_color_picker.hpp

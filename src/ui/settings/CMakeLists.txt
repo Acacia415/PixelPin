@@ -6,6 +6,7 @@ add_library(pixelpin_ui_settings STATIC
     settings_widgets.cpp
     settings_selectors.cpp
     settings_editors.cpp
+    settings_watermark.cpp
     settings_custom_shortcuts.cpp
     settings_proxy.cpp
     release_update_progress_dialog.hpp

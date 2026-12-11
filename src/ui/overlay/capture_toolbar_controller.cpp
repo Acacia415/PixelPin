@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include <QPainter>
+
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
@@ -16,6 +18,7 @@ void CaptureSession::bindServices(
     canvasBridge_.setExternalEngine(annotationEngine);
     translateLayer_.setServices(translatorService, ocrEngine);
     settingsStore_ = settingsStore;
+    watermark_ = settingsStore_ && settings_.watermark_auto_add_screenshot ? WatermarkStamp::load(*settingsStore_) : WatermarkStamp{};
     imageCodec_ = imageCodec;
 }
 
@@ -63,8 +66,17 @@ contracts::ImageBuffer CaptureSession::currentAnnotatedSelectionImage() const {
     if (!sel.has_value() || !sel->isValid()) return {};
     const contracts::ImageBuffer raw = captureBackend_.composeSelection(snapshot_, *sel);
     if (raw.empty()) return {};
-    const contracts::ImageBuffer translated = translateLayer_.composeTranslatedSelection(raw, *sel);
+    auto translated = translateLayer_.composeTranslatedSelection(raw, *sel);
+    if (!watermark_.isEmpty() && !translated.empty()) {
+        QImage output(translated.data(), translated.width(), translated.height(), translated.stride(), QImage::Format_RGBA8888);
+        QPainter painter(&output);
+        watermark_.paint(painter, QRectF(output.rect()));
+    }
     return applyPolygonMask(canvasBridge_.composeAnnotatedSelection(translated, *sel));
+}
+
+void CaptureSession::paintAutomaticWatermark(QPainter& painter, const contracts::PixelRect& area) const {
+    watermark_.paint(painter, QRectF(area.x, area.y, area.width, area.height));
 }
 
 OverlayScreenWidget* CaptureSession::toolbarOwner(const contracts::PixelRect& rect) const {

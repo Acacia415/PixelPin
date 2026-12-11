@@ -149,13 +149,11 @@ bool CaptureSession::commit(const QString& action) {
     const auto targetSel = selection_.has_value() ? selection_ : displaySelection();
     if (!targetSel.has_value() || !targetSel->isValid()) return false;
     canvasBridge_.commitInlineTextEditor(*targetSel);
-    const contracts::ImageBuffer raw = captureBackend_.composeSelection(snapshot_, *targetSel);
-    if (raw.empty()) {
+    const auto composed = currentAnnotatedSelectionImage();
+    if (composed.empty()) {
         emit failed(QStringLiteral("选区图像合成失败"));
         return false;
     }
-    const contracts::ImageBuffer translated = translateLayer_.composeTranslatedSelection(raw, *targetSel);
-    const auto composed = applyPolygonMask(canvasBridge_.composeAnnotatedSelection(translated, *targetSel));
     const contracts::PixelRect finalRect = *targetSel;
     lastSelection_ = finalRect;
     disposeSession();

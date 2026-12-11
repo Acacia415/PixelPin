@@ -1,5 +1,10 @@
 #include <QApplication>
 #include <QClipboard>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QRadioButton>
@@ -9,6 +14,8 @@
 #include <QtTest>
 
 #include "pixelpin/fakes/fake_capture_backend.hpp"
+#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "ui/foundation/watermark.hpp"
 #include "pixelpin/fakes/fake_element_detector.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/magnifier_hud.hpp"
@@ -229,6 +236,50 @@ private slots:
         const auto result = completed.front().at(1).value<ImageBuffer>();
         QCOMPARE(result.rowPtr(20)[20 * 4 + 3], uint8_t(255));
         QCOMPARE(result.rowPtr(100)[100 * 4 + 3], uint8_t(0));
+    }
+
+    void testLegacyWatermarkTemplateAndAutomaticOverlay() {
+        QTemporaryDir sandbox;
+        QVERIFY(sandbox.isValid());
+        const QByteArray prior = qgetenv("PIXELPIN_DATA_DIR");
+        qputenv("PIXELPIN_DATA_DIR", sandbox.path().toUtf8());
+        const auto reset = qScopeGuard([prior]() {
+            if (prior.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", prior);
+        });
+        pixelpin::fakes::FakeSettingsStore store;
+        QFile config(sandbox.filePath(QStringLiteral("watermark_state.json")));
+        QVERIFY(config.open(QIODevice::WriteOnly));
+        QVERIFY(config.write(R"({"text":"legacy","color":"#ff0000","position":7,"opacity":100,"angle":45})") > 0);
+        config.close();
+        QCOMPARE(pixelpin::ui::watermarkTemplate(store), QStringLiteral("legacy"));
+        QVERIFY(pixelpin::ui::saveWatermarkTemplate(store, QStringLiteral("PixelPin $$ $yyyy-MM-dd$")));
+        QVERIFY(config.open(QIODevice::ReadOnly));
+        const auto state = QJsonDocument::fromJson(config.readAll()).object();
+        config.close();
+        QCOMPARE(state.value("position").toInt(), 7);
+        QCOMPARE(state.value("angle").toInt(), 45);
+        QCOMPARE(state.value("color").toString(), QStringLiteral("#ff0000"));
+        const QDateTime date(QDate(2026, 12, 11), QTime(8, 9));
+        QCOMPARE(pixelpin::ui::expandWatermarkTemplate(pixelpin::ui::watermarkTemplate(store), date),
+                 QStringLiteral("PixelPin $ 2026-12-11"));
+
+        pixelpin::fakes::FakeCaptureBackend capture;
+        pixelpin::contracts::SettingsData settings;
+        settings.watermark_auto_add_screenshot = true;
+        pixelpin::ui::CaptureSession session(capture, settings);
+        session.bindServices(nullptr, &store);
+        QVERIFY(session.start());
+        const pixelpin::contracts::PixelRect area{30, 30, 250, 110};
+        session.setSelection(area);
+        const auto plain = capture.composeSelection(session.snapshot(), area);
+        const auto stamped = session.currentAnnotatedSelectionImage();
+        QVERIFY(!stamped.empty());
+        QVERIFY(!std::ranges::equal(plain.bytes(), stamped.bytes()));
+        QSignalSpy complete(&session, &pixelpin::ui::CaptureSession::completed);
+        QVERIFY(session.commit(QStringLiteral("pin")));
+        const auto saved = complete.front().at(1).value<pixelpin::contracts::ImageBuffer>();
+        QVERIFY(std::ranges::equal(saved.bytes(), stamped.bytes()));
     }
 
     void testPxDpInfoBarCoordinateEditorAndCommit() {

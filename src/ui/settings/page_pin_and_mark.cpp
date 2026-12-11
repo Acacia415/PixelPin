@@ -70,6 +70,7 @@ void SettingsDialogShell::buildAnnotations() {
 
     rows = addSectionCard(page, QStringLiteral("水印"));
     bindBool(rows, "watermark_auto_add_screenshot", QStringLiteral("截图时自动添加水印"), data_.watermark_auto_add_screenshot);
+    addWatermarkTemplate(rows);
     addHint(rows, QStringLiteral("默认水印内容"));
 
     rows = addSectionCard(page, QStringLiteral("自动马赛克"));

@@ -16,6 +16,7 @@
 #include "pixelpin/contracts/i_element_detector.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
+#include "ui/foundation/watermark.hpp"
 #include "ui/overlay/magnifier_hud.hpp"
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
@@ -74,11 +75,11 @@ public:
     bool finishPolygon();
     [[nodiscard]] QPainterPath polygonPath() const;
     void paintPolygonDraft(QPainter& painter, const QColor& color) const;
+    void paintAutomaticWatermark(QPainter& painter, const contracts::PixelRect& area) const;
     void setSelection(const std::optional<contracts::PixelRect>& rect);
     void setMeasurementOptions(const MeasurementOptions& options);
     void setShowAuxiliary(bool visible);
     bool toggleAuxiliary();
-
     void syncKeyboardModifiers(Qt::KeyboardModifiers modifiers);
     void setSpaceDown(bool pressed);
     [[nodiscard]] bool isAltDown() const noexcept { return altDown_; }
@@ -115,7 +116,6 @@ public:
 
     bool handleKeyPress(QKeyEvent* event);
     bool handleKeyRelease(QKeyEvent* event);
-
 signals:
     void completed(const contracts::PixelRect& selection, const contracts::ImageBuffer& image, const QString& action);
     void cancelled();
@@ -126,7 +126,6 @@ signals:
     void colorCopied(const QString& formattedColor);
     void functionButtonsChanged(const QString& serialized);
     void imageSaved(const QString& filePath);
-
 private:
     [[nodiscard]] std::optional<double> effectiveAspectRatio() const noexcept;
     [[nodiscard]] const contracts::ScreenFrame* cursorScreenFrame() const noexcept;
@@ -167,6 +166,7 @@ private:
 
     std::vector<QPointF> polygonVertices_;
     QPainterPath polygonClip_;
+    WatermarkStamp watermark_;
     bool polygonMode_ = false;
     SelectionHandle dragHandle_ = SelectionHandle::None;
     bool active_ = false, dragging_ = false, hoverClickPending_ = false;
