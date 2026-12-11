@@ -146,6 +146,7 @@ protected:
 
 private:
     void commitEditedImage(const QImage& nextImage);
+    void openSaveDialog();
     void syncUiFromHistory();
 
     contracts::SettingsData settings_{};

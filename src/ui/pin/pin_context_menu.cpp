@@ -9,27 +9,10 @@
 #include <QPropertyAnimation>
 
 #include "ui/overlay/overlay_save_dialog.hpp"
+#include "ui/foundation/builtin_key_router.hpp"
 #include "ui/pin/pin_live_window_mirror.hpp"
 
 namespace pixelpin::ui {
-
-namespace {
-
-QString slotForPinShiftedKey(int key) {
-    switch (key) {
-        case Qt::Key_1: case Qt::Key_Exclam: return QStringLiteral("geometry");
-        case Qt::Key_3: case Qt::Key_NumberSign: return QStringLiteral("arrow");
-        case Qt::Key_4: case Qt::Key_Dollar: return QStringLiteral("serial");
-        case Qt::Key_5: case Qt::Key_Percent: return QStringLiteral("pencil");
-        case Qt::Key_7: case Qt::Key_Ampersand: return QStringLiteral("mosaic");
-        case Qt::Key_8: case Qt::Key_Asterisk: return QStringLiteral("text");
-        case Qt::Key_9: case Qt::Key_ParenLeft: return QStringLiteral("eraser");
-        case Qt::Key_0: case Qt::Key_ParenRight: return QStringLiteral("spotlight");
-        default: return {};
-    }
-}
-
-}  // namespace
 
 bool PinWindow::copySelectedTextToClipboard() {
     if (!ocrLayer_.hasSelection()) return false;
@@ -166,12 +149,7 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent) {
     actThrough->setCheckable(true); actThrough->setChecked(viewport_.clickThrough);
     connect(actThrough, &QAction::triggered, this, &PinWindow::setClickThrough);
 
-    connect(menu->addAction(QStringLiteral("设置贴图标题...")), &QAction::triggered, this, [this]() {
-        bool ok = false;
-        const QString t = QInputDialog::getText(this, QStringLiteral("贴图标题"), QStringLiteral("标题："),
-                                                QLineEdit::Normal, pinTitle_, &ok);
-        if (ok) setPinTitle(t);
-    });
+    connect(menu->addAction(QStringLiteral("设置贴图标题...")), &QAction::triggered, this, &PinWindow::editPinTitle);
 
     menu->addSeparator();
     connect(menu->addAction(label(QStringLiteral("关闭贴图"), QStringLiteral("Esc"))),
@@ -188,54 +166,75 @@ void PinWindow::contextMenuEvent(QContextMenuEvent* event) {
     event->accept();
 }
 
+void PinWindow::editPinTitle() {
+    bool ok = false;
+    const auto title = QInputDialog::getText(this, QStringLiteral("贴图标题"), QStringLiteral("标题："),
+                                             QLineEdit::Normal, pinTitle_, &ok);
+    if (ok) setPinTitle(title);
+}
+
 void PinWindow::keyPressEvent(QKeyEvent* event) {
-    if (markup_->handleKeyPress(event, transformedImage_.size())) { update(); event->accept(); return; }
-    if (markup_->isToolbarVisible() && event->modifiers() == Qt::ShiftModifier) {
-        if (const QString slot = slotForPinShiftedKey(event->key()); !slot.isEmpty()) {
-            markup_->canvas().setActiveToolSlot(markup_->canvas().activeToolSlot() == slot ? QString{} : slot);
-            event->accept(); return;
-        }
+    auto& canvas = markup_->canvas();
+    if (canvas.hasInlineTextEditor() && markup_->handleKeyPress(event, transformedImage_.size())) {
+        update();
+        event->accept();
+        return;
     }
-    if (event->modifiers().testFlag(Qt::ControlModifier)) {
+    const auto id = matchBuiltinKey(*event, contracts::ShortcutPin, settingsStore_, settings_.shortcuts_mix_keypad);
+    if (id == "pin.close") {
+        if (markup_->isToolbarVisible()) {
+            if (markup_->hasActiveTool()) canvas.setActiveToolSlot({});
+            else setMarkupToolbarVisible(false);
+        } else if (ocrLayer_.hasSelection()) {
+            ocrLayer_.clearSelection();
+            update();
+        } else requestClose(false);
+    } else if (id == "pin.copy") {
+        if (!copySelectedTextToClipboard()) copyImageToClipboard();
+    } else if (id == "pin.save") openExportSaveDialog();
+    else if (id == "pin.replace") replacePinImage(QApplication::clipboard()->image());
+    else if (id == "pin.penetration") setClickThrough(!viewport_.clickThrough);
+    else if (id == "pin.lock") setLocked(!viewport_.locked);
+    else if (id == "pin.destroy") requestClose(true);
+    else if (id == "pin.topmost") setAlwaysOnTop(!viewport_.topmost);
+    else if (id == "pin.mark_bar") setMarkupToolbarVisible(!markup_->isToolbarVisible());
+    else if (id == "pin.plain_text") copyAllTextToClipboard();
+    else if (id == "pin.thumbnail") setThumbnailCollapsed(!thumbnail_.collapsed);
+    else if (id == "pin.title") editPinTitle();
+    else if (id == "pin.text_selection") setTextSelectable(!isTextSelectable());
+    else if (id == "pin.select_all_text") {
+        if (isOcrLayerActive()) { ocrLayer_.selectAll(); update(); }
+    } else if (id.starts_with("pin.move_")) {
+        if (!viewport_.locked) {
+            const int dx = id.ends_with("_left") ? -1 : id.ends_with("_right") ? 1 : 0;
+            const int dy = id.ends_with("_up") ? -1 : id.ends_with("_down") ? 1 : 0;
+            move(x() + dx, y() + dy);
+        }
+    } else if (id == "marks.undo") canvas.undo();
+    else if (id == "marks.redo") canvas.redo();
+    else if (id == "marks.clear") canvas.clearAll();
+    else if (id.starts_with("marks.") && markup_->isToolbarVisible()) {
+        const auto slot = QString::fromLatin1(id.data() + 6, qsizetype(id.size() - 6));
+        canvas.setActiveToolSlot(canvas.activeToolSlot() == slot ? QString{} : slot);
+    } else if (event->modifiers().testFlag(Qt::ControlModifier) && event->key() == Qt::Key_A) {
+        if (isOcrLayerActive()) { ocrLayer_.selectAll(); update(); }
+    } else if (event->modifiers() == Qt::NoModifier) {
         switch (event->key()) {
-            case Qt::Key_C: if (!copySelectedTextToClipboard()) copyImageToClipboard(); event->accept(); return;
-            case Qt::Key_A: if (isOcrLayerActive()) { ocrLayer_.selectAll(); update(); event->accept(); return; } break;
-            case Qt::Key_S: openExportSaveDialog(); event->accept(); return;
-            case Qt::Key_T: setClickThrough(!viewport_.clickThrough); event->accept(); return;
-            case Qt::Key_L: setLocked(!viewport_.locked); event->accept(); return;
-            case Qt::Key_Z: markup_->canvas().undo(); event->accept(); return;
-            case Qt::Key_Y: markup_->canvas().redo(); event->accept(); return;
-            default: break;
-        }
-    }
-    switch (event->key()) {
-        case Qt::Key_Escape:
-            if (markup_->isToolbarVisible()) {
-                if (markup_->hasActiveTool()) markup_->canvas().setActiveToolSlot(QString{});
-                else setMarkupToolbarVisible(false);
-            } else if (ocrLayer_.hasSelection()) {
-                ocrLayer_.clearSelection(); update();
-            } else {
-                requestClose(false);
-            }
-            event->accept(); return;
-        case Qt::Key_Tab: setThumbnailCollapsed(!thumbnail_.collapsed); event->accept(); return;
-        case Qt::Key_M: setMarkupToolbarVisible(!markup_->isToolbarVisible()); event->accept(); return;
         case Qt::Key_O:
             if (!ocrCompleted_ && ocrEngine_) runSilentOcr();
             emit ocrSplitWindowRequested(exportImageBuffer(false), ocrLayer_.rawResult());
-            event->accept(); return;
-        case Qt::Key_R: rotateBy90(true); event->accept(); return;
-        case Qt::Key_H: toggleFlipHorizontal(); event->accept(); return;
-        case Qt::Key_V: toggleFlipVertical(); event->accept(); return;
-        case Qt::Key_1: case Qt::Key_0: resetViewportTransform(); event->accept(); return;
-        case Qt::Key_Left: if (!viewport_.locked) move(x() - 1, y()); event->accept(); return;
-        case Qt::Key_Right: if (!viewport_.locked) move(x() + 1, y()); event->accept(); return;
-        case Qt::Key_Up: if (!viewport_.locked) move(x(), y() - 1); event->accept(); return;
-        case Qt::Key_Down: if (!viewport_.locked) move(x(), y() + 1); event->accept(); return;
-        default: break;
+            break;
+        case Qt::Key_R: rotateBy90(true); break;
+        case Qt::Key_H: toggleFlipHorizontal(); break;
+        case Qt::Key_V: toggleFlipVertical(); break;
+        case Qt::Key_1: case Qt::Key_0: resetViewportTransform(); break;
+        default: QWidget::keyPressEvent(event); return;
+        }
+    } else {
+        QWidget::keyPressEvent(event);
+        return;
     }
-    QWidget::keyPressEvent(event);
+    event->accept();
 }
 
 }  // namespace pixelpin::ui

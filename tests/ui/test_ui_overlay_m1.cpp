@@ -238,6 +238,34 @@ private slots:
         QCOMPARE(result.rowPtr(100)[100 * 4 + 3], uint8_t(0));
     }
 
+    void testBuiltinHotkeyOverrideReplacesDefaultBinding() {
+        pixelpin::fakes::FakeCaptureBackend capture;
+        pixelpin::fakes::FakeSettingsStore store;
+        const auto settings = store.current();
+        const pixelpin::contracts::ShortcutPreferences overrides{
+            {}, R"({"capture.copy":"Ctrl+Alt+F7","capture.polygon":"F8"})"};
+        QVERIFY(store.save(settings, overrides).ok);
+
+        pixelpin::ui::CaptureSession session(capture, settings);
+        session.bindServices(nullptr, &store);
+        QVERIFY(session.start());
+        auto* window = session.screenWindows().front().get();
+        QTest::keyClick(window, Qt::Key_G);
+        QVERIFY(!session.isDrawingPolygon());
+        QTest::keyClick(window, Qt::Key_F8);
+        QVERIFY(session.isDrawingPolygon());
+        QTest::keyClick(window, Qt::Key_F8);
+        QVERIFY(!session.isDrawingPolygon());
+
+        session.setSelection(pixelpin::contracts::PixelRect{20, 20, 100, 70});
+        QSignalSpy completed(&session, &pixelpin::ui::CaptureSession::completed);
+        QTest::keyClick(window, Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(completed.count(), 0);
+        QTest::keyClick(window, Qt::Key_F7, Qt::ControlModifier | Qt::AltModifier);
+        QCOMPARE(completed.count(), 1);
+        QCOMPARE(completed.front().at(2).toString(), QStringLiteral("copy"));
+    }
+
     void testLegacyWatermarkTemplateAndAutomaticOverlay() {
         QTemporaryDir sandbox;
         QVERIFY(sandbox.isValid());

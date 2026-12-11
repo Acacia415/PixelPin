@@ -22,6 +22,7 @@ class QCheckBox;
 class QLabel;
 class QPushButton;
 
+namespace pixelpin::contracts { class ISettingsStore; }
 namespace pixelpin::ui {
 
 class LongShotGuideOverlay final : public QWidget {
@@ -87,6 +88,7 @@ public:
     ~LongShotPreviewHud() override;
 
     void setStitcher(contracts::ILongShotStitcher* stitcher);
+    void setSettingsStore(contracts::ISettingsStore* store) noexcept { settingsStore_ = store; }
     void setFrameSupplier(FrameSupplier supplier) { frameSupplier_ = std::move(supplier); }
 
     bool startSession();
@@ -127,6 +129,7 @@ private:
 
     contracts::LongShotConfig config_{};
     contracts::SettingsData settings_{};
+    contracts::ISettingsStore* settingsStore_ = nullptr;
     std::unique_ptr<fakes::FakeLongShotStitcher> fallbackStitcher_;
     contracts::ILongShotStitcher* stitcher_ = nullptr;
     contracts::ICaptureBackend* captureBackend_ = nullptr;

@@ -21,6 +21,7 @@
 #include "ui/foundation/modern_color_picker.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
+#include "ui/foundation/builtin_key_router.hpp"
 
 namespace pixelpin::ui {
 
@@ -178,13 +179,7 @@ ImageEditWindow::ImageEditWindow(
     connect(pinBtn, &QPushButton::clicked, this, [this]() { emit actionCommitted(currentImageBuffer(), QStringLiteral("pin")); });
     connect(ocrBtn, &QPushButton::clicked, this, [this]() { emit actionCommitted(currentImageBuffer(), QStringLiteral("ocr")); });
     connect(printBtn, &QPushButton::clicked, this, &ImageEditWindow::openInteractivePrintDialog);
-    connect(saveBtn, &QPushButton::clicked, this, [this]() {
-        auto* dlg = new OverlaySaveDialog(
-            currentImageBuffer(), settings_, QString::fromStdString(settings_.capture_directory),
-            settingsStore_, nullptr, this);
-        connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
-        dlg->open();
-    });
+    connect(saveBtn, &QPushButton::clicked, this, &ImageEditWindow::openSaveDialog);
     connect(copyCloseBtn, &QPushButton::clicked, this, &ImageEditWindow::copyAndClose);
 
     syncUiFromHistory();
@@ -321,17 +316,23 @@ bool ImageEditWindow::copyAndClose() {
     return true;
 }
 
+void ImageEditWindow::openSaveDialog() {
+    auto* dialog = new OverlaySaveDialog(
+        currentImageBuffer(), settings_, QString::fromStdString(settings_.capture_directory),
+        settingsStore_, nullptr, this);
+    connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
+    dialog->open();
+}
+
 void ImageEditWindow::keyPressEvent(QKeyEvent* event) {
-    if (event->modifiers().testFlag(Qt::ControlModifier)) {
-        if (event->key() == Qt::Key_Z) {
-            event->modifiers().testFlag(Qt::ShiftModifier) ? redo() : undo();
-            event->accept();
-            return;
-        }
-        if (event->key() == Qt::Key_Y) { redo(); event->accept(); return; }
-        if (event->key() == Qt::Key_C) { copyAndClose(); event->accept(); return; }
-    }
-    GlassDialog::keyPressEvent(event);
+    const auto id = matchBuiltinKey(*event, contracts::ShortcutEditor, settingsStore_, settings_.shortcuts_mix_keypad);
+    if (id == "editor.close") close();
+    else if (id == "editor.copy") copyAndClose();
+    else if (id == "editor.save") openSaveDialog();
+    else if (id == "marks.undo") undo();
+    else if (id == "marks.redo") redo();
+    else { GlassDialog::keyPressEvent(event); return; }
+    event->accept();
 }
 
 }  // namespace pixelpin::ui

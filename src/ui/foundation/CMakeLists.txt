@@ -4,6 +4,7 @@ add_library(pixelpin_ui_foundation STATIC
     dwm_glass_helper.hpp
     dwm_glass_helper.cpp
     watermark.cpp
+    builtin_key_router.cpp
     color_picker_controls.hpp
     color_picker_controls.cpp
     modern_color_picker.hpp

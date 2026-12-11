@@ -150,7 +150,7 @@ bool OverlayScreenWidget::isCursorOverOverlayUi(const QPointF& localPoint) const
 
 void OverlayScreenWidget::syncToolbarPlacement() {
     if (!toolbar_) return;
-    const bool showTb = session_ && session_->isActive() && session_->selection().has_value()
+    const bool showTb = session_ && session_->isActive() && !session_->toolbarHidden() && session_->selection().has_value()
         && !session_->isDragging() && !session_->canvasBridge().isAnnotationDragging()
         && session_->toolbarOwner(*session_->selection()) == this;
     if (!showTb) {

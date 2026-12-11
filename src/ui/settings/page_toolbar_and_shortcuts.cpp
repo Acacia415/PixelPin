@@ -21,6 +21,7 @@ void SettingsDialogShell::buildShortcuts() {
     addHint(rows, QStringLiteral("翻译快捷键留空时不注册。Esc 仅在本软件截图窗口内取消，不占用其他应用的 Esc。"));
 
     rows = addSectionCard(page, QStringLiteral("内置快捷键"));
+    addBuiltinShortcutsEditor(rows);
     bindBool(rows, "shortcuts_mix_keypad", QStringLiteral("混用小键盘与主键盘"), data_.shortcuts_mix_keypad);
 }
 

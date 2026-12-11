@@ -1,28 +1,11 @@
 #include "ui/overlay/capture_session.hpp"
+#include "ui/foundation/builtin_key_router.hpp"
 
 #include <QApplication>
 #include <QClipboard>
 #include <QKeyEvent>
 
 namespace pixelpin::ui {
-
-namespace {
-
-QString slotForShiftedDigit(int key) {
-    switch (key) {
-        case Qt::Key_1: case Qt::Key_Exclam: return QStringLiteral("geometry");
-        case Qt::Key_3: case Qt::Key_NumberSign: return QStringLiteral("arrow");
-        case Qt::Key_4: case Qt::Key_Dollar: return QStringLiteral("serial");
-        case Qt::Key_5: case Qt::Key_Percent: return QStringLiteral("pencil");
-        case Qt::Key_7: case Qt::Key_Ampersand: return QStringLiteral("mosaic");
-        case Qt::Key_8: case Qt::Key_Asterisk: return QStringLiteral("text");
-        case Qt::Key_9: case Qt::Key_ParenLeft: return QStringLiteral("eraser");
-        case Qt::Key_0: case Qt::Key_ParenRight: return QStringLiteral("spotlight");
-        default: return {};
-    }
-}
-
-}  // namespace
 
 bool CaptureSession::nudgeSelection(int32_t dx, int32_t dy, SelectionNudgeMode mode) {
     if (!active_ || !selection_.has_value() || dragging_ ||
@@ -166,66 +149,81 @@ bool CaptureSession::copyMagnifierColorToClipboard() {
 bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (!active_ || !event) return false;
     syncKeyboardModifiers(event->modifiers());
+    if (canvasBridge_.hasInlineTextEditor() && canvasBridge_.handleKeyPress(event, selection_)) return true;
+    const auto id = matchBuiltinKey(*event, contracts::ShortcutCapture, settingsStore_, settings_.shortcuts_mix_keypad);
 
-    if (event->modifiers() == Qt::NoModifier && handlePolygonKey(event->key())) return true;
-    if (canvasBridge_.handleKeyPress(event, selection_)) {
+    if (id == "capture.close") {
+        if (!handlePolygonKey(Qt::Key_Escape)) cancel();
         return true;
     }
-
-    if (selection_.has_value() && event->modifiers() == Qt::ShiftModifier) {
-        if (const QString slot = slotForShiftedDigit(event->key()); !slot.isEmpty()) {
-            shiftTapArmed_ = false;
-            canvasBridge_.setActiveToolSlot(canvasBridge_.activeToolSlot() == slot ? QString{} : slot);
-            return true;
-        }
+    if (id == "capture.polygon") return handlePolygonKey(Qt::Key_G);
+    if (id == "capture.polygon_undo" && handlePolygonKey(Qt::Key_Backspace)) return true;
+    if (id == "capture.confirm" && isDrawingPolygon()) return handlePolygonKey(Qt::Key_Return);
+    if (id == "capture.copy" || id == "capture.confirm") return commit(QStringLiteral("copy"));
+    if (id == "capture.save") return openSaveDialog() != nullptr;
+    if (id == "capture.translate") return startInPlaceTranslation();
+    if (id == "capture.full") {
+        const auto* screen = cursorScreenFrame();
+        if (!screen) return false;
+        setSelection(screen->display.physical);
+        return true;
     }
-
-    switch (event->key()) {
-        case Qt::Key_Escape:
-            cancel();
-            return true;
-        case Qt::Key_Return:
-        case Qt::Key_Enter:
-            return commit(QStringLiteral("copy"));
-        case Qt::Key_Space:
-            if (!event->isAutoRepeat()) setSpaceDown(true);
-            return true;
-        case Qt::Key_Shift:
-            if (!event->isAutoRepeat()) shiftTapArmed_ = !dragging_ && !canvasBridge_.isAnnotationDragging();
-            return true;
-        case Qt::Key_Alt:
-            if (!event->isAutoRepeat() && !dragging_ && !canvasBridge_.isAnnotationDragging()) toggleAuxiliary();
-            return true;
-        case Qt::Key_S:
-            if (event->modifiers().testFlag(Qt::ControlModifier)) return openSaveDialog() != nullptr;
-            break;
-        case Qt::Key_C:
-            if (event->modifiers() == Qt::NoModifier) return copyMagnifierColorToClipboard();
-            if (event->modifiers().testFlag(Qt::ControlModifier)) return commit(QStringLiteral("copy"));
-            break;
-        case Qt::Key_P:
-            if (event->modifiers() == Qt::NoModifier) return switchMagnifierCoordinateMode();
-            break;
-        case Qt::Key_Left:
-        case Qt::Key_Right:
-        case Qt::Key_Up:
-        case Qt::Key_Down: {
-            const int32_t dx = (event->key() == Qt::Key_Left) ? -1 : ((event->key() == Qt::Key_Right) ? 1 : 0);
-            const int32_t dy = (event->key() == Qt::Key_Up) ? -1 : ((event->key() == Qt::Key_Down) ? 1 : 0);
-            const auto mode = event->modifiers().testFlag(Qt::ShiftModifier) ? SelectionNudgeMode::Expand
-                : (event->modifiers().testFlag(Qt::ControlModifier) ? SelectionNudgeMode::Shrink : SelectionNudgeMode::Move);
-            return nudgeSelection(dx, dy, mode);
-        }
-        default:
-            break;
+    if (id == "capture.color") return copyMagnifierColorToClipboard();
+    if (id == "capture.coords") return switchMagnifierCoordinateMode();
+    if (id == "capture.coords_copy") {
+        const auto point = magnifierCoordinates().displayPoint;
+        QApplication::clipboard()->setText(QStringLiteral("%1, %2").arg(point.x).arg(point.y));
+        return true;
     }
+    if (id == "capture.color_format") {
+        if (event->isAutoRepeat() || dragging_ || canvasBridge_.isAnnotationDragging()) return true;
+        if (event->key() == Qt::Key_Shift) shiftTapArmed_ = true;
+        else switchMagnifierColorFormat();
+        return true;
+    }
+    if (id == "capture.auxiliary") {
+        if (!event->isAutoRepeat() && !dragging_ && !canvasBridge_.isAnnotationDragging()) toggleAuxiliary();
+        return true;
+    }
+    if (id == "capture.toggle_toolbar") {
+        if (event->isAutoRepeat()) return true;
+        if (dragging_) setSpaceDown(true);
+        else if (selection_) { toolbarHidden_ = !toolbarHidden_; syncAllToolbars(); }
+        return true;
+    }
+    if (id.starts_with("capture.move_") || id.starts_with("capture.shrink_") || id.starts_with("capture.expand_")) {
+        const int dx = id.ends_with("_left") ? -1 : id.ends_with("_right") ? 1 : 0;
+        const int dy = id.ends_with("_up") ? -1 : id.ends_with("_down") ? 1 : 0;
+        const auto mode = id.starts_with("capture.shrink_") ? SelectionNudgeMode::Shrink :
+                          id.starts_with("capture.expand_") ? SelectionNudgeMode::Expand : SelectionNudgeMode::Move;
+        return nudgeSelection(dx, dy, mode);
+    }
+    if (id == "marks.undo") return canvasBridge_.undo();
+    if (id == "marks.redo") return canvasBridge_.redo();
+    if (id == "marks.clear") { canvasBridge_.clearAll(); return true; }
+    if (id.starts_with("marks.") && selection_) {
+        const auto slot = QString::fromLatin1(id.data() + 6, qsizetype(id.size() - 6));
+        shiftTapArmed_ = false;
+        canvasBridge_.setActiveToolSlot(canvasBridge_.activeToolSlot() == slot ? QString{} : slot);
+        return true;
+    }
+    static constexpr std::pair<std::string_view, const char*> actions[] = {
+        {"capture.pin", "pin"}, {"capture.long", "long_shot"}, {"capture.record", "record"},
+        {"capture.window_pin", "win_pin"}, {"capture.quick_save", "quick_save"}, {"capture.ocr_copy", "ocr_copy"},
+        {"capture.document", "ocr_doc"}, {"capture.table", "ocr_table"}, {"capture.formula", "latex_ocr"},
+        {"capture.print", "print"},
+    };
+    for (const auto& [key, action] : actions) if (key == id) return commit(QString::fromLatin1(action));
+    if (event->key() == Qt::Key_Delete || event->key() == Qt::Key_Backspace)
+        return canvasBridge_.handleKeyPress(event, selection_);
     return false;
 }
 
 bool CaptureSession::handleKeyRelease(QKeyEvent* event) {
     if (!active_ || !event) return false;
     syncKeyboardModifiers(event->modifiers());
-    if (event->key() == Qt::Key_Space && !event->isAutoRepeat()) {
+    if (spaceDown_ && !event->isAutoRepeat() && matchBuiltinKey(*event, contracts::ShortcutCapture, settingsStore_,
+            settings_.shortcuts_mix_keypad) == "capture.toggle_toolbar") {
         setSpaceDown(false);
         return true;
     }

@@ -46,6 +46,14 @@ bool AppController::dispatchSelectionAction(
         if (spawnPinFromBuffer(image, selection, false) == nullptr) return false;
     } else if (action == QStringLiteral("win_pin")) {
         if (spawnPinFromBuffer(image, selection, true) == nullptr) return false;
+    } else if (action == QStringLiteral("ocr_copy")) {
+        if (!services_.ocr) return false;
+        contracts::OcrOptions options;
+        options.language = cfg.ocr_language;
+        options.removeSpaces = cfg.ocr_remove_spaces;
+        const auto result = services_.ocr->recognize(image, options);
+        if (!result.ok) return false;
+        QApplication::clipboard()->setText(QString::fromStdString(result.fullText));
     } else if (action == QStringLiteral("ocr")) {
         if (openOcrWindow(image) == nullptr) return false;
     } else if (action == QStringLiteral("ocr_table")) {
@@ -117,6 +125,7 @@ ui::LongShotPreviewHud* AppController::openLongShotHud(const contracts::PixelRec
             [this, region](const contracts::ImageBuffer& stitched, const QString& act) {
                 dispatchSelectionAction(region, stitched, act);
             });
+    hud->setSettingsStore(services_.settings.get());
     hud->startSession();
     activeLongShot_ = hud;
     trackManagedWindow(hud);

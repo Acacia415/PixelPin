@@ -19,9 +19,13 @@ namespace pixelpin::ui {
 
 class SettingsHotkeyEdit final : public QLineEdit {
 public:
-    explicit SettingsHotkeyEdit(const QString& value);
+    explicit SettingsHotkeyEdit(const QString& value, bool global = true);
 protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void keyReleaseEvent(QKeyEvent* event) override;
+private:
+    bool global_;
+    int pendingModifier_ = 0;
 };
 
 class SettingsRows final : public QWidget {

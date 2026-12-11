@@ -6,7 +6,6 @@
 
 #include <QLineF>
 #include <QPainter>
-#include <QPolygonF>
 #include <QTransform>
 
 namespace pixelpin::ui {

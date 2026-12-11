@@ -210,15 +210,18 @@ void PinWindow::dropEvent(QDropEvent* event) {
             if (u.isLocalFile() && dropped.load(u.toLocalFile())) break;
         }
     }
-    if (!dropped.isNull()) {
-        baseImage_ = dropped;
-        rebuildTransformedImage();
-        ocrLayer_.clear();
-        ocrCompleted_ = false;
-        setZoom(1.0);
-        if (ocrEngine_ && textSelectable_) runSilentOcr();
-        event->acceptProposedAction();
-    }
+    if (replacePinImage(dropped)) event->acceptProposedAction();
+}
+
+bool PinWindow::replacePinImage(const QImage& image) {
+    if (image.isNull()) return false;
+    baseImage_ = image;
+    rebuildTransformedImage();
+    ocrLayer_.clear();
+    ocrCompleted_ = false;
+    setZoom(1.0);
+    if (ocrEngine_ && textSelectable_) runSilentOcr();
+    return true;
 }
 
 }  // namespace pixelpin::ui

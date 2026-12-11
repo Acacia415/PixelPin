@@ -1,4 +1,5 @@
 #include "ui/workflows/longshot_preview_hud.hpp"
+#include "ui/foundation/builtin_key_router.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -346,26 +347,18 @@ void LongShotPreviewHud::paintEvent(QPaintEvent* /*event*/) {
 }
 
 void LongShotPreviewHud::keyPressEvent(QKeyEvent* event) {
-    if (!settings_.long_shot_respond_shortcuts) {
-        QWidget::keyPressEvent(event);
-        return;
-    }
-    if (event->key() == Qt::Key_Escape) {
-        cancelSession();
-        event->accept();
-        return;
-    }
-    if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
-        finishAndCommit(QStringLiteral("copy"));
-        event->accept();
-        return;
-    }
-    if (event->modifiers().testFlag(Qt::ControlModifier) && event->key() == Qt::Key_Z) {
-        undoLastFrame();
-        event->accept();
-        return;
-    }
-    QWidget::keyPressEvent(event);
+    if (!settings_.long_shot_respond_shortcuts) { QWidget::keyPressEvent(event); return; }
+    const auto id = matchBuiltinKey(*event, contracts::ShortcutLongShot, settingsStore_, settings_.shortcuts_mix_keypad);
+    if (id == "long.close") cancelSession();
+    else if (id == "long.copy" || id == "long.confirm") finishAndCommit(QStringLiteral("copy"));
+    else if (id == "long.pin") finishAndCommit(QStringLiteral("pin"));
+    else if (id == "long.save") finishAndCommit(QStringLiteral("save"));
+    else if (id == "long.quick_save") finishAndCommit(QStringLiteral("quick_save"));
+    else if (id == "long.ocr_copy") finishAndCommit(QStringLiteral("ocr_copy"));
+    else if (id == "long.auto_scroll") setAutoScrollActive(!isAutoScrollActive());
+    else if (event->modifiers() == Qt::ControlModifier && event->key() == Qt::Key_Z) undoLastFrame();
+    else { QWidget::keyPressEvent(event); return; }
+    event->accept();
 }
 
 }  // namespace pixelpin::ui

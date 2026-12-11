@@ -133,6 +133,7 @@ private:
     void buildSaving();
     void buildShortcuts();
     void addGlobalActionsEditor(SettingsRows* rows);
+    void addBuiltinShortcutsEditor(SettingsRows* rows);
     void addWatermarkTemplate(SettingsRows* rows);
     void buildMouse();
     void buildTransfer();

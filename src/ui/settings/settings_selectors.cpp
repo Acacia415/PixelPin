@@ -21,6 +21,7 @@
 #include <QVBoxLayout>
 
 #include "ui/foundation/modern_color_picker.hpp"
+#include "ui/foundation/builtin_key_router.hpp"
 
 namespace pixelpin::ui {
 namespace {
@@ -60,16 +61,28 @@ QIcon colorSwatch(const QColor& color) {
 
 }  // namespace
 
-SettingsHotkeyEdit::SettingsHotkeyEdit(const QString& value) : QLineEdit(value) {
+SettingsHotkeyEdit::SettingsHotkeyEdit(const QString& value, bool global) : QLineEdit(value), global_(global) {
     setReadOnly(true);
     setPlaceholderText(QStringLiteral("点击后按键"));
 }
 
 void SettingsHotkeyEdit::keyPressEvent(QKeyEvent* event) {
     const int key = event->key();
-    if (!event->isAutoRepeat() && key != Qt::Key_Escape && key != Qt::Key_unknown
-        && key != Qt::Key_Shift && key != Qt::Key_Control && key != Qt::Key_Alt && key != Qt::Key_Meta) {
-        setText(QKeySequence(QKeyCombination(event->modifiers(), Qt::Key(key))).toString(QKeySequence::PortableText));
+    if (!event->isAutoRepeat() && key != Qt::Key_Escape && key != Qt::Key_unknown) {
+        if (key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt || key == Qt::Key_Meta) {
+            if (!global_) pendingModifier_ = key;
+        } else {
+            pendingModifier_ = 0;
+            setText(builtinKeyText(*event, false));
+        }
+    }
+    event->accept();
+}
+
+void SettingsHotkeyEdit::keyReleaseEvent(QKeyEvent* event) {
+    if (!global_ && !event->isAutoRepeat() && pendingModifier_ == event->key()) {
+        setText(builtinKeyText(*event, false));
+        pendingModifier_ = 0;
     }
     event->accept();
 }

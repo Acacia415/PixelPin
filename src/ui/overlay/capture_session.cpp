@@ -50,6 +50,7 @@ CaptureSession::~CaptureSession() {
 bool CaptureSession::start() {
     disposeSession();
     polygonMode_ = false;
+    toolbarHidden_ = false;
     polygonVertices_.clear();
     polygonClip_ = {};
     auto preferred = contracts::CaptureBackendKind::Auto;

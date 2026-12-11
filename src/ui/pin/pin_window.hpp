@@ -92,13 +92,11 @@ public:
     [[nodiscard]] const PinOcrTextLayer& ocrLayer() const noexcept { return ocrLayer_; }
     bool copySelectedTextToClipboard();
     bool copyAllTextToClipboard();
-
     void attachLiveMirror(PinLiveWindowMirror* mirror);
     void detachLiveMirror(PinLiveWindowMirror* mirror);
     void updateLiveFrame(const QImage& nextFrame);
     [[nodiscard]] bool isLiveWindowPin() const noexcept { return liveMirror_ != nullptr; }
     [[nodiscard]] PinLiveWindowMirror* liveMirror() const noexcept { return liveMirror_; }
-
     void setPinTitle(const QString& title);
     [[nodiscard]] const QString& pinTitle() const noexcept { return pinTitle_; }
     void setGroupId(const QString& groupId) { groupId_ = groupId; }
@@ -153,6 +151,8 @@ private:
     void initCommon(std::optional<contracts::PixelRect> originRect);
     void rebuildTransformedImage();
     void syncAuxiliaryBars();
+    void editPinTitle();
+    bool replacePinImage(const QImage& image);
 
     contracts::SettingsData settings_{};
     QImage baseImage_, transformedImage_;

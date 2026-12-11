@@ -50,6 +50,7 @@ public:
     [[nodiscard]] bool isModalOpen() const noexcept {
         return !coordinateEditor_.isNull() || !customizerDialog_.isNull() || !saveDialog_.isNull();
     }
+    [[nodiscard]] bool toolbarHidden() const noexcept { return toolbarHidden_; }
     [[nodiscard]] bool showCaptureMask() const noexcept { return showCaptureMask_; }
     [[nodiscard]] bool showAuxiliary() const noexcept { return showAuxiliary_; }
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
@@ -101,7 +102,6 @@ public:
     void setManualToolbarPosition(OverlayScreenWidget* owner, const QPoint& localPos);
     void resetToolbarPosition();
     void dispatchToolbarAction(const QString& action, OverlayScreenWidget* owner = nullptr);
-
     [[nodiscard]] QString informationText(const contracts::PixelRect& rect) const;
     SelectionCoordinateDialog* openCoordinateEditor(OverlayScreenWidget* owner = nullptr);
     ToolbarCustomizerDialog* openToolbarCustomizer(OverlayScreenWidget* owner = nullptr, const QString& focusedAction = {});
@@ -170,7 +170,7 @@ private:
     bool polygonMode_ = false;
     SelectionHandle dragHandle_ = SelectionHandle::None;
     bool active_ = false, dragging_ = false, hoverClickPending_ = false;
-    bool showCaptureMask_ = true, showAuxiliary_ = false;
+    bool showCaptureMask_ = true, showAuxiliary_ = false, toolbarHidden_ = false;
     bool shiftDown_ = false, altDown_ = false, spaceDown_ = false, spacePanned_ = false, shiftTapArmed_ = false;
 };
 
