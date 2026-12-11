@@ -79,6 +79,11 @@ public:
         return {hit};
     }
 
+    [[nodiscard]] std::vector<contracts::OcrLanguageComponent> languageCatalog() const override {
+        return {{"zh-Hans-CN", "简体中文", contracts::OcrLanguageSource::Bundled},
+                {"en-US", "English", contracts::OcrLanguageSource::Bundled}};
+    }
+
     void releaseIdleResources() override { ++releaseCount_; }
     [[nodiscard]] int releaseCount() const noexcept { return releaseCount_; }
 

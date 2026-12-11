@@ -1,4 +1,7 @@
 #include "ocr_internal.hpp"
+#include "ocr_language_packs.hpp"
+
+#include <algorithm>
 
 #include <chrono>
 #include <mutex>
@@ -6,8 +9,10 @@
 
 #include <QCoreApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QLibrary>
 #include <QStringList>
 
@@ -96,6 +101,18 @@ QByteArray checkedWeights(const config::StoragePolicyInfo& policy, const config:
     return weights;
 }
 
+QByteArray localWeights(const config::StoragePolicyInfo& policy, const config::Path& path) {
+    constexpr qint64 limit = 128 * 1024 * 1024;
+    const auto allowed = config::permittedPath(policy, path, true);
+    QFile file(config::fileName(allowed));
+    if (allowed.empty() || !file.open(QIODevice::ReadOnly) || file.size() <= 0 || file.size() > limit)
+        throw std::runtime_error("The local OCR recognition model is missing or unreadable");
+    const auto expected = file.size();
+    const auto weights = file.read(expected + 1);
+    if (weights.size() != expected) throw std::runtime_error("The local OCR recognition model changed while reading");
+    return weights;
+}
+
 struct Network {
     Ort::Session session;
     std::string inputName;
@@ -112,10 +129,28 @@ struct Network {
 };
 #endif
 
-bool supportedLanguage(std::string_view language) {
-    const auto name = QString::fromUtf8(language).trimmed().toLower();
-    return name.isEmpty() || name == "follow_software" || name == "auto" || name == "zh" || name == "zh-cn" ||
-           name == "zh-hans" || name == "zh-hans-cn" || name == "zh-chs" || name == "en" || name == "en-us" || name == "en-gb";
+bool automaticLanguage(std::string_view tag) {
+    return tag.empty() || tag == "follow_software" || tag == "auto";
+}
+
+bool bundledLanguage(std::string_view tag) {
+    return tag == "zh-Hans-CN" || tag == "en-US";
+}
+
+bool modelFilesPresent(bool includeRecognizer) {
+#ifdef PIXELPIN_WITH_ORT
+    const auto policy = config::resolveStoragePolicy();
+    const auto root = modelRoot();
+    for (const auto& model : files) {
+        if (!includeRecognizer && &model == &files[static_cast<int>(Model::Recognition)]) continue;
+        const auto path = config::permittedPath(policy, root / model.name, true);
+        if (path.empty() || QFileInfo(config::fileName(path)).size() != model.bytes) return false;
+    }
+    return true;
+#else
+    Q_UNUSED(includeRecognizer);
+    return false;
+#endif
 }
 
 class OcrEngine final : public IOcrEngine {
@@ -128,9 +163,18 @@ public:
             if (image.empty()) throw std::runtime_error("OCR requires an image");
             if (options.detectQrCodes) result.qrCodes = scanQrCodes(image, stop);
             if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
-            if (!supportedLanguage(options.language))
-                throw std::runtime_error("The installed offline models support Simplified Chinese and English");
-            const auto models = acquire();
+            config::Path recognitionWeights;
+            const auto tag = canonicalOcrTag(options.language);
+            if (!automaticLanguage(tag) && (!bundledLanguage(tag) || !modelFilesPresent(true))) {
+                const auto packs = discoverLocalOcrPacks();
+                const auto pack = std::ranges::find_if(packs, [&](const auto& item) {
+                    return canonicalOcrTag(item.tag) == tag;
+                });
+                if (pack != packs.end()) recognitionWeights = pack->weights;
+                else if (!bundledLanguage(tag))
+                    throw std::runtime_error("The installed offline models do not support language: " + options.language);
+            }
+            const auto models = acquire(recognitionWeights);
             if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
             result.lines = recognizeLines(image, *models, stop);
             if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
@@ -152,20 +196,35 @@ public:
         return findQrCodes(image, stop);
     }
 
+    std::vector<OcrLanguageComponent> languageCatalog() const override {
+        return makeOcrCatalog(modelFilesPresent(true), modelFilesPresent(false));
+    }
+
     void releaseIdleResources() override {
         const std::scoped_lock lock(mutex_);
         models_.reset();
     }
 
 private:
-    std::shared_ptr<const Models> acquire() {
+    std::shared_ptr<const Models> acquire(const config::Path& recognitionWeights) {
+        const QFileInfo info(config::fileName(recognitionWeights));
+        const auto mtime = info.lastModified();
+        const auto size = info.size();
         const std::scoped_lock lock(mutex_);
-        if (!models_) models_ = std::make_shared<Models>();
+        if (!models_ || recognitionWeights != cachedWeights_ || mtime != cachedMtime_ || size != cachedBytes_) {
+            models_ = std::make_shared<Models>(recognitionWeights);
+            cachedWeights_ = recognitionWeights;
+            cachedMtime_ = mtime;
+            cachedBytes_ = size;
+        }
         return models_;
     }
 
     std::mutex mutex_;
     std::shared_ptr<const Models> models_;
+    config::Path cachedWeights_;
+    QDateTime cachedMtime_;
+    qint64 cachedBytes_ = 0;
 };
 
 }  // namespace
@@ -178,7 +237,7 @@ struct Models::State {
     std::vector<std::string> alphabet;
 };
 
-Models::Models() {
+Models::Models(const std::filesystem::path& recognitionWeights) {
 #ifdef PIXELPIN_WITH_ORT
     initializeRuntime();
     auto state = std::make_unique<State>();
@@ -191,8 +250,11 @@ Models::Models() {
     const auto policy = config::resolveStoragePolicy();
     const auto root = modelRoot();
     state->networks.reserve(std::size(files));
-    for (const auto& file : files)
-        state->networks.emplace_back(state->environment, options, checkedWeights(policy, root, file));
+    for (std::size_t i = 0; i < std::size(files); ++i) {
+        const auto weights = i == static_cast<std::size_t>(Model::Recognition) && !recognitionWeights.empty()
+            ? localWeights(policy, recognitionWeights) : checkedWeights(policy, root, files[i]);
+        state->networks.emplace_back(state->environment, options, weights);
+    }
 
     Ort::AllocatorWithDefaultOptions allocator;
     const auto metadata = state->networks[static_cast<int>(Model::Recognition)].session.GetModelMetadata();

@@ -51,7 +51,8 @@ public:
         contracts::ITranslatorService* translatorService = nullptr,
         contracts::ISystemIntegration* systemIntegration = nullptr,
         contracts::IUpdateCoordinator* updateCoordinator = nullptr,
-        QWidget* parent = nullptr);
+        QWidget* parent = nullptr,
+        contracts::IOcrEngine* ocrEngine = nullptr);
 
     [[nodiscard]] const contracts::SettingsData& currentSettings() const noexcept { return data_; }
     void applyExternalSettings(const contracts::SettingsData& settings);
@@ -148,6 +149,7 @@ private:
     contracts::ITranslatorService* translator_ = nullptr;
     contracts::ISystemIntegration* sysIntegration_ = nullptr;
     contracts::IUpdateCoordinator* updater_ = nullptr;
+    contracts::IOcrEngine* ocrEngine_ = nullptr;
 
     std::unordered_map<std::string, QWidget*> fieldWidgets_;
     std::unordered_map<std::string, QVariant> defaultFieldValues_;

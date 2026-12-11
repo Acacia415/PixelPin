@@ -31,11 +31,12 @@ SettingsDialogShell::SettingsDialogShell(
     contracts::ITranslatorService* translatorService,
     contracts::ISystemIntegration* systemIntegration,
     contracts::IUpdateCoordinator* updateCoordinator,
-    QWidget* parent)
+    QWidget* parent,
+    contracts::IOcrEngine* ocrEngine)
     : GlassDialog(parent, QString::fromStdString(initialSettings.glass_effect),
                   QColor(QString::fromStdString(initialSettings.theme_color)),
                   resolveEffectiveDarkMode(initialSettings.theme_mode)),
-      data_(initialSettings) {
+      data_(initialSettings), ocrEngine_(ocrEngine) {
     setThemedCaption(true);
     setWindowTitle(QStringLiteral("PixelPin 配置"));
     setWindowFlag(Qt::WindowMinMaxButtonsHint, true);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <memory>
 #include <span>
 
@@ -22,7 +23,7 @@ enum class Model { Detection, Recognition, Orientation };
 
 class Models {
 public:
-    Models();
+    explicit Models(const std::filesystem::path& recognitionWeights = {});
     ~Models();
     FloatTensor run(Model model, std::span<float> input, int height, int width, std::stop_token stop) const;
     const std::vector<std::string>& symbols() const;

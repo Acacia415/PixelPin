@@ -24,6 +24,7 @@ public:
         return result_;
     }
     std::vector<QrCodeHit> scanQrCodes(const ImageBuffer&, std::stop_token) override { return {}; }
+    std::vector<OcrLanguageComponent> languageCatalog() const override { return {}; }
     void releaseIdleResources() override {}
     int calls = 0;
 

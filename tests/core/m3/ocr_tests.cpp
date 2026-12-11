@@ -1,6 +1,11 @@
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
+#include <QDir>
 #include <QFile>
+#include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QTransform>
 
 #include "../../../src/core/ocr/ocr_internal.hpp"
@@ -110,6 +115,51 @@ TEST(OcrTest, RecognizesTextAndMappedWordGeometryWithPinnedModels) {
         rotated.bytesPerLine()), {.language = "en-US", .detectQrCodes = false});
     EXPECT_TRUE(turned.ok) << turned.errorMessage;
     EXPECT_EQ(turned.fullText, result.fullText);
+}
+
+TEST(OcrTest, DiscoversLocalPacksAndLoadsTheExplicitRecognizer) {
+    const auto model = qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR") + "/PP-OCRv6_rec_small.onnx";
+    if (!QFile::exists(model)) GTEST_SKIP() << "Pinned offline model files are unavailable";
+    const QTemporaryDir data(QDir::temp().filePath("pixelpin-ocr-packs-XXXXXX"));
+    ASSERT_TRUE(data.isValid());
+    const auto previousDataDirectory = qgetenv("PIXELPIN_DATA_DIR");
+    ASSERT_TRUE(qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8()));
+    const auto restoreEnvironment = qScopeGuard([&] {
+        if (previousDataDirectory.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+        else qputenv("PIXELPIN_DATA_DIR", previousDataDirectory);
+    });
+    const QDir models(data.filePath("ocr_models"));
+    ASSERT_TRUE(models.mkpath("qa-recognizer"));
+    ASSERT_TRUE(QFile::copy(model, models.filePath("qa-recognizer/model.onnx")));
+    QFile manifest(models.filePath("qa-recognizer/manifest.json"));
+    ASSERT_TRUE(manifest.open(QIODevice::WriteOnly));
+    ASSERT_GT(manifest.write(R"({"tag":"ja-JP","name":"QA recognizer"})"), 0);
+    manifest.close();
+    QFile invalid(models.filePath("de-DE.onnx"));
+    ASSERT_TRUE(invalid.open(QIODevice::WriteOnly));
+    ASSERT_GT(invalid.write("not an onnx model"), 0);
+    invalid.close();
+
+    const auto engine = createOcrEngine();
+    const auto languages = engine->languageCatalog();
+    const auto english = std::ranges::find(languages, "en-US", &OcrLanguageComponent::tag);
+    ASSERT_NE(english, languages.end());
+    EXPECT_EQ(english->source, OcrLanguageSource::Bundled);
+    const auto japanese = std::ranges::find(languages, "ja-JP", &OcrLanguageComponent::tag);
+    ASSERT_NE(japanese, languages.end());
+    EXPECT_EQ(japanese->source, OcrLanguageSource::LocalModel);
+    EXPECT_EQ(japanese->displayName, "QA recognizer");
+
+    const auto image = QImage("fixtures/english.png").convertToFormat(QImage::Format_RGBA8888);
+    ASSERT_FALSE(image.isNull());
+    const auto buffer = ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(), image.bytesPerLine());
+    const auto result = engine->recognize(buffer, {.language = "ja", .detectQrCodes = false});
+    ASSERT_TRUE(result.ok) << result.errorMessage;
+    EXPECT_NE(result.fullText.find("PixelPin"), std::string::npos) << result.fullText;
+    const auto rejected = engine->recognize(buffer, {.language = "de-DE", .detectQrCodes = false});
+    EXPECT_FALSE(rejected.ok);
+    EXPECT_FALSE(rejected.errorMessage.empty());
+    EXPECT_EQ(engine->recognize(buffer, {.language = "ja-JP", .detectQrCodes = false}).fullText, result.fullText);
 }
 
 TEST(OcrTest, CancellationAndUnsupportedLanguageReturnExplicitStatus) {

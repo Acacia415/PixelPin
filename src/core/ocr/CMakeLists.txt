@@ -1,5 +1,6 @@
 add_library(pixelpin_core_ocr STATIC
     ort_session_pool.cpp
+    ocr_language_packs.cpp
     ppocr_det_rec.cpp
     dbnet_regions.cpp
     ocr_paragraph_layout.cpp

@@ -57,6 +57,12 @@ struct OcrResult {
     int64_t elapsedMs = 0;
 };
 
+enum class OcrLanguageSource { Unavailable, Bundled, LocalModel };
+struct OcrLanguageComponent {
+    std::string tag, displayName;
+    OcrLanguageSource source = OcrLanguageSource::Unavailable;
+};
+
 class IOcrEngine {
 public:
     virtual ~IOcrEngine() = default;
@@ -69,6 +75,7 @@ public:
     [[nodiscard]] virtual std::vector<QrCodeHit> scanQrCodes(
         const ImageBuffer& image, std::stop_token stopToken = {}) = 0;
 
+    [[nodiscard]] virtual std::vector<OcrLanguageComponent> languageCatalog() const = 0;
     virtual void releaseIdleResources() = 0;
 };
 
