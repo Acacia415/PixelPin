@@ -7,6 +7,7 @@
 #include <QPointF>
 #include <QRectF>
 #include <Qt>
+#include "ui/pin/pin_drag_shake.hpp"
 
 namespace pixelpin::ui {
 
@@ -14,6 +15,7 @@ enum class PinCloseSource { Direct, Key, Mouse };
 
 struct PinMouseState {
     QElapsedTimer confirmCooldown;
+    PinDragShake dragShake;
     QPointF pressGlobal;
     std::optional<QRectF> roiSelection;
     QRectF resizeStart, resizeCrop;

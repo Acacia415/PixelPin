@@ -171,7 +171,9 @@ ui::PinWindow* AppController::spawnPinFromImage(
     const QImage& image, std::optional<contracts::PixelRect> originRect, bool liveWindowMirror) {
     if (image.isNull()) return nullptr;
     const auto cfg = currentSettings();
-    auto* pin = new ui::PinWindow(image, cfg, originRect);
+    const auto displays = originRect && cfg.pin_position == 0 && services_.capture
+        ? services_.capture->enumerateDisplays() : std::vector<contracts::DisplayGeometry>{};
+    auto* pin = new ui::PinWindow(image, cfg, originRect, nullptr, displays);
     if (services_.pinArchive) {
         std::string activeGroup = "default";
         for (const auto& g : services_.pinArchive->listGroups()) {
@@ -253,12 +255,14 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
                 openOcrWindow(buf, cached);
             });
     connect(pin, &ui::PinWindow::closedToArchive, this, &AppController::refreshHistoryEntry);
+    connect(pin, &ui::PinWindow::dragShakeRequested, this, [this, pin]() { onPinDragShake(pin); });
     connect(pin, &ui::PinWindow::replacementRequested, this, [this, pin](const QImage& image) {
         const auto cfg = currentSettings();
         const QPoint center = pin->globalContentRect().center();
         auto* replacement = spawnPinFromImage(image);
         if (!replacement) return;
         replacement->move(center - QPoint(replacement->width() / 2, replacement->height() / 2));
+        if (cfg.pin_ensure_displayed) replacement->ensureDisplayed();
         if (interactiveUi_) {
             replacement->activateWindow();
             replacement->saveOpenArchive();
@@ -296,12 +300,15 @@ void AppController::updatePinGroupVisibility(const QString& groupId) {
     }
 }
 
-void AppController::setPinsUserHidden(bool hidden) {
+void AppController::setPinsUserHidden(bool hidden, const ui::PinWindow* except) {
     if (!interactiveUi_) return;
+    if (!hidden) pinShakeOwner_.clear();
+    const bool adjust = !hidden && currentSettings().pin_ensure_displayed;
     bool changed = false;
     for (const auto& pin : openPins_) {
-        if (!pin || pin->isClosed() || pin->isUserHidden() == hidden) continue;
+        if (!pin || pin == except || pin->isClosed() || pin->isUserHidden() == hidden) continue;
         pin->setUserHidden(hidden);
+        if (adjust) pin->ensureDisplayed();
         pin->saveOpenArchive();
         changed = true;
     }

@@ -56,11 +56,11 @@ QRect computeZoomedPinGeometry(
     const QSize& transformedImageSize,
     double dpr,
     int margin) noexcept {
-    const double safeDpr = std::max(0.5, dpr);
+    const double safeDpr = std::max(0.1, dpr);
     const int oldContentW = std::max(1, currentFrame.width() - margin * 2);
     const int oldContentH = std::max(1, currentFrame.height() - margin * 2);
-    const int newContentW = std::max(16, static_cast<int>(std::lround(transformedImageSize.width() * newZoom / safeDpr)));
-    const int newContentH = std::max(16, static_cast<int>(std::lround(transformedImageSize.height() * newZoom / safeDpr)));
+    const int newContentW = std::max(1, static_cast<int>(std::lround(transformedImageSize.width() * newZoom / safeDpr)));
+    const int newContentH = std::max(1, static_cast<int>(std::lround(transformedImageSize.height() * newZoom / safeDpr)));
 
     const double rx = std::clamp((anchorLocal.x() - margin) / static_cast<double>(oldContentW), 0.0, 1.0);
     const double ry = std::clamp((anchorLocal.y() - margin) / static_cast<double>(oldContentH), 0.0, 1.0);

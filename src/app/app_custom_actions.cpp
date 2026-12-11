@@ -16,6 +16,25 @@ void AppController::togglePinsVisibility() {
     setPinsUserHidden(!anyHidden);
 }
 
+void AppController::onPinDragShake(ui::PinWindow* pin) {
+    if (!interactiveUi_ || !pin || pin->isClosed() || !currentSettings().pin_hide_on_shake ||
+        (pinShakeOwner_ && pinShakeOwner_ != pin && !pinShakeOwner_->isClosed())) return;
+    const bool hidden = std::ranges::any_of(openPins_, [](const auto& candidate) {
+        return candidate && !candidate->isClosed() && candidate->isUserHidden();
+    });
+    if (!hidden && openPinCount() <= 1) return;
+    if (hidden) {
+        setPinsUserHidden(false);
+    } else {
+        setPinsUserHidden(true, pin);
+        pinShakeOwner_ = pin;
+    }
+    if (trayIcon_ && trayIcon_->isVisible()) {
+        const QString message = hidden ? QStringLiteral("已显示全部贴图") : QStringLiteral("已隐藏其他贴图");
+        trayIcon_->showMessage(QStringLiteral("PixelPin"), message, QSystemTrayIcon::Information, 3000);
+    }
+}
+
 void AppController::restoreLastClosedPin() {
     if (!services_.pinArchive) return;
     std::optional<contracts::PinArchiveItem> active, fallback;

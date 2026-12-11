@@ -132,7 +132,8 @@ private:
     void registerPin(ui::PinWindow* pin, bool runInitialOcr);
     void restorePinFromHistory(const contracts::PinArchiveItem& item);
     void updatePinGroupVisibility(const QString& groupId);
-    void setPinsUserHidden(bool hidden);
+    void setPinsUserHidden(bool hidden, const ui::PinWindow* except = nullptr);
+    void onPinDragShake(ui::PinWindow* pin);
     void handleDesktopActionKey(const QString& key);
     void handleGlobalMouseGesture(const contracts::MouseGestureEvent& event);
     void trackManagedWindow(QWidget* window);
@@ -152,6 +153,7 @@ private:
     std::unique_ptr<ui::SettingsDialogShell> settingsDialog_;
 
     std::vector<QPointer<ui::PinWindow>> openPins_;
+    QPointer<ui::PinWindow> pinShakeOwner_;
     std::vector<QPointer<QWidget>> managedWindows_;
     QPointer<ui::OcrSplitWindow> lastOcrWindow_;
     QPointer<ui::TableMarkdownDialog> lastAiDialog_;

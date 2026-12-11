@@ -1,5 +1,4 @@
 #pragma once
-
 #include <memory>
 #include <optional>
 #include <QImage>
@@ -25,19 +24,16 @@
 #include "ui/pin/pin_viewport_transform.hpp"
 class QMenu;
 class QMimeData;
-
 namespace pixelpin::ui {
-
 class PinLiveWindowMirror;
 class PinMultiSelection;
 class PinWindow final : public QWidget {
     Q_OBJECT
-
 public:
     static constexpr int kShadowMargin = 14;
-
     explicit PinWindow(const QImage& image, const contracts::SettingsData& settings = {},
-                       std::optional<contracts::PixelRect> originRect = std::nullopt, QWidget* parent = nullptr);
+                       std::optional<contracts::PixelRect> originRect = std::nullopt, QWidget* parent = nullptr,
+                       std::span<const contracts::DisplayGeometry> displays = {});
     explicit PinWindow(const contracts::ImageBuffer& buffer, const contracts::SettingsData& settings = {},
                        std::optional<contracts::PixelRect> originRect = std::nullopt, QWidget* parent = nullptr);
     ~PinWindow() override;
@@ -49,6 +45,8 @@ public:
                       bool runInitialOcr = true, std::unique_ptr<contracts::IAnnotationEngine> document = {});
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
     [[nodiscard]] const PinViewportState& viewportState() const noexcept { return viewport_; }
+    void applySettings(const contracts::SettingsData& settings);
+    void ensureDisplayed();
     void setZoom(double newZoom, std::optional<QPointF> anchorLocal = std::nullopt);
     [[nodiscard]] double zoom() const noexcept { return viewport_.zoom; }
     void setPinOpacityPercent(int percent, bool showToastHint = true);
@@ -124,6 +122,7 @@ signals:
     void qrReferenceClicked(const QString& payload, bool isQrCode);
     void imageSaved(const QString& filePath);
     void replacementRequested(const QImage& image);
+    void dragShakeRequested();
     void closedToArchive(const contracts::PinArchiveItem& item);
 protected:
     void showEvent(QShowEvent* event) override;
@@ -143,7 +142,8 @@ protected:
     void dropEvent(QDropEvent* event) override;
 private:
     friend class PinMultiSelection;
-    void initCommon(std::optional<contracts::PixelRect> originRect);
+    void initCommon();
+    void positionAtStart(std::optional<contracts::PixelRect> origin, std::span<const contracts::DisplayGeometry> displays);
     void rebuildTransformedImage();
     void syncAuxiliaryBars();
     void editPinTitle();

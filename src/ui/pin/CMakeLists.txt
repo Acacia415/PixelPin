@@ -15,12 +15,14 @@ add_library(pixelpin_ui_pin STATIC
     pin_input_router.cpp
     pin_mouse_actions.cpp
     pin_frame_resize.cpp
+    pin_placement.cpp
     pin_paint.cpp
     pin_content_drag.cpp
     pin_mime_data.cpp
     pin_mime_cards.cpp
     pin_multi_selection.cpp
     pin_close_confirmation.cpp
+    pin_drag_shake.cpp
 )
 
 set_target_properties(pixelpin_ui_pin PROPERTIES

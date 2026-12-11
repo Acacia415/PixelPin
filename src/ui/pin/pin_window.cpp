@@ -8,6 +8,7 @@
 #include <QCloseEvent>
 #include <QDateTime>
 #include <QScreen>
+#include <QWindow>
 
 #include "ui/pin/pin_live_window_mirror.hpp"
 #include "ui/pin/pin_multi_selection.hpp"
@@ -38,12 +39,14 @@ PinWindow::PinWindow(
     const QImage& image,
     const contracts::SettingsData& settings,
     std::optional<contracts::PixelRect> originRect,
-    QWidget* parent)
+    QWidget* parent,
+    std::span<const contracts::DisplayGeometry> displays)
     : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint),
       settings_(settings),
       baseImage_(image.isNull() ? QImage(64, 64, QImage::Format_RGBA8888) : image.copy()) {
     if (image.isNull()) baseImage_.fill(QColor(240, 244, 250, 255));
-    initCommon(originRect);
+    initCommon();
+    positionAtStart(originRect, displays);
     connect(this, &PinWindow::stateChanged, this, [this]() { archiveDirty_ = true; });
 }
 
@@ -65,7 +68,15 @@ PinWindow::~PinWindow() {
 std::unique_ptr<PinWindow> PinWindow::fromArchiveItem(
     const contracts::PinArchiveItem& item,
     const contracts::SettingsData& settings) {
-    auto win = std::make_unique<PinWindow>(item.image, settings, item.screenBounds);
+    auto win = std::make_unique<PinWindow>(item.image, settings);
+    if (item.screenBounds.isValid()) {
+        const QPoint archivedCenter(item.screenBounds.x + item.screenBounds.width / 2,
+                                    item.screenBounds.y + item.screenBounds.height / 2);
+        if (auto* screen = QApplication::screenAt(archivedCenter); screen && win->windowHandle()) {
+            win->windowHandle()->setScreen(screen);
+            win->dpr_ = std::max(0.1, screen->devicePixelRatio());
+        }
+    }
     win->archiveId_ = QString::fromStdString(item.id);
     win->groupId_ = item.groupId.empty() ? QStringLiteral("default") : QString::fromStdString(item.groupId);
     win->setPinTitle(QString::fromStdString(item.title));
@@ -83,7 +94,7 @@ std::unique_ptr<PinWindow> PinWindow::fromArchiveItem(
     return win;
 }
 
-void PinWindow::initCommon(std::optional<contracts::PixelRect> originRect) {
+void PinWindow::initCommon() {
     setObjectName(QStringLiteral("pinWindow"));
     setWindowTitle(QStringLiteral("PixelPin 贴图"));
     setAttribute(Qt::WA_TranslucentBackground, true);
@@ -100,9 +111,6 @@ void PinWindow::initCommon(std::optional<contracts::PixelRect> originRect) {
     setWindowOpacity(viewport_.opacityPercent / 100.0);
     if (!viewport_.topmost) setWindowFlag(Qt::WindowStaysOnTopHint, false);
 
-    QScreen* scr = QApplication::primaryScreen();
-    dpr_ = scr ? std::max(1.0, scr->devicePixelRatio()) : 1.0;
-
     markup_ = new PinMarkupBridge(this, settings_, nullptr);
     connect(markup_, &PinMarkupBridge::markupChanged, this, [this]() { update(); });
     toast_ = new PinToastBadge(this);
@@ -115,13 +123,16 @@ void PinWindow::initCommon(std::optional<contracts::PixelRect> originRect) {
     });
 
     rebuildTransformedImage();
-    const int cw = std::max(16, static_cast<int>(std::lround(transformedImage_.width() / dpr_)));
-    const int ch = std::max(16, static_cast<int>(std::lround(transformedImage_.height() / dpr_)));
-    resize(cw + kShadowMargin * 2, ch + kShadowMargin * 2);
-    if (originRect.has_value() && originRect->isValid()) {
-        move(static_cast<int>(std::lround(originRect->x / dpr_)) - kShadowMargin,
-             static_cast<int>(std::lround(originRect->y / dpr_)) - kShadowMargin);
-    }
+}
+
+void PinWindow::applySettings(const contracts::SettingsData& settings) {
+    if (closed_) return;
+    settings_ = settings;
+    markup_->applySettings(settings);
+    if (!settings_.pin_show_lock_tips) toast_->hide();
+    if (viewport_.locked) setCursor(settings_.pin_lock_type & 1 ? Qt::ArrowCursor : Qt::OpenHandCursor);
+    syncAuxiliaryBars();
+    update();
 }
 
 void PinWindow::bindServices(

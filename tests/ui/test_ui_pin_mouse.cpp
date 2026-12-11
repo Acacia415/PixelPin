@@ -1,9 +1,11 @@
 #include <QApplication>
 #include <QCheckBox>
+#include <QCursor>
 #include <QDialog>
 #include <QDir>
 #include <QFileInfo>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QTemporaryDir>
 #include <QMouseEvent>
 #include <QWheelEvent>
@@ -47,6 +49,51 @@ class PinMouseTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void placementUsesTheCaptureMonitorMappingAndCanRestoreVisibility() {
+        const auto* screen = QApplication::primaryScreen();
+        const QRect logical = screen->geometry();
+        pixelpin::contracts::DisplayGeometry display{};
+        display.physical = {-1700, -100, logical.width() * 2, logical.height() * 2};
+        display.logical = {logical.x(), logical.y(), logical.width(), logical.height()};
+        display.dpr = 2;
+        const pixelpin::contracts::PixelRect selection{display.physical.x + 174, display.physical.y + 118, 240, 160};
+        SettingsData cfg{};
+        PinWindow source(sampleImage(), cfg, selection, nullptr, std::span(&display, 1));
+        QCOMPARE(source.globalContentRect().topLeft(), logical.topLeft() + QPoint(87, 59));
+
+        const QRect available = screen->availableGeometry();
+        cfg.pin_position = 2;
+        PinWindow centered(sampleImage(), cfg, selection);
+        QVERIFY((centered.geometry().center() - available.center()).manhattanLength() <= 2);
+
+        cfg.pin_position = 1;
+        const QPoint cursor = QCursor::pos();
+        PinWindow underCursor(sampleImage(), cfg, selection);
+        QCOMPARE(underCursor.geometry().center(), cursor);
+        underCursor.move(available.bottomRight() + QPoint(120, 120));
+        underCursor.ensureDisplayed();
+        QVERIFY(available.contains(underCursor.globalContentRect().center()));
+
+        cfg.pin_position = 3;
+        QImage large(available.width() * 2, available.height() * 2, QImage::Format_RGB32);
+        large.fill(Qt::black);
+        PinWindow fitted(large, cfg);
+        QVERIFY(fitted.zoom() < 1.0);
+        QVERIFY(fitted.contentRect().width() <= qRound(available.width() * 0.8));
+        QVERIFY(fitted.contentRect().height() <= qRound(available.height() * 0.8));
+    }
+
+    void shakeRequiresFiveStrokesWithinTheWindowAndHonorsTheCooldown() {
+        pixelpin::ui::PinDragShake shake;
+        shake.start(0, 100);
+        for (int i = 1; i < 5; ++i) QVERIFY(!shake.update(i % 2 ? 68 : 0, 100 + 40 * i, 2.0));
+        QVERIFY(shake.update(68, 300, 2.0));
+        shake.start(0, 420);
+        for (int i = 1; i <= 5; ++i) QVERIFY(!shake.update(i % 2 ? 68 : 0, 420 + 40 * i, 2.0));
+        shake.start(0, 1400);
+        for (int i = 1; i <= 7; ++i) QVERIFY(!shake.update(i % 2 ? 68 : 0, 1400 + 190 * i, 2.0));
+    }
+
     void dragSelectionKeepsTheOriginalImageAndZoom() {
         PinWindow pin(sampleImage());
         pin.move(100, 100);

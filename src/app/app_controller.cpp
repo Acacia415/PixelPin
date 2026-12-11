@@ -219,24 +219,6 @@ void AppController::handleDesktopActionKey(const QString& key) {
     }
 }
 
-void AppController::applyUpdatedSettings(const contracts::SettingsData& updated, bool persistToStore) {
-    if (persistToStore && services_.settings) {
-        (void)services_.settings->save(updated);
-    }
-    refreshAppearanceAndIcons();
-    bindConfiguredHotkeys();
-    applyHistoryLimits(services_.settings ? currentSettings() : updated);
-    if (desktopEntry_) {
-        desktopEntry_->applySettings(updated);
-    }
-    if (trayMenu_) {
-        buildTrayMenu();
-        if (trayIcon_) {
-            trayIcon_->setContextMenu(trayMenu_.get());
-        }
-    }
-}
-
 void AppController::handleCliArguments(const QStringList& arguments) {
     if (arguments.isEmpty()) {
         openSettingsCenter(0);

@@ -160,6 +160,7 @@ void PinWindow::setThumbnailCollapsed(bool collapsed, std::optional<QPointF> anc
         thumbnail_.collapsed = true;
         applyThumbnailGeometry(res);
         thumbnail_.movedWhileCollapsed = false;
+        ensureDisplayed();
     } else {
         const QRectF thumbGlobal(globalContentRect());
         const QRectF crop = thumbnail_.sourceCropRect;
@@ -168,12 +169,13 @@ void PinWindow::setThumbnailCollapsed(bool collapsed, std::optional<QPointF> anc
         const QPoint savedPos = thumbnail_.savedNormalPos;
         thumbnail_.collapsed = false;
         viewport_.zoom = restoredZoom;
-        const int cw = std::max(16, static_cast<int>(std::lround(transformedImage_.width() * restoredZoom / dpr_)));
-        const int ch = std::max(16, static_cast<int>(std::lround(transformedImage_.height() * restoredZoom / dpr_)));
+        const int cw = std::max(1, static_cast<int>(std::lround(transformedImage_.width() * restoredZoom / dpr_)));
+        const int ch = std::max(1, static_cast<int>(std::lround(transformedImage_.height() * restoredZoom / dpr_)));
         resize(cw + kShadowMargin * 2, ch + kShadowMargin * 2);
         move(wasMoved ? computePinRestoreFromThumbnailPos(
                  transformedImage_.size(), dpr_, restoredZoom, thumbGlobal, crop, kShadowMargin)
                       : savedPos);
+        if (wasMoved) ensureDisplayed();
     }
     syncAuxiliaryBars();
     update();

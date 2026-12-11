@@ -7,6 +7,7 @@
 #include <QDragEnterEvent>
 #include <QFile>
 #include <QMimeData>
+#include <QMouseEvent>
 #include <QPointer>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -115,6 +116,37 @@ private slots:
         QVERIFY((replacement->globalContentRect().center() - center).manhattanLength() <= 2);
         const auto records = controller.services().pinArchive->loadGroupPins("default");
         QVERIFY(std::ranges::any_of(records, [](const auto& item) { return item.closedAtEpochNs.has_value(); }));
+
+        cfg.pin_hide_on_shake = false;
+        controller.applyUpdatedSettings(cfg);
+        auto* other = controller.spawnPinFromImage(image);
+        QVERIFY(other);
+        QCOMPARE(controller.openPinCount(), std::size_t(2));
+        const auto shake = [](PinWindow& pin) {
+            const QPoint local = pin.contentRect().center();
+            const QPoint start = pin.mapToGlobal(local);
+            QTest::mousePress(&pin, Qt::LeftButton, Qt::NoModifier, local);
+            const int stroke = qRound(45 * pin.devicePixelRatioF());
+            for (int turn = 1; turn <= 5; ++turn) {
+                const QPoint global = start + QPoint(turn % 2 ? stroke : 0, 0);
+                const QPoint moved = pin.mapFromGlobal(global);
+                QMouseEvent motion(QEvent::MouseMove, moved, global, Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
+                QCoreApplication::sendEvent(&pin, &motion);
+            }
+            QTest::mouseRelease(&pin, Qt::LeftButton, Qt::NoModifier, pin.contentRect().center());
+        };
+        shake(*replacement);
+        QVERIFY(other->isVisible());
+        cfg.pin_hide_on_shake = true;
+        controller.applyUpdatedSettings(cfg);
+        shake(*replacement);
+        QVERIFY(replacement->isVisible());
+        QVERIFY(other->isUserHidden());
+        QVERIFY(!other->isVisible());
+        QTest::qWait(1050);
+        shake(*replacement);
+        QVERIFY(!other->isUserHidden());
+        QVERIFY(other->isVisible());
     }
 };
 

@@ -1,10 +1,34 @@
 #include "app_controller.hpp"
 
+#include <QMenu>
+
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
 
 namespace pixelpin::app {
+
+void AppController::applyUpdatedSettings(const contracts::SettingsData& updated, bool persistToStore) {
+    if (persistToStore && services_.settings) {
+        (void)services_.settings->save(updated);
+    }
+    refreshAppearanceAndIcons();
+    bindConfiguredHotkeys();
+    const auto effective = services_.settings && persistToStore ? currentSettings() : updated;
+    applyHistoryLimits(effective);
+    for (const auto& pin : openPins_) {
+        if (pin) pin->applySettings(effective);
+    }
+    if (desktopEntry_) {
+        desktopEntry_->applySettings(updated);
+    }
+    if (trayMenu_) {
+        buildTrayMenu();
+        if (trayIcon_) {
+            trayIcon_->setContextMenu(trayMenu_.get());
+        }
+    }
+}
 
 void AppController::refreshHistoryEntry() {
     if (!desktopEntry_) return;

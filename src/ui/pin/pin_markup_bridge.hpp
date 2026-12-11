@@ -45,6 +45,7 @@ public:
     ~PinMarkupBridge() override;
 
     void setAnnotationEngine(contracts::IAnnotationEngine* externalEngine);
+    void applySettings(const contracts::SettingsData& settings);
     [[nodiscard]] OverlayCanvasBridge& canvas() noexcept { return canvas_; }
     [[nodiscard]] const OverlayCanvasBridge& canvas() const noexcept { return canvas_; }
 

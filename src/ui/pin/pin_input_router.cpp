@@ -91,6 +91,7 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
         mouse_.draggingWindow = true;
         mouse_.dragOffset = event->globalPosition().toPoint() - frameGeometry().topLeft();
         PinMultiSelection::instance().beginDrag(*this);
+        if (settings_.pin_hide_on_shake) mouse_.dragShake.start(event->globalPosition().x(), PinDragShake::now());
         setCursor(Qt::ClosedHandCursor);
         event->accept();
         return;
@@ -166,9 +167,15 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
         return;
     }
     if (mouse_.draggingWindow) {
-        move(event->globalPosition().toPoint() - mouse_.dragOffset);
-        PinMultiSelection::instance().movePeers(*this, (event->globalPosition() - mouse_.pressGlobal).toPoint());
-        if (thumbnail_.collapsed) thumbnail_.movedWhileCollapsed = true;
+        const QPoint target = event->globalPosition().toPoint() - mouse_.dragOffset;
+        if (target != pos()) {
+            mouse_.moved = true;
+            move(target);
+            PinMultiSelection::instance().movePeers(*this, (event->globalPosition() - mouse_.pressGlobal).toPoint());
+            if (thumbnail_.collapsed) thumbnail_.movedWhileCollapsed = true;
+            if (settings_.pin_hide_on_shake && mouse_.dragShake.update(event->globalPosition().x(), PinDragShake::now(), dpr_))
+                emit dragShakeRequested();
+        }
         event->accept();
         return;
     }

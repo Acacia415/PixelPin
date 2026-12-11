@@ -98,6 +98,20 @@ void PinMarkupBridge::setAnnotationEngine(contracts::IAnnotationEngine* external
     canvas_.setExternalEngine(externalEngine);
 }
 
+void PinMarkupBridge::applySettings(const contracts::SettingsData& settings) {
+    settings_ = settings;
+    canvas_.setSettings(settings_);
+    const auto buttons = QString::fromStdString(settings_.mark_toolbar_buttons);
+    if (!canvas_.activeToolSlot().isEmpty() && !parseMarkToolbarSlots(buttons).contains(canvas_.activeToolSlot()))
+        canvas_.setActiveToolSlot({});
+    if (!floatingBar_) return;
+    auto* toolbar = floatingBar_->toolbar();
+    toolbar->setIconSizeLevel(settings_.toolbar_icon_size);
+    toolbar->setGlassEffect(QString::fromStdString(settings_.glass_effect));
+    toolbar->setVisibleToolSlots(buttons);
+    syncToolbarPlacement();
+}
+
 void PinMarkupBridge::ensureToolbarCreated() {
     if (!floatingBar_.isNull()) return;
     auto* bar = new PinMarkupFloatingBar(settings_, nullptr);
