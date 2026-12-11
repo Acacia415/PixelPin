@@ -42,24 +42,6 @@ public:
     }
 };
 
-class HotkeyEdit final : public QLineEdit {
-public:
-    explicit HotkeyEdit(const QString& value) : QLineEdit(value) {
-        setReadOnly(true);
-        setPlaceholderText(QStringLiteral("点击后按键"));
-    }
-
-protected:
-    void keyPressEvent(QKeyEvent* event) override {
-        const int key = event->key();
-        if (!event->isAutoRepeat() && key != Qt::Key_Escape && key != Qt::Key_unknown
-            && key != Qt::Key_Shift && key != Qt::Key_Control && key != Qt::Key_Alt && key != Qt::Key_Meta) {
-            setText(QKeySequence(QKeyCombination(event->modifiers(), Qt::Key(key))).toString(QKeySequence::PortableText));
-        }
-        event->accept();
-    }
-};
-
 QIcon colorSwatch(const QColor& color) {
     QPixmap pixmap(16, 16);
     pixmap.fill(Qt::transparent);
@@ -77,6 +59,20 @@ QIcon colorSwatch(const QColor& color) {
 }
 
 }  // namespace
+
+SettingsHotkeyEdit::SettingsHotkeyEdit(const QString& value) : QLineEdit(value) {
+    setReadOnly(true);
+    setPlaceholderText(QStringLiteral("点击后按键"));
+}
+
+void SettingsHotkeyEdit::keyPressEvent(QKeyEvent* event) {
+    const int key = event->key();
+    if (!event->isAutoRepeat() && key != Qt::Key_Escape && key != Qt::Key_unknown
+        && key != Qt::Key_Shift && key != Qt::Key_Control && key != Qt::Key_Alt && key != Qt::Key_Meta) {
+        setText(QKeySequence(QKeyCombination(event->modifiers(), Qt::Key(key))).toString(QKeySequence::PortableText));
+    }
+    event->accept();
+}
 
 void SettingsDialogShell::addHint(SettingsRows* rows, const QString& text) {
     auto* note = new QLabel(text);
@@ -207,7 +203,7 @@ void SettingsDialogShell::bindHotkey(SettingsRows* rows, const char* key, const 
                                       std::string& field, const std::string& defaults) {
     auto* group = new QWidget();
     auto* layout = horizontal(group);
-    auto* shortcut = new HotkeyEdit(QString::fromStdString(field));
+    auto* shortcut = new SettingsHotkeyEdit(QString::fromStdString(field));
     auto* restore = new QPushButton(defaults.empty() ? QStringLiteral("清除") : QStringLiteral("还原"), group);
     layout->addWidget(shortcut, 1);
     layout->addWidget(restore);

@@ -16,6 +16,7 @@ void SettingsDialogShell::buildShortcuts() {
     bindHotkey(rows, "pin_hotkey", QStringLiteral("贴图"), data_.pin_hotkey, defaults_.pin_hotkey);
     bindHotkey(rows, "translate_hotkey", QStringLiteral("截图翻译"), data_.translate_hotkey, defaults_.translate_hotkey);
     bindBool(rows, "shortcuts_disabled", QStringLiteral("暂时禁用全局快捷键"), data_.shortcuts_disabled);
+    addGlobalActionsEditor(rows);
     bindBool(rows, "shortcuts_disable_fullscreen_game", QStringLiteral("全屏游戏时禁用快捷键"), data_.shortcuts_disable_fullscreen_game);
     addHint(rows, QStringLiteral("翻译快捷键留空时不注册。Esc 仅在本软件截图窗口内取消，不占用其他应用的 Esc。"));
 

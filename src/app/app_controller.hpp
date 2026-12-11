@@ -23,6 +23,8 @@
 #include "pixelpin/contracts/settings_data.hpp"
 #include "service_registry.hpp"
 
+class QJsonObject;
+
 namespace pixelpin::ui {
 class CaptureSession;
 class DesktopEntryController;
@@ -53,8 +55,8 @@ public:
     void handleCliArguments(const QStringList& arguments);
     void applyUpdatedSettings(const contracts::SettingsData& updated, bool persistToStore = true);
 
-    ui::CaptureSession* triggerCapture(const QString& presetAction = {});
-    ui::CaptureSession* startCaptureSession(const QString& presetAction = {}, bool showOverlays = true);
+    ui::CaptureSession* triggerCapture(const QString& presetAction = {}, bool polygon = false);
+    ui::CaptureSession* startCaptureSession(const QString& presetAction = {}, bool showOverlays = true, bool polygon = false);
     ui::PinWindow* triggerPinAction();
     ui::PinWindow* spawnPinFromImage(
         const QImage& image,
@@ -118,6 +120,9 @@ private:
     void buildTrayMenu();
     void handleTrayActivation(QSystemTrayIcon::ActivationReason reason);
     void dispatchTrayAction(int action);
+    void dispatchCustomAction(const QJsonObject& action);
+    void restoreLastClosedPin();
+    void togglePinsVisibility();
     void setupDesktopEntry();
     void restoreStartupPinsIfConfigured();
     void registerPin(ui::PinWindow* pin, bool runInitialOcr);
@@ -134,7 +139,7 @@ private:
     QIcon trayVisualIcon_;
     std::unique_ptr<QMenu> trayMenu_;
     std::unique_ptr<QSystemTrayIcon> trayIcon_;
-    QTimer trayClickTimer_;
+    QTimer trayClickTimer_, delayedCaptureTimer_;
     QElapsedTimer lastTrayDoubleClick_;
     int pendingTrayAction_ = 0;
     std::unique_ptr<ui::DesktopEntryController> desktopEntry_;

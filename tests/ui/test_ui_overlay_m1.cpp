@@ -193,6 +193,44 @@ private slots:
         QCOMPARE(QApplication::clipboard()->text(), copySpy.takeFirst().at(0).toString());
     }
 
+    void testPolygonDraftAndClippedOutput() {
+        using namespace pixelpin::contracts;
+        pixelpin::fakes::FakeCaptureBackend capture;
+        SettingsData settings;
+        settings.capture_polygon_corner_radius = 0;
+        pixelpin::ui::CaptureSession session(capture, settings);
+        QVERIFY(session.start());
+
+        auto* window = session.screenWindows().front().get();
+        QTest::keyClick(window, Qt::Key_G);
+        QVERIFY(session.isDrawingPolygon());
+        QTest::mouseClick(window, Qt::LeftButton, {}, QPoint(100, 100));
+        QTest::mouseClick(window, Qt::LeftButton, {}, QPoint(220, 100));
+        QTest::keyClick(window, Qt::Key_Backspace);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QVERIFY(session.isActive());
+        QTest::mouseClick(window, Qt::LeftButton, {}, QPoint(100, 100));
+        QTest::mouseClick(window, Qt::LeftButton, {}, QPoint(220, 100));
+        QTest::mouseClick(window, Qt::LeftButton, {}, QPoint(100, 220));
+        QTest::mouseClick(window, Qt::RightButton, {}, QPoint(100, 220));
+
+        QCOMPARE(session.selection().value(), (PixelRect{100, 100, 120, 120}));
+        QVERIFY(!session.polygonPath().isEmpty());
+        QVERIFY(session.nudgeSelection(20, 10, pixelpin::ui::SelectionNudgeMode::Move));
+        QCOMPARE(session.selection().value(), (PixelRect{120, 110, 120, 120}));
+        const auto preview = session.currentAnnotatedSelectionImage();
+        QVERIFY(!preview.empty());
+        QCOMPARE(preview.rowPtr(20)[20 * 4 + 3], uint8_t(255));
+        QCOMPARE(preview.rowPtr(100)[100 * 4 + 3], uint8_t(0));
+
+        QSignalSpy completed(&session, &pixelpin::ui::CaptureSession::completed);
+        QVERIFY(session.commit(QStringLiteral("pin")));
+        QCOMPARE(completed.count(), 1);
+        const auto result = completed.front().at(1).value<ImageBuffer>();
+        QCOMPARE(result.rowPtr(20)[20 * 4 + 3], uint8_t(255));
+        QCOMPARE(result.rowPtr(100)[100 * 4 + 3], uint8_t(0));
+    }
+
     void testPxDpInfoBarCoordinateEditorAndCommit() {
         pixelpin::fakes::FakeCaptureBackend fakeCapture;
         pixelpin::contracts::SettingsData cfg{};

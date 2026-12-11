@@ -25,7 +25,8 @@ QString slotForShiftedDigit(int key) {
 }  // namespace
 
 bool CaptureSession::nudgeSelection(int32_t dx, int32_t dy, SelectionNudgeMode mode) {
-    if (!active_ || !selection_.has_value() || dragging_) return false;
+    if (!active_ || !selection_.has_value() || dragging_ ||
+        (!polygonClip_.isEmpty() && mode != SelectionNudgeMode::Move)) return false;
     const contracts::PixelRect updated = computeNudgeRect(*selection_, dx, dy, mode, snapshot_.virtualBounds);
     if (updated == *selection_) return false;
     setSelection(updated);
@@ -33,7 +34,7 @@ bool CaptureSession::nudgeSelection(int32_t dx, int32_t dy, SelectionNudgeMode m
 }
 
 bool CaptureSession::handleWheel(contracts::PixelPoint point, int delta) {
-    if (!active_ || dragging_ || canvasBridge_.isAnnotationDragging() || isModalOpen() || delta == 0) return false;
+    if (!active_ || polygonMode_ || dragging_ || canvasBridge_.isAnnotationDragging() || isModalOpen() || delta == 0) return false;
     if (!selection_.has_value()) {
         if (settings_.element_detection < 2 || !(settings_.capture_wheel_functions & 1) || hoverStack_.empty()) {
             return false;
@@ -76,6 +77,7 @@ void CaptureSession::handleRightClick(contracts::PixelPoint /*point*/) {
             return;
         }
         selection_.reset();
+        polygonClip_ = {};
         lockedAspectRatio_.reset();
         cachedCleanRect_.reset();
         canvasBridge_.resetForSelection(std::nullopt);
@@ -165,6 +167,7 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (!active_ || !event) return false;
     syncKeyboardModifiers(event->modifiers());
 
+    if (event->modifiers() == Qt::NoModifier && handlePolygonKey(event->key())) return true;
     if (canvasBridge_.handleKeyPress(event, selection_)) {
         return true;
     }

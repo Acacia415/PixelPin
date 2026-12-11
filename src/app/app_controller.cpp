@@ -14,6 +14,7 @@
 #include "ui/overlay/capture_session.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
+#include "ui/settings/custom_shortcut_actions.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
 #include "ui/workflows/table_markdown_dialog.hpp"
 
@@ -29,6 +30,7 @@ static void ensurePixelPinResourcesInitialized() {
 namespace pixelpin::app {
 
 namespace {
+constexpr int firstCustomBinding = 32;
 enum class TrayAction { Capture = 1, Pin = 2, Configuration = 4, Shortcuts = 8, PinVisibility = 16 };
 }
 
@@ -43,6 +45,8 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     refreshAppearanceAndIcons();
     setupDesktopEntry();
     bindConfiguredHotkeys();
+    delayedCaptureTimer_.setSingleShot(true);
+    connect(&delayedCaptureTimer_, &QTimer::timeout, this, [this]() { triggerCapture(); });
     trayClickTimer_.setSingleShot(true);
     trayClickTimer_.setTimerType(Qt::PreciseTimer);
     connect(&trayClickTimer_, &QTimer::timeout, this, [this]() {
@@ -154,13 +158,7 @@ void AppController::dispatchTrayAction(int action) {
         if (settingsDialog_) settingsDialog_->applyExternalSettings(currentSettings());
         break;
     }
-    case TrayAction::PinVisibility: {
-        const bool anyHidden = std::any_of(openPins_.begin(), openPins_.end(), [](const auto& pin) {
-            return pin && !pin->isClosed() && pin->isUserHidden();
-        });
-        setPinsUserHidden(!anyHidden);
-        break;
-    }
+    case TrayAction::PinVisibility: togglePinsVisibility(); break;
     default: break;
     }
 }
@@ -202,7 +200,7 @@ void AppController::handleDesktopActionKey(const QString& key) {
     if (key == QStringLiteral("screenshot")) {
         triggerCapture();
     } else if (key == QStringLiteral("delayScreenshot")) {
-        QTimer::singleShot(2500, this, [this]() { triggerCapture(); });
+        delayedCaptureTimer_.start(3000);
     } else if (key == QStringLiteral("pin")) {
         triggerPinAction();
     } else if (key == QStringLiteral("ocr")) {
@@ -312,6 +310,14 @@ void AppController::bindConfiguredHotkeys() {
         bindings.push_back({contracts::GlobalActionId::TranslateCapture, cfg.translate_hotkey, !cfg.shortcuts_disabled});
     }
 
+    const auto custom = services_.settings ? ui::readCustomActions(services_.settings->shortcutPreferences().globalActions) : QJsonArray{};
+    for (int i = 0; i < int(custom.size()); ++i) {
+        const auto action = custom[i].toObject();
+        const auto chord = action.value("shortcut").toString().toStdString();
+        if (!chord.empty() && action.value("enabled").toBool(true))
+            bindings.push_back({static_cast<contracts::GlobalActionId>(firstCustomBinding + i), chord, !cfg.shortcuts_disabled});
+    }
+
     std::vector<std::pair<contracts::GlobalActionId, uint64_t>> dragMasks;
     auto pushMask = [&dragMasks](contracts::GlobalActionId id, int64_t rawMask) {
         if (rawMask > 0) {
@@ -328,8 +334,11 @@ void AppController::bindConfiguredHotkeys() {
 
     services_.globalInput->setGlobalShortcutsEnabled(!cfg.shortcuts_disabled);
     services_.globalInput->setFullscreenGameDnd(cfg.shortcuts_disable_fullscreen_game);
-    services_.globalInput->setHotkeyCallback([this](contracts::GlobalActionId action) {
-        if (action == contracts::GlobalActionId::Capture) {
+    services_.globalInput->setHotkeyCallback([this, custom](contracts::GlobalActionId action) {
+        const int customIndex = static_cast<int>(action) - firstCustomBinding;
+        if (customIndex >= 0 && customIndex < custom.size()) {
+            dispatchCustomAction(custom[customIndex].toObject());
+        } else if (action == contracts::GlobalActionId::Capture) {
             triggerCapture();
         } else if (action == contracts::GlobalActionId::PinClipboard) {
             triggerPinAction();
@@ -362,6 +371,7 @@ void AppController::buildTrayMenu() {
 
     addItem(QStringLiteral("截图 (%1)").arg(QString::fromStdString(cfg.capture_hotkey)),
             [this]() { triggerCapture(); });
+    addItem(QStringLiteral("多边形截图"), [this]() { triggerCapture({}, true); });
     addItem(QStringLiteral("贴图 (%1)").arg(QString::fromStdString(cfg.pin_hotkey)),
             [this]() { triggerPinAction(); });
     addItem(QStringLiteral("OCR 文字识别"), [this]() { triggerCapture(QStringLiteral("ocr")); });
@@ -371,8 +381,15 @@ void AppController::buildTrayMenu() {
     trayMenu_->addSeparator();
     addItem(QStringLiteral("打开历史中心..."), [this]() { openHistoryCenter(); });
     addItem(QStringLiteral("设置..."), [this]() { openSettingsCenter(0); });
+    if (services_.settings) {
+        const auto custom = ui::readCustomActions(services_.settings->shortcutPreferences().globalActions);
+        for (const auto& value : custom) {
+            const auto action = value.toObject();
+            if (!action.value("enabled").toBool(true) || !action.value("show_in_tray").toBool()) continue;
+            addItem(action.value("name").toString(), [this, action]() { dispatchCustomAction(action); });
+        }
+    }
     trayMenu_->addSeparator();
-
     addItem(QStringLiteral("退出"), [this]() {
         emit quitRequested();
         if (auto* app = QApplication::instance()) {
@@ -380,5 +397,4 @@ void AppController::buildTrayMenu() {
         }
     });
 }
-
 }  // namespace pixelpin::app

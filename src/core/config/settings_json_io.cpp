@@ -105,11 +105,32 @@ public:
         return result;
     }
 
-    SettingsIoResult save(const SettingsData& data) override {
+    contracts::ShortcutPreferences shortcutPreferences() const override {
+        const std::scoped_lock lock(mutex_);
+        auto available = unknown_;
+        for (const auto& field : invalidShortcutExtensions(data_, available)) available.remove(QString::fromStdString(field));
+        return {available.value("global_shortcut_actions").toString().toStdString(),
+                available.value("builtin_shortcut_overrides").toString().toStdString()};
+    }
+
+    SettingsIoResult save(const SettingsData& data,
+        const std::optional<contracts::ShortcutPreferences>& shortcuts) override {
         const std::scoped_lock lock(mutex_);
         std::vector<std::string> warnings;
         const auto valid = validate(data, &warnings);
-        return persist(valid, unknown_, std::move(warnings));
+        auto extras = unknown_;
+        if (shortcuts) {
+            extras.insert("global_shortcut_actions", QString::fromStdString(shortcuts->globalActions));
+            extras.insert("builtin_shortcut_overrides", QString::fromStdString(shortcuts->builtinOverrides));
+        }
+        const auto invalid = invalidShortcutExtensions(valid, extras);
+        if (!invalid.empty()) {
+            const auto prior = invalidShortcutExtensions(data_, unknown_);
+            if (shortcuts || invalid != prior) return {false, "Invalid or conflicting shortcut: " + invalid.front(), invalid};
+        }
+        auto result = persist(valid, extras, std::move(warnings));
+        if (result.ok && shortcuts) unknown_ = std::move(extras);
+        return result;
     }
 
     SettingsIoResult exportPixconf(const Path& outputPath,

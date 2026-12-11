@@ -3,6 +3,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QIcon>
+#include <QLineEdit>
 #include <QWidget>
 
 #include <functional>
@@ -15,6 +16,13 @@ class QVBoxLayout;
 class QToolButton;
 
 namespace pixelpin::ui {
+
+class SettingsHotkeyEdit final : public QLineEdit {
+public:
+    explicit SettingsHotkeyEdit(const QString& value);
+protected:
+    void keyPressEvent(QKeyEvent* event) override;
+};
 
 class SettingsRows final : public QWidget {
 public:

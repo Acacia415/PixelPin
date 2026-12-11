@@ -206,7 +206,16 @@ void AppController::restorePinFromHistory(const contracts::PinArchiveItem& item)
         registerPin(pin, false);
     }
     if (!interactiveUi_) return;
-    if (historyDialog_->activeGroupId() != groupId) historyDialog_->activatePinGroup(groupId);
+    if (historyDialog_) {
+        if (historyDialog_->activeGroupId() != groupId) historyDialog_->activatePinGroup(groupId);
+    } else if (services_.pinArchive) {
+        for (auto group : services_.pinArchive->listGroups()) {
+            if (QString::fromStdString(group.id) != groupId || group.active) continue;
+            group.active = true;
+            if (services_.pinArchive->upsertGroup(group)) updatePinGroupVisibility(groupId);
+            break;
+        }
+    }
     pin->setUserHidden(false);
     pin->saveOpenArchive();
     pin->show();

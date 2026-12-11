@@ -19,6 +19,7 @@ add_library(pixelpin_ui_overlay STATIC
     overlay_screen_input.cpp
     capture_session.hpp
     capture_session.cpp
+    capture_polygon.cpp
     capture_toolbar_controller.cpp
     overlay_shortcut_router.cpp
 )

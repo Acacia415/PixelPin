@@ -64,7 +64,7 @@ contracts::ImageBuffer CaptureSession::currentAnnotatedSelectionImage() const {
     const contracts::ImageBuffer raw = captureBackend_.composeSelection(snapshot_, *sel);
     if (raw.empty()) return {};
     const contracts::ImageBuffer translated = translateLayer_.composeTranslatedSelection(raw, *sel);
-    return canvasBridge_.composeAnnotatedSelection(translated, *sel);
+    return applyPolygonMask(canvasBridge_.composeAnnotatedSelection(translated, *sel));
 }
 
 OverlayScreenWidget* CaptureSession::toolbarOwner(const contracts::PixelRect& rect) const {

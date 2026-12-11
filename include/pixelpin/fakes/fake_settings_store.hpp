@@ -59,12 +59,16 @@ public:
         return {true, {}, {}};
     }
 
-    contracts::SettingsIoResult save(const contracts::SettingsData& data) override {
+    [[nodiscard]] contracts::ShortcutPreferences shortcutPreferences() const override { return shortcuts_; }
+
+    contracts::SettingsIoResult save(const contracts::SettingsData& data,
+        const std::optional<contracts::ShortcutPreferences>& shortcuts = std::nullopt) override {
         if (!isStoragePathAllowed(policy_.dataDirectory)) {
             return {false, "Data directory violates PIXELPIN_ENFORCE_DRIVE", {}};
         }
         std::vector<std::string> clamped;
         current_ = validate(data, &clamped);
+        if (shortcuts) shortcuts_ = *shortcuts;
         ++saveCount_;
         return {true, {}, clamped};
     }
@@ -115,6 +119,7 @@ public:
 
 private:
     contracts::StoragePolicyInfo policy_{};
+    contracts::ShortcutPreferences shortcuts_;
     contracts::SettingsData current_{};
     int loadCount_ = 0;
     int saveCount_ = 0;

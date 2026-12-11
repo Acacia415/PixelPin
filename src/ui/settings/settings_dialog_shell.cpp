@@ -274,8 +274,13 @@ void SettingsDialogShell::applyExternalSettings(const contracts::SettingsData& s
 }
 
 void SettingsDialogShell::restoreAllDefaults() {
-    applyExternalSettings(defaults_);
-    if (settingsStore_) settingsStore_->save(data_);
+    const auto result = settingsStore_->save(defaults_, contracts::ShortcutPreferences{});
+    if (!result.ok) {
+        showStatus(QStringLiteral("恢复默认设置失败。"));
+        return;
+    }
+    applyExternalSettings(settingsStore_->current());
+    showStatus({});
     emit settingsChanged(data_);
 }
 

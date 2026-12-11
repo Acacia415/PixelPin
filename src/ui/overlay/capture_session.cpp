@@ -49,6 +49,9 @@ CaptureSession::~CaptureSession() {
 
 bool CaptureSession::start() {
     disposeSession();
+    polygonMode_ = false;
+    polygonVertices_.clear();
+    polygonClip_ = {};
     auto preferred = contracts::CaptureBackendKind::Auto;
     if (settings_.capture_screenshot_mode == 0) preferred = contracts::CaptureBackendKind::GdiFallback;
     else if (settings_.capture_screenshot_mode == 1) preferred = contracts::CaptureBackendKind::DxgiDuplication;
@@ -93,7 +96,6 @@ bool CaptureSession::start() {
     }
     return true;
 }
-
 void CaptureSession::showOverlays() {
     if (!active_ && !start()) return;
     for (auto& win : windows_) {
@@ -153,7 +155,7 @@ bool CaptureSession::commit(const QString& action) {
         return false;
     }
     const contracts::ImageBuffer translated = translateLayer_.composeTranslatedSelection(raw, *targetSel);
-    const contracts::ImageBuffer composed = canvasBridge_.composeAnnotatedSelection(translated, *targetSel);
+    const auto composed = applyPolygonMask(canvasBridge_.composeAnnotatedSelection(translated, *targetSel));
     const contracts::PixelRect finalRect = *targetSel;
     lastSelection_ = finalRect;
     disposeSession();
@@ -176,6 +178,7 @@ void CaptureSession::setSelection(const std::optional<contracts::PixelRect>& rec
         : std::nullopt;
     if (selection_ == fitted) return;
     const bool cleared = !fitted.has_value();
+    if (cleared) polygonClip_ = {};
     selection_ = fitted;
     translateLayer_.clear();
     cachedCleanRect_.reset();
@@ -256,12 +259,12 @@ void CaptureSession::moveCursor(contracts::PixelPoint point) {
     if (!active_) return;
     cursor_ = point;
     if (dragging_) updateDrag(point);
-    else if (!selection_.has_value()) probeHoverElement(point);
+    else if (!selection_.has_value() && !polygonMode_) probeHoverElement(point);
     refreshAllOverlays(true);
 }
 
 SelectionHandle CaptureSession::selectionHandleAt(contracts::PixelPoint point) const noexcept {
-    if (!selection_.has_value() || windows_.empty()) return SelectionHandle::None;
+    if (!selection_.has_value() || windows_.empty() || !polygonClip_.isEmpty()) return SelectionHandle::None;
     double dpr = 1.0;
     for (const auto& d : displayList_) {
         if (d.physical.contains(point)) { dpr = d.dpr; break; }

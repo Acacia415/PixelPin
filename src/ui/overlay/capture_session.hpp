@@ -8,6 +8,7 @@
 #include <QImage>
 #include <QObject>
 #include <QPoint>
+#include <QPainterPath>
 #include <QPointer>
 #include <QString>
 #include "pixelpin/contracts/geometry.hpp"
@@ -26,9 +27,7 @@
 class QKeyEvent;
 
 namespace pixelpin::ui {
-
 class OverlayScreenWidget;
-
 class CaptureSession final : public QObject {
     Q_OBJECT
 
@@ -37,17 +36,14 @@ public:
                             contracts::IElementDetector* elementDetector = nullptr,
                             std::optional<contracts::PixelRect> lastSelection = std::nullopt, QObject* parent = nullptr);
     ~CaptureSession() override;
-
     void bindServices(contracts::IAnnotationEngine* annotationEngine, contracts::ISettingsStore* settingsStore = nullptr,
                       contracts::IImageCodec* imageCodec = nullptr, contracts::ITranslatorService* translatorService = nullptr,
                       contracts::IOcrEngine* ocrEngine = nullptr);
     bool startInPlaceTranslation();
-
     bool start();
     void showOverlays();
     void cancel();
     bool commit(const QString& action = QStringLiteral("copy"));
-
     [[nodiscard]] bool isActive() const noexcept { return active_; }
     [[nodiscard]] bool isDragging() const noexcept { return dragging_; }
     [[nodiscard]] bool isModalOpen() const noexcept {
@@ -55,7 +51,6 @@ public:
     }
     [[nodiscard]] bool showCaptureMask() const noexcept { return showCaptureMask_; }
     [[nodiscard]] bool showAuxiliary() const noexcept { return showAuxiliary_; }
-
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
     [[nodiscard]] const contracts::CaptureSnapshot& snapshot() const noexcept { return snapshot_; }
     [[nodiscard]] contracts::PixelRect virtualBounds() const noexcept { return snapshot_.virtualBounds; }
@@ -64,18 +59,21 @@ public:
     [[nodiscard]] std::optional<contracts::PixelRect> displaySelection() const;
     [[nodiscard]] std::optional<contracts::PixelRect> displayInformationSelection() const;
     [[nodiscard]] std::optional<double> lockedAspectRatio() const noexcept { return lockedAspectRatio_; }
-
     [[nodiscard]] OverlayCanvasBridge& canvasBridge() noexcept { return canvasBridge_; }
     [[nodiscard]] const OverlayCanvasBridge& canvasBridge() const noexcept { return canvasBridge_; }
     [[nodiscard]] OverlayTranslateLayer& translateLayer() noexcept { return translateLayer_; }
     [[nodiscard]] const OverlayTranslateLayer& translateLayer() const noexcept { return translateLayer_; }
     [[nodiscard]] const QImage& cleanSelectionImage() const;
     [[nodiscard]] contracts::ImageBuffer currentAnnotatedSelectionImage() const;
-
     [[nodiscard]] const MeasurementOptions& measurementOptions() const noexcept { return measurementOptions_; }
     [[nodiscard]] const MagnifierOptions& magnifierOptions() const noexcept { return magnifierOptions_; }
     [[nodiscard]] const std::vector<std::unique_ptr<OverlayScreenWidget>>& screenWindows() const noexcept { return windows_; }
-
+    bool setPolygonMode(bool enabled);
+    [[nodiscard]] bool isDrawingPolygon() const noexcept { return polygonMode_ && !selection_; }
+    void addPolygonVertex(contracts::PixelPoint point);
+    bool finishPolygon();
+    [[nodiscard]] QPainterPath polygonPath() const;
+    void paintPolygonDraft(QPainter& painter, const QColor& color) const;
     void setSelection(const std::optional<contracts::PixelRect>& rect);
     void setMeasurementOptions(const MeasurementOptions& options);
     void setShowAuxiliary(bool visible);
@@ -136,6 +134,8 @@ private:
     void syncAllToolbars();
     void refreshAllOverlays(bool syncMagnifiers = true);
     void disposeSession();
+    [[nodiscard]] contracts::ImageBuffer applyPolygonMask(contracts::ImageBuffer image) const;
+    bool handlePolygonKey(int key);
 
     contracts::ICaptureBackend& captureBackend_;
     contracts::SettingsData settings_;
@@ -165,6 +165,9 @@ private:
     contracts::ElementHitStack hoverStack_;
     std::optional<double> lockedAspectRatio_;
 
+    std::vector<QPointF> polygonVertices_;
+    QPainterPath polygonClip_;
+    bool polygonMode_ = false;
     SelectionHandle dragHandle_ = SelectionHandle::None;
     bool active_ = false, dragging_ = false, hoverClickPending_ = false;
     bool showCaptureMask_ = true, showAuxiliary_ = false;

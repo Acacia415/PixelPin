@@ -265,11 +265,24 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
     const auto sel = session_->displaySelection();
     if (!sel.has_value()) return;
     const int flags = session_->magnifierOptions().content;
+    const auto polygon = session_->polygonPath();
     if ((flags & MagnifierContent::Annotations) != 0) {
+        painter.save();
+        if (!polygon.isEmpty()) painter.setClipPath(polygon, Qt::IntersectClip);
         session_->translateLayer().paintInPlaceBlocks(painter, *sel);
         session_->canvasBridge().paintAnnotations(painter, *sel, session_->cleanSelectionImage());
+        painter.restore();
     }
     const bool drawOutline = (flags & MagnifierContent::SelectionBorder) != 0;
+    if (!polygon.isEmpty()) {
+        if (drawOutline) {
+            painter.save();
+            painter.setPen(QPen(selectionBorderColor(), session_->settings().capture_border_width));
+            painter.drawPath(polygon);
+            painter.restore();
+        }
+        return;
+    }
     const int anchorMode = ((flags & MagnifierContent::SelectionHandles) && session_->selection().has_value())
         ? session_->settings().capture_anchor_display : 0;
     paintSelectionFrame(
@@ -291,10 +304,13 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
     const qreal scaleX = static_cast<qreal>(std::max(1, width())) / std::max(1, frame_.display.physical.width);
     const qreal scaleY = static_cast<qreal>(std::max(1, height())) / std::max(1, frame_.display.physical.height);
 
+    const auto polygon = session_->polygonPath();
     if (dispSel.has_value()) {
         const auto localR = frame_.display.localRect(*dispSel);
         painter.save();
-        painter.setClipRect(QRectF(localR.x, localR.y, localR.width, localR.height));
+        if (polygon.isEmpty()) painter.setClipRect(QRectF(localR.x, localR.y, localR.width, localR.height));
+        else painter.setClipPath(QTransform::fromScale(scaleX, scaleY).map(
+            polygon.translated(-frame_.display.physical.x, -frame_.display.physical.y)));
         painter.drawPixmap(targetRect, brightPixmap_, QRectF(brightPixmap_.rect()));
         painter.scale(scaleX, scaleY);
         painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
@@ -316,7 +332,11 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
         painter.save();
         painter.scale(scaleX, scaleY);
         painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
-        paintSelectionFrame(
+        if (!polygon.isEmpty()) {
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QPen(selectionBorderColor(), session_->settings().capture_border_width));
+            painter.drawPath(polygon);
+        } else paintSelectionFrame(
             painter, QRectF(dispSel->x, dispSel->y, dispSel->width, dispSel->height),
             session_->settings().capture_border_width, crossDpr_,
             session_->settings().capture_anchor_display, selectionBorderColor(),
@@ -331,6 +351,11 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
         }
     } else {
         infoPillRect_ = QRectF();
+        painter.save();
+        painter.scale(scaleX, scaleY);
+        painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
+        session_->paintPolygonDraft(painter, selectionBorderColor());
+        painter.restore();
         if (session_->showAuxiliary()) {
             painter.save();
             painter.scale(scaleX, scaleY);

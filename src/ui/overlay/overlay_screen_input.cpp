@@ -48,6 +48,15 @@ void OverlayScreenWidget::mousePressEvent(QMouseEvent* event) {
     const contracts::PixelPoint pt = mapEventToPhysical(localPos);
     session_->syncKeyboardModifiers(event->modifiers());
 
+    if (session_->isDrawingPolygon()) {
+        if (event->button() == Qt::LeftButton) session_->addPolygonVertex(pt);
+        else if (event->button() == Qt::RightButton && !session_->finishPolygon()) {
+            QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
+            session_->handleKeyPress(&escape);
+        }
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton) {
         if (session_->selection().has_value() && !session_->isDragging() && currentInfoPillRect().contains(localPos)) {
             session_->openCoordinateEditor(this);
@@ -83,6 +92,12 @@ void OverlayScreenWidget::mousePressEvent(QMouseEvent* event) {
 
 void OverlayScreenWidget::mouseDoubleClickEvent(QMouseEvent* event) {
     if (!session_ || session_->isModalOpen()) return;
+    if (event->button() == Qt::LeftButton && session_->isDrawingPolygon()) {
+        session_->addPolygonVertex(mapEventToPhysical(event->position()));
+        session_->finishPolygon();
+        event->accept();
+        return;
+    }
     if (event->button() == Qt::LeftButton && !currentInfoPillRect().contains(event->position())) {
         session_->canvasBridge().prepareForDoubleClickCommit();
         session_->triggerConfiguredClickAction(

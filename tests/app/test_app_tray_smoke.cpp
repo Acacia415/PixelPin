@@ -1,3 +1,5 @@
+#include <algorithm>
+
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -104,6 +106,32 @@ private slots:
         QTRY_COMPARE(controller.captureTriggerCount(), 1);
         QVERIFY(controller.activeCaptureSession());
         QVERIFY(controller.activeCaptureSession()->isActive());
+        controller.activeCaptureSession()->cancel();
+    }
+
+    void testInheritedCustomActionRegistersHotkeyAndTrayEntry() {
+        auto services = pixelpin::app::ServiceRegistry::createDefault(true);
+        auto* input = dynamic_cast<pixelpin::fakes::FakeGlobalInputManager*>(services.globalInput.get());
+        QVERIFY(input);
+        const pixelpin::contracts::ShortcutPreferences preferences{
+            R"([{"id":"shape","name":"多边形预设","shortcut":"Ctrl+F9","command":"screenshot","variant":"polygon","enabled":true,"show_in_tray":true}])", {}};
+        QVERIFY(services.settings->save(services.settings->current(), preferences).ok);
+        pixelpin::app::AppController controller(std::move(services));
+        QVERIFY(controller.initializeTray(false));
+        controller.setInteractiveUiEnabled(true);
+        const auto bindings = input->registeredBindings();
+        const auto binding = std::ranges::find_if(bindings, [](const auto& item) { return item.chord == "Ctrl+F9"; });
+        QVERIFY(binding != bindings.end());
+        input->simulateHotkey(binding->action);
+        QVERIFY(controller.activeCaptureSession());
+        QVERIFY(controller.activeCaptureSession()->isDrawingPolygon());
+        controller.activeCaptureSession()->cancel();
+
+        const auto menu = controller.trayMenu()->actions();
+        const auto action = std::ranges::find_if(menu, [](const auto* item) { return item->text() == QStringLiteral("多边形预设"); });
+        QVERIFY(action != menu.end());
+        (*action)->trigger();
+        QVERIFY(controller.activeCaptureSession()->isDrawingPolygon());
         controller.activeCaptureSession()->cancel();
     }
 

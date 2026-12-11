@@ -33,6 +33,11 @@ struct SettingsIoResult {
     std::vector<std::string> warnings;
 };
 
+struct ShortcutPreferences {
+    std::string globalActions;
+    std::string builtinOverrides;
+};
+
 class ISettingsStore {
 public:
     virtual ~ISettingsStore() = default;
@@ -45,7 +50,9 @@ public:
     [[nodiscard]] virtual SettingsData defaults() const = 0;
 
     virtual SettingsIoResult load() = 0;
-    virtual SettingsIoResult save(const SettingsData& data) = 0;
+    [[nodiscard]] virtual ShortcutPreferences shortcutPreferences() const = 0;
+    virtual SettingsIoResult save(const SettingsData& data,
+                                  const std::optional<ShortcutPreferences>& shortcuts = std::nullopt) = 0;
     [[nodiscard]] virtual SettingsData validate(
         const SettingsData& candidate, std::vector<std::string>* clampedFields = nullptr) const = 0;
 

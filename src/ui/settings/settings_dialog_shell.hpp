@@ -132,6 +132,7 @@ private:
     void buildPin();
     void buildSaving();
     void buildShortcuts();
+    void addGlobalActionsEditor(SettingsRows* rows);
     void buildMouse();
     void buildTransfer();
 

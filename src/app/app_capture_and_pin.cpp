@@ -66,15 +66,15 @@ QImage renderClipboardTextCard(const QString& text, const QString& fontFamily) {
 
 }  // namespace
 
-ui::CaptureSession* AppController::triggerCapture(const QString& presetAction) {
+ui::CaptureSession* AppController::triggerCapture(const QString& presetAction, bool polygon) {
     if (activeCapture_ && activeCapture_->isActive()) return nullptr;
     ++captureTriggerCount_;
     emit captureRequested();
     if (!interactiveUi_) return nullptr;
-    return startCaptureSession(presetAction, true);
+    return startCaptureSession(presetAction, true, polygon);
 }
 
-ui::CaptureSession* AppController::startCaptureSession(const QString& presetAction, bool showOverlays) {
+ui::CaptureSession* AppController::startCaptureSession(const QString& presetAction, bool showOverlays, bool polygon) {
     if (!services_.capture || (activeCapture_ && activeCapture_->isActive())) return nullptr;
     activeCapture_.reset();
     pendingCaptureAction_ = presetAction;
@@ -133,6 +133,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
         activeCapture_.reset();
         return nullptr;
     }
+    if (polygon) activeCapture_->setPolygonMode(true);
     if (showOverlays && interactiveUi_) activeCapture_->showOverlays();
     return activeCapture_.get();
 }

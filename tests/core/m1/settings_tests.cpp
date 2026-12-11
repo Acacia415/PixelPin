@@ -199,6 +199,34 @@ TEST_F(SettingsTest, InvalidCompoundSettingsAreReportedByField) {
     EXPECT_FALSE(settings_->importPixconf(path("old.json")).ok);
 }
 
+TEST_F(SettingsTest, CustomShortcutsPersistAtomicallyAndRejectCollisions) {
+    auto store = core::createSettingsStore();
+    ASSERT_TRUE(store->load().ok);
+    contracts::ShortcutPreferences valid{
+        R"([{"id":"poly","name":"Polygon","shortcut":"Ctrl+F9","command":"screenshot","variant":"polygon","enabled":true,"show_in_tray":true}])",
+        R"({"capture.copy":"Ctrl+Alt+F7"})"};
+    ASSERT_TRUE(store->save(store->current(), valid).ok);
+    const auto saved = store->shortcutPreferences();
+    EXPECT_EQ(saved.globalActions, valid.globalActions);
+    EXPECT_EQ(saved.builtinOverrides, valid.builtinOverrides);
+
+    auto collision = store->current();
+    collision.capture_hotkey = "Ctrl+F9";
+    EXPECT_FALSE(store->save(collision).ok);
+    auto invalid = valid;
+    invalid.builtinOverrides = R"({"capture.copy":"Ctrl+S"})";
+    EXPECT_FALSE(store->save(store->current(), invalid).ok);
+
+    auto reopened = core::createSettingsStore();
+    ASSERT_TRUE(reopened->load().ok);
+    EXPECT_EQ(reopened->current().capture_hotkey, "F1");
+    EXPECT_EQ(reopened->shortcutPreferences().globalActions, valid.globalActions);
+    EXPECT_EQ(reopened->shortcutPreferences().builtinOverrides, valid.builtinOverrides);
+    ASSERT_TRUE(reopened->save(reopened->defaults(), contracts::ShortcutPreferences{}).ok);
+    EXPECT_TRUE(reopened->shortcutPreferences().globalActions.empty());
+    EXPECT_TRUE(reopened->shortcutPreferences().builtinOverrides.empty());
+}
+
 TEST_F(SettingsTest, DrivePolicyRejectsAnotherDriveAndRequiresAbsoluteOnRequest) {
     EXPECT_TRUE(settings_->isStoragePathAllowed(path("new/nested/file.json"), true));
     EXPECT_FALSE(settings_->isStoragePathAllowed("relative.json", true));
