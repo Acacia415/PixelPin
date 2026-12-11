@@ -7,7 +7,6 @@
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QImage>
-#include <QInputDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListView>
@@ -152,87 +151,6 @@ void HistoryCenterDialog::setArchiveStore(contracts::IPinArchiveStore* archiveSt
 void HistoryCenterDialog::showEvent(QShowEvent* event) {
     refresh();
     GlassDialog::showEvent(event);
-}
-
-QString HistoryCenterDialog::activeGroupId() const {
-    for (const auto& g : store_->listGroups()) {
-        if (g.active) return QString::fromStdString(g.id);
-    }
-    return QStringLiteral("default");
-}
-
-bool HistoryCenterDialog::createPinGroup(const QString& groupId, const QString& displayName) {
-    const QString cleanId = groupId.trimmed();
-    const QString cleanName = displayName.trimmed().isEmpty() ? cleanId : displayName.trimmed();
-    if (cleanId.isEmpty()) return false;
-    contracts::PinGroup grp;
-    grp.id = cleanId.toStdString();
-    grp.name = cleanName.toStdString();
-    grp.active = false;
-    grp.updatedAtEpochMs = QDateTime::currentMSecsSinceEpoch();
-    if (!store_->upsertGroup(grp)) return false;
-    refresh();
-    return true;
-}
-
-bool HistoryCenterDialog::activatePinGroup(const QString& groupId) {
-    const std::string target = groupId.trimmed().toStdString();
-    if (target.empty()) return false;
-    bool found = false;
-    auto groups = store_->listGroups();
-    for (auto& g : groups) {
-        if (g.id == target) found = true;
-    }
-    if (!found) return false;
-    for (auto& g : groups) {
-        g.active = (g.id == target);
-        store_->upsertGroup(g);
-    }
-    const int idx = groupCombo_->findData(groupId.trimmed());
-    if (idx >= 0) groupCombo_->setCurrentIndex(idx);
-    refresh();
-    emit activeGroupChanged(groupId.trimmed());
-    return true;
-}
-
-bool HistoryCenterDialog::deletePinGroup(const QString& groupId) {
-    const QString clean = groupId.trimmed();
-    if (clean.isEmpty() || clean == QStringLiteral("default")) return false;
-    const bool wasActive = (activeGroupId() == clean);
-    if (!store_->deleteGroup(clean.toStdString())) return false;
-    if (wasActive) activatePinGroup(QStringLiteral("default"));
-    else refresh();
-    return true;
-}
-
-void HistoryCenterDialog::rebuildGroupMenu() {
-    groupMenu_->clear();
-    connect(groupMenu_->addAction(QStringLiteral("新建贴图组...")), &QAction::triggered, this, [this]() {
-        bool ok = false;
-        const QString name = QInputDialog::getText(this, QStringLiteral("新建贴图组"),
-                                                   QStringLiteral("贴图组名称："), QLineEdit::Normal, {}, &ok);
-        if (ok && !name.trimmed().isEmpty()) {
-            const QString id = QStringLiteral("grp_%1").arg(QDateTime::currentMSecsSinceEpoch());
-            createPinGroup(id, name.trimmed());
-            activatePinGroup(id);
-        }
-    });
-    groupMenu_->addSeparator();
-    const QString curActive = activeGroupId();
-    for (const auto& g : store_->listGroups()) {
-        const QString qid = QString::fromStdString(g.id);
-        auto* act = groupMenu_->addAction(QString::fromStdString(g.name));
-        act->setCheckable(true);
-        act->setChecked(qid == curActive);
-        connect(act, &QAction::triggered, this, [this, qid]() { activatePinGroup(qid); });
-    }
-    const QString selectedFilter = groupCombo_->currentData().toString();
-    if (!selectedFilter.isEmpty() && selectedFilter != QStringLiteral("default")) {
-        groupMenu_->addSeparator();
-        connect(groupMenu_->addAction(QStringLiteral("删除当前筛选组")), &QAction::triggered, this, [this, selectedFilter]() {
-            deletePinGroup(selectedFilter);
-        });
-    }
 }
 
 void HistoryCenterDialog::refresh() {

@@ -43,7 +43,7 @@ struct PinArchiveItem {
     std::optional<int64_t> closedAtEpochNs;
 };
 
-struct PinGroup { std::string id = "default", name = "Default"; bool active = true; int64_t updatedAtEpochMs = 0; };
+struct PinGroup { std::string id = "default", name = "默认"; bool active = true; int64_t updatedAtEpochMs = 0; };
 
 struct ScreenshotHistoryEntry {
     std::string key, imageFile;
@@ -56,7 +56,9 @@ public:
     virtual ~IPinArchiveStore() = default;
     [[nodiscard]] virtual std::vector<PinGroup> listGroups() const = 0;
     virtual bool upsertGroup(const PinGroup& group) = 0;
-    virtual bool deleteGroup(const std::string& groupId) = 0;
+    virtual bool deleteGroup(const std::string& groupId, std::optional<std::string> moveTo = std::nullopt) = 0;
+    virtual bool clearGroup(const std::string& groupId) = 0;
+    virtual bool assignPinToGroup(const std::string& pinId, const std::string& groupId) = 0;
     virtual std::string savePin(const PinArchiveItem& item, int32_t maxClosedHistory = 99999) = 0;
     [[nodiscard]] virtual std::vector<PinArchiveItem> loadGroupPins(const std::string& groupId, bool includeClosed = true) const = 0;
     virtual bool removePin(const std::string& pinId) = 0;

@@ -179,6 +179,7 @@ ui::ImageEditWindow* AppController::openImageEditWindow(const contracts::ImageBu
 }
 
 ui::HistoryCenterDialog* AppController::openHistoryCenter() {
+    for (const auto& pin : openPins_) if (pin && !pin->isClosed()) pin->saveOpenArchive();
     if (!historyDialog_) {
         historyDialog_ = std::make_unique<ui::HistoryCenterDialog>(
             services_.pinArchive.get(), QString::fromStdString(currentSettings().glass_effect));
@@ -188,6 +189,8 @@ ui::HistoryCenterDialog* AppController::openHistoryCenter() {
                 this, &AppController::updatePinGroupVisibility);
         connect(historyDialog_.get(), &ui::HistoryCenterDialog::archiveChanged,
                 this, &AppController::refreshHistoryEntry);
+        connect(historyDialog_.get(), &ui::HistoryCenterDialog::groupMembersChanged,
+                this, &AppController::onPinGroupMembersChanged);
         connect(historyDialog_.get(), &ui::HistoryCenterDialog::screenshotPinRequested, this,
                 [this](const contracts::ImageBuffer& image) { (void)spawnPinFromBuffer(image); });
     }

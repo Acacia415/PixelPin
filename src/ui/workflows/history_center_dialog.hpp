@@ -40,7 +40,10 @@ public:
     void refresh();
     bool createPinGroup(const QString& groupId, const QString& displayName);
     bool activatePinGroup(const QString& groupId);
-    bool deletePinGroup(const QString& groupId);
+    bool renamePinGroup(const QString& groupId, const QString& name);
+    bool clearPinGroup(const QString& groupId);
+    bool deletePinGroup(const QString& groupId, std::optional<QString> moveTo = std::nullopt);
+    bool moveHistoryPin(const QString& pinId, const QString& groupId);
     [[nodiscard]] QString activeGroupId() const;
 
     bool restoreSelectedItem();
@@ -63,6 +66,7 @@ signals:
     void screenshotPinRequested(const contracts::ImageBuffer& image);
     void activeGroupChanged(const QString& groupId);
     void archiveChanged();
+    void groupMembersChanged(const QString& previousGroup, const QString& destination);
 
 protected:
     void showEvent(QShowEvent* event) override;

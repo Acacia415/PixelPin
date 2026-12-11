@@ -79,6 +79,12 @@ void PinWindow::requestClose(bool destroyWithoutHistory) {
     close();
 }
 
+void PinWindow::closeDiscardedPin() {
+    recordHistoryOnClose_ = false;
+    archiveStore_ = nullptr;
+    close();
+}
+
 QMenu* PinWindow::buildContextMenu(QWidget* parent) {
     const bool hints = settings_.pin_show_menu_shortcut;
     auto label = [hints](const QString& text, const QString& sc) {

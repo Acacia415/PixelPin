@@ -292,6 +292,34 @@ private slots:
         QVERIFY(visibleTitles().isEmpty());
     }
 
+    void testGroupTransferAndClearUpdateTheOpenPinWindows() {
+        using pixelpin::app::AppController;
+        using pixelpin::app::ServiceRegistry;
+        const QTemporaryDir sandbox(QDir::temp().filePath(QStringLiteral("m6-pin-groups-XXXXXX")));
+        QVERIFY(sandbox.isValid());
+        const ScopedEnvVar data("PIXELPIN_DATA_DIR", sandbox.path().toUtf8());
+        AppController controller(ServiceRegistry::createDefault(false));
+        controller.setInteractiveUiEnabled(true);
+        auto* history = controller.openHistoryCenter();
+        QVERIFY(history->createPinGroup(QStringLiteral("work"), QStringLiteral("工作")));
+        QVERIFY(history->createPinGroup(QStringLiteral("review"), QStringLiteral("评审")));
+        QVERIFY(history->renamePinGroup(QStringLiteral("review"), QStringLiteral("最终评审")));
+        QVERIFY(history->activatePinGroup(QStringLiteral("work")));
+        QImage image(30, 20, QImage::Format_RGBA8888);
+        image.fill(Qt::red);
+        auto* pin = controller.spawnPinFromImage(image);
+        QVERIFY(pin);
+        QCOMPARE(pin->groupId(), QStringLiteral("work"));
+        QVERIFY(history->deletePinGroup(QStringLiteral("work"), QStringLiteral("review")));
+        QCOMPARE(history->activeGroupId(), QStringLiteral("review"));
+        QCOMPARE(pin->groupId(), QStringLiteral("review"));
+        QVERIFY(pin->isVisible());
+        QVERIFY(history->clearPinGroup(QStringLiteral("review")));
+        QCOMPARE(controller.openPinCount(), std::size_t(0));
+        QVERIFY(controller.services().pinArchive->loadGroupPins("review").empty());
+        QCOMPARE(history->activeGroupId(), QStringLiteral("review"));
+    }
+
     void testEndToEndWorkflowsOverRealCoreEngines() {
         const QString sandboxBase = QDir::tempPath() + QStringLiteral("/m6_e2e_workflows");
         QDir(sandboxBase).removeRecursively();

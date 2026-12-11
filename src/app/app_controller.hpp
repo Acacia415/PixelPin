@@ -125,6 +125,7 @@ private:
     void togglePinsVisibility();
     void setupDesktopEntry();
     void refreshHistoryEntry();
+    void onPinGroupMembersChanged(const QString& previousGroup, const QString& destination);
     void applyHistoryLimits(const contracts::SettingsData& settings);
     void restoreStartupPinsIfConfigured();
     void registerPin(ui::PinWindow* pin, bool runInitialOcr);

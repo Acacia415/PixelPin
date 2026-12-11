@@ -103,6 +103,44 @@ TEST_F(ArchiveTest, GroupDeletionDropsItsPinsAndBlocksStaleSaves) {
     EXPECT_TRUE(store->listGroups().front().active);
 }
 
+TEST_F(ArchiveTest, MovesAndClearsPinGroupsWithoutLosingOtherGroups) {
+    const auto store = createPinArchiveStore();
+    ASSERT_TRUE(store->upsertGroup({"work", "Work", true}));
+    ASSERT_TRUE(store->upsertGroup({"review", "Review", false}));
+    auto open = samplePin("work");
+    open.id = store->savePin(open);
+    ASSERT_FALSE(open.id.empty());
+    auto closed = samplePin("work");
+    closed.closedAtEpochNs = 1796850000000000000ll;
+    closed.id = store->savePin(closed);
+    ASSERT_FALSE(closed.id.empty());
+    auto defaultPin = samplePin();
+    defaultPin.id = store->savePin(defaultPin);
+    ASSERT_FALSE(defaultPin.id.empty());
+
+    EXPECT_FALSE(store->deleteGroup("work", std::string("missing")));
+    EXPECT_FALSE(store->deleteGroup("work", std::string("work")));
+    EXPECT_FALSE(store->assignPinToGroup(open.id, "missing"));
+    ASSERT_TRUE(store->assignPinToGroup(closed.id, "review"));
+    ASSERT_TRUE(store->deleteGroup("work", std::string("review")));
+    const auto groups = store->listGroups();
+    ASSERT_EQ(groups.size(), 2u);
+    EXPECT_EQ(groups.back().id, "review");
+    EXPECT_TRUE(groups.back().active);
+    const auto moved = store->loadGroupPins("review");
+    EXPECT_EQ(moved.size(), 2u);
+    EXPECT_EQ(store->loadGroupPins("review", false).size(), 1u);
+    EXPECT_EQ(store->loadGroupPins("default").size(), 1u);
+
+    ASSERT_TRUE(store->clearGroup("review"));
+    EXPECT_TRUE(store->loadGroupPins("review").empty());
+    EXPECT_NE(store->listGroups().back().id, "work");
+    EXPECT_TRUE(store->loadGroupPins("default").front().id == defaultPin.id);
+    open.groupId = "review";
+    EXPECT_TRUE(store->savePin(open).empty());
+    EXPECT_FALSE(store->assignPinToGroup(closed.id, "default"));
+}
+
 TEST_F(ArchiveTest, ReadsExistingPythonPinAndKeepsItsCreatedTimestamp) {
     const auto image = samplePin().image;
     const auto bytes = pixelpin::core::createImageCodec()->encode(image);

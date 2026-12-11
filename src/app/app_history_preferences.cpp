@@ -1,6 +1,7 @@
 #include "app_controller.hpp"
 
 #include "ui/desktop/fixed_toolbar_widget.hpp"
+#include "ui/pin/pin_window.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
 
 namespace pixelpin::app {
@@ -9,6 +10,15 @@ void AppController::refreshHistoryEntry() {
     if (!desktopEntry_) return;
     const auto& archive = services_.pinArchive;
     desktopEntry_->setHistoryEntryEnabled(archive && (archive->hasClosedPins() || !archive->listScreenshots(1).empty()));
+}
+
+void AppController::onPinGroupMembersChanged(const QString& previousGroup, const QString& destination) {
+    for (const auto& pin : openPins_) {
+        if (!pin || pin->isClosed() || pin->groupId() != previousGroup) continue;
+        if (destination.isEmpty()) pin->closeDiscardedPin();
+        else pin->setGroupId(destination);
+    }
+    if (historyDialog_) updatePinGroupVisibility(historyDialog_->activeGroupId());
 }
 
 void AppController::applyHistoryLimits(const contracts::SettingsData& settings) {

@@ -122,7 +122,7 @@ public:
     bool playAttentionShake();
     [[nodiscard]] QMenu* buildContextMenu(QWidget* parent = nullptr);
     void requestClose(bool destroyWithoutHistory = false);
-
+    void closeDiscardedPin();
 signals:
     void stateChanged();
     void textCopied(const QString& text);
