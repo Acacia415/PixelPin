@@ -25,6 +25,12 @@ set_tests_properties(AppTrayOffscreenSmoke PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+add_executable(test_app_pin_payload test_app_pin_payload.cpp)
+set_target_properties(test_app_pin_payload PROPERTIES AUTOMOC ON)
+target_link_libraries(test_app_pin_payload PRIVATE pixelpin_app_shell Qt6::Test)
+add_test(NAME AppPinPayloadSuite COMMAND test_app_pin_payload)
+set_tests_properties(AppPinPayloadSuite PROPERTIES LABELS "app;ui;m3" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_m6_end_to_end_integration
     test_m6_end_to_end_integration.cpp
 )

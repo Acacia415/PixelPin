@@ -1,5 +1,7 @@
 #include "ui/pin/pin_window.hpp"
 
+#include <utility>
+
 #include <QApplication>
 #include <QClipboard>
 #include <QInputDialog>
@@ -55,32 +57,32 @@ bool PinWindow::openExportSaveDialog() {
 }
 
 bool PinWindow::playAttentionShake() {
+    if (findChild<QPropertyAnimation*>(QStringLiteral("pinAttentionShake"), Qt::FindDirectChildrenOnly)) return true;
     auto* anim = new QPropertyAnimation(this, "pos", this);
+    anim->setObjectName(QStringLiteral("pinAttentionShake"));
     const QPoint origin = pos();
     anim->setDuration(200);
     anim->setLoopCount(2);
     anim->setKeyValueAt(0.0, origin);
-    anim->setKeyValueAt(0.25, QPoint(origin.x() - 6, origin.y()));
-    anim->setKeyValueAt(0.75, QPoint(origin.x() + 6, origin.y()));
+    const std::pair<double, QPoint> keyframes[]{
+        {0.09, {2, -2}}, {0.18, {4, -4}}, {0.27, {2, -6}}, {0.36, {0, -8}}, {0.45, {-2, -10}},
+        {0.54, {-4, -8}}, {0.63, {-6, -6}}, {0.72, {-8, -4}}, {0.81, {-6, -2}}, {0.90, {-4, 0}}, {0.99, {-2, 2}},
+    };
+    for (const auto& [time, offset] : keyframes) anim->setKeyValueAt(time, origin + offset);
     anim->setEndValue(origin);
     connect(anim, &QAbstractAnimation::finished, anim, &QObject::deleteLater);
-    ++shakeCount_;
     anim->start();
     return true;
-}
-
-void PinWindow::requestClose(bool destroyWithoutHistory) {
-    if (viewport_.locked && (settings_.pin_lock_type & 4)) {
-        toast_->showToast(QStringLiteral("贴图已锁定，请先按 Ctrl+L 解锁"));
-        return;
-    }
-    recordHistoryOnClose_ = !destroyWithoutHistory;
-    close();
 }
 
 void PinWindow::closeDiscardedPin() {
     recordHistoryOnClose_ = false;
     archiveStore_ = nullptr;
+    close();
+}
+
+void PinWindow::closeAsReplacedSource(bool destroy) {
+    recordHistoryOnClose_ = !destroy;
     close();
 }
 
@@ -165,9 +167,9 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent) {
 
     menu->addSeparator();
     connect(menu->addAction(label(QStringLiteral("关闭贴图"), QStringLiteral("Esc"))),
-            &QAction::triggered, this, [this]() { requestMouseClose(false); });
+            &QAction::triggered, this, [this]() { requestClose(false, PinCloseSource::Mouse); });
     connect(menu->addAction(QStringLiteral("彻底销毁 (不记入历史)")),
-            &QAction::triggered, this, [this]() { requestMouseClose(true); });
+            &QAction::triggered, this, [this]() { requestClose(true, PinCloseSource::Mouse); });
     return menu;
 }
 
@@ -193,14 +195,14 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
         } else if (ocrLayer_.hasSelection()) {
             ocrLayer_.clearSelection();
             update();
-        } else requestClose(false);
+        } else requestClose(false, PinCloseSource::Key);
     } else if (id == "pin.copy") {
         if (!copySelectedTextToClipboard()) copyImageToClipboard();
     } else if (id == "pin.save") openExportSaveDialog();
-    else if (id == "pin.replace") replacePinImage(QApplication::clipboard()->image());
+    else if (id == "pin.replace") replaceFromMime(QApplication::clipboard()->mimeData());
     else if (id == "pin.penetration") setClickThrough(!viewport_.clickThrough);
     else if (id == "pin.lock") setLocked(!viewport_.locked);
-    else if (id == "pin.destroy") requestClose(true);
+    else if (id == "pin.destroy") requestClose(true, PinCloseSource::Key);
     else if (id == "pin.topmost") setAlwaysOnTop(!viewport_.topmost);
     else if (id == "pin.mark_bar") setMarkupToolbarVisible(!markup_->isToolbarVisible());
     else if (id == "pin.plain_text") copyAllTextToClipboard();

@@ -1,8 +1,18 @@
 #include <QApplication>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDir>
+#include <QFileInfo>
+#include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QtTest>
 
+#include "pixelpin/fakes/fake_ocr_engine.hpp"
+#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "ui/pin/pin_image_identity.hpp"
+#include "ui/pin/pin_multi_selection.hpp"
 #include "ui/pin/pin_window.hpp"
 
 using pixelpin::contracts::SettingsData;
@@ -89,6 +99,108 @@ private slots:
                 QCOMPARE(pin.visibleSourceRect().topLeft(), crop.topLeft());
             }
         }
+    }
+
+    void contentDragWritesTheExportedPngAndRespectsOcrSelection() {
+        QTemporaryDir sandbox(QDir::temp().filePath(QStringLiteral("pin-content-drag-XXXXXX")));
+        QVERIFY(sandbox.isValid());
+        const bool hadDataDir = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto reset = qScopeGuard([&]() {
+            if (hadDataDir) qputenv("PIXELPIN_DATA_DIR", previous);
+            else qunsetenv("PIXELPIN_DATA_DIR");
+        });
+        qputenv("PIXELPIN_DATA_DIR", sandbox.path().toUtf8());
+
+        pixelpin::fakes::FakeSettingsStore settings;
+        pixelpin::fakes::FakeOcrEngine ocr;
+        ocr.setCannedText("PixelPin", "test");
+        const QImage base = sampleImage();
+        PinWindow pin(base);
+        pin.bindServices(&ocr, nullptr, nullptr, &settings);
+        pin.show();
+        const QByteArray digest = pixelpin::ui::pinImageDigest(base).toHex();
+        QCOMPARE(digest, QByteArray("42a47ef4b6b30bf5e1ed46fc6f909975c4c4064598b17e7b319f26cdd7296e6a"));
+        const auto tag = QString::fromLatin1(digest.left(12));
+        const QString exportPath = sandbox.filePath(QStringLiteral("drag-export/PixelPin_drag_%1.png").arg(tag));
+        const QPoint from = pin.contentRect().center();
+        const QPoint to = from + QPoint(40, 0);
+        pin.ocrLayer().selectAll();
+        QVERIFY(!pin.ocrLayer().selectedText().isEmpty());
+        dragPin(pin, Qt::LeftButton, Qt::ControlModifier, from, to);
+        QVERIFY(!QFileInfo::exists(exportPath));
+
+        pin.ocrLayer().clearSelection();
+        dragPin(pin, Qt::LeftButton, Qt::ControlModifier, from, to);
+        QImage exported(exportPath);
+        QVERIFY(!exported.isNull());
+        QCOMPARE(exported.convertToFormat(QImage::Format_RGBA8888), pin.exportImage().convertToFormat(QImage::Format_RGBA8888));
+    }
+
+    void multiplePinsMoveAndZoomTogetherAndCloseAfterConfirmation() {
+        SettingsData cfg{};
+        cfg.pin_confirmation_flags = 4;
+        PinWindow first(sampleImage(), cfg), second(sampleImage(), cfg), unrelated(sampleImage(), cfg);
+        first.move(100, 100);
+        second.move(400, 100);
+        unrelated.move(700, 100);
+        first.show();
+        second.show();
+        unrelated.show();
+
+        QTest::mouseClick(&first, Qt::LeftButton, Qt::NoModifier, first.contentRect().center());
+        QTest::mouseClick(&second, Qt::LeftButton, Qt::ControlModifier, second.contentRect().center());
+        const auto& selection = pixelpin::ui::PinMultiSelection::instance();
+        QVERIFY(selection.contains(first));
+        QVERIFY(selection.contains(second));
+        QVERIFY(!selection.contains(unrelated));
+
+        const auto firstPosition = first.pos();
+        const auto secondPosition = second.pos();
+        const auto unrelatedPosition = unrelated.pos();
+        const QPoint center = second.contentRect().center();
+        const QPoint shift(42, 27);
+        dragPin(second, Qt::LeftButton, Qt::NoModifier, center, center + shift);
+        QCOMPARE(first.pos(), firstPosition + shift);
+        QCOMPARE(second.pos(), secondPosition + shift);
+        QCOMPARE(unrelated.pos(), unrelatedPosition);
+        wheelAt(second, second.contentRect().center());
+        QCOMPARE(first.zoom(), second.zoom());
+        QVERIFY(first.zoom() > 1.0);
+        QCOMPARE(unrelated.zoom(), 1.0);
+
+        QTest::mouseClick(&second, Qt::LeftButton, Qt::NoModifier, second.contentRect().center());
+        QVERIFY(!selection.contains(first));
+        QTest::mouseDClick(&second, Qt::LeftButton, Qt::NoModifier, second.contentRect().center());
+        auto* confirmation = second.findChild<QDialog*>(QStringLiteral("pinConfirmDialog"));
+        QVERIFY(confirmation);
+        QVERIFY(confirmation->isVisible());
+        QVERIFY(!first.isClosed());
+        QVERIFY(!second.isClosed());
+        confirmation->accept();
+        QTRY_VERIFY(first.isClosed() && second.isClosed());
+        QVERIFY(!unrelated.isClosed());
+    }
+
+    void singlePinClosePromptOnlyClearsItsOwnSettingBit() {
+        pixelpin::fakes::FakeSettingsStore settings;
+        auto cfg = settings.current();
+        cfg.pin_confirmation_flags = 15;
+        QVERIFY(settings.save(cfg).ok);
+        PinWindow pin(sampleImage(), cfg);
+        pin.bindServices(nullptr, nullptr, nullptr, &settings);
+        pin.show();
+
+        QTest::mouseDClick(&pin, Qt::LeftButton, Qt::NoModifier, pin.contentRect().center());
+        auto* dialog = pin.findChild<QDialog*>(QStringLiteral("pinConfirmDialog"));
+        QVERIFY(dialog);
+        QVERIFY(!pin.isClosed());
+        auto* skip = dialog->findChild<QCheckBox*>();
+        QVERIFY(skip);
+        skip->setChecked(true);
+        dialog->accept();
+        QTRY_VERIFY(pin.isClosed());
+        QCOMPARE(settings.current().pin_confirmation_flags, 11);
     }
 
     void borderDragResizesAndKeepsTheOppositeEdgeFixed() {

@@ -3,20 +3,24 @@
 #include <cstdint>
 #include <optional>
 
+#include <QElapsedTimer>
 #include <QPointF>
 #include <QRectF>
 #include <Qt>
 
 namespace pixelpin::ui {
 
+enum class PinCloseSource { Direct, Key, Mouse };
+
 struct PinMouseState {
+    QElapsedTimer confirmCooldown;
     QPointF pressGlobal;
     std::optional<QRectF> roiSelection;
     QRectF resizeStart, resizeCrop;
     Qt::Edges resizeEdges;
     QPoint dragOffset;
     QPointF roiPanLastLocal;
-    bool draggingWindow = false, panningThumbnailRoi = false;
+    bool draggingWindow = false, panningThumbnailRoi = false, contentDragPending = false;
     int64_t click = 0;
     Qt::MouseButton button = Qt::NoButton;
     bool moved = false;

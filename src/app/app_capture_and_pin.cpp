@@ -10,15 +10,15 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QFontMetrics>
 #include <QMimeData>
-#include <QPainter>
 #include <QTimer>
 #include <QUrl>
 
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/overlay/capture_session.hpp"
+#include "ui/pin/pin_image_identity.hpp"
 #include "ui/pin/pin_live_window_mirror.hpp"
+#include "ui/pin/pin_mime_data.hpp"
 #include "ui/pin/pin_window.hpp"
 
 namespace pixelpin::app {
@@ -43,25 +43,6 @@ contracts::EncodedImageFormat resolveSaveFormat(const std::string& raw, QString&
     }
     extOut = QStringLiteral("png");
     return contracts::EncodedImageFormat::Png;
-}
-
-QImage renderClipboardTextCard(const QString& text, const QString& fontFamily) {
-    const QString clipped = text.left(2000).trimmed();
-    if (clipped.isEmpty()) return {};
-    const QFont font(fontFamily.isEmpty() ? QStringLiteral("Microsoft YaHei UI") : fontFamily, 11);
-    const QFontMetrics fm(font);
-    const QRect bounds = fm.boundingRect(QRect(0, 0, 560, 1200), Qt::TextWordWrap, clipped);
-    QImage card(std::clamp(bounds.width() + 36, 160, 620), std::clamp(bounds.height() + 32, 64, 1240),
-                QImage::Format_RGBA8888);
-    card.fill(QColor(250, 251, 252));
-    QPainter p(&card);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setPen(QColor(203, 213, 225));
-    p.drawRect(card.rect().adjusted(0, 0, -1, -1));
-    p.setFont(font);
-    p.setPen(QColor(15, 23, 42));
-    p.drawText(card.rect().adjusted(18, 16, -18, -16), Qt::TextWordWrap | Qt::AlignLeft | Qt::AlignTop, clipped);
-    return card;
 }
 
 }  // namespace
@@ -92,6 +73,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
     connect(activeCapture_.get(), &ui::CaptureSession::completed, this,
             [this](const contracts::PixelRect& sel, const contracts::ImageBuffer& img, const QString& act) {
                 lastSelection_ = sel;
+                lastCaptureImage_ = toQImageCopy(img);
                 activeCapture_->recordCaptureHistory(sel);
                 if (desktopEntry_) {
                     desktopEntry_->setCaptureActive(false);
@@ -152,21 +134,37 @@ ui::PinWindow* AppController::triggerPinAction() {
         return nullptr;
     }
 
-    if (const QClipboard* cb = QApplication::clipboard()) {
-        const QImage img = cb->image();
-        if (!img.isNull()) return spawnPinFromImage(img);
-        if (const QMimeData* mime = cb->mimeData(); mime && mime->hasUrls()) {
-            for (const QUrl& url : mime->urls()) {
-                if (url.isLocalFile()) {
-                    if (auto* pin = spawnPinFromFile(url.toLocalFile())) return pin;
-                }
-            }
-        }
-        const QImage textCard = renderClipboardTextCard(
-            cb->text(), QString::fromStdString(currentSettings().theme_font));
-        if (!textCard.isNull()) return spawnPinFromImage(textCard);
+    const auto cfg = currentSettings();
+    const QMimeData* mime = QApplication::clipboard()->mimeData();
+    const QImage image = ui::resolvePinMime(mime, cfg.pin_supported_types, lastCaptureImage_);
+    if (image.isNull() && trayIcon_ && trayIcon_->isVisible()) {
+        trayIcon_->showMessage(QStringLiteral("PixelPin"), QStringLiteral("剪贴板没有可贴图的内容。"),
+                               QSystemTrayIcon::Information, 3500);
     }
-    return nullptr;
+    return pinResolvedPayload(image);
+}
+
+ui::PinWindow* AppController::pinResolvedPayload(const QImage& image) {
+    if (image.isNull()) return nullptr;
+    const auto cfg = currentSettings();
+    if (cfg.pin_repeat_action == 3) return spawnPinFromImage(image);
+    const QByteArray digest = ui::pinImageDigest(image);
+    for (const auto& candidate : openPins_) {
+        if (!candidate || candidate->isClosed()) continue;
+        const QImage base = candidate->exportImage(true);
+        if (base.size() != image.size() || ui::pinImageDigest(base) != digest) continue;
+        switch (cfg.pin_repeat_action) {
+        case 0: return nullptr;
+        case 2: restoreLastClosedPin(); return nullptr;
+        default:
+            if (candidate->isUserHidden() && !cfg.pin_keep_hidden_on_new) setPinsUserHidden(false);
+            candidate->playAttentionShake();
+            candidate->raise();
+            candidate->activateWindow();
+            return candidate;
+        }
+    }
+    return spawnPinFromImage(image);
 }
 
 ui::PinWindow* AppController::spawnPinFromImage(
@@ -201,19 +199,20 @@ ui::PinWindow* AppController::spawnPinFromBuffer(
 }
 
 ui::PinWindow* AppController::spawnPinFromFile(const QString& filePath) {
-    QFile file(filePath);
-    if (!file.exists()) return nullptr;
-    if (services_.imageCodec && file.open(QIODevice::ReadOnly)) {
+    const int mask = currentSettings().pin_supported_types;
+    const QFileInfo info(filePath);
+    if (!info.exists()) return nullptr;
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile(info.absoluteFilePath())});
+    if (!ui::canAcceptPinMime(mime, mask)) return nullptr;
+    if (QFile file(filePath); services_.imageCodec && info.isFile() && file.open(QIODevice::ReadOnly)) {
         const QByteArray raw = file.readAll();
         const auto decoded = services_.imageCodec->decode(
             std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(raw.constData()),
                                      static_cast<std::size_t>(raw.size())));
-        if (decoded.has_value() && !decoded->empty()) {
-            return spawnPinFromBuffer(*decoded);
-        }
+        if (decoded && !decoded->empty()) return pinResolvedPayload(toQImageCopy(*decoded));
     }
-    const QImage fallback(filePath);
-    return fallback.isNull() ? nullptr : spawnPinFromImage(fallback);
+    return pinResolvedPayload(ui::resolvePinMime(&mime, mask));
 }
 
 QString AppController::quickSaveBuffer(const contracts::ImageBuffer& image) {
@@ -254,6 +253,18 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
                 openOcrWindow(buf, cached);
             });
     connect(pin, &ui::PinWindow::closedToArchive, this, &AppController::refreshHistoryEntry);
+    connect(pin, &ui::PinWindow::replacementRequested, this, [this, pin](const QImage& image) {
+        const auto cfg = currentSettings();
+        const QPoint center = pin->globalContentRect().center();
+        auto* replacement = spawnPinFromImage(image);
+        if (!replacement) return;
+        replacement->move(center - QPoint(replacement->width() / 2, replacement->height() / 2));
+        if (interactiveUi_) {
+            replacement->activateWindow();
+            replacement->saveOpenArchive();
+        }
+        if (cfg.pin_replace_action != 0) pin->closeAsReplacedSource(cfg.pin_replace_action == 2);
+    });
     std::erase_if(openPins_, [](const auto& existing) { return existing.isNull(); });
     openPins_.emplace_back(pin);
     trackManagedWindow(pin);

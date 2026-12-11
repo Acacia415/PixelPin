@@ -1,5 +1,6 @@
 #include "pin_mouse_actions.hpp"
 #include "pin_window.hpp"
+#include "ui/pin/pin_multi_selection.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -77,15 +78,6 @@ void PinWindow::contextMenuEvent(QContextMenuEvent* event) {
     event->accept();
 }
 
-void PinWindow::requestMouseClose(bool destroy) {
-    if (viewport_.locked && (settings_.pin_lock_type & 2)) {
-        toast_->showToast(QStringLiteral("贴图已锁定，请先按 Ctrl+L 解锁"));
-        return;
-    }
-    recordHistoryOnClose_ = !destroy;
-    close();
-}
-
 void PinWindow::resetMouseView(const QPointF& position) {
     if (viewport_.locked && (settings_.pin_lock_type & 1)) {
         toast_->showToast(QStringLiteral("贴图已锁定位置"));
@@ -113,8 +105,8 @@ bool PinWindow::dispatchMouseClick(int64_t code, QMouseEvent& event) {
     const auto copy = [this]() {
         if (!copySelectedTextToClipboard()) copyImageToClipboard();
     };
-    if (code == settings_.pin_mouse_close) requestMouseClose(false);
-    else if (code == settings_.pin_mouse_destroy) requestMouseClose(true);
+    if (code == settings_.pin_mouse_close) requestClose(false, PinCloseSource::Mouse);
+    else if (code == settings_.pin_mouse_destroy) requestClose(true, PinCloseSource::Mouse);
     else if (code == settings_.pin_mouse_roi) {
         if (viewport_.locked && (settings_.pin_lock_type & 1)) toast_->showToast(QStringLiteral("贴图已锁定位置"));
         else setThumbnailCollapsed(!thumbnail_.collapsed, event.globalPosition());
@@ -122,11 +114,12 @@ bool PinWindow::dispatchMouseClick(int64_t code, QMouseEvent& event) {
     else if (code == settings_.pin_mouse_reset) resetMouseView(event.position());
     else if (code == settings_.pin_mouse_copy_and_close) {
         copy();
-        requestMouseClose(false);
+        requestClose(false, PinCloseSource::Mouse);
     } else if (code == settings_.pin_mouse_copy_text) {
         if (!copySelectedTextToClipboard()) copyAllTextToClipboard();
     } else if (code == settings_.pin_mouse_menu) openContextMenuAt(event.globalPosition().toPoint());
     else if (code == settings_.pin_mouse_mark_bar) setMarkupToolbarVisible(!markup_->isToolbarVisible());
+    else if (code == settings_.pin_mouse_multi_select) PinMultiSelection::instance().toggle(*this);
     else return false;
     return true;
 }
@@ -147,6 +140,7 @@ void PinWindow::wheelEvent(QWheelEvent* event) {
     if (code == settings_.pin_mouse_opacity) {
         const int change = qRound(steps * settings_.pin_wheel_opacity_step);
         setPinOpacityPercent(viewport_.opacityPercent + change, true);
+        PinMultiSelection::instance().fadePeers(*this, change);
         event->accept();
         return;
     }
@@ -167,8 +161,11 @@ void PinWindow::wheelEvent(QWheelEvent* event) {
         return;
     }
     if (!thumbnail_.collapsed || settings_.pin_wheel_zoom_in_thumbnail) {
-        setZoom(computeNextWheelZoom(viewport_.zoom, qRound(120 * steps), settings_.pin_wheel_step,
-                                     settings_.pin_wheel_fine_step, !coarse), *anchor);
+        const double before = viewport_.zoom;
+        const double target = computeNextWheelZoom(before, qRound(120 * steps), settings_.pin_wheel_step,
+                                                  settings_.pin_wheel_fine_step, !coarse);
+        setZoom(target, *anchor);
+        PinMultiSelection::instance().scalePeers(*this, target - before);
     }
     event->accept();
 }

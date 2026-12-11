@@ -1,4 +1,6 @@
 #include "ui/pin/pin_window.hpp"
+#include "ui/pin/pin_mime_data.hpp"
+#include "ui/pin/pin_multi_selection.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -7,9 +9,9 @@
 #include <QApplication>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QMetaMethod>
 #include <QMimeData>
 #include <QMouseEvent>
-#include <QUrl>
 
 namespace pixelpin::ui {
 
@@ -23,6 +25,7 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
     mouse_.button = event->button();
     mouse_.pressGlobal = event->globalPosition();
     mouse_.moved = false;
+    mouse_.contentDragPending = false;
     mouse_.roiSelection.reset();
     mouse_.resizeEdges = {};
     mouse_.suppressContextMenu = false;
@@ -37,6 +40,11 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
         mouse_.click = 0;
         mouse_.suppressContextMenu = true;
         update();
+        event->accept();
+        return;
+    }
+    mouse_.contentDragPending = drag && drag == settings_.pin_mouse_drag_content;
+    if (mouse_.contentDragPending) {
         event->accept();
         return;
     }
@@ -82,6 +90,7 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
         }
         mouse_.draggingWindow = true;
         mouse_.dragOffset = event->globalPosition().toPoint() - frameGeometry().topLeft();
+        PinMultiSelection::instance().beginDrag(*this);
         setCursor(Qt::ClosedHandCursor);
         event->accept();
         return;
@@ -105,6 +114,20 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
         if (const auto src = mapLocalToSource(local, true); src.has_value()) {
             ocrLayer_.updateSelection(*src);
             update();
+        }
+        event->accept();
+        return;
+    }
+    if (mouse_.contentDragPending) {
+        const QPointF delta = event->globalPosition() - mouse_.pressGlobal;
+        if (std::hypot(delta.x(), delta.y()) >= std::max(4, QApplication::startDragDistance())) {
+            mouse_.contentDragPending = false;
+            mouse_.moved = true;
+            mouse_.click = 0;
+            mouse_.suppressContextMenu = mouse_.button == Qt::RightButton;
+            event->accept();
+            startContentDrag();
+            return;
         }
         event->accept();
         return;
@@ -144,6 +167,7 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
     }
     if (mouse_.draggingWindow) {
         move(event->globalPosition().toPoint() - mouse_.dragOffset);
+        PinMultiSelection::instance().movePeers(*this, (event->globalPosition() - mouse_.pressGlobal).toPoint());
         if (thumbnail_.collapsed) thumbnail_.movedWhileCollapsed = true;
         event->accept();
         return;
@@ -193,9 +217,15 @@ void PinWindow::mouseReleaseEvent(QMouseEvent* event) {
         }
         const bool wasDragging = mouse_.draggingWindow || mouse_.panningThumbnailRoi || bool(mouse_.resizeEdges);
         const bool right = mouse_.button == Qt::RightButton;
+        mouse_.contentDragPending = false;
         const auto roi = std::exchange(mouse_.roiSelection, std::nullopt);
         const bool moved = mouse_.moved;
         const auto click = std::exchange(mouse_.click, 0);
+        const auto multi = settings_.pin_mouse_multi_select;
+        const auto mods = multi & 0xFFFF0000;
+        const bool holding = mods && (event->modifiers().toInt() & mods) == mods;
+        PinMultiSelection::instance().release(*this, event->button() == Qt::LeftButton,
+                                             moved, holding, click && click == multi);
         mouse_.button = Qt::NoButton;
         mouse_.draggingWindow = mouse_.panningThumbnailRoi = false;
         mouse_.resizeEdges = {};
@@ -219,9 +249,11 @@ void PinWindow::mouseDoubleClickEvent(QMouseEvent* event) {
     mouse_.click = 0;
     mouse_.button = Qt::NoButton;
     mouse_.roiSelection.reset();
+    mouse_.contentDragPending = false;
     mouse_.draggingWindow = mouse_.panningThumbnailRoi = false;
     mouse_.resizeEdges = {};
     if (event->button() == Qt::RightButton) mouse_.suppressContextMenu = true;
+    PinMultiSelection::instance().restoreAfterDoubleClick(*this);
     if (dispatchMouseClick(pinClickBinding(event->button(), event->modifiers(), true), *event)) {
         event->accept();
         return;
@@ -230,31 +262,37 @@ void PinWindow::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 void PinWindow::dragEnterEvent(QDragEnterEvent* event) {
-    if (event->mimeData() && (event->mimeData()->hasImage() || event->mimeData()->hasUrls())) {
-        event->acceptProposedAction();
-    }
+    const int mask = settingsStore_ ? settingsStore_->current().pin_supported_types : settings_.pin_supported_types;
+    if (event->mimeData() && canAcceptPinMime(*event->mimeData(), mask)) event->acceptProposedAction();
 }
 
 void PinWindow::dropEvent(QDropEvent* event) {
-    if (!event->mimeData()) return;
-    QImage dropped;
-    if (event->mimeData()->hasImage()) {
-        dropped = qvariant_cast<QImage>(event->mimeData()->imageData());
-    } else if (event->mimeData()->hasUrls()) {
-        for (const QUrl& u : event->mimeData()->urls()) {
-            if (u.isLocalFile() && dropped.load(u.toLocalFile())) break;
-        }
-    }
-    if (replacePinImage(dropped)) event->acceptProposedAction();
+    if (const auto* source = qobject_cast<QWidget*>(event->source()); source && source->window() == this) return;
+    if (replaceFromMime(event->mimeData())) event->acceptProposedAction();
 }
 
-bool PinWindow::replacePinImage(const QImage& image) {
+bool PinWindow::replaceFromMime(const QMimeData* mime) {
+    const auto cfg = settingsStore_ ? settingsStore_->current() : settings_;
+    if (closed_ || viewport_.clickThrough) return false;
+    if (viewport_.locked && (cfg.pin_lock_type & 8)) {
+        if (cfg.pin_show_lock_tips) toast_->showToast(QStringLiteral("贴图已锁定，请先按 Ctrl+L 解锁"));
+        return false;
+    }
+    const QImage image = resolvePinMime(mime, cfg.pin_supported_types);
     if (image.isNull()) return false;
+    if (isSignalConnected(QMetaMethod::fromSignal(&PinWindow::replacementRequested))) {
+        emit replacementRequested(image);
+        return true;
+    }
+
+    if (thumbnail_.collapsed) setThumbnailCollapsed(false);
+    markup_->canvas().resetForSelection(std::nullopt);
+    markup_->setAnnotationsHidden(false);
     baseImage_ = image;
     rebuildTransformedImage();
     ocrLayer_.clear();
     ocrCompleted_ = false;
-    setZoom(1.0);
+    setZoom(viewport_.zoom);
     if (ocrEngine_ && textSelectable_) runSilentOcr();
     return true;
 }

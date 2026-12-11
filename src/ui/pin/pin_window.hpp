@@ -23,13 +23,13 @@
 #include "ui/pin/pin_ocr_text_layer.hpp"
 #include "ui/pin/pin_thumbnail_collapse.hpp"
 #include "ui/pin/pin_viewport_transform.hpp"
-
 class QMenu;
+class QMimeData;
 
 namespace pixelpin::ui {
 
 class PinLiveWindowMirror;
-
+class PinMultiSelection;
 class PinWindow final : public QWidget {
     Q_OBJECT
 
@@ -44,13 +44,11 @@ public:
 
     [[nodiscard]] static std::unique_ptr<PinWindow> fromArchiveItem(
         const contracts::PinArchiveItem& item, const contracts::SettingsData& settings = {});
-
     void bindServices(contracts::IOcrEngine* ocrEngine, contracts::IAnnotationEngine* annotationEngine = nullptr,
                       contracts::IPinArchiveStore* archiveStore = nullptr, contracts::ISettingsStore* settingsStore = nullptr,
                       bool runInitialOcr = true, std::unique_ptr<contracts::IAnnotationEngine> document = {});
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
     [[nodiscard]] const PinViewportState& viewportState() const noexcept { return viewport_; }
-
     void setZoom(double newZoom, std::optional<QPointF> anchorLocal = std::nullopt);
     [[nodiscard]] double zoom() const noexcept { return viewport_.zoom; }
     void setPinOpacityPercent(int percent, bool showToastHint = true);
@@ -72,7 +70,6 @@ public:
     [[nodiscard]] bool isClickThrough() const noexcept { return viewport_.clickThrough; }
     [[nodiscard]] PinPenetrationBar* penetrationBar() const noexcept { return penetrationBar_.data(); }
     [[nodiscard]] PinToastBadge* toastBadge() const noexcept { return toast_; }
-
     void setThumbnailCollapsed(bool collapsed, std::optional<QPointF> anchorGlobal = std::nullopt);
     [[nodiscard]] bool isThumbnailCollapsed() const noexcept { return thumbnail_.collapsed; }
     [[nodiscard]] const PinThumbnailState& thumbnailState() const noexcept { return thumbnail_; }
@@ -80,7 +77,6 @@ public:
     [[nodiscard]] const PinMarkupBridge& markup() const noexcept { return *markup_; }
     void setMarkupToolbarVisible(bool visible);
     [[nodiscard]] bool isMarkupToolbarVisible() const noexcept { return markup_->isToolbarVisible(); }
-
     bool runSilentOcr();
     void setOcrResult(const contracts::OcrResult& result);
     void setTextSelectable(bool selectable);
@@ -117,8 +113,9 @@ public:
     [[nodiscard]] contracts::PinArchiveItem toArchiveItem() const;
     bool playAttentionShake();
     [[nodiscard]] QMenu* buildContextMenu(QWidget* parent = nullptr);
-    void requestClose(bool destroyWithoutHistory = false);
+    void requestClose(bool destroyWithoutHistory = false, PinCloseSource source = PinCloseSource::Direct);
     void closeDiscardedPin();
+    void closeAsReplacedSource(bool destroy);
 signals:
     void stateChanged();
     void textCopied(const QString& text);
@@ -126,9 +123,12 @@ signals:
     void ocrSplitWindowRequested(const contracts::ImageBuffer& image, const contracts::OcrResult& cachedResult);
     void qrReferenceClicked(const QString& payload, bool isQrCode);
     void imageSaved(const QString& filePath);
+    void replacementRequested(const QImage& image);
     void closedToArchive(const contracts::PinArchiveItem& item);
 protected:
     void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
+    void changeEvent(QEvent* event) override;
     void moveEvent(QMoveEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
@@ -142,18 +142,19 @@ protected:
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
 private:
+    friend class PinMultiSelection;
     void initCommon(std::optional<contracts::PixelRect> originRect);
     void rebuildTransformedImage();
     void syncAuxiliaryBars();
     void editPinTitle();
-    bool replacePinImage(const QImage& image);
+    bool replaceFromMime(const QMimeData* mime);
     bool dispatchMouseClick(int64_t code, QMouseEvent& event);
     void openContextMenuAt(const QPoint& global);
-    void requestMouseClose(bool destroy);
     void resetMouseView(const QPointF& position);
     bool setThumbnailRegionFromLocalRect(const QRectF& localRect);
     void applyThumbnailGeometry(const PinThumbnailCollapseResult& geometry);
     void resizeFromMouse(const QPointF& global);
+    void startContentDrag();
     [[nodiscard]] double clampZoom(double zoom) const noexcept;
     contracts::SettingsData settings_{};
     QImage baseImage_, transformedImage_;
@@ -174,7 +175,6 @@ private:
     std::optional<int> opacityBeforePenetration_;
     bool textSelectable_ = true, ocrCompleted_ = false;
     bool recordHistoryOnClose_ = true, closed_ = false, userHidden_ = false, archiveDirty_ = true;
-    int shakeCount_ = 0;
 };
 
 }  // namespace pixelpin::ui

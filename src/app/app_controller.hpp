@@ -128,6 +128,7 @@ private:
     void onPinGroupMembersChanged(const QString& previousGroup, const QString& destination);
     void applyHistoryLimits(const contracts::SettingsData& settings);
     void restoreStartupPinsIfConfigured();
+    ui::PinWindow* pinResolvedPayload(const QImage& image);
     void registerPin(ui::PinWindow* pin, bool runInitialOcr);
     void restorePinFromHistory(const contracts::PinArchiveItem& item);
     void updatePinGroupVisibility(const QString& groupId);
@@ -161,6 +162,7 @@ private:
     struct HistoryLimits { int areas, screenshots, pins; };
     std::optional<HistoryLimits> historyLimits_;
     std::optional<contracts::PixelRect> lastSelection_;
+    QImage lastCaptureImage_;
     QString pendingCaptureAction_;
     QString lastQuickSavedPath_;
     int captureTriggerCount_ = 0;

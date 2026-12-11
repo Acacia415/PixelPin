@@ -1,5 +1,7 @@
 #include "ui/pin/pin_window.hpp"
+#include "ui/pin/pin_multi_selection.hpp"
 
+#include <algorithm>
 #include <QPainter>
 #include <QPainterPath>
 
@@ -54,6 +56,13 @@ void PinWindow::paintEvent(QPaintEvent* /*event*/) {
         p.setPen(QPen(accent, 1.5, Qt::DashLine));
         p.setBrush(Qt::NoBrush);
         p.drawRect(roi);
+    }
+    if (PinMultiSelection::instance().contains(*this)) {
+        const qreal span = std::min({28.0, std::max(6.0, cr.width() * 0.4), std::max(6.0, cr.height() * 0.4)});
+        const QColor accent(QString::fromStdString(settings_.theme_color));
+        p.setPen(Qt::NoPen);
+        p.setBrush(accent.isValid() ? accent : palette().color(QPalette::Highlight));
+        p.drawPolygon(QPolygonF{cr.topRight(), cr.topRight() - QPointF(span, 0), cr.topRight() + QPointF(0, span)});
     }
     p.restore();
 

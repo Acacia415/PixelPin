@@ -10,6 +10,7 @@
 #include <QScreen>
 
 #include "ui/pin/pin_live_window_mirror.hpp"
+#include "ui/pin/pin_multi_selection.hpp"
 
 namespace pixelpin::ui {
 
@@ -311,6 +312,20 @@ void PinWindow::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
     if (viewport_.shadowEntrance < 1.0) shadowTimer_.start();
     syncAuxiliaryBars();
+}
+
+void PinWindow::hideEvent(QHideEvent* event) {
+    QWidget::hideEvent(event);
+    if (!isVisible()) PinMultiSelection::instance().remove(*this);
+}
+
+void PinWindow::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
+        const auto mods = settings_.pin_mouse_multi_select & 0xFFFF0000;
+        const bool holding = mods && (QApplication::queryKeyboardModifiers().toInt() & mods) == mods;
+        PinMultiSelection::instance().recordActive(*this, holding);
+    }
 }
 
 void PinWindow::moveEvent(QMoveEvent* event) {

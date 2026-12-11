@@ -93,7 +93,7 @@ set_tests_properties(UiPinAndWorkflowsM3Suite PROPERTIES
 
 add_executable(test_ui_pin_mouse test_ui_pin_mouse.cpp)
 set_target_properties(test_ui_pin_mouse PROPERTIES AUTOMOC ON)
-target_link_libraries(test_ui_pin_mouse PRIVATE pixelpin_ui_pin Qt6::Test)
+target_link_libraries(test_ui_pin_mouse PRIVATE pixelpin_ui_pin pixelpin_fakes Qt6::Test)
 add_test(NAME UiPinMouseSuite COMMAND test_ui_pin_mouse)
 set_tests_properties(UiPinMouseSuite PROPERTIES LABELS "ui;m3" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 

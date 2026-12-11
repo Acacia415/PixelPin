@@ -135,6 +135,7 @@ private slots:
         cfg.pin_mouse_copy = Qt::ShiftModifier | 0x400;
         cfg.pin_mouse_close = 0x800;
         cfg.pin_lock_type = 2;
+        cfg.pin_confirmation_flags = 0;
         cfg.pin_wheel_scale_mode = 3;
 
         pixelpin::ui::PinWindow pin(makeAsymmetricTestImage(240, 160), cfg);
