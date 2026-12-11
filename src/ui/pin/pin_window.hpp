@@ -38,7 +38,7 @@ public:
     void bindServices(contracts::IOcrEngine* ocrEngine, contracts::IAnnotationEngine* annotationEngine = nullptr,
                       contracts::IPinArchiveStore* archiveStore = nullptr, contracts::ISettingsStore* settingsStore = nullptr,
                       bool runInitialOcr = true, std::unique_ptr<contracts::IAnnotationEngine> document = {},
-                      OcrWorker* worker = nullptr, contracts::IImageCodec* imageCodec = nullptr);
+                      OcrWorker* worker = nullptr, std::shared_ptr<const contracts::IImageCodec> imageCodec = {});
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
     [[nodiscard]] const PinViewportState& viewportState() const noexcept { return viewport_; }
     void applySettings(const contracts::SettingsData& settings);
@@ -171,7 +171,7 @@ private:
     PinOcrSession ocr_;
     contracts::IPinArchiveStore* archiveStore_ = nullptr;
     contracts::ISettingsStore* settingsStore_ = nullptr;
-    contracts::IImageCodec* imageCodec_ = nullptr;
+    std::shared_ptr<const contracts::IImageCodec> imageCodec_;
     QString archiveId_, groupId_ = QStringLiteral("default"), pinTitle_;
     QTimer shadowTimer_;
     double dpr_ = 1.0;

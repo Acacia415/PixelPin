@@ -126,7 +126,11 @@ void CaptureSession::disposeSession() {
     canvasBridge_.cancelInlineTextEditor();
     if (coordinateEditor_) { coordinateEditor_->reject(); coordinateEditor_->deleteLater(); coordinateEditor_.clear(); }
     if (customizerDialog_) { customizerDialog_->close(); customizerDialog_->deleteLater(); customizerDialog_.clear(); }
-    if (saveDialog_) { saveDialog_->reject(); saveDialog_->deleteLater(); saveDialog_.clear(); }
+    if (auto dialog = saveDialog_) {
+        saveDialog_.clear();
+        dialog->reject();
+        if (dialog) dialog->deleteLater();
+    }
     manualToolbarOwner_ = nullptr;
     manualToolbarPos_.reset();
     if (detector_) detector_->clearSnapshot();

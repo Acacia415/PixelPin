@@ -142,13 +142,13 @@ void PinWindow::bindServices(
     contracts::IAnnotationEngine* annotationEngine,
     contracts::IPinArchiveStore* archiveStore,
     contracts::ISettingsStore* settingsStore, bool runInitialOcr, std::unique_ptr<contracts::IAnnotationEngine> document,
-    OcrWorker* worker, contracts::IImageCodec* imageCodec) {
+    OcrWorker* worker, std::shared_ptr<const contracts::IImageCodec> imageCodec) {
     ocr_.cancel();
     ocr_.engine = ocrEngine;
     ocr_.worker = worker;
     archiveStore_ = archiveStore;
     settingsStore_ = settingsStore;
-    imageCodec_ = imageCodec;
+    imageCodec_ = std::move(imageCodec);
     if (document) markup_->canvas().adoptAnnotationDocument(std::move(document));
     else markup_->setAnnotationEngine(annotationEngine);
     markup_->canvas().bindMarkingServices(ocrEngine, settingsStore);

@@ -88,7 +88,7 @@ QImage renderSavePdfPreview(const QImage& image, const SavePdfPlan& plan, int in
     return preview;
 }
 
-QByteArray encodeSavePdf(const QImage& image, const SavePdfPlan& plan) {
+QByteArray encodeSavePdf(const QImage& image, const SavePdfPlan& plan, const std::function<bool()>& cancelled) {
     QByteArray bytes;
     QBuffer buffer(&bytes);
     if (!buffer.open(QIODevice::WriteOnly)) return {};
@@ -101,7 +101,7 @@ QByteArray encodeSavePdf(const QImage& image, const SavePdfPlan& plan) {
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     for (int page = 0; page < plan.pageCount; ++page) {
-        if (page > 0 && !writer.newPage()) return {};
+        if (cancelled() || (page > 0 && !writer.newPage())) return {};
         painter.drawImage(plan.target(page, false), image, plan.slice(page));
     }
     if (!painter.end()) return {};

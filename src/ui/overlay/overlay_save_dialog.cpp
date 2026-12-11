@@ -14,7 +14,6 @@
 #include <QMessageBox>
 #include <QPointer>
 #include <QPushButton>
-#include <QSaveFile>
 #include <QRegularExpression>
 #include <QSettings>
 #include <QSignalBlocker>
@@ -46,15 +45,14 @@ OverlaySaveDialog::OverlaySaveDialog(
     const contracts::SettingsData& settings,
     const QString& initialDirectory,
     contracts::ISettingsStore* settingsStore,
-    contracts::IImageCodec* imageCodec,
+    std::shared_ptr<const contracts::IImageCodec> imageCodec,
     QWidget* parent)
     : GlassDialog(parent, QString::fromStdString(settings.glass_effect),
                   QColor(QString::fromStdString(settings.theme_color)), resolveEffectiveDarkMode(settings.theme_mode)),
-      rawBuffer_(imageBuffer),
       imageSize_(QSize(imageBuffer.width(), imageBuffer.height())),
       settings_(settings),
       settingsStore_(settingsStore),
-      imageCodec_(imageCodec) {
+      imageCodec_(std::move(imageCodec)) {
     setObjectName(QStringLiteral("overlaySaveDialog"));
     setWindowTitle(QStringLiteral("导出图像"));
     setThemedCaption(true);
@@ -63,12 +61,12 @@ OverlaySaveDialog::OverlaySaveDialog(
     setMinimumHeight(330);
     resize(1200, 800);
 
-    if (!rawBuffer_.empty()) {
-        const QImage view(rawBuffer_.data(), rawBuffer_.width(), rawBuffer_.height(), rawBuffer_.stride(), QImage::Format_RGBA8888);
+    if (!imageBuffer.empty()) {
+        const QImage view(imageBuffer.data(), imageBuffer.width(), imageBuffer.height(), imageBuffer.stride(), QImage::Format_RGBA8888);
         previewImage_ = view.copy();
-        for (int y = 0; y < rawBuffer_.height() && !hasTransparency_; ++y) {
-            const auto* pixels = rawBuffer_.rowPtr(y);
-            for (int x = 0; x < rawBuffer_.width(); ++x) {
+        for (int y = 0; y < imageBuffer.height() && !hasTransparency_; ++y) {
+            const auto* pixels = imageBuffer.rowPtr(y);
+            for (int x = 0; x < imageBuffer.width(); ++x) {
                 if (pixels[4 * x + 3] == 255) continue;
                 hasTransparency_ = true;
                 break;
@@ -101,6 +99,7 @@ OverlaySaveDialog::OverlaySaveDialog(
     const QString stem = expandSaveFilenameTemplate(QString::fromStdString(settings_.save_manual_template), fmt);
 
     buildEditor(QDir::cleanPath(dirPath), stem, fmt);
+    initializeJobs();
     syncResizeControls();
     syncFormatControls();
 }
@@ -138,7 +137,7 @@ void OverlaySaveDialog::syncFormatControls() {
     if (pdfMode_ != wasPdf) {
         const QSignalBlocker blockPagination(paginationCombo_);
         paginationCombo_->setCurrentIndex(0);
-        imageSize_.reset();
+       imageSize_.reset();
         syncResizeControls();
     }
     const bool lossy = (fmt == QStringLiteral("jpg") || fmt == QStringLiteral("webp") || fmt == QStringLiteral("avif"));
@@ -164,8 +163,9 @@ void OverlaySaveDialog::openForSettings() {
 
 void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
     const QString initialPath = targetFilePath();
-    const bool validOutput = pdfMode_ ? currentPdfPlan().has_value() : validExportSize();
-    if (initialPath.isEmpty() || !validOutput) {
+    if (pickerOpen_ || writing_) return;
+    const auto optionsBeforePicker = exportOptions(selectedFormat());
+    if (initialPath.isEmpty() || !optionsBeforePicker || (!classic && preparedExport_.bytes.isEmpty())) {
         statusLabel_->setText(QStringLiteral("请选择有效的保存位置及图像尺寸"));
         if (classic) showModernDialog();
         return;
@@ -179,8 +179,12 @@ void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
         }
     }
     QPointer<OverlaySaveDialog> lifetime(this);
+    pickerOpen_ = true;
+    updateSaveActions();
     const QString chosen = pickNativeSavePath(classic ? parentWidget() : this, initialPath, formats, selectedFormat());
     if (!lifetime) return;
+    pickerOpen_ = false;
+    updateSaveActions();
     if (chosen.isEmpty()) {
         if (classic) reject();
         return;
@@ -193,80 +197,14 @@ void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
         if (classic) showModernDialog();
         return;
     }
-    if (!saveToPath(chosen, format, true) && classic && lifetime) showModernDialog();
+    if (!classic && optionsBeforePicker != exportOptions(selectedFormat())) {
+        statusLabel_->setText(QStringLiteral("导出内容已更新，请重新选择保存位置"));
+        return;
+    }
+    classicWrite_ = classic;
+    if (!saveToPath(chosen, format, QFileInfo::exists(chosen)) && classic && lifetime) showModernDialog();
 }
 
 bool OverlaySaveDialog::saveToTargetPath() { return saveToPath(targetFilePath(), selectedFormat(), false); }
-
-bool OverlaySaveDialog::saveToPath(const QString& outPath, const QString& format, bool overwriteConfirmed) {
-    if (previewImage_.isNull() || rawBuffer_.empty()) {
-        statusLabel_->setText(QStringLiteral("当前没有可导出的图像数据"));
-        statusLabel_->show();
-        return false;
-    }
-    const bool pdf = format == QStringLiteral("pdf");
-    const auto pdfPlan = pdf ? currentPdfPlan() : std::nullopt;
-    if (outPath.isEmpty() || (pdf ? !pdfPlan.has_value() : !validExportSize())) {
-        statusLabel_->setText(QStringLiteral("请选择有效的保存位置及图像尺寸"));
-        statusLabel_->show();
-        return false;
-    }
-    const std::filesystem::path fsPath(outPath.toStdU16String());
-    if (settingsStore_ && !settingsStore_->isStoragePathAllowed(fsPath, true)) {
-        statusLabel_->setText(QStringLiteral("目标保存路径不在允许的磁盘沙盒范围内"));
-        statusLabel_->show();
-        return false;
-    }
-
-    if (!overwriteConfirmed && QFileInfo::exists(outPath)) {
-        QPointer<OverlaySaveDialog> lifetime(this);
-        const auto choice = QMessageBox::question(this, QStringLiteral("文件已存在"),
-            QStringLiteral("要替换 %1 吗？").arg(QFileInfo(outPath).fileName()),
-            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel);
-        if (!lifetime || choice != QMessageBox::Yes) return false;
-    }
-    QDir().mkpath(QFileInfo(outPath).absolutePath());
-    QSaveFile file(outPath);
-    if (!file.open(QIODevice::WriteOnly)) {
-        statusLabel_->setText(QStringLiteral("无法打开保存路径：%1").arg(outPath));
-        statusLabel_->show();
-        return false;
-    }
-
-    const QSize outputSize = exportSize();
-    const bool resized = outputSize != previewImage_.size();
-    const QImage exportImage = resized ? previewImage_.scaled(outputSize, Qt::IgnoreAspectRatio, Qt::SmoothTransformation)
-                                      : previewImage_;
-    bool ok = false;
-    if (pdfPlan) {
-        const auto bytes = encodeSavePdf(previewImage_, *pdfPlan);
-        ok = !bytes.isEmpty() && file.write(bytes) == bytes.size();
-    } else if (imageCodec_ && !exportImage.isNull()) {
-        const auto selected = contracts::imageFormatForExtension(format.toStdString());
-        const auto resizedBuffer = resized
-            ? contracts::ImageBuffer::fromRaw(exportImage.constBits(), exportImage.width(), exportImage.height(), exportImage.bytesPerLine())
-            : contracts::ImageBuffer{};
-        const auto encoded = selected ? imageCodec_->encode(resized ? resizedBuffer : rawBuffer_, *selected, selectedQuality())
-                                      : std::vector<uint8_t>{};
-        ok = !encoded.empty() && file.write(reinterpret_cast<const char*>(encoded.data()), static_cast<qint64>(encoded.size())) == static_cast<qint64>(encoded.size());
-    } else {
-        ok = exportImage.save(&file, format.toLatin1().constData(), selectedQuality());
-    }
-    if (!ok || !file.commit()) {
-        statusLabel_->setText(QStringLiteral("写入图像文件失败"));
-        statusLabel_->show();
-        return false;
-    }
-
-    const QString emittedPath = QFileInfo(outPath).absoluteFilePath();
-    savedPath_ = emittedPath;
-    if (preferences_ && settings_.save_dialog_style != 0)
-        preferences_->setValue(QStringLiteral("last_folder"), QFileInfo(emittedPath).absolutePath());
-    statusLabel_->clear();
-    QPointer<OverlaySaveDialog> lifetime(this);
-    accept();
-    if (lifetime) emit imageSaved(emittedPath);
-    return true;
-}
 
 }  // namespace pixelpin::ui

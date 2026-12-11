@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 
 #include <QImage>
@@ -16,6 +17,8 @@ struct SavePdfOptions {
     QPageLayout::Orientation orientation = QPageLayout::Portrait;
     SavePdfMargins margins = SavePdfMargins::Normal;
     bool paginated = false;
+
+    bool operator==(const SavePdfOptions&) const = default;
 };
 
 struct SavePdfPlan {
@@ -34,6 +37,6 @@ struct SavePdfPlan {
 
 std::optional<SavePdfPlan> planSavePdf(const QImage& image, const SavePdfOptions& options);
 QImage renderSavePdfPreview(const QImage& image, const SavePdfPlan& plan, int index = 0);
-QByteArray encodeSavePdf(const QImage& image, const SavePdfPlan& plan);
+QByteArray encodeSavePdf(const QImage& image, const SavePdfPlan& plan, const std::function<bool()>& cancelled);
 
 }  // namespace pixelpin::ui

@@ -1,14 +1,16 @@
 #pragma once
 
+#include <QFutureWatcher>
 #include <QImage>
+#include <QTimer>
 #include <QString>
 
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
+#include "ui/overlay/save_export_job.hpp"
 #include "ui/overlay/save_image_size.hpp"
-#include "ui/overlay/save_pdf_export.hpp"
 
 class QComboBox;
 class QLabel;
@@ -34,7 +36,7 @@ public:
         const contracts::SettingsData& settings = {},
         const QString& initialDirectory = {},
         contracts::ISettingsStore* settingsStore = nullptr,
-        contracts::IImageCodec* imageCodec = nullptr,
+        std::shared_ptr<const contracts::IImageCodec> imageCodec = {},
         QWidget* parent = nullptr);
 
     [[nodiscard]] QString targetFilePath() const;
@@ -52,6 +54,7 @@ public:
 
     void openForSettings();
     bool saveToTargetPath();
+    void done(int result) override;
 
 signals:
     void imageSaved(const QString& filePath);
@@ -63,19 +66,36 @@ private:
     void syncResizeControls();
     void refreshPreview();
     [[nodiscard]] bool validExportSize() const;
-    [[nodiscard]] std::optional<SavePdfPlan> currentPdfPlan() const;
+    [[nodiscard]] SavePdfOptions currentPdfOptions() const;
+    [[nodiscard]] std::optional<SaveExportOptions> exportOptions(const QString& format) const;
+    void initializeJobs();
+    void updateExportRequest();
+    void startPreviewJob();
+    void previewJobFinished();
+    void writeJobFinished();
+    void updateSaveActions();
     void syncPaperControls();
     void useNativeSaveDialog(bool classic);
     bool saveToPath(const QString& outPath, const QString& format, bool overwriteConfirmed);
 
-    contracts::ImageBuffer rawBuffer_;
     QImage previewImage_;
     SaveImageSize imageSize_;
     bool hasTransparency_ = false;
     bool pdfMode_ = false;
     contracts::SettingsData settings_;
     contracts::ISettingsStore* settingsStore_ = nullptr;
-    contracts::IImageCodec* imageCodec_ = nullptr;
+    std::shared_ptr<const contracts::IImageCodec> imageCodec_;
+    std::optional<SaveExportOptions> requestedExport_;
+    std::optional<SaveExportOptions> processingExport_;
+    PreparedSaveExport preparedExport_;
+    QTimer prepareTimer_;
+    QFutureWatcher<PreparedSaveExport> previewJob_;
+    QFutureWatcher<QString> writeJob_;
+    bool previewEnabled_ = false;
+    bool pickerOpen_ = false;
+    bool writing_ = false;
+    bool classicWrite_ = false;
+    QString writingPath_;
     QString savedPath_;
     QSettings* preferences_ = nullptr;
 
@@ -90,6 +110,7 @@ private:
     QSpinBox* widthInput_ = nullptr;
     QSpinBox* heightInput_ = nullptr;
     QPushButton* resetSize_ = nullptr;
+    QWidget* editorForm_ = nullptr;
     QWidget* resizeControls_ = nullptr;
     QWidget* qualityControls_ = nullptr;
     QWidget* pdfControls_ = nullptr;
@@ -103,6 +124,7 @@ private:
     QLabel* qualityValueLabel_ = nullptr;
     QLabel* statusLabel_ = nullptr;
     QPushButton* saveButton_ = nullptr;
+    QPushButton* systemButton_ = nullptr;
 };
 
 }  // namespace pixelpin::ui

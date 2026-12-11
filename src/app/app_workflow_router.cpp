@@ -93,7 +93,7 @@ bool AppController::dispatchSelectionAction(
     } else if (action == QStringLiteral("save")) {
         if (image.empty()) return false;
         auto* dialog = new ui::OverlaySaveDialog(image, cfg, QString::fromStdString(cfg.capture_directory),
-                                                  services_.settings.get(), services_.imageCodec.get());
+                                                  services_.settings.get(), services_.imageCodec);
         connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
         trackManagedWindow(dialog);
         dialog->openForSettings();
@@ -207,7 +207,7 @@ ui::RecorderHudWindow* AppController::openRecorderHud(const contracts::PixelRect
 
 ui::ImageEditWindow* AppController::openImageEditWindow(const contracts::ImageBuffer& image, bool autoPrint) {
     if (image.empty()) return nullptr;
-    auto* editor = new ui::ImageEditWindow(image, currentSettings(), services_.settings.get(), nullptr, services_.imageCodec.get());
+    auto* editor = new ui::ImageEditWindow(image, currentSettings(), services_.settings.get(), nullptr, services_.imageCodec);
     editor->setAttribute(Qt::WA_DeleteOnClose, true);
     connect(editor, &ui::ImageEditWindow::actionCommitted, this,
             [this](const contracts::ImageBuffer& edited, const QString& act) {

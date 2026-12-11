@@ -49,7 +49,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
     activeCapture_ = std::make_unique<ui::CaptureSession>(
         *services_.capture, cfg, services_.elementDetector.get(), lastSelection_, this);
     activeCapture_->bindServices(services_.annotations.get(), services_.settings.get(),
-                                 services_.imageCodec.get(), services_.translator.get(), services_.ocr.get());
+                                 services_.imageCodec, services_.translator.get(), services_.ocr.get());
     activeCapture_->bindArchiveStore(services_.pinArchive.get());
 
     if (desktopEntry_ && cfg.desktop_hide_screenshot) {
@@ -249,7 +249,7 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
     pin->setAttribute(Qt::WA_DeleteOnClose, true);
     auto document = services_.annotations ? services_.annotations->createEmptyDocument() : nullptr;
     pin->bindServices(services_.ocr.get(), nullptr, services_.pinArchive.get(), services_.settings.get(), runInitialOcr,
-                      std::move(document), ocrWorker_.get(), services_.imageCodec.get());
+                      std::move(document), ocrWorker_.get(), services_.imageCodec);
     connect(pin, &ui::PinWindow::ocrSplitWindowRequested, this,
             [this](const contracts::ImageBuffer& buf, const contracts::OcrResult& cached) {
                 openOcrWindow(buf, cached.ok ? std::optional(cached) : std::nullopt);

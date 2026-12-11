@@ -8,9 +8,8 @@ SaveImagePreview::SaveImagePreview(QWidget* parent) : QWidget(parent) {
     setMinimumSize(170, 160);
 }
 
-void SaveImagePreview::setImage(const QImage& image, QSize exportSize) {
+void SaveImagePreview::setImage(const QImage& image) {
     image_ = image;
-    exportSize_ = exportSize.isEmpty() ? image.size() : exportSize;
     update();
 }
 
@@ -22,7 +21,7 @@ void SaveImagePreview::paintEvent(QPaintEvent*) {
     painter.drawRoundedRect(QRectF(rect()), 12, 12);
     if (image_.isNull()) return;
     const QRect area = rect().adjusted(14, 14, -14, -14);
-    const QSize scaled = exportSize_.scaled(area.size(), Qt::KeepAspectRatio);
+    const QSize scaled = image_.size().scaled(area.size(), Qt::KeepAspectRatio);
     const QRectF target(area.center().x() - scaled.width() * 0.5, area.center().y() - scaled.height() * 0.5,
                         scaled.width(), scaled.height());
     painter.fillRect(target, Qt::white);

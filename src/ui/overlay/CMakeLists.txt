@@ -10,6 +10,8 @@ add_library(pixelpin_ui_overlay STATIC
     overlay_save_dialog.hpp
     overlay_save_dialog.cpp
     overlay_save_layout.cpp
+    overlay_save_jobs.cpp
+    save_export_job.cpp
     save_image_preview.cpp
     save_pdf_export.cpp
     overlay_translate_layer.hpp

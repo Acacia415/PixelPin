@@ -410,9 +410,10 @@ private slots:
         auto* saveDlg = overlay->findChild<pixelpin::ui::OverlaySaveDialog*>();
         QVERIFY(saveDlg != nullptr);
         saveDlg->filenameEdit()->setText(QStringLiteral("m2_export_test.png"));
+        QTRY_VERIFY(saveDlg->saveButton()->isEnabled());
         QVERIFY(saveDlg->saveToTargetPath());
 
-        QCOMPARE(savedSpy.count(), 1);
+        QTRY_COMPARE(savedSpy.count(), 1);
         QCOMPARE(doneSpy.count(), 1);
         QCOMPARE(doneSpy.first().at(2).toString(), QStringLiteral("save"));
 

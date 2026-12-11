@@ -19,6 +19,7 @@
 #include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPointer>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -124,8 +125,9 @@ private slots:
         QCOMPARE(height->value(), 50);
         QCOMPARE(save->exportSize(), QSize(39, 31));
         save->filenameEdit()->setText(QStringLiteral("chosen"));
+        QTRY_VERIFY(save->saveButton()->isEnabled());
         QVERIFY(save->saveToTargetPath());
-        QCOMPARE(QImage(dir.filePath(QStringLiteral("chosen.png"))).size(), QSize(39, 31));
+        QTRY_COMPARE(QImage(dir.filePath(QStringLiteral("chosen.png"))).size(), QSize(39, 31));
         QVERIFY(controller.lastQuickSavedPath().isEmpty());
         QCOMPARE(QDir(dir.path()).entryList({QStringLiteral("*.png")}, QDir::Files), QStringList{QStringLiteral("chosen.png")});
     }

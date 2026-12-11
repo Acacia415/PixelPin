@@ -43,10 +43,10 @@ ImageEditWindow::ImageEditWindow(
     const contracts::ImageBuffer& initialBuffer,
     const contracts::SettingsData& settings,
     contracts::ISettingsStore* settingsStore,
-    QWidget* parent, contracts::IImageCodec* imageCodec)
+    QWidget* parent, std::shared_ptr<const contracts::IImageCodec> imageCodec)
     : GlassDialog(parent, QString::fromStdString(settings.glass_effect)),
       settings_(settings),
-      settingsStore_(settingsStore), imageCodec_(imageCodec) {
+      settingsStore_(settingsStore), imageCodec_(std::move(imageCodec)) {
     setObjectName(QStringLiteral("imageEditWindow"));
     setWindowTitle(QStringLiteral("PixelPin 图像编辑与条带裁切"));
     resize(920, 620);

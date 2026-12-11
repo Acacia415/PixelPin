@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <vector>
 
@@ -104,7 +105,7 @@ public:
         const contracts::ImageBuffer& initialBuffer,
         const contracts::SettingsData& settings = {},
         contracts::ISettingsStore* settingsStore = nullptr,
-        QWidget* parent = nullptr, contracts::IImageCodec* imageCodec = nullptr);
+        QWidget* parent = nullptr, std::shared_ptr<const contracts::IImageCodec> imageCodec = {});
 
     [[nodiscard]] const QImage& currentImage() const noexcept { return canvas_->image(); }
     [[nodiscard]] contracts::ImageBuffer currentImageBuffer() const;
@@ -151,7 +152,7 @@ private:
 
     contracts::SettingsData settings_{};
     contracts::ISettingsStore* settingsStore_ = nullptr;
-    contracts::IImageCodec* imageCodec_ = nullptr;
+    std::shared_ptr<const contracts::IImageCodec> imageCodec_;
     std::vector<QImage> history_;
     std::size_t historyIndex_ = 0;
     QColor padColor_ = Qt::white;

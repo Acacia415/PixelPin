@@ -13,7 +13,7 @@ namespace pixelpin::ui {
 void CaptureSession::bindServices(
     contracts::IAnnotationEngine* annotationEngine,
     contracts::ISettingsStore* settingsStore,
-    contracts::IImageCodec* imageCodec,
+    std::shared_ptr<const contracts::IImageCodec> imageCodec,
     contracts::ITranslatorService* translatorService,
     contracts::IOcrEngine* ocrEngine) {
     canvasBridge_.setExternalEngine(annotationEngine);
@@ -21,7 +21,7 @@ void CaptureSession::bindServices(
     translateLayer_.setServices(translatorService, ocrEngine);
     qrLayer_.bindEngine(ocrEngine);
     settingsStore_ = settingsStore;
-    imageCodec_ = imageCodec;
+    imageCodec_ = std::move(imageCodec);
 }
 
 bool CaptureSession::startInPlaceTranslation() {

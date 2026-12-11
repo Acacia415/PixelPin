@@ -36,7 +36,7 @@ public:
                             std::optional<contracts::PixelRect> lastSelection = std::nullopt, QObject* parent = nullptr);
     ~CaptureSession() override;
     void bindServices(contracts::IAnnotationEngine* annotationEngine, contracts::ISettingsStore* settingsStore = nullptr,
-                      contracts::IImageCodec* imageCodec = nullptr, contracts::ITranslatorService* translatorService = nullptr,
+                      std::shared_ptr<const contracts::IImageCodec> imageCodec = {}, contracts::ITranslatorService* translatorService = nullptr,
                       contracts::IOcrEngine* ocrEngine = nullptr);
     void bindArchiveStore(contracts::IPinArchiveStore* store);
     void recordCaptureHistory(contracts::PixelRect selection) const;
@@ -143,7 +143,7 @@ private:
     contracts::SettingsData settings_;
     contracts::IElementDetector* detector_ = nullptr;
     contracts::ISettingsStore* settingsStore_ = nullptr;
-    contracts::IImageCodec* imageCodec_ = nullptr;
+    std::shared_ptr<const contracts::IImageCodec> imageCodec_;
     contracts::CaptureSnapshot snapshot_;
     std::vector<contracts::DisplayGeometry> displayList_;
     std::vector<std::unique_ptr<OverlayScreenWidget>> windows_;

@@ -65,6 +65,7 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     scroll->setMinimumWidth(330);
     auto* formHost = new GlassCard(scroll, glassEffect(), resolveEffectiveDarkMode(settings_.theme_mode));
+    editorForm_ = formHost;
     auto* form = new QVBoxLayout(formHost);
     form->setSpacing(10);
     form->addWidget(new QLabel(QStringLiteral("保存位置"), formHost));
@@ -165,10 +166,10 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     statusLabel_->setWordWrap(true);
     footer->addWidget(statusLabel_, 1);
     if (hasNativeSaveDialog()) {
-        auto* useSystem = new QPushButton(QStringLiteral("系统保存窗口…"), this);
-        useSystem->setAutoDefault(false);
-        connect(useSystem, &QPushButton::clicked, this, [this]() { useNativeSaveDialog(false); });
-        footer->addWidget(useSystem);
+        systemButton_ = new QPushButton(QStringLiteral("系统保存窗口…"), this);
+        systemButton_->setAutoDefault(false);
+        connect(systemButton_, &QPushButton::clicked, this, [this]() { useNativeSaveDialog(false); });
+        footer->addWidget(systemButton_);
     }
     saveButton_ = new QPushButton(QStringLiteral("保存"), this);
     saveButton_->setObjectName(QStringLiteral("primary"));
@@ -177,6 +178,8 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
     root->addLayout(footer);
 
     connect(saveButton_, &QPushButton::clicked, this, [this]() { saveToTargetPath(); });
+    connect(directoryEdit_, &QLineEdit::textChanged, this, &OverlaySaveDialog::updateSaveActions);
+    connect(filenameEdit_, &QLineEdit::textChanged, this, &OverlaySaveDialog::updateSaveActions);
     connect(formatCombo_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::syncFormatControls);
     connect(previewMode_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::refreshPreview);
     connect(paperCombo_, &QComboBox::currentIndexChanged, this, &OverlaySaveDialog::syncPaperControls);
@@ -233,6 +236,9 @@ void OverlaySaveDialog::buildEditor(const QString& directory, const QString& nam
 }
 
 void OverlaySaveDialog::showModernDialog() {
+    classicWrite_ = false;
+    previewEnabled_ = true;
+    refreshPreview();
     auto* screen = QGuiApplication::screenAt(QCursor::pos());
     if (!screen) screen = QGuiApplication::primaryScreen();
     if (screen) {
@@ -270,14 +276,13 @@ void OverlaySaveDialog::syncResizeControls() {
     refreshPreview();
 }
 
-std::optional<SavePdfPlan> OverlaySaveDialog::currentPdfPlan() const {
-    const SavePdfOptions options{
+SavePdfOptions OverlaySaveDialog::currentPdfOptions() const {
+    return {
         static_cast<SavePdfPaper>(paperCombo_->currentIndex()),
         orientationCombo_->currentIndex() == 1 ? QPageLayout::Landscape : QPageLayout::Portrait,
         static_cast<SavePdfMargins>(marginCombo_->currentIndex()),
         paginationCombo_->currentIndex() == 1
     };
-    return planSavePdf(previewImage_, options);
 }
 
 void OverlaySaveDialog::syncPaperControls() {
@@ -296,27 +301,31 @@ void OverlaySaveDialog::syncPaperControls() {
 }
 
 void OverlaySaveDialog::refreshPreview() {
+    updateExportRequest();
+    updateSaveActions();
     if (pdfMode_) {
-        const auto plan = currentPdfPlan();
+        const auto& plan = preparedExport_.pdf;
         const QSignalBlocker blockPage(previewPage_);
         const int pageCount = plan ? plan->pageCount : 0;
         previewPage_->setRange(1, std::max(1, pageCount));
         previewPage_->setVisible(pageCount > 1);
         paperForm_->setRowVisible(paginationCombo_, plan && plan->canPaginate);
-        preview_->setImage(plan ? renderSavePdfPreview(previewImage_, *plan, previewPage_->value() - 1) : QImage{});
+        QImage page;
+        if (plan) {
+            page = previewPage_->value() == 1 ? preparedExport_.preview
+                : renderSavePdfPreview(previewImage_, *plan, previewPage_->value() - 1);
+        }
+        preview_->setImage(page);
         previewCaption_->setText(plan ? QStringLiteral("PDF · %1 页").arg(pageCount) : QStringLiteral("PDF 页面预览"));
-        saveButton_->setEnabled(plan.has_value());
         return;
     }
     previewPage_->hide();
     const bool showExport = previewMode_->currentIndex() == 1;
     const QSize shown = showExport ? exportSize() : previewImage_.size();
-    const bool canExport = validExportSize();
-    preview_->setImage(showExport && !canExport ? QImage{} : previewImage_, shown);
-    previewCaption_->setText(showExport && !canExport ? QStringLiteral("暂无导出预览") :
+    preview_->setImage(showExport ? preparedExport_.preview : previewImage_);
+    previewCaption_->setText(showExport && preparedExport_.preview.isNull() ? QStringLiteral("暂无导出预览") :
         QStringLiteral("%1 · %2 × %3").arg(showExport ? QStringLiteral("导出") : QStringLiteral("原图"))
                                       .arg(shown.width()).arg(shown.height()));
-    saveButton_->setEnabled(canExport);
 }
 
 }  // namespace pixelpin::ui
