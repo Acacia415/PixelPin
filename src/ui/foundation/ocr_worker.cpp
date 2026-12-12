@@ -35,8 +35,10 @@ OcrRequest OcrWorker::submit(QObject& recipient, contracts::ImageBuffer image,
         try {
             result = engine->recognize(image, options, request->get_token());
         } catch (const std::exception& error) {
+            result.ok = false;
             result.errorMessage = std::string(error.what()).substr(0, 600);
         } catch (...) {
+            result.ok = false;
             result.errorMessage = "文字识别失败";
         }
         if (request->stop_requested()) return;

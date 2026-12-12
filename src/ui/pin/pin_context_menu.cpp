@@ -163,8 +163,13 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
     auto* text = toggle(menu->addAction(QStringLiteral("可选择文字")), ocr_.selectable);
     connect(text, &QAction::triggered, this, &PinWindow::setTextSelectable);
     menu->addAction(QStringLiteral("识别文字"), this, [this]() {
-        if (!ocr_.selectable) setTextSelectable(true);
-        else runSilentOcr(true);
+        if (isLiveWindowPin()) return;
+        const bool changed = !std::exchange(ocr_.selectable, true);
+        runSilentOcr(true);
+        if (changed) {
+            update();
+            emit stateChanged();
+        }
     });
 
     const auto workflow = [this](QMenu* target, const QString& label, const QString& action) {

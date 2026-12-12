@@ -174,13 +174,15 @@ void PinWindow::requestClose(bool destroy, PinCloseSource source) {
 }
 
 void PinWindow::promptTaskbarIcon() {
-    if (closed_ || findChild<QDialog*>(QStringLiteral("pinTaskbarPromptDialog")) ||
+    if (closed_ || taskbarPrompt_ ||
         readUiState(uiStatePath(settingsStore_, "local_state.json")).value(skipTaskbarKey).toBool()) return;
     auto* dialog = buildPinPrompt(*this,
         QStringLiteral("贴图取消置顶时，是否在任务栏显示图标以便找回？（可在【设置】-【贴图】中修改）"), nullptr);
+    taskbarPrompt_ = dialog;
     connect(dialog, &QDialog::finished, this, [this, dialog](int result) {
         dialog->deleteLater();
-        if (closed_ || viewport_.topmost) return;
+        if (taskbarPrompt_ != dialog) return;
+        taskbarPrompt_.clear();
         auto cfg = settingsStore_ ? settingsStore_->current() : settings_;
         cfg.pin_show_taskbar_when_unpinned = result == QDialog::Accepted;
         if (settingsStore_ && settingsStore_->save(cfg).ok) {
@@ -194,6 +196,13 @@ void PinWindow::promptTaskbarIcon() {
     dialog->show();
     dialog->raise();
     dialog->activateWindow();
+}
+
+void PinWindow::dismissTaskbarPrompt() {
+    if (!taskbarPrompt_) return;
+    auto* dialog = taskbarPrompt_.data();
+    taskbarPrompt_.clear();
+    dialog->reject();
 }
 
 }  // namespace pixelpin::ui

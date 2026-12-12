@@ -6,7 +6,6 @@
 #include <cmath>
 
 #include <QApplication>
-#include <QDialog>
 #include <QEvent>
 #include <QScreen>
 #include <QStringList>
@@ -93,19 +92,19 @@ void PinWindow::setAlwaysOnTop(bool topmost, bool interactive) {
     syncWindowChrome();
     if (!changed) return;
     if (topmost) {
-        if (auto* prompt = findChild<QDialog*>(QStringLiteral("pinTaskbarPromptDialog"))) prompt->reject();
+        dismissTaskbarPrompt();
     } else if (interactive) {
         promptTaskbarIcon();
     }
     syncAuxiliaryBars();
-    if (interactive) toast_->showToast(topmost ? QStringLiteral("窗口置顶") : QStringLiteral("取消窗口置顶"));
+    if (interactive) showPinTip(topmost ? QStringLiteral("窗口置顶") : QStringLiteral("取消窗口置顶"));
     emit stateChanged();
 }
 
 void PinWindow::syncAuxiliaryBars() {
     if (auto* bar = findChild<PinTitleBar*>(QStringLiteral("pinTitleBar"), Qt::FindDirectChildrenOnly)) bar->sync();
     if (markup_) markup_->syncToolbarPlacement();
-    syncLockTip();
+    syncPinTip();
     if (viewport_.clickThrough && isVisible() && settings_.pin_through_toolbar) {
         if (penetrationBar_.isNull()) penetrationBar_ = new PinPenetrationBar(this);
         penetrationBar_->syncFromPin();
@@ -159,7 +158,7 @@ void PinWindow::moveEvent(QMoveEvent* event) {
 
 void PinWindow::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
-    syncLockTip();
+    syncPinTip();
 }
 
 }  // namespace pixelpin::ui

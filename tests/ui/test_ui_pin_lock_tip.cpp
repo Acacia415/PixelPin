@@ -1,14 +1,42 @@
+#include <atomic>
+#include <stdexcept>
+
+#include <QAction>
+#include <QDialog>
 #include <QLabel>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QWheelEvent>
 #include <QtTest>
 
+#include "pixelpin/fakes/fake_ocr_engine.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
+#include "ui/foundation/ocr_worker.hpp"
 #include "ui/pin/pin_window.hpp"
 
 using namespace pixelpin;
 
 namespace {
+
+class PinTestOcrEngine final : public contracts::IOcrEngine {
+public:
+    contracts::OcrResult recognize(const contracts::ImageBuffer& image, const contracts::OcrOptions& options,
+                                   std::stop_token stopToken) override {
+        ++calls;
+        if (throws_) throw std::runtime_error("OCR test failure");
+        return fake_.recognize(image, options, stopToken);
+    }
+
+    std::vector<contracts::QrCodeHit> scanQrCodes(const contracts::ImageBuffer&, std::stop_token) override { return {}; }
+    std::vector<contracts::OcrLanguageComponent> languageCatalog() const override { return {}; }
+    void releaseIdleResources() override {}
+
+    std::atomic_int calls = 0;
+    bool throws_ = false;
+
+private:
+    fakes::FakeOcrEngine fake_;
+};
 
 void sendMouse(ui::PinWindow& pin, QEvent::Type type, QPoint position, Qt::MouseButton button,
                Qt::MouseButtons buttons) {
@@ -112,6 +140,109 @@ private slots:
         QVERIFY(tip->isVisible());
         pin.hide();
         QVERIFY(!tip->isVisible());
+    }
+
+    void topmostFeedbackAndRepeatedTaskbarPrompt() {
+        QImage source(240, 160, QImage::Format_RGB32);
+        source.fill(Qt::blue);
+        contracts::SettingsData config{};
+        config.pin_default_topmost = true;
+        config.pin_show_lock_tips = false;
+        ui::PinWindow pin(source, config);
+        pin.show();
+        const auto promptName = QStringLiteral("pinTaskbarPromptDialog");
+        pin.setAlwaysOnTop(false);
+        QVERIFY(!pin.findChild<QDialog*>(promptName));
+        QVERIFY(!pin.findChild<QWidget*>(QStringLiteral("pinLockTip")));
+
+        pin.setAlwaysOnTop(true, true);
+        auto* tip = pin.findChild<QWidget*>(QStringLiteral("pinLockTip"));
+        QVERIFY(tip && tip->isVisible());
+        QVERIFY(tip->testAttribute(Qt::WA_ShowWithoutActivating));
+        auto* text = tip->findChild<QLabel*>();
+        QVERIFY(text);
+        QCOMPARE(text->text(), QStringLiteral("窗口置顶"));
+
+        pin.setAlwaysOnTop(false, true);
+        auto* first = pin.findChild<QDialog*>(promptName);
+        QVERIFY(first && first->isVisible());
+        QVERIFY(tip->isVisible());
+        QCOMPARE(text->text(), QStringLiteral("取消窗口置顶"));
+        QCOMPARE(tip->pos().y(), pin.globalContentRect().top() + 10);
+        pin.setAlwaysOnTop(true, true);
+        QVERIFY(!first->isVisible());
+        pin.setAlwaysOnTop(false, true);
+        const auto dialogs = pin.findChildren<QDialog*>(promptName);
+        QCOMPARE(dialogs.size(), 2);
+        auto* second = dialogs.constLast();
+        QVERIFY(second != first && second->isVisible());
+        pin.close();
+        QVERIFY(!second->isVisible());
+        QVERIFY(!tip->isVisible());
+    }
+
+    void textSelectionFeedbackAndCachedResults() {
+        QImage source(240, 160, QImage::Format_RGB32);
+        source.fill(Qt::blue);
+        contracts::SettingsData config{};
+        config.pin_default_text_selectable = false;
+        config.pin_show_lock_tips = false;
+        auto engine = std::make_shared<PinTestOcrEngine>();
+        ui::OcrWorker worker(engine);
+        ui::PinWindow pin(source, config);
+        pin.bindServices(engine.get(), nullptr, nullptr, nullptr, false, {}, &worker);
+        pin.show();
+
+        pin.setTextSelectable(true);
+        auto* tip = pin.findChild<QWidget*>(QStringLiteral("pinLockTip"));
+        QVERIFY(tip && tip->isVisible());
+        auto* text = tip->findChild<QLabel*>();
+        QVERIFY(text);
+        QCOMPARE(text->text(), QStringLiteral("正在识别文字..."));
+        pin.setTextSelectable(false);
+        QVERIFY(pin.isTextSelectable());
+        QTRY_VERIFY(pin.isOcrLayerActive());
+        QCOMPARE(engine->calls.load(), 1);
+
+        pin.setTextSelectable(false);
+        QVERIFY(!pin.isOcrLayerActive());
+        pin.setTextSelectable(true);
+        QVERIFY(pin.isOcrLayerActive());
+        QCOMPARE(engine->calls.load(), 1);
+
+        pin.setOcrResult({});
+        pin.setTextSelectable(false);
+        pin.setTextSelectable(true);
+        QCOMPARE(text->text(), QStringLiteral("未识别到文字"));
+        QVERIFY(tip->isVisible());
+        QVERIFY(!pin.isTextSelectable());
+        QVERIFY(!pin.isOcrLayerActive());
+        QCOMPARE(engine->calls.load(), 1);
+
+        const std::unique_ptr<QMenu> menu(pin.buildContextMenu());
+        auto* recognize = [&]() -> QAction* {
+            for (auto* action : menu->actions()) {
+                if (action->text() == QStringLiteral("识别文字")) return action;
+            }
+            return nullptr;
+        }();
+        QVERIFY(recognize);
+        recognize->trigger();
+        QTRY_VERIFY(pin.isOcrLayerActive());
+        QCOMPARE(engine->calls.load(), 2);
+    }
+
+    void workerReportsAnExceptionAsFailure() {
+        auto engine = std::make_shared<PinTestOcrEngine>();
+        engine->throws_ = true;
+        ui::OcrWorker worker(engine);
+        std::optional<contracts::OcrResult> received;
+        const auto request = worker.submit(*this, contracts::ImageBuffer(4, 4), {},
+            [&](contracts::OcrResult result) { received = std::move(result); });
+        QVERIFY(request);
+        QTRY_VERIFY(received.has_value());
+        QVERIFY(!received->ok);
+        QCOMPARE(received->errorMessage, std::string("OCR test failure"));
     }
 };
 

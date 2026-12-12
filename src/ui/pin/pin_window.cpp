@@ -100,6 +100,7 @@ void PinWindow::initCommon() {
 void PinWindow::applySettings(const contracts::SettingsData& settings) {
     if (closed_) return;
     settings_ = settings;
+    if (!settings_.pin_show_lock_tips && pinTip_) pinTip_->hide();
     markup_->applySettings(settings);
     syncWindowChrome();
     if (viewport_.locked) setCursor(settings_.pin_lock_type & 1 ? Qt::ArrowCursor : Qt::OpenHandCursor);
@@ -223,10 +224,22 @@ void PinWindow::setOcrResult(const contracts::OcrResult& result) {
     update();
 }
 void PinWindow::setTextSelectable(bool selectable) {
+    if (ocr_.request || closed_ || isLiveWindowPin()) return;
+    if (selectable && ocr_.completed && !ocrLayer_.hasText() && ocrLayer_.qrCodes().empty()) {
+        showPinTip(QStringLiteral("未识别到文字"));
+        return;
+    }
+    if (selectable && !ocr_.completed && ocr_.engine) {
+        ocr_.selectable = true;
+        showPinTip(QStringLiteral("正在识别文字..."));
+        runSilentOcr();
+        update();
+        emit stateChanged();
+        return;
+    }
     if (ocr_.selectable == selectable) return;
     ocr_.selectable = selectable;
     if (!ocr_.selectable) ocrLayer_.clearSelection();
-    else if (!ocr_.completed && ocr_.engine && !isLiveWindowPin()) runSilentOcr();
     update();
     emit stateChanged();
 }
@@ -308,7 +321,8 @@ void PinWindow::closeEvent(QCloseEvent* event) {
     markup_->setToolbarVisible(false);
     if (!closed_) {
         closed_ = true;
-        syncLockTip();
+        dismissTaskbarPrompt();
+        syncPinTip();
         const int historyLimit = settingsStore_ ? settingsStore_->current().pin_history_limit : settings_.pin_history_limit;
         if (recordHistoryOnClose_ && historyLimit > 0) {
             auto item = toArchiveItem();

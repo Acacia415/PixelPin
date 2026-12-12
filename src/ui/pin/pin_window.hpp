@@ -20,6 +20,7 @@
 #include "ui/pin/pin_shadow.hpp"
 #include "ui/pin/pin_thumbnail_collapse.hpp"
 #include "ui/pin/pin_viewport_transform.hpp"
+class QDialog;
 class QLabel;
 class QMenu;
 class QMimeData;
@@ -157,9 +158,11 @@ private:
     void syncAuxiliaryBars();
     void updateStateTooltip();
     void showLockTip();
-    void syncLockTip();
+    void showPinTip(const QString& message);
+    void syncPinTip();
     void syncWindowChrome();
     void promptTaskbarIcon();
+    void dismissTaskbarPrompt();
     void editPinTitle();
     void fitToCurrentScreen();
     bool replaceFromMime(const QMimeData* mime);
@@ -180,9 +183,10 @@ private:
     PinMarkupBridge* markup_ = nullptr;
     PinToastBadge* toast_ = nullptr;
     QString translationStatus_;
-    QWidget* lockTip_ = nullptr;
-    QLabel* lockTipText_ = nullptr;
-    QTimer lockTipTimer_;
+    QWidget* pinTip_ = nullptr;
+    QLabel* pinTipText_ = nullptr;
+    QTimer pinTipTimer_;
+    QPointer<QDialog> taskbarPrompt_;
     QPointer<PinPenetrationBar> penetrationBar_;
     QPointer<OverlaySaveDialog> saveDialog_;
     SaveFilenameContext saveFilenameContext_;
