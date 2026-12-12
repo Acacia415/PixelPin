@@ -61,6 +61,14 @@ target_link_libraries(test_app_capture_compatibility PRIVATE pixelpin_app_shell 
 add_test(NAME AppCaptureCompatibilitySuite COMMAND test_app_capture_compatibility)
 set_tests_properties(AppCaptureCompatibilitySuite PROPERTIES LABELS "app;ui;m1" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+if(TARGET pixelpin_core_config AND NOT PIXELPIN_USE_FAKE_CORE STREQUAL "ON")
+    add_executable(test_app_settings_persistence test_app_settings_persistence.cpp)
+    set_target_properties(test_app_settings_persistence PROPERTIES AUTOMOC ON)
+    target_link_libraries(test_app_settings_persistence PRIVATE pixelpin_app_shell Qt6::Test)
+    add_test(NAME AppSettingsPersistenceSuite COMMAND test_app_settings_persistence)
+    set_tests_properties(AppSettingsPersistenceSuite PROPERTIES LABELS "app;ui;m5" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 add_executable(test_app_translation_compatibility test_app_translation_compatibility.cpp)
 set_target_properties(test_app_translation_compatibility PROPERTIES AUTOMOC ON)
 target_link_libraries(test_app_translation_compatibility PRIVATE pixelpin_app_shell Qt6::Test)
