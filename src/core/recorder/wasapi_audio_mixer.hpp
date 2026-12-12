@@ -4,6 +4,8 @@
 
 #include "recorder_internal.hpp"
 
+struct IAudioCaptureClient;
+
 namespace pixelpin::core::recorder {
 
 class TimedPcm {
@@ -18,20 +20,24 @@ private:
 };
 
 std::vector<RecordingAudioDevice> listAudioDevices(RecordingAudioSource source);
+bool drainAudioPackets(IAudioCaptureClient& capture, TimedPcm* pcm, Tick wallStart, Tick recordingStart);
 
 class WasapiMixer {
 public:
     WasapiMixer(bool speakers, bool microphone, const std::u16string& systemDevice = {},
                 const std::u16string& microphoneDevice = {});
     ~WasapiMixer();
-    bool available() const;
-    bool available(RecordingAudioSource source) const;
-    void collect(Tick wallStart, Tick recordingStart, Tick recordingEnd);
-    void discard();
+    bool available() const { return withAudio_; }
+    uint8_t unavailableAudio() const { return unavailable_; }
+    void collect(Tick wallStart, Tick recordingStart) { poll(&pcm_, wallStart, recordingStart); }
+    void discard() { poll(nullptr, 0, 0); }
     void trim(Tick end) { pcm_.trim(end); }
     void writeUntil(Tick end, Encoder& encoder) { if (available()) pcm_.writeUntil(end, encoder); }
 
 private:
+    void poll(TimedPcm* pcm, Tick wallStart, Tick recordingStart);
+    bool withAudio_ = false;
+    uint8_t unavailable_ = 0;
     class Endpoints;
     std::unique_ptr<Endpoints> endpoints_;
     TimedPcm pcm_;

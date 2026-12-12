@@ -1,5 +1,5 @@
 if(TARGET GTest::gtest AND TARGET pixelpin_core_recorder)
-    add_executable(test_recorder_a9 main.cpp recorder_tests.cpp)
+    add_executable(test_recorder_a9 main.cpp recorder_tests.cpp audio_packet_tests.cpp)
     target_include_directories(test_recorder_a9 PRIVATE ${PROJECT_SOURCE_DIR}/src/core/recorder)
     target_link_libraries(test_recorder_a9 PRIVATE pixelpin_core_recorder GTest::gtest Qt6::Gui)
     include(GoogleTest)

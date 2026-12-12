@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <functional>
 #include <memory>
 #include <span>
@@ -22,7 +23,7 @@ inline Tick audioTicks(int64_t frames) {
 }
 
 inline int64_t audioFrames(Tick ticks) {
-    return ticks * audioRate / ticksPerSecond;
+    return std::llround(static_cast<double>(ticks) * audioRate / ticksPerSecond);
 }
 
 QString qtPath(const std::filesystem::path& path);

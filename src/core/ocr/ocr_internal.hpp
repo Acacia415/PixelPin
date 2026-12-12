@@ -25,6 +25,7 @@ class Models {
 public:
     explicit Models(const std::filesystem::path& recognitionWeights = {});
     ~Models();
+    std::vector<OcrLine> linesFor(const ImageBuffer& image, std::stop_token stop) const;
     FloatTensor run(Model model, std::span<float> input, int height, int width, std::stop_token stop) const;
     const std::vector<std::string>& symbols() const;
 
