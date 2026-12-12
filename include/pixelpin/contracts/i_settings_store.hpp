@@ -53,6 +53,13 @@ public:
     [[nodiscard]] virtual ShortcutPreferences shortcutPreferences() const = 0;
     virtual SettingsIoResult save(const SettingsData& data,
                                   const std::optional<ShortcutPreferences>& shortcuts = std::nullopt) = 0;
+    // Edits are immediately visible to current(), shortcutPreferences() and export.
+    // Only commit writes settings.json. A failed commit keeps the edits for retry.
+    virtual SettingsIoResult stage(const SettingsData& data,
+                                   const std::optional<ShortcutPreferences>& shortcuts = std::nullopt) = 0;
+    virtual SettingsIoResult stageImport(const std::filesystem::path& inputPath,
+                                         const PixconfImportOptions& options = {}) = 0;
+    virtual SettingsIoResult commit() = 0;
     [[nodiscard]] virtual SettingsData validate(
         const SettingsData& candidate, std::vector<std::string>* clampedFields = nullptr) const = 0;
 

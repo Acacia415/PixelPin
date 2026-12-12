@@ -66,11 +66,30 @@ public:
         if (!isStoragePathAllowed(policy_.dataDirectory)) {
             return {false, "Data directory violates PIXELPIN_ENFORCE_DRIVE", {}};
         }
+        auto result = stage(data, shortcuts);
+        persisted_ = current_;
+        persistedShortcuts_ = shortcuts_;
+        ++saveCount_;
+        return result;
+    }
+
+    contracts::SettingsIoResult stage(const contracts::SettingsData& data,
+        const std::optional<contracts::ShortcutPreferences>& shortcuts = std::nullopt) override {
         std::vector<std::string> clamped;
         current_ = validate(data, &clamped);
         if (shortcuts) shortcuts_ = *shortcuts;
-        ++saveCount_;
         return {true, {}, clamped};
+    }
+
+    contracts::SettingsIoResult stageImport(const std::filesystem::path& inputPath,
+                                            const contracts::PixconfImportOptions& options = {}) override {
+        return importPixconf(inputPath, options);
+    }
+
+    contracts::SettingsIoResult commit() override {
+        if (current_ == persisted_ && shortcuts_.globalActions == persistedShortcuts_.globalActions &&
+            shortcuts_.builtinOverrides == persistedShortcuts_.builtinOverrides) return {};
+        return save(current_, shortcuts_);
     }
 
     [[nodiscard]] contracts::SettingsData validate(
@@ -120,7 +139,9 @@ public:
 private:
     contracts::StoragePolicyInfo policy_{};
     contracts::ShortcutPreferences shortcuts_;
+    contracts::ShortcutPreferences persistedShortcuts_;
     contracts::SettingsData current_{};
+    contracts::SettingsData persisted_{};
     int loadCount_ = 0;
     int saveCount_ = 0;
 };
