@@ -171,11 +171,17 @@ public:
     }
 
     [[nodiscard]] contracts::ImageBuffer rasterize(const contracts::ImageBuffer& baseImage) const override {
+        return rasterizeItems(baseImage, items_);
+    }
+
+    [[nodiscard]] contracts::ImageBuffer rasterizeItems(
+        const contracts::ImageBuffer& baseImage,
+        std::span<const contracts::AnnotationPrimitive> items) const override {
         contracts::ImageBuffer out = baseImage;
         if (out.empty()) {
             return out;
         }
-        for (const auto& item : items_) {
+        for (const auto& item : items) {
             if (!item.visible || !item.bounds.isValid()) {
                 continue;
             }

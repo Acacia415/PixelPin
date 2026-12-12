@@ -151,6 +151,12 @@ if(TARGET pixelpin_core_annotations)
     target_link_libraries(test_ui_annotation_preview PRIVATE pixelpin_ui_overlay pixelpin_core_annotations Qt6::Test)
     add_test(NAME UiAnnotationPreviewSuite COMMAND test_ui_annotation_preview)
     set_tests_properties(UiAnnotationPreviewSuite PROPERTIES LABELS "ui;core;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(test_ui_capture_crop_annotations test_ui_capture_crop_annotations.cpp)
+    set_target_properties(test_ui_capture_crop_annotations PROPERTIES AUTOMOC ON)
+    target_link_libraries(test_ui_capture_crop_annotations PRIVATE pixelpin_ui_overlay pixelpin_core_annotations Qt6::Test)
+    add_test(NAME UiCaptureCropAnnotationsSuite COMMAND test_ui_capture_crop_annotations)
+    set_tests_properties(UiCaptureCropAnnotationsSuite PROPERTIES LABELS "ui;core;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
 add_executable(test_ui_ocr_text_compatibility test_ui_ocr_text_compatibility.cpp)

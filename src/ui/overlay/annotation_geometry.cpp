@@ -75,7 +75,7 @@ void OverlayCanvasBridge::beginPrimitiveDrag(
     emit canvasChanged();
 }
 
-void OverlayCanvasBridge::paintGeometryCornerHandles(QPainter& painter, const PixelRect& selection, double scale) const {
+void OverlayCanvasBridge::paintGeometryCornerHandles(QPainter& painter, PixelPoint origin, double scale) const {
     const auto mode = settings_.geometry_control_point_display;
     const auto* item = focusedRectangle();
     const bool resizingCorner = dragging_ && secondaryEditing_ && activeEditHandle_ == HandleRole::CornerRadius;
@@ -91,7 +91,7 @@ void OverlayCanvasBridge::paintGeometryCornerHandles(QPainter& painter, const Pi
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing);
     for (const auto& point : cornerPositions(*item, resizingCorner)) {
-        const auto center = point + QPointF(selection.x, selection.y);
+        const auto center = point + QPointF(origin.x, origin.y);
         painter.setPen(QPen(accent, 1.5));
         painter.setBrush(Qt::white);
         painter.drawEllipse(center, radius, radius);
@@ -113,7 +113,8 @@ bool OverlayCanvasBridge::addElementMark(const PixelRect& bounds, const PixelRec
     item.kind = uiStyle_.activeKindForSlot(activeSlot_);
     item.style = uiStyle_.coreStyle;
     if (activeSlot_ == QStringLiteral("mosaic")) item.style.strokeWidth = mosaicBrushWidth();
-    item.bounds = {bounds.x - selection.x, bounds.y - selection.y, bounds.width, bounds.height};
+    const auto origin = documentOrigin(selection);
+    item.bounds = {bounds.x - origin.x, bounds.y - origin.y, bounds.width, bounds.height};
     const auto id = engine_->addPrimitive(item);
     if (!id) return false;
     focusedId_ = settings_.mark_secondary_editing == 2 ? std::nullopt : std::optional(id);

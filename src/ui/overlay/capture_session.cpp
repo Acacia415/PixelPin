@@ -401,10 +401,12 @@ QString CaptureSession::informationText(const contracts::PixelRect& rect) const 
     return formatMeasurementText(rect, measurementOptions_, displayList_);
 }
 void CaptureSession::refreshAllOverlays(bool syncMagnifiers) {
-    if (active_ && selection_ && !dragging_) ensureAutomaticWatermark();
+    if (active_ && selection_ && !dragging_) {
+        canvasBridge_.anchorDocumentToSelection(*selection_);
+        ensureAutomaticWatermark();
+        if (canvasBridge_.isAutoMosaicActive()) canvasBridge_.refreshAutoMosaic(cleanSelectionImage(), *selection_);
+    }
     qrLayer_.refresh(*this);
-    if (active_ && selection_ && !dragging_ && canvasBridge_.isAutoMosaicActive())
-        canvasBridge_.refreshAutoMosaic(cleanSelectionImage());
     for (auto& win : windows_) {
         win->syncToolbarPlacement();
         if (syncMagnifiers) win->syncMagnifierPlacement();

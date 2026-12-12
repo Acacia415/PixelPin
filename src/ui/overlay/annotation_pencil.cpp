@@ -100,8 +100,9 @@ void OverlayCanvasBridge::addStrokePoint(PixelPoint point, const contracts::Pixe
     const auto aligned = [&](PixelPoint anchor) {
         auto next = snapPoint(anchor, point, angle);
         if (settings_.mark_limit_to_selection) {
-            next.x = std::clamp(next.x, 0, selection.width - 1);
-            next.y = std::clamp(next.y, 0, selection.height - 1);
+            const auto bounds = selectionInDocument(selection);
+            next.x = std::clamp(next.x, bounds.x, bounds.right() - 1);
+            next.y = std::clamp(next.y, bounds.y, bounds.bottom() - 1);
         }
         return next;
     };
@@ -137,8 +138,9 @@ std::optional<uint64_t> OverlayCanvasBridge::probeStrokeOrEdgeContinuation(
     const auto items = engine_->primitives();
     if (!items.empty() && items.back().kind == kind && !items.back().points.empty()) {
         const auto lastEnd = items.back().points.back();
-        if (nearSelectionBorder(lastEnd, selection.width, selection.height, 6)
-            && nearSelectionBorder(canvasPt, selection.width, selection.height, 8)
+        const auto bounds = selectionInDocument(selection);
+        if (nearSelectionBorder({lastEnd.x - bounds.x, lastEnd.y - bounds.y}, bounds.width, bounds.height, 6)
+            && nearSelectionBorder({canvasPt.x - bounds.x, canvasPt.y - bounds.y}, bounds.width, bounds.height, 8)
             && std::hypot(canvasPt.x - lastEnd.x, canvasPt.y - lastEnd.y) <= 28.0) {
             return items.back().id;
         }

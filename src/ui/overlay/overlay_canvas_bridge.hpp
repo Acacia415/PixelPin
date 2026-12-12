@@ -48,7 +48,7 @@ public:
     void adoptAnnotationDocument(std::unique_ptr<contracts::IAnnotationEngine> document);
     void bindMarkingServices(contracts::IOcrEngine* ocr, contracts::ISettingsStore* store);
     void ensureWatermark();
-    void refreshAutoMosaic(const QImage& cleanImage);
+    void refreshAutoMosaic(const QImage& cleanImage, const contracts::PixelRect& selection);
     bool hoverAutoMosaic(contracts::PixelPoint point, contracts::PixelRect selection);
     bool adjustAutoMosaicStrength(int delta);
     [[nodiscard]] bool isAutoMosaicActive() const { return uiStyle_.automaticMosaic && activeSlot_ == QStringLiteral("mosaic"); }
@@ -73,6 +73,7 @@ public:
 
     void setDesktopBounds(contracts::PixelRect bounds) noexcept { desktopBounds_ = bounds; }
     void resetForSelection(const std::optional<contracts::PixelRect>& selection);
+    void anchorDocumentToSelection(const contracts::PixelRect& selection) noexcept;
 
     bool beginPointerInteraction(
         contracts::PixelPoint worldPoint,
@@ -128,6 +129,11 @@ signals:
     void styleSyncedFromFocus(const ToolbarUiStyle& style);
 
 private:
+    [[nodiscard]] contracts::PixelPoint documentOrigin(const contracts::PixelRect& selection) const noexcept;
+    [[nodiscard]] contracts::PixelRect selectionInDocument(const contracts::PixelRect& selection) const noexcept;
+    [[nodiscard]] contracts::ImageBuffer rasterizeSelectionItems(
+        const contracts::ImageBuffer& base, std::span<const contracts::AnnotationPrimitive> items,
+        const contracts::PixelRect& selection) const;
     [[nodiscard]] contracts::PixelPoint toCanvasPoint(
         contracts::PixelPoint worldPoint, const contracts::PixelRect& selection) const noexcept;
     [[nodiscard]] std::optional<uint64_t> probeStrokeOrEdgeContinuation(
@@ -149,19 +155,19 @@ private:
     bool paintBackdropEffectPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
                           const contracts::PixelRect& selection, const contracts::PixelRect& viewport, const QImage& clean) const;
     bool paintVectorPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
-                            const contracts::PixelRect& selection, const contracts::PixelRect& viewport) const;
+                            contracts::PixelPoint origin, const contracts::PixelRect& viewport) const;
     bool paintSmartErasePreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
                                 const contracts::PixelRect& selection, const QImage& clean) const;
     void openInlineTextEditor(contracts::PixelPoint canvasPt, const contracts::PixelRect& selection,
                               QWidget* overlayHost, std::optional<uint64_t> editing = {});
     void updateInlineTextAppearance();
     bool canEditAnnotation(const contracts::AnnotationPrimitive& item) const;
-    void paintArrowCurveHandle(QPainter& painter, const contracts::PixelRect& selection) const;
-    void paintGeometryCornerHandles(QPainter& painter, const contracts::PixelRect& selection, double scale) const;
+    void paintArrowCurveHandle(QPainter& painter, contracts::PixelPoint origin) const;
+    void paintGeometryCornerHandles(QPainter& painter, contracts::PixelPoint origin, double scale) const;
     const contracts::AnnotationPrimitive* focusedRectangle() const;
     bool beginEraserRectangleEdit(contracts::PixelPoint point, bool alt);
     void updateEraserRectangleEdit(contracts::PixelPoint point, const contracts::PixelRect& selection);
-    void paintEraserGuides(QPainter& painter, const contracts::PixelRect& selection) const;
+    void paintEraserGuides(QPainter& painter, contracts::PixelPoint origin) const;
     void rememberEraserRadius(int radius);
     void beginPrimitiveDrag(const contracts::AnnotationPrimitive& primitive, contracts::HandleRole handle,
                             contracts::PixelPoint point);
@@ -174,6 +180,7 @@ private:
     contracts::IAnnotationEngine* engine_ = nullptr;
     contracts::SettingsData settings_{};
     contracts::PixelRect desktopBounds_;
+    std::optional<contracts::PixelPoint> documentOrigin_;
     QString activeSlot_;
     ToolbarUiStyle uiStyle_{};
     AutoMosaicLayer autoMosaic_;

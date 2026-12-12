@@ -63,15 +63,28 @@ void OverlayCanvasBridge::resetForSelection(const std::optional<contracts::Pixel
     emit canvasChanged();
 }
 
+void OverlayCanvasBridge::anchorDocumentToSelection(const contracts::PixelRect& selection) noexcept {
+    // Keep undo, redo, and on-screen marks in the same desktop coordinates when the crop moves.
+    if (!documentOrigin_) documentOrigin_ = contracts::PixelPoint{selection.x, selection.y};
+}
+
+contracts::PixelPoint OverlayCanvasBridge::documentOrigin(const contracts::PixelRect& selection) const noexcept {
+    return documentOrigin_.value_or(contracts::PixelPoint{selection.x, selection.y});
+}
+
+contracts::PixelRect OverlayCanvasBridge::selectionInDocument(const contracts::PixelRect& selection) const noexcept {
+    const auto origin = documentOrigin(selection);
+    return {selection.x - origin.x, selection.y - origin.y, selection.width, selection.height};
+}
+
 contracts::PixelPoint OverlayCanvasBridge::toCanvasPoint(
     contracts::PixelPoint worldPoint, const contracts::PixelRect& selection) const noexcept {
-    int32_t cx = worldPoint.x - selection.x;
-    int32_t cy = worldPoint.y - selection.y;
     if (settings_.mark_limit_to_selection && selection.isValid()) {
-        cx = std::clamp(cx, 0, selection.width - 1);
-        cy = std::clamp(cy, 0, selection.height - 1);
+        worldPoint.x = std::clamp(worldPoint.x, selection.x, selection.right() - 1);
+        worldPoint.y = std::clamp(worldPoint.y, selection.y, selection.bottom() - 1);
     }
-    return {cx, cy};
+    const auto origin = documentOrigin(selection);
+    return {worldPoint.x - origin.x, worldPoint.y - origin.y};
 }
 
 bool OverlayCanvasBridge::beginPointerInteraction(

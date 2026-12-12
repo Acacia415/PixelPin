@@ -147,7 +147,8 @@ void OverlayCanvasBridge::openInlineTextEditor(
     cancelInlineTextEditor();
     textCanvasAnchor_ = canvasPoint;
     editingTextId_ = editing;
-    const PixelPoint world{selection.x + canvasPoint.x, selection.y + canvasPoint.y};
+    const auto origin = documentOrigin(selection);
+    const PixelPoint world{origin.x + canvasPoint.x, origin.y + canvasPoint.y};
     const auto* screen = qobject_cast<const OverlayScreenWidget*>(host);
     auto content = host ? host->rect().adjusted(4, 4, -4, -4) : QRect(0, 0, 420, 320);
     QPoint local(world.x, world.y);

@@ -107,7 +107,7 @@ void AutoMosaicLayer::reset() {
     candidates_.clear();
 }
 
-bool AutoMosaicLayer::prepare(const QImage& source, const SettingsData& settings,
+bool AutoMosaicLayer::prepare(const QImage& source, PixelPoint cropOffset, const SettingsData& settings,
                               const AutomaticMosaicStyle& style, IAnnotationEngine& engine) {
     if (!ocr_ || source.isNull() || imageKey_ == source.cacheKey()) return false;
     imageKey_ = source.cacheKey();
@@ -120,6 +120,10 @@ bool AutoMosaicLayer::prepare(const QImage& source, const SettingsData& settings
     options.mergeParagraphs = false;
     const auto result = ocr_->recognize(pixels, options);
     candidates_ = makeAutoMosaicCandidates(result, {0, 0, rgba.width(), rgba.height()});
+    for (auto& candidate : candidates_) {
+        candidate.bounds.x += cropOffset.x;
+        candidate.bounds.y += cropOffset.y;
+    }
     if (!settings.auto_process_privacy_mosaic || group(engine)) return false;
     std::vector<PixelRect> initial;
     for (const auto& candidate : candidates_) if (candidate.privacy) initial.push_back(candidate.bounds);
@@ -166,10 +170,10 @@ bool AutoMosaicLayer::hover(PixelPoint point) {
     return true;
 }
 
-void AutoMosaicLayer::paint(QPainter& painter, const PixelRect& selection, const IAnnotationEngine& engine) const {
+void AutoMosaicLayer::paint(QPainter& painter, PixelPoint origin, int32_t cropTop, const IAnnotationEngine& engine) const {
     painter.save();
     painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.translate(selection.x, selection.y);
+    painter.translate(origin.x, origin.y);
     const auto regions = masked(engine);
     for (std::size_t i = 0; i < candidates_.size(); ++i) {
         const auto& item = candidates_[i];
@@ -189,7 +193,7 @@ void AutoMosaicLayer::paint(QPainter& painter, const PixelRect& selection, const
         const auto font = labelFont(9.0);
         const QFontMetricsF metrics(font);
         const auto height = std::max(20.0, metrics.height() + 6.0);
-        const auto y = rect.y >= height + 4 ? rect.y - height - 4 : rect.bottom() + 4;
+        const auto y = rect.y - cropTop >= height + 4 ? rect.y - height - 4 : rect.bottom() + 4;
         const QRectF tip(rect.x, y, metrics.horizontalAdvance(text) + 14, height);
         painter.setPen(Qt::NoPen);
         painter.setBrush(QColor(24, 24, 27, 216));

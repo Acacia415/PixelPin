@@ -71,7 +71,8 @@ bool OverlayCanvasBridge::paintBackdropEffectPreview(
                     cached = lensSamples_.erase(cached);
                 if (cached == lensSamples_.end() || cached->beforeId != item.id) {
                     if (lensSamples_.size() >= 2) lensSamples_.erase(lensSamples_.begin());
-                    lensSamples_.push_back({item.id, {before.begin(), before.end()}, engine_->rasterizeItems(previewClean_, before)});
+                    lensSamples_.push_back({item.id, {before.begin(), before.end()},
+                                            rasterizeSelectionItems(previewClean_, before, selection)});
                     cached = std::prev(lensSamples_.end());
                 }
                 sample = &cached->pixels;

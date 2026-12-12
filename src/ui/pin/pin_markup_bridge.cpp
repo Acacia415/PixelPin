@@ -71,7 +71,10 @@ PinMarkupBridge::PinMarkupBridge(
       settings_(settings),
       canvas_(externalEngine, settings, this) {
     connect(&canvas_, &OverlayCanvasBridge::canvasChanged, this, [this]() {
-        if (pin_ && canvas_.isAutoMosaicActive()) canvas_.refreshAutoMosaic(pin_->transformedImage());
+        if (pin_ && canvas_.isAutoMosaicActive()) {
+            const auto image = pin_->transformedImage();
+            canvas_.refreshAutoMosaic(image, {0, 0, image.width(), image.height()});
+        }
         if (!floatingBar_.isNull()) {
             floatingBar_->toolbar()->syncAnnotationState(
                 canvas_.activeToolSlot(), canvas_.uiStyle(), canvas_.canUndo());

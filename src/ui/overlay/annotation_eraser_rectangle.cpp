@@ -83,8 +83,9 @@ void OverlayCanvasBridge::updateEraserRectangleEdit(PixelPoint point, const Pixe
         rect.x += point.x - startCanvasPt_.x;
         rect.y += point.y - startCanvasPt_.y;
         if (settings_.mark_limit_to_selection) {
-            rect.x = std::clamp(rect.x, 0, std::max(0, selection.width - rect.width));
-            rect.y = std::clamp(rect.y, 0, std::max(0, selection.height - rect.height));
+            const auto bounds = selectionInDocument(selection);
+            rect.x = std::clamp(rect.x, bounds.x, std::max(bounds.x, bounds.right() - rect.width));
+            rect.y = std::clamp(rect.y, bounds.y, std::max(bounds.y, bounds.bottom() - rect.height));
         }
     } else {
         const bool right = activeEditHandle_ == HandleRole::TopLeft || activeEditHandle_ == HandleRole::BottomLeft;
@@ -94,7 +95,7 @@ void OverlayCanvasBridge::updateEraserRectangleEdit(PixelPoint point, const Pixe
     draftPreview_ = std::move(item);
 }
 
-void OverlayCanvasBridge::paintEraserGuides(QPainter& painter, const PixelRect& selection) const {
+void OverlayCanvasBridge::paintEraserGuides(QPainter& painter, PixelPoint origin) const {
     const auto* item = draftPreview_ && draftPreview_->kind == AnnotationKind::EraserRectangle ? &*draftPreview_ : nullptr;
     if (!item && focusedId_ && settings_.eraser_re_editing) item = engine_->findById(*focusedId_);
     if (!item || item->kind != AnnotationKind::EraserRectangle) return;
@@ -104,7 +105,7 @@ void OverlayCanvasBridge::paintEraserGuides(QPainter& painter, const PixelRect& 
     const QColor requested(QString::fromStdString(settings_.theme_color));
     const auto accent = requested.isValid() ? requested : QColor(QStringLiteral("#3388ff"));
     painter.save();
-    painter.translate(selection.x, selection.y);
+    painter.translate(origin.x, origin.y);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(QPen(accent, 1.4, Qt::DashLine));
     painter.setBrush(Qt::NoBrush);

@@ -35,8 +35,9 @@ contracts::PixelRect OverlayCanvasBridge::boundsOfPoints(std::span<const contrac
 }
 
 contracts::PixelRect OverlayCanvasBridge::localAnnotationBounds(const contracts::PixelRect& selection) const noexcept {
-    if (settings_.mark_limit_to_selection || !desktopBounds_.isValid()) return {0, 0, selection.width, selection.height};
-    return {desktopBounds_.x - selection.x, desktopBounds_.y - selection.y, desktopBounds_.width, desktopBounds_.height};
+    if (settings_.mark_limit_to_selection || !desktopBounds_.isValid()) return selectionInDocument(selection);
+    const auto origin = documentOrigin(selection);
+    return {desktopBounds_.x - origin.x, desktopBounds_.y - origin.y, desktopBounds_.width, desktopBounds_.height};
 }
 
 contracts::PixelPoint OverlayCanvasBridge::snapAnnotationEnd(

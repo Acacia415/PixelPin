@@ -110,15 +110,16 @@ void OverlayCanvasBridge::bindMarkingServices(contracts::IOcrEngine* ocr, contra
     uiStyle_.smartEraseAvailable = engine_->supportsSmartErase();
 }
 
-void OverlayCanvasBridge::refreshAutoMosaic(const QImage& cleanImage) {
-    if (isAutoMosaicActive() && autoMosaic_.prepare(cleanImage, settings_, uiStyle_.autoMosaic, *engine_))
+void OverlayCanvasBridge::refreshAutoMosaic(const QImage& cleanImage, const contracts::PixelRect& selection) {
+    const auto bounds = selectionInDocument(selection);
+    if (isAutoMosaicActive() && autoMosaic_.prepare(cleanImage, {bounds.x, bounds.y}, settings_, uiStyle_.autoMosaic, *engine_))
         emit canvasChanged();
 }
 
 bool OverlayCanvasBridge::hoverAutoMosaic(contracts::PixelPoint worldPoint, contracts::PixelRect selection) {
     if (!isAutoMosaicActive()) return false;
-    const contracts::PixelPoint local{worldPoint.x - selection.x, worldPoint.y - selection.y};
-    return autoMosaic_.hover(local);
+    const auto origin = documentOrigin(selection);
+    return autoMosaic_.hover({worldPoint.x - origin.x, worldPoint.y - origin.y});
 }
 
 bool OverlayCanvasBridge::adjustAutoMosaicStrength(int delta) {

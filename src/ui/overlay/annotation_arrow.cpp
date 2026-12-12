@@ -65,7 +65,7 @@ bool OverlayCanvasBridge::finishPolylineAt(PixelPoint world, const PixelRect& se
     return handleRightClick(selection);
 }
 
-void OverlayCanvasBridge::paintArrowCurveHandle(QPainter& painter, const PixelRect& selection) const {
+void OverlayCanvasBridge::paintArrowCurveHandle(QPainter& painter, PixelPoint origin) const {
     if (settings_.arrow_disable_curve_control_point ||
         (dragging_ && (!secondaryEditing_ || activeEditHandle_ != HandleRole::CurveControl))) return;
     auto paintHandle = [&](const AnnotationPrimitive* arrow) {
@@ -79,7 +79,7 @@ void OverlayCanvasBridge::paintArrowCurveHandle(QPainter& painter, const PixelRe
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setBrush(QColor(255, 255, 255, 224));
         painter.setPen(QPen(QColor(QStringLiteral("#3288ff")), 1.5));
-        painter.drawEllipse(mid + QPointF(selection.x, selection.y), 6, 6);
+        painter.drawEllipse(mid + QPointF(origin.x, origin.y), 6, 6);
         painter.restore();
     };
     if (focusedId_) paintHandle(draftPreview_ && draftPreview_->id == *focusedId_
