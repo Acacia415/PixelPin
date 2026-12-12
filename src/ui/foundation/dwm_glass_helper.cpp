@@ -125,7 +125,8 @@ QWidget {color:__FG__; font-size:14px;}
 QLabel {background:transparent;}
 QLineEdit, QComboBox, QSpinBox, QTextBrowser {background:__CTRL_BG__; color:__FG__; border:1px solid __CTRL_BORDER__; border-radius:5px; padding:5px 8px;}
 QComboBox {padding-right:24px;}
-QDialog#glassDialog QSpinBox {padding-right:24px;}
+/* Align the Qt 6.8 spin editor's text with the original two-pixel inset. */
+QDialog#glassDialog QSpinBox {padding-left:-1px; padding-right:24px;}
 QDialog#glassDialog QSpinBox::up-button {subcontrol-origin:border; subcontrol-position:top right; width:18px; margin:1px 1px 0 0; border:0; background:transparent;}
 QDialog#glassDialog QSpinBox::down-button {subcontrol-origin:border; subcontrol-position:bottom right; width:18px; margin:0 1px 1px 0; border:0; background:transparent;}
 QDialog#glassDialog QSpinBox::up-arrow {image:url(":/pixelpin/ui/icons/spin-up.svg"); width:8px; height:5px;}

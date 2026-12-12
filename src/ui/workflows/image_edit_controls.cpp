@@ -101,6 +101,7 @@ ImageEditPaddingDialog::ImageEditPaddingDialog(QSize original, const contracts::
         auto*& spin = edges_[index];
         spin = new QSpinBox(this);
         spin->setObjectName(names[index]);
+        spin->setMinimumWidth(123);
         spin->setRange(0, 99999);
         spin->setSuffix(QStringLiteral(" px"));
         connect(spin, &QSpinBox::valueChanged, this, [this]() { refresh(); });
