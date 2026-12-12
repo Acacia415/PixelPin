@@ -54,6 +54,13 @@ set_tests_properties(M6EndToEndIntegrationSuite PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+
+add_executable(test_app_translation_compatibility test_app_translation_compatibility.cpp)
+set_target_properties(test_app_translation_compatibility PROPERTIES AUTOMOC ON)
+target_link_libraries(test_app_translation_compatibility PRIVATE pixelpin_app_shell Qt6::Test)
+add_test(NAME AppTranslationCompatibilitySuite COMMAND test_app_translation_compatibility)
+set_tests_properties(AppTranslationCompatibilitySuite PROPERTIES LABELS "app;ui;m4" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 if(TARGET PixelPin)
     add_test(NAME PixelPinExeSmokeSelfCheck COMMAND $<TARGET_FILE:PixelPin> --smoke-selfcheck)
     set_tests_properties(PixelPinExeSmokeSelfCheck PROPERTIES

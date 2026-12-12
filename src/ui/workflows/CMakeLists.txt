@@ -31,6 +31,9 @@ add_library(pixelpin_ui_workflows STATIC
     recorder_camera_overlay.cpp
     table_markdown_dialog.hpp
     table_markdown_dialog.cpp
+    translation_worker.cpp
+    translation_window.hpp
+    translation_window.cpp
 )
 
 set_target_properties(pixelpin_ui_workflows PROPERTIES

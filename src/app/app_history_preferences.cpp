@@ -32,6 +32,7 @@ void AppController::applyUpdatedSettings(const contracts::SettingsData& updated,
             trayIcon_->setContextMenu(trayMenu_.get());
         }
     }
+    emit applicationSettingsChanged(effective);
 }
 
 void AppController::refreshHistoryEntry() {

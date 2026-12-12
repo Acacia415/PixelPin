@@ -103,6 +103,7 @@ public:
     [[nodiscard]] QPointF mapSourceToLocal(const QPointF& sourcePos) const noexcept;
     [[nodiscard]] const QImage& transformedImage() const noexcept { return transformedImage_; }
     void setDisplayImage(const QImage& image);
+    void setTranslationStatus(const QString& text) { setToolTip(text); }
     [[nodiscard]] QImage exportImage(bool forceOriginal = false) const;
     [[nodiscard]] contracts::ImageBuffer exportImageBuffer(bool forceOriginal = false) const;
     bool copyImageToClipboard();

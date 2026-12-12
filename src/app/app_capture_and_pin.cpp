@@ -109,9 +109,7 @@ ui::CaptureSession* AppController::createCaptureSession(const QString& presetAct
                 const int minimumSize = globalMouse ? 2 : 4;
                 if (!sel || sel->width < minimumSize || sel->height < minimumSize) return;
                 const QString preset = std::exchange(action, QString{});
-                if (!globalMouse && preset == QStringLiteral("translate")) {
-                    activeCapture_->startInPlaceTranslation();
-                } else if (!globalMouse && preset == QStringLiteral("save")) {
+                if (!globalMouse && preset == QStringLiteral("save")) {
                     activeCapture_->openSaveDialog();
                 } else {
                     const QPointer<ui::CaptureSession> cap(activeCapture_.get());
@@ -180,7 +178,7 @@ ui::PinWindow* AppController::pinResolvedPayload(const QImage& image) {
 }
 
 ui::PinWindow* AppController::spawnPinFromImage(
-    const QImage& image, std::optional<contracts::PixelRect> originRect, bool liveWindowMirror) {
+    const QImage& image, std::optional<contracts::PixelRect> originRect, bool liveWindowMirror, bool runInitialOcr) {
     if (image.isNull()) return nullptr;
     const auto cfg = currentSettings();
     const auto displays = originRect && cfg.pin_position == 0 && services_.capture
@@ -205,7 +203,7 @@ ui::PinWindow* AppController::spawnPinFromImage(
         pin->setGroupId(QString::fromStdString(activeGroup));
     }
     if (!cfg.pin_keep_hidden_on_new) setPinsUserHidden(false);
-    registerPin(pin, true);
+    registerPin(pin, runInitialOcr);
     if (interactiveUi_) {
         pin->show();
         pin->raise();

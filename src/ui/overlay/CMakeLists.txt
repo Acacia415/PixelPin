@@ -18,6 +18,7 @@ add_library(pixelpin_ui_overlay STATIC
     save_pdf_export.cpp
     overlay_translate_layer.hpp
     overlay_translate_layer.cpp
+    translate_screenshot.cpp
     overlay_canvas_bridge.hpp
     overlay_canvas_bridge.cpp
     overlay_canvas_render.cpp

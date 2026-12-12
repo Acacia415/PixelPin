@@ -1,5 +1,4 @@
 #include "ui/overlay/overlay_translate_layer.hpp"
-#include "ui/foundation/ocr_application_language.hpp"
 
 #include <algorithm>
 #include <cstring>
@@ -12,11 +11,9 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QUrl>
-#include <QPen>
 #include <QPointer>
 #include <QRectF>
 #include <QTextDocument>
-#include <QTextOption>
 #include <QThread>
 
 #include "ui/foundation/theme_manager.hpp"
@@ -30,44 +27,26 @@ void drawSingleTranslatedBlock(
     const QRectF& targetWorldRect,
     const contracts::TranslatedBlock& block,
     const QString& fontFamily) {
-    const QString text = QString::fromStdString(block.translatedText).trimmed();
-    if (text.isEmpty() || targetWorldRect.width() < 4.0 || targetWorldRect.height() < 4.0) return;
+    const QString text = QString::fromStdString(block.translatedText);
+    if (text.trimmed().isEmpty() || targetWorldRect.isEmpty()) return;
 
     painter.save();
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.setClipRect(targetWorldRect.adjusted(-1.0, -1.0, 1.0, 1.0));
+    painter.setClipRect(targetWorldRect, Qt::IntersectClip);
+    painter.fillRect(targetWorldRect, QColor(QStringLiteral("#f8fafc")));
 
-    // Opaque light-slate cover card masks original foreign text directly in-place
-    painter.setBrush(QColor(248, 250, 252, 248));
-    if (block.isComplete) {
-        painter.setPen(QPen(QColor(203, 213, 225, 190), 1.0));
-    } else {
-        painter.setPen(QPen(QColor(37, 99, 235, 215), 1.2, Qt::DashLine));
+    QTextDocument document;
+    document.setDocumentMargin(0);
+    QFont font(fontFamily.isEmpty() ? QStringLiteral("Microsoft YaHei UI") : fontFamily);
+    const int initialSize = std::clamp(static_cast<int>(targetWorldRect.height() * 0.7), 8, 40);
+    for (int size = initialSize; size >= 6; --size) {
+        font.setPixelSize(size);
+        document.setDefaultFont(font);
+        document.setPlainText(text);
+        document.setTextWidth(targetWorldRect.width());
+        if (document.size().height() <= targetWorldRect.height()) break;
     }
-    painter.drawRoundedRect(targetWorldRect, 3.0, 3.0);
-
-    const QRectF inner = targetWorldRect.adjusted(3.0, 1.5, -3.0, -1.5);
-    if (inner.width() >= 4.0 && inner.height() >= 4.0) {
-        QTextDocument doc;
-        doc.setDocumentMargin(0.0);
-        QTextOption opt;
-        opt.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
-        doc.setDefaultTextOption(opt);
-
-        QFont font(fontFamily.isEmpty() ? QStringLiteral("Microsoft YaHei UI") : fontFamily);
-        const int maxPx = std::clamp(static_cast<int>(inner.height() * 0.72), 8, 38);
-        for (int px = maxPx; px >= 7; --px) {
-            font.setPixelSize(px);
-            doc.setDefaultFont(font);
-            doc.setPlainText(text);
-            doc.setTextWidth(inner.width());
-            if (doc.size().height() <= inner.height() + 2.0 || px == 7) break;
-        }
-
-        painter.setClipRect(inner);
-        painter.translate(inner.topLeft());
-        doc.drawContents(&painter, QRectF(0.0, 0.0, inner.width(), inner.height()));
-    }
+    painter.translate(targetWorldRect.topLeft());
+    document.drawContents(&painter, QRectF(QPointF{}, targetWorldRect.size()));
     painter.restore();
 }
 
@@ -220,52 +199,18 @@ bool OverlayTranslateLayer::startInPlaceTranslation(
     statusMessage_ = QStringLiteral("译 · 正在识别并流式翻译...");
     emit translationUpdated();
 
-    contracts::TranslateRequest req;
-    req.image = selectionBuffer;
-    req.provider = parseTranslateProviderKind(settings.translate_provider);
-    req.sourceLang = settings.translate_source_lang;
-    req.targetLang = settings.translate_target_lang;
-    req.fallbackLang = settings.translate_fallback_lang;
-    req.enableFallback = settings.translate_enable_fallback;
-    req.useVisionDirect = settings.ai_use_vision;
-    req.apiBaseUrl = settings.ai_api_base_url;
-    req.apiKey = settings.ai_api_key;
-    req.modelName = (req.provider == contracts::TranslateProviderKind::LocalOllama)
-        ? settings.local_model
-        : settings.ai_model;
-    if (req.provider == contracts::TranslateProviderKind::YoudaoImage) {
-        req.appIdOrKey = settings.youdao_app_key;
-        req.appSecret = settings.youdao_app_secret;
-    } else if (req.provider == contracts::TranslateProviderKind::BaiduImage) {
-        req.appIdOrKey = settings.baidu_app_id;
-        req.appSecret = settings.baidu_app_secret;
-    }
-    req.proxy = parseNetworkProxyConfig(settings.network_proxy);
-
-    if (!req.useVisionDirect && ocrEngine_
-        && (req.provider == contracts::TranslateProviderKind::LocalOllama
-            || req.provider == contracts::TranslateProviderKind::OpenAiCompatible)) {
-        contracts::OcrOptions ocrOpts;
-        ocrOpts.language = settings.ocr_language;
-        ocrOpts.applicationLanguage = ocrApplicationLanguage(settings.app_language);
-        ocrOpts.mergeParagraphs = true;
-        ocrOpts.detectQrCodes = false;
-        const auto ocrRes = ocrEngine_->recognize(selectionBuffer, ocrOpts, stopSource_.get_token());
-        if (ocrRes.ok) req.precomputedOcr = ocrRes.paragraphs;
-    }
-
-    const contracts::TranslationOutcome outcome = translator_->translate(
-        req,
-        [self = QPointer<OverlayTranslateLayer>(this)](const contracts::TranslatedBlock& blk) {
+    const auto outcome = translateScreenshot(
+        *translator_, ocrEngine_, selectionBuffer, settings,
+        [self = QPointer<OverlayTranslateLayer>(this)](const contracts::TranslatedBlock& block) {
             if (!self) return;
             if (QThread::currentThread() == self->thread()) {
-                self->applyStreamBlock(blk);
+                self->applyStreamBlock(block);
             } else {
-                QMetaObject::invokeMethod(
-                    self.data(), [self, blk]() { if (self) self->applyStreamBlock(blk); }, Qt::QueuedConnection);
+                QMetaObject::invokeMethod(self.data(), [self, block]() {
+                    if (self) self->applyStreamBlock(block);
+                }, Qt::QueuedConnection);
             }
-        },
-        stopSource_.get_token());
+        }, stopSource_.get_token());
 
     translating_ = false;
     if (!outcome.ok) {

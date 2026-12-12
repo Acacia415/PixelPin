@@ -56,9 +56,14 @@ void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
 
     auto* youdao = new SettingsRows(translation);
     rows = youdao;
-    bindBool(rows, "youdao_use_custom_key", QStringLiteral("使用自有智云密钥"), data_.youdao_use_custom_key);
-    bindString(rows, "youdao_app_key", QStringLiteral("APP ID"), data_.youdao_app_key, true);
-    bindString(rows, "youdao_app_secret", QStringLiteral("Secret Key"), data_.youdao_app_secret, true);
+    auto* youdaoCustom = bindBool(rows, "youdao_use_custom_key", QStringLiteral("使用自有智云密钥"), data_.youdao_use_custom_key);
+    auto* youdaoKey = bindString(rows, "youdao_app_key", QStringLiteral("APP ID"), data_.youdao_app_key, true);
+    auto* youdaoSecret = bindString(rows, "youdao_app_secret", QStringLiteral("Secret Key"), data_.youdao_app_secret, true);
+    const auto enableCustomKey = [youdaoCustom](const QString& text) {
+        if (!text.trimmed().isEmpty()) youdaoCustom->setChecked(true);
+    };
+    connect(youdaoKey, &QLineEdit::textEdited, this, enableCustomKey);
+    connect(youdaoSecret, &QLineEdit::textEdited, this, enableCustomKey);
     addHint(rows, QStringLiteral("请为有道智云应用开通「图片翻译」并填写 APP ID 与密钥。截图时提交所选图像，连通性测试提交内置小图。"));
     translation->addRow(youdao);
 
@@ -132,16 +137,7 @@ void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
 
 contracts::ConnectivityReport SettingsDialogShell::probeTranslationConnectivity() {
     if (!translator_) return {false, 0, 0, "No translator service"};
-    contracts::TranslateRequest probe;
-    probe.provider = parseTranslateProviderKind(data_.translate_provider);
-    probe.sourceLang = data_.translate_source_lang;
-    probe.targetLang = data_.translate_target_lang;
-    probe.apiBaseUrl = data_.ai_api_base_url;
-    probe.apiKey = data_.ai_api_key;
-    probe.modelName = (probe.provider == contracts::TranslateProviderKind::LocalOllama) ? data_.local_model : data_.ai_model;
-    probe.proxy = parseNetworkProxyConfig(data_.network_proxy);
-
-    const contracts::ConnectivityReport rep = translator_->verifyConnectivity(probe);
+    const contracts::ConnectivityReport rep = translator_->verifyConnectivity(makeTranslateRequest(data_));
     if (connectivityStatusLbl_) {
         connectivityStatusLbl_->show();
         if (rep.ok) {

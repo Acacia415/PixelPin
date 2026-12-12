@@ -138,10 +138,6 @@ void CaptureSession::dispatchToolbarAction(const QString& action, OverlayScreenW
         openSaveDialog(owner);
         return;
     }
-    if (action == QStringLiteral("translate")) {
-        startInPlaceTranslation();
-        return;
-    }
     commit(action);
 }
 

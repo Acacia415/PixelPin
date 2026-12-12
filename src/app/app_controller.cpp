@@ -19,6 +19,7 @@
 #include "ui/settings/custom_shortcut_actions.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
 #include "ui/workflows/table_markdown_dialog.hpp"
+#include "ui/workflows/translation_worker.hpp"
 
 static void ensurePixelPinResourcesInitialized() {
     static const bool initialized = []() {
@@ -39,7 +40,9 @@ enum class TrayAction { Capture = 1, Pin = 2, Configuration = 4, Shortcuts = 8, 
 AppController::AppController(ServiceRegistry services, QObject* parent)
     : QObject(parent),
       services_(std::move(services)),
-      ocrWorker_(services_.ocr ? std::make_unique<ui::OcrWorker>(services_.ocr) : nullptr) {
+      ocrWorker_(services_.ocr ? std::make_unique<ui::OcrWorker>(services_.ocr) : nullptr),
+      translationWorker_(services_.translator
+          ? std::make_unique<ui::TranslationWorker>(*services_.translator, services_.ocr.get()) : nullptr) {
     captureSavePool_.setMaxThreadCount(1);
     captureSavePool_.setExpiryTimeout(3000);
     ensurePixelPinResourcesInitialized();

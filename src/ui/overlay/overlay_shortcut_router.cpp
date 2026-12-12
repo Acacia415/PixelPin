@@ -170,7 +170,7 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (id == "capture.confirm" && isDrawingPolygon()) return handlePolygonKey(Qt::Key_Return);
     if (id == "capture.copy" || id == "capture.confirm") return commit(QStringLiteral("copy"));
     if (id == "capture.save") return openSaveDialog() != nullptr;
-    if (id == "capture.translate") return startInPlaceTranslation();
+    if (id == "capture.translate") return commit(QStringLiteral("translate"));
     if (id == "capture.qrcode") { dispatchToolbarAction(QStringLiteral("qrcode")); return true; }
     if (id == "capture.history_area_prev") { stepHistoryArea(-1); return true; }
     if (id == "capture.history_area_next") { stepHistoryArea(1); return true; }

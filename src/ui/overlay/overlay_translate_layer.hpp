@@ -23,6 +23,13 @@ namespace pixelpin::ui {
 [[nodiscard]] contracts::TranslateProviderKind parseTranslateProviderKind(const std::string& rawProvider) noexcept;
 [[nodiscard]] contracts::ProxyConfig parseNetworkProxyConfig(const std::string& rawProxy);
 
+[[nodiscard]] contracts::TranslateRequest makeTranslateRequest(const contracts::SettingsData& settings);
+
+[[nodiscard]] contracts::TranslationOutcome translateScreenshot(
+    contracts::ITranslatorService& translator, contracts::IOcrEngine* ocr,
+    const contracts::ImageBuffer& image, const contracts::SettingsData& settings,
+    contracts::ITranslatorService::StreamCallback stream, std::stop_token stop);
+
 [[nodiscard]] QImage renderInPlaceTranslatedImage(
     const QImage& cleanSelectionImage,
     const std::vector<contracts::TranslatedBlock>& blocks,

@@ -39,6 +39,7 @@ class PinWindow;
 class RecorderHudWindow;
 class SettingsDialogShell;
 class TableMarkdownDialog;
+class TranslationWorker;
 enum class AiRecognitionMode : uint8_t;
 }  // namespace pixelpin::ui
 
@@ -65,7 +66,7 @@ public:
     ui::PinWindow* spawnPinFromImage(
         const QImage& image,
         std::optional<contracts::PixelRect> originRect = std::nullopt,
-        bool liveWindowMirror = false);
+        bool liveWindowMirror = false, bool runInitialOcr = true);
     ui::PinWindow* spawnPinFromBuffer(
         const contracts::ImageBuffer& buffer,
         std::optional<contracts::PixelRect> originRect = std::nullopt,
@@ -118,6 +119,7 @@ signals:
     void quitRequested();
     void workflowDispatched(const QString& action);
     void quickSaveCompleted(const QString& filePath);
+    void applicationSettingsChanged(const contracts::SettingsData& settings);
 
 private:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -146,7 +148,7 @@ private:
     ui::CaptureSession* createCaptureSession(const QString& presetAction, bool showOverlays, bool polygon,
                                             const contracts::MouseGestureEvent* gesture);
     void updateCaptureSaveContext();
-    bool openTranslatedPin(const contracts::ImageBuffer& image, const contracts::PixelRect& selection);
+    bool openTranslation(const contracts::ImageBuffer& image, const contracts::PixelRect& selection);
     bool queueQuickSave(const contracts::ImageBuffer& image);
     void queueAutomaticSave(const contracts::ImageBuffer& image, int actionFlags);
     void completeQuickSave(const QString& path, const contracts::SettingsData& settings);
@@ -164,6 +166,7 @@ private:
     ServiceRegistry services_;
     QThreadPool captureSavePool_;
     std::unique_ptr<ui::OcrWorker> ocrWorker_;
+    std::unique_ptr<ui::TranslationWorker> translationWorker_;
     std::shared_ptr<std::stop_source> clipboardOcr_;
     quint64 clipboardGeneration_ = 0;
     QIcon appIcon_;

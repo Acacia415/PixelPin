@@ -102,7 +102,7 @@ bool AppController::dispatchSelectionAction(
         if (!window) return false;
         window->configureCopyConfirmation(1, {}, services_.settings.get());
     } else if (action == QStringLiteral("translate")) {
-        if (!openTranslatedPin(image, selection)) return false;
+        if (!openTranslation(image, selection)) return false;
     } else if (action == QStringLiteral("ocr_table")) {
         if (openAiRecognitionDialog(image, ui::AiRecognitionMode::Table) == nullptr) return false;
     } else if (action == QStringLiteral("ocr_doc")) {

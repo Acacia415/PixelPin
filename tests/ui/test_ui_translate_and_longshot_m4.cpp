@@ -89,10 +89,7 @@ private slots:
         const int windowsBefore = visibleTopLevelCount();
         QSignalSpy streamSpy(&session.translateLayer(), &pixelpin::ui::OverlayTranslateLayer::blockStreamed);
 
-        // Trigger "translate" on main capture toolbar: MUST stay in current overlay without opening a result window!
-        auto* translateBtn = overlay->toolbar()->actionButton(QStringLiteral("translate"));
-        QVERIFY(translateBtn != nullptr);
-        translateBtn->click();
+        QVERIFY(session.startInPlaceTranslation());
 
         QVERIFY(session.isActive());
         QVERIFY(!session.isModalOpen());
@@ -104,10 +101,9 @@ private slots:
         const QPixmap renderedWithTranslation = overlay->grab();
         QVERIFY(!renderedWithTranslation.isNull());
 
-        // Clicking "translate" again toggles original view vs in-place translated overlay
-        translateBtn->click();
+        QVERIFY(session.startInPlaceTranslation());
         QVERIFY(!session.translateLayer().isVisibleOverlay());
-        translateBtn->click();
+        QVERIFY(session.startInPlaceTranslation());
         QVERIFY(session.translateLayer().isVisibleOverlay());
 
         // Second full translation request on same image hits translator LRU cache
