@@ -352,11 +352,11 @@ void SettingsDialogShell::buildTransfer() {
             QStringLiteral("本地配置 (*.json *.pixconf);;PixelPin JSON (*.json);;PixPin 配置 (*.pixconf)"),
             nullptr, QFileDialog::DontUseNativeDialog);
         if (file.isEmpty()) return;
-        feedback(importPixconfFile(file), QStringLiteral("配置已导入并保留原桌面显示模式。"), QStringLiteral("导入配置失败。"));
+        feedback(importPixconfFile(file), QStringLiteral("配置已导入并保留原桌面显示模式。关闭配置窗口时保存。"), QStringLiteral("导入配置失败。"));
         restore->setEnabled(QFileInfo(backup).isFile());
     });
     connect(restore, &QPushButton::clicked, this, [this, backup, feedback]() {
-        feedback(importPixconfFile(backup), QStringLiteral("已恢复导入前配置。"), QStringLiteral("恢复配置失败。"));
+        feedback(importPixconfFile(backup), QStringLiteral("已恢复导入前的设置。关闭配置窗口时保存。"), QStringLiteral("恢复配置失败。"));
     });
 }
 

@@ -135,10 +135,18 @@ SettingsDialogShell::SettingsDialogShell(
 
 SettingsDialogShell::~SettingsDialogShell() {
     cancelConnectivityProbe();
+    // Shutdown can destroy a still-open dialog. Only commit validated edits.
+    (void)settingsStore_->commit();
 }
 
 void SettingsDialogShell::done(int result) {
-    if (applyPendingSaveEdits()) GlassDialog::done(result);
+    if (!applyPendingSaveEdits()) return;
+    const auto saved = settingsStore_->commit();
+    if (!saved.ok) {
+        showStatus(QStringLiteral("设置未保存：%1").arg(QString::fromStdString(saved.errorMessage)));
+        return;
+    }
+    GlassDialog::done(result);
 }
 
 bool SettingsDialogShell::eventFilter(QObject* watched, QEvent* event) {
@@ -170,10 +178,10 @@ void SettingsDialogShell::notifyFieldMutated() {
             showStatus(QStringLiteral("设置值无效：%1").arg(QString::fromStdString(invalid.front())));
             return;
         }
-        const auto result = settingsStore_->save(validated);
+        const auto result = settingsStore_->stage(validated);
         if (!result.ok) {
             data_ = settingsStore_->current();
-            showStatus(QStringLiteral("保存设置失败：%1").arg(QString::fromStdString(result.errorMessage)));
+            showStatus(QStringLiteral("设置未应用：%1").arg(QString::fromStdString(result.errorMessage)));
             return;
         }
         data_ = validated;
@@ -299,7 +307,7 @@ void SettingsDialogShell::applyExternalSettings(const contracts::SettingsData& s
 }
 
 void SettingsDialogShell::restoreAllDefaults() {
-    const auto result = settingsStore_->save(defaults_, contracts::ShortcutPreferences{});
+    const auto result = settingsStore_->stage(defaults_, contracts::ShortcutPreferences{});
     if (!result.ok) {
         showStatus(QStringLiteral("恢复默认设置失败。"));
         return;
@@ -331,7 +339,7 @@ bool SettingsDialogShell::exportPixconfFile(const QString& filePath, bool includ
 bool SettingsDialogShell::importPixconfFile(const QString& filePath) {
     if (!settingsStore_ || filePath.trimmed().isEmpty()) return false;
     contracts::PixconfImportOptions opts;
-    if (!settingsStore_->importPixconf(std::filesystem::path(filePath.toStdWString()), opts).ok) return false;
+    if (!settingsStore_->stageImport(std::filesystem::path(filePath.toStdWString()), opts).ok) return false;
     applyExternalSettings(settingsStore_->current());
     emit settingsChanged(data_);
     return true;

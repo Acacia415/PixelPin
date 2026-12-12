@@ -120,7 +120,7 @@ void SettingsDialogShell::addGlobalActionsEditor(SettingsRows* rows) {
         auto preferences = settingsStore_->shortcutPreferences();
         preferences.globalActions = actions.isEmpty() ? std::string{} :
             QJsonDocument(actions).toJson(QJsonDocument::Compact).toStdString();
-        const auto result = settingsStore_->save(data_, preferences);
+        const auto result = settingsStore_->stage(data_, preferences);
         if (!result.ok) {
             error->setText(result.errorMessage.empty()
                 ? QStringLiteral("无法保存动作。请检查快捷键是否有效或有冲突。")

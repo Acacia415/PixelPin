@@ -285,7 +285,8 @@ private slots:
         QCOMPARE(shell.currentSettings().pin_default_opacity, 75);
         QCOMPARE(shell.currentSettings().capture_hotkey, std::string("Ctrl+Shift+A"));
         QCOMPARE(shell.currentSettings().ai_api_base_url, std::string("https://api.deepseek.com/v1"));
-        QVERIFY(fakeStore.saveCount() >= 3);
+        QCOMPARE(fakeStore.saveCount(), 0);
+        QCOMPARE(fakeStore.current().pin_default_opacity, 75);
 
         const QString pixconfPath = tempDir.filePath(QStringLiteral("backup.pixconf"));
         QVERIFY(shell.exportPixconfFile(pixconfPath, false));
