@@ -33,11 +33,12 @@ void AppController::onPinDragShake(ui::PinWindow* pin) {
     showTrayMessage(message, QSystemTrayIcon::Information, 3000);
 }
 
-void AppController::restoreLastClosedPin() {
+void AppController::restoreLastClosedPin(bool activeGroupOnly) {
     if (!services_.pinArchive) return;
     std::optional<contracts::PinArchiveItem> active, fallback;
     const bool byCreation = currentSettings().pin_restore_order == 1;
     for (const auto& group : services_.pinArchive->listGroups()) {
+        if (activeGroupOnly && !group.active) continue;
         auto& best = group.active ? active : fallback;
         for (auto& item : services_.pinArchive->loadGroupPins(group.id)) {
             if (!item.closedAtEpochNs) continue;

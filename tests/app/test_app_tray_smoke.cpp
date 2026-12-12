@@ -13,6 +13,7 @@
 #include "single_instance_ipc.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
+#include "ui/pin/pin_window.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
 class AppTraySmokeTest final : public QObject {
@@ -134,6 +135,91 @@ private slots:
         (*action)->trigger();
         QVERIFY(controller.activeCaptureSession()->isDrawingPolygon());
         controller.activeCaptureSession()->cancel();
+    }
+
+    void testTrayMenuRestoresLegacyOrderPinControlsAndLanguage() {
+        using namespace pixelpin;
+        auto services = app::ServiceRegistry::createDefault(true);
+        auto* input = dynamic_cast<fakes::FakeGlobalInputManager*>(services.globalInput.get());
+        auto* archive = services.pinArchive.get();
+        QVERIFY(input && archive);
+        app::AppController controller(std::move(services));
+        auto settings = controller.currentSettings();
+        settings.app_language = "zh-cn";
+        settings.shortcuts_disabled = false;
+        settings.shortcuts_disable_fullscreen_game = false;
+        settings.desktop_toolbar_mode = 2;
+        controller.applyUpdatedSettings(settings);
+        QVERIFY(controller.initializeTray(false));
+        controller.setInteractiveUiEnabled(true);
+        auto* icon = controller.findChild<QSystemTrayIcon*>();
+        QVERIFY(icon);
+
+        auto findAction = [](QMenu* menu, const QString& name) -> QAction* {
+            for (auto* action : menu->actions()) if (action->text() == name) return action;
+            return nullptr;
+        };
+        const QStringList captureActions{QStringLiteral("截图"), QStringLiteral("多边形截图"),
+            QStringLiteral("长截图"), QStringLiteral("录制屏幕"), QStringLiteral("截图翻译"), QStringLiteral("贴出剪贴板图片")};
+        QStringList titles;
+        for (auto* action : controller.trayMenu()->actions()) titles.append(action->text());
+        QCOMPARE(titles.first(6), captureActions);
+        QCOMPARE(icon->toolTip(), QStringLiteral("PixelPin · 截图与贴图"));
+
+        auto* root = controller.trayMenu();
+        auto* managerAction = findAction(root, QStringLiteral("贴图管理"));
+        QVERIFY(managerAction && managerAction->menu());
+        auto* manager = managerAction->menu();
+        auto* thumbnails = findAction(manager, QStringLiteral("全部设为缩略图"));
+        auto* unthumbnail = findAction(manager, QStringLiteral("全部取消缩略图"));
+        auto* restore = findAction(root, QStringLiteral("恢复所有贴图交互"));
+        auto* nextGroup = findAction(manager, QStringLiteral("切换至下一贴图组"));
+        QVERIFY(thumbnails && unthumbnail && restore && nextGroup);
+        QVERIFY(!thumbnails->isEnabled());
+        QVERIFY(!restore->isEnabled());
+        QVERIFY(archive->upsertGroup({"second", "第二组", false}));
+
+        QImage source(150, 120, QImage::Format_RGBA8888);
+        source.fill(QColor("#1976d2"));
+        auto* first = controller.spawnPinFromImage(source);
+        auto* second = controller.spawnPinFromImage(source);
+        QVERIFY(first && second);
+        second->setLocked(true);
+        first->setClickThrough(true);
+        manager->aboutToShow();
+        QVERIFY(thumbnails->isEnabled() && restore->isEnabled());
+        restore->trigger();
+        QVERIFY(!first->isClickThrough());
+        thumbnails->trigger();
+        QVERIFY(first->isThumbnailCollapsed());
+        QVERIFY(!second->isThumbnailCollapsed());
+        unthumbnail->trigger();
+        QVERIFY(!first->isThumbnailCollapsed());
+        nextGroup->trigger();
+        const auto groups = archive->listGroups();
+        const auto active = std::ranges::find(groups, true, &contracts::PinGroup::active);
+        QVERIFY(active != groups.end());
+        QCOMPARE(active->id, std::string("second"));
+
+        auto* shortcutToggle = findAction(controller.trayMenu(), QStringLiteral("禁用快捷键"));
+        QVERIFY(shortcutToggle && shortcutToggle->isCheckable() && !shortcutToggle->isChecked());
+        shortcutToggle->trigger();
+        QTRY_VERIFY(!input->shortcutsEnabled());
+        auto* fullscreenToggle = findAction(controller.trayMenu(), QStringLiteral("全屏游戏时禁用快捷键"));
+        QVERIFY(fullscreenToggle && fullscreenToggle->isCheckable() && !fullscreenToggle->isChecked());
+        fullscreenToggle->trigger();
+        QTRY_VERIFY(input->fullscreenGameDnd());
+        auto* desktop = findAction(controller.trayMenu(), QStringLiteral("显示桌面工具栏"));
+        QVERIFY(desktop);
+        desktop->trigger();
+        QCOMPARE(controller.currentSettings().desktop_toolbar_mode, 0);
+
+        settings = controller.currentSettings();
+        settings.app_language = "en-us";
+        controller.applyUpdatedSettings(settings);
+        QCOMPARE(controller.trayMenu()->actions().first()->text(), QStringLiteral("Capture"));
+        QCOMPARE(icon->toolTip(), QStringLiteral("PixelPin · Capture & Pin"));
+        QVERIFY(findAction(controller.trayMenu(), QStringLiteral("Configuration")));
     }
 
     void testGlobalMouseDragUsesOneCaptureAndConfiguredMask() {

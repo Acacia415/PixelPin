@@ -128,7 +128,7 @@ bool AppController::initializeTray(bool showTrayIcon) {
     setInteractiveUiEnabled(showTrayIcon);
     buildTrayMenu();
     trayIcon_ = std::make_unique<QSystemTrayIcon>(trayVisualIcon_.isNull() ? appIcon_ : trayVisualIcon_, this);
-    trayIcon_->setToolTip(QStringLiteral("PixelPin (Native C++20)"));
+    updateTrayTooltip();
     trayIcon_->setContextMenu(trayMenu_.get());
 
     connect(trayIcon_.get(), &QSystemTrayIcon::activated, this, &AppController::handleTrayActivation);
@@ -168,10 +168,7 @@ void AppController::dispatchTrayAction(int action) {
         }
         break;
     case TrayAction::Shortcuts: {
-        auto settings = currentSettings();
-        settings.shortcuts_disabled = !settings.shortcuts_disabled;
-        applyUpdatedSettings(settings);
-        if (settingsDialog_) settingsDialog_->applyExternalSettings(currentSettings());
+        setTrayShortcutPreference(!currentSettings().shortcuts_disabled, false);
         break;
     }
     case TrayAction::PinVisibility: togglePinsVisibility(); break;
@@ -354,42 +351,4 @@ void AppController::bindConfiguredHotkeys() {
     services_.globalInput->setWinDragBindings(dragMasks, cfg.global_mouse_ignore_processes);
 }
 
-void AppController::buildTrayMenu() {
-    trayMenu_ = std::make_unique<QMenu>();
-    const auto cfg = currentSettings();
-
-    auto addItem = [this](const QString& title, auto&& handler) {
-        QAction* act = trayMenu_->addAction(title);
-        connect(act, &QAction::triggered, this, std::forward<decltype(handler)>(handler));
-        return act;
-    };
-
-    addItem(QStringLiteral("截图 (%1)").arg(QString::fromStdString(cfg.capture_hotkey)),
-            [this]() { triggerCapture(); });
-    addItem(QStringLiteral("多边形截图"), [this]() { triggerCapture({}, true); });
-    addItem(QStringLiteral("贴图 (%1)").arg(QString::fromStdString(cfg.pin_hotkey)),
-            [this]() { triggerPinAction(); });
-    addItem(QStringLiteral("OCR 文字识别"), [this]() { triggerCapture(QStringLiteral("ocr")); });
-    addItem(QStringLiteral("截图翻译"), [this]() { triggerCapture(QStringLiteral("translate")); });
-    addItem(QStringLiteral("长截图"), [this]() { triggerCapture(QStringLiteral("long_shot")); });
-    addItem(QStringLiteral("区域录屏"), [this]() { triggerCapture(QStringLiteral("record")); });
-    trayMenu_->addSeparator();
-    addItem(QStringLiteral("打开历史中心..."), [this]() { openHistoryCenter(); });
-    addItem(QStringLiteral("设置..."), [this]() { openSettingsCenter(0); });
-    if (services_.settings) {
-        const auto custom = ui::readCustomActions(services_.settings->shortcutPreferences().globalActions);
-        for (const auto& value : custom) {
-            const auto action = value.toObject();
-            if (!action.value("enabled").toBool(true) || !action.value("show_in_tray").toBool()) continue;
-            addItem(action.value("name").toString(), [this, action]() { dispatchCustomAction(action); });
-        }
-    }
-    trayMenu_->addSeparator();
-    addItem(QStringLiteral("退出"), [this]() {
-        emit quitRequested();
-        if (auto* app = QApplication::instance()) {
-            app->quit();
-        }
-    });
-}
 }  // namespace pixelpin::app

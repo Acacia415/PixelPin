@@ -126,10 +126,14 @@ private:
     void refreshAppearanceAndIcons();
     void bindConfiguredHotkeys();
     void buildTrayMenu();
+    void updateTrayTooltip();
+    void setTrayShortcutPreference(bool disabled, bool fullscreenGame);
+    void advancePinGroup();
+    void restoreDesktopToolbar();
     void handleTrayActivation(QSystemTrayIcon::ActivationReason reason);
     void dispatchTrayAction(int action);
     void dispatchCustomAction(const QJsonObject& action);
-    void restoreLastClosedPin();
+    void restoreLastClosedPin(bool activeGroupOnly = false);
     void togglePinsVisibility();
     void setupDesktopEntry();
     void refreshHistoryEntry();

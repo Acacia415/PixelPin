@@ -30,6 +30,7 @@ void AppController::applyUpdatedSettings(const contracts::SettingsData& updated,
         buildTrayMenu();
         if (trayIcon_) {
             trayIcon_->setContextMenu(trayMenu_.get());
+            updateTrayTooltip();
         }
     }
     emit applicationSettingsChanged(effective);
