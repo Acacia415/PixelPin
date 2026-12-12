@@ -1,0 +1,102 @@
+#include <QComboBox>
+#include <QMenu>
+#include <QPushButton>
+#include <QToolButton>
+#include <QtTest>
+
+#include "pixelpin/fakes/fake_screen_recorder.hpp"
+#include "ui/workflows/recorder_hud_window.hpp"
+
+using namespace pixelpin::contracts;
+using namespace pixelpin::ui;
+
+class RecordingDevicesTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void recordingStartsAfterDelayedCountdownAndRetakeDiscardsTheStoppedClip() {
+        pixelpin::fakes::FakeScreenRecorder recorder;
+        RecorderHudWindow hud({70, 80, 320, 220}, {}, &recorder);
+        hud.setSavePathPicker([](QWidget*, const QString&, const QString&) { return QString{}; });
+
+        QVERIFY(hud.beginCountdown(2));
+        QTest::qSleep(2100);
+        QCoreApplication::processEvents();
+        QCOMPARE(hud.recorderState(), RecorderState::Recording);
+        QCOMPARE(hud.countdownRemaining(), 0);
+        QVERIFY(hud.stopAndFinalize());
+        QVERIFY(hud.stopSaveButton()->isEnabled());
+        QVERIFY(hud.lastStats().encodedFrames > 0);
+
+        auto* options = hud.findChild<QToolButton*>();
+        auto* retake = hud.findChild<QPushButton*>(QStringLiteral("ReRecordButton"));
+        QVERIFY(options && options->menu() && retake && retake->isEnabled());
+        auto* countdownSelector = options->menu()->actions().first()->menu();
+        QVERIFY(countdownSelector);
+        countdownSelector->actions().at(1)->trigger();
+        retake->click();
+        QCOMPARE(hud.recorderState(), RecorderState::Countdown);
+        QCOMPARE(hud.lastStats().encodedFrames, 0);
+        QCOMPARE(recorder.stats().encodedFrames, 0);
+        QTest::keyClick(&hud, Qt::Key_Escape);
+        QCOMPARE(hud.recorderState(), RecorderState::Idle);
+        QVERIFY(!hud.stopSaveButton()->isEnabled());
+    }
+
+    void selectedAudioDevicesArePassedToTheMp4Recording() {
+        pixelpin::fakes::FakeScreenRecorder recorder;
+        RecorderHudWindow hud({70, 80, 320, 220}, {}, &recorder);
+        auto* system = hud.findChild<QMenu*>(QStringLiteral("recordSystemAudioDevices"));
+        auto* microphone = hud.findChild<QMenu*>(QStringLiteral("recordMicrophoneDevices"));
+        QVERIFY(system && microphone);
+        for (auto* menu : {system, microphone}) {
+            QVERIFY(QMetaObject::invokeMethod(menu, "aboutToShow"));
+            QCOMPARE(menu->actions().size(), 2);
+            QVERIFY(menu->actions().first()->isChecked());
+            menu->actions().last()->trigger();
+            QVERIFY(!menu->actions().first()->isChecked());
+            QVERIFY(menu->actions().last()->isChecked());
+        }
+        QVERIFY(hud.systemAudioButton()->toolTip().contains(QStringLiteral("Test Speakers")));
+        QVERIFY(hud.microphoneButton()->toolTip().contains(QStringLiteral("Test Microphone")));
+        hud.systemAudioButton()->setChecked(true);
+        hud.microphoneButton()->setChecked(true);
+        QVERIFY(hud.beginCountdown(0));
+        const auto& config = recorder.recordingConfig();
+        QVERIFY(config.captureSystemAudio && config.captureMicrophone);
+        QCOMPARE(config.systemAudioDevice, std::u16string(u"fake-speakers"));
+        QCOMPARE(config.microphoneDevice, std::u16string(u"fake-mic"));
+        hud.cancelRecording();
+        QVERIFY(hud.isSessionClosed());
+    }
+
+    void cameraPreviewUsesLogicalGeometryAndTheSameLiveSettingsAsTheRecording() {
+        pixelpin::fakes::FakeScreenRecorder recorder;
+        RecorderHudWindow hud({700, 800, 600, 500}, {}, &recorder);
+        hud.showSession({350, 400, 300, 250});
+        hud.cameraPipButton()->setChecked(true);
+        auto* camera = hud.findChild<RecorderCameraOverlay*>();
+        QVERIFY(camera && camera->hasFrame());
+        QVERIFY(camera->isVisible());
+        QVERIFY(camera->windowFlags().testFlag(Qt::WindowTransparentForInput));
+        QCOMPARE(camera->geometry(), QRect(571, 571, 72, 72));
+        const auto pixel = camera->grab().toImage().pixelColor(36, 36);
+        QCOMPARE(pixel, QColor(65, 124, 211));
+
+        QVERIFY(hud.beginCountdown(0));
+        auto* cameraSize = hud.findChild<QComboBox*>(QStringLiteral("recordCameraSize"));
+        QVERIFY(cameraSize && cameraSize->isEnabled());
+        cameraSize->setCurrentIndex(2);
+        QCOMPARE(camera->geometry(), QRect(543, 543, 100, 100));
+        QCOMPARE(recorder.recordingConfig().cameraPipBounds, (PixelRect{386, 286, 200, 200}));
+        hud.keyMouseHintButton()->setChecked(false);
+        QVERIFY(!recorder.recordingConfig().showKeyBubbles);
+        hud.cameraPipButton()->setChecked(false);
+        QVERIFY(!camera->isVisible());
+        QVERIFY(!recorder.recordingConfig().enableCameraPip);
+        hud.cancelRecording();
+    }
+};
+
+QTEST_MAIN(RecordingDevicesTest)
+#include "test_ui_recording_devices.moc"

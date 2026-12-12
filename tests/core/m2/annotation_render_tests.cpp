@@ -1,0 +1,247 @@
+#include <gtest/gtest.h>
+
+#include <array>
+
+#include "pixelpin/contracts/core_factories.hpp"
+
+namespace {
+
+using namespace pixelpin::contracts;
+using pixelpin::core::createAnnotationEngine;
+
+std::array<uint8_t, 4> rgba(const ImageBuffer& image, int x, int y) {
+    const auto* p = image.rowPtr(y) + x * 4;
+    return {p[0], p[1], p[2], p[3]};
+}
+
+ImageBuffer pattern() {
+    ImageBuffer base(108, 92, 448);
+    for (int y = 0; y < base.height(); ++y) {
+        auto* row = base.rowPtr(y);
+        for (int x = 0; x < base.width(); ++x, row += 4) {
+            row[0] = static_cast<uint8_t>(20 + x * 2);
+            row[1] = static_cast<uint8_t>((x + y) % 2 == 0 ? 220 : 60);
+            row[2] = static_cast<uint8_t>(30 + y);
+            row[3] = 255;
+        }
+    }
+    return base;
+}
+
+TEST(AnnotationRenderTest, SmartEraseRepairsTextOnFlatBackgroundAndKeepsAlpha) {
+    const auto document = createAnnotationEngine();
+    if (!document->supportsSmartErase()) GTEST_SKIP() << "OpenCV smart erase is unavailable in this build";
+    ImageBuffer image(120, 84);
+    image.fillRgba(220, 231, 243, 255);
+    for (int y = 28; y < 40; ++y) {
+        for (int x = 30; x < 50; ++x) {
+            auto* pixel = image.rowPtr(y) + x * 4;
+            if ((x + y) % 3 != 0) pixel[0] = pixel[1] = pixel[2] = 10;
+        }
+    }
+    image.rowPtr(30)[31 * 4 + 3] = 196;
+    AnnotationPrimitive erase;
+    erase.kind = AnnotationKind::SmartErase;
+    erase.bounds = {27, 25, 26, 18};
+    erase.mosaicRegions = {erase.bounds};
+    ASSERT_NE(document->addPrimitive(erase), 0u);
+    const auto result = document->rasterize(image);
+    ASSERT_FALSE(result.empty());
+    EXPECT_EQ(rgba(result, 37, 35), (std::array<uint8_t, 4>{220, 231, 243, 255}));
+    EXPECT_EQ(rgba(result, 31, 30)[3], 196);
+    EXPECT_EQ(rgba(result, 12, 35), rgba(image, 12, 35));
+    EXPECT_TRUE(std::ranges::equal(document->rasterizePrimitive(image, erase).bytes(), result.bytes()));
+}
+
+TEST(AnnotationRenderTest, SmartEraseMatchesPythonAcrossSmoothAndTexturedBackdrops) {
+    const auto document = createAnnotationEngine();
+    if (!document->supportsSmartErase()) GTEST_SKIP() << "OpenCV smart erase is unavailable in this build";
+    const std::array<PixelPoint, 7> samples{{{30,30}, {38,34}, {47,39}, {25,26}, {68,55}, {76,61}, {45,52}}};
+    // Samples from Python v1.0.10 using its pinned OpenCV 5.1.0 and the two groups below.
+    constexpr std::array<std::array<uint8_t, 4>, 7> gradient{{
+        {72,127,152,255}, {81,136,161,255}, {93,148,173,255}, {70,125,150,255},
+        {105,160,185,255}, {121,176,201,255}, {92,147,172,255},
+    }};
+    constexpr std::array<std::array<uint8_t, 4>, 7> texture{{
+        {96,163,144,255}, {110,129,144,255}, {187,91,172,255}, {26,174,155,255},
+        {147,152,147,255}, {167,99,100,255}, {12,32,9,255},
+    }};
+    AnnotationPrimitive erase;
+    erase.kind = AnnotationKind::SmartErase;
+    erase.mosaicRegions = {{27, 25, 26, 18}, {65, 52, 16, 14}};
+    erase.bounds = PixelRect::unionOf(erase.mosaicRegions).value();
+    for (bool textured : {false, true}) {
+        ImageBuffer image(120, 84);
+        for (int y = 0; y < image.height(); ++y) {
+            for (int x = 0; x < image.width(); ++x) {
+                const bool stroke = ((y >= 28 && y < 40 && x >= 30 && x < 50) ||
+                                     (y >= 54 && y < 65 && x >= 67 && x < 79)) && (x + y) % 3 != 0;
+                const int n = (2 * x + y) / 3;
+                const std::array<int, 3> color = textured
+                    ? std::array{(8 * x + 13 * y) % 256, (12 * x + 5 * y) % 256, (9 * x + 17 * y) % 256}
+                    : std::array{45 + n, 100 + n, 125 + n};
+                auto* pixel = image.rowPtr(y) + x * 4;
+                for (int c = 0; c < 3; ++c) pixel[c] = uint8_t(stroke ? 9 : color[c]);
+                pixel[3] = 255;
+            }
+        }
+        const auto result = document->rasterizePrimitive(image, erase);
+        const auto& expected = textured ? texture : gradient;
+        for (std::size_t i = 0; i < samples.size(); ++i)
+            EXPECT_EQ(rgba(result, samples[i].x, samples[i].y), expected[i]) << "texture=" << textured << " sample=" << i;
+    }
+}
+
+TEST(AnnotationRenderTest, GroupsPrivacyMasksWithSingleUndoAndPreservesTheGap) {
+    auto document = createAnnotationEngine();
+    const auto input = pattern();
+    AnnotationPrimitive mask;
+    mask.kind = AnnotationKind::Mosaic;
+    mask.style.effectStrength = 12;
+    mask.mosaicRegions = {{10, 11, 25, 22}, {60, 44, 25, 23}};
+    mask.bounds = PixelRect::unionOf(mask.mosaicRegions).value();
+    const auto id = document->addPrimitive(mask);
+    ASSERT_NE(id, 0u);
+    const auto composed = document->rasterize(input);
+    EXPECT_NE(rgba(composed, 21, 22), rgba(input, 21, 22));
+    EXPECT_NE(rgba(composed, 67, 52), rgba(input, 67, 52));
+    EXPECT_EQ(rgba(composed, 55, 42), rgba(input, 55, 42));
+    EXPECT_FALSE(document->hitTest({21, 22}).hit());
+    ASSERT_TRUE(document->undo());
+    EXPECT_TRUE(std::ranges::equal(document->rasterize(input).bytes(), input.bytes()));
+    ASSERT_TRUE(document->redo());
+    EXPECT_TRUE(std::ranges::equal(document->rasterize(input).bytes(), composed.bytes()));
+}
+
+class PrimitiveRasterTest : public testing::TestWithParam<AnnotationKind> {};
+
+TEST_P(PrimitiveRasterTest, DrawsIntoTheBaseWithoutEditingIt) {
+    auto document = createAnnotationEngine();
+    const auto input = pattern();
+    const auto unchanged = input;
+    AnnotationPrimitive item;
+    item.kind = GetParam();
+    item.bounds = {27, 19, 54, 47};
+    if (item.kind == AnnotationKind::Arrow || item.kind == AnnotationKind::Polyline ||
+        item.kind == AnnotationKind::Line || item.kind == AnnotationKind::Brush ||
+        item.kind == AnnotationKind::Highlighter) item.points = {{27, 25}, {72, 43}, {75, 60}};
+    item.style.strokeColor = {230, 30, 15, 255};
+    item.style.fontFamily = "Arial";
+    item.style.effectStrength = item.kind == AnnotationKind::MagnifierLens ? 25 : 8;
+    item.text = "M2";
+    if (item.kind == AnnotationKind::SerialNumber) item.leaderTarget = PixelPoint{91, 55};
+    document->addPrimitive(item);
+    const auto rendered = document->rasterize(input);
+    ASSERT_FALSE(rendered.empty());
+    EXPECT_EQ(rendered.stride(), input.stride());
+    EXPECT_TRUE(std::ranges::equal(unchanged.bytes(), input.bytes()));
+    EXPECT_FALSE(std::ranges::equal(rendered.bytes(), input.bytes()));
+    if (item.kind != AnnotationKind::Spotlight) EXPECT_EQ(rgba(rendered, 4, 4), rgba(input, 4, 4));
+}
+
+std::string primitiveName(const testing::TestParamInfo<AnnotationKind>& info) {
+    constexpr std::array names{"Rectangle", "Ellipse", "Line", "Arrow", "Polyline", "SerialNumber", "Brush",
+        "Highlighter", "Mosaic", "GaussianBlur", "Spotlight", "MagnifierLens", "FeatheredText"};
+    return names.at(static_cast<std::size_t>(info.param));
+}
+
+INSTANTIATE_TEST_SUITE_P(AllThirteenKinds, PrimitiveRasterTest,
+    testing::Values(AnnotationKind::Rectangle, AnnotationKind::Ellipse, AnnotationKind::Line,
+        AnnotationKind::Arrow, AnnotationKind::Polyline, AnnotationKind::SerialNumber, AnnotationKind::Brush,
+        AnnotationKind::Highlighter, AnnotationKind::Mosaic, AnnotationKind::GaussianBlur,
+        AnnotationKind::Spotlight, AnnotationKind::MagnifierLens, AnnotationKind::FeatheredText), primitiveName);
+
+TEST(AnnotationRenderTest, EffectsRespectTheRegionAndSampleCanvasPixels) {
+    const auto input = pattern();
+    auto document = createAnnotationEngine();
+    AnnotationPrimitive item;
+    item.kind = AnnotationKind::Mosaic;
+    item.bounds = {24, 24, 48, 48};
+    item.style.effectStrength = 8;
+    document->addPrimitive(item);
+    auto rendered = document->rasterize(input);
+    EXPECT_EQ(rgba(rendered, 33, 33), rgba(rendered, 34, 34));
+    EXPECT_NE(rgba(rendered, 33, 33), rgba(input, 33, 33));
+    EXPECT_EQ(rgba(rendered, 22, 23), rgba(input, 22, 23));
+
+    document->clear();
+    item.kind = AnnotationKind::GaussianBlur;
+    item.bounds = {8, 8, 72, 72};
+    item.style.effectStrength = 4;
+    document->addPrimitive(item);
+    rendered = document->rasterize(input);
+    EXPECT_NEAR(rgba(rendered, 41, 41)[1], 140, 4);
+    EXPECT_EQ(rgba(rendered, 5, 5), rgba(input, 5, 5));
+
+    document->clear();
+    item.kind = AnnotationKind::Spotlight;
+    item.style.strokeWidth = 0;
+    document->addPrimitive(item);
+    rendered = document->rasterize(input);
+    EXPECT_EQ(rgba(rendered, 50, 50), rgba(input, 50, 50));
+    EXPECT_LT(rgba(rendered, 3, 3)[0], rgba(input, 3, 3)[0]);
+
+    document->clear();
+    item.kind = AnnotationKind::MagnifierLens;
+    item.bounds = {20, 20, 60, 60};
+    item.style.effectStrength = 20;
+    document->addPrimitive(item);
+    rendered = document->rasterize(input);
+    EXPECT_NEAR(rgba(rendered, 26, 38)[0], rgba(input, 38, 44)[0], 3);
+}
+
+TEST(AnnotationRenderTest, FeatherAddsSoftHaloWithoutMovingTheText) {
+    ImageBuffer input(108, 92);
+    input.fillRgba(0, 0, 0);
+    auto document = createAnnotationEngine();
+    AnnotationPrimitive text;
+    text.kind = AnnotationKind::FeatheredText;
+    text.bounds = {12, 12, 65, 70};
+    text.style.fontFamily = "Arial";
+    text.style.fontSize = 22;
+    text.style.strokeColor = {210, 30, 30, 255};
+    text.style.outlineColor = {255, 255, 255, 255};
+    text.style.featheredOutline = false;
+    text.text = "AB\nCD";
+    const auto id = document->addPrimitive(text);
+    const auto plain = document->rasterize(input);
+    text.style.featheredOutline = true;
+    ASSERT_TRUE(document->updatePrimitive(id, text));
+    const auto feathered = document->rasterize(input);
+    int glow = 0;
+    int ink = 0;
+    bool secondLine = false;
+    for (int y = 0; y < input.height(); ++y) {
+        for (int x = 0; x < input.width(); ++x) {
+            const auto a = rgba(plain, x, y);
+            const auto b = rgba(feathered, x, y);
+            if (a[0] == 0 && b[0] == b[1] && b[1] > 0 && b[1] < 255) ++glow;
+            if (a[0] == 210 && a[1] == 30) {
+                ++ink;
+                EXPECT_EQ(a, b);
+                if (y > 40) secondLine = true;
+            }
+        }
+    }
+    EXPECT_GT(glow, 50);
+    EXPECT_GT(ink, 30);
+    EXPECT_TRUE(secondLine);
+}
+
+TEST(AnnotationRenderTest, HiddenItemsAndHandlesNeverAppearInOutput) {
+    const auto input = pattern();
+    auto document = createAnnotationEngine();
+    AnnotationPrimitive item;
+    item.bounds = {24, 20, 24, 24};
+    item.visible = false;
+    document->addPrimitive(item);
+    EXPECT_FALSE(document->hitTest({24, 20}).hit());
+    EXPECT_TRUE(std::ranges::equal(document->rasterize(input).bytes(), input.bytes()));
+    item.visible = true;
+    const auto id = document->addPrimitive(item);
+    EXPECT_EQ(document->hitTest({24, 20}).primitiveId, id);
+    const auto withOutline = document->rasterize(input);
+    EXPECT_EQ(rgba(withOutline, 21, 17), rgba(input, 21, 17));
+}
+
+}  // namespace

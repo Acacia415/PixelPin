@@ -1,1 +1,0 @@
-"""Original Qt user interface."""

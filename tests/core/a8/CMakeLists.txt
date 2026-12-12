@@ -1,0 +1,6 @@
+if(TARGET GTest::gtest AND TARGET pixelpin_core_longshot)
+    add_executable(test_longshot_a8 main.cpp longshot_tests.cpp)
+    target_link_libraries(test_longshot_a8 PRIVATE pixelpin_core_longshot pixelpin_core_config GTest::gtest Qt6::Core)
+    include(GoogleTest)
+    gtest_discover_tests(test_longshot_a8 DISCOVERY_MODE PRE_TEST PROPERTIES LABELS core)
+endif()

@@ -1,4 +1,4 @@
-; PixelPin Standard Windows x64 Installer Script (NSIS 3 Modern UI 2)
+; PixelPin-Native Windows x64 Installer Script (C++20 + Qt 6 Native Edition, NSIS 3 Modern UI 2)
 Unicode True
 ManifestDPIAware true
 
@@ -6,7 +6,7 @@ ManifestDPIAware true
   !define APP_NAME "PixelPin"
 !endif
 !ifndef APP_VERSION
-  !define APP_VERSION "1.0.0"
+  !define APP_VERSION "2.0.0"
 !endif
 !ifndef APP_PUBLISHER
   !define APP_PUBLISHER "PixelPin Contributors"
@@ -38,15 +38,14 @@ SetCompressorDictSize 64
 !include "Sections.nsh"
 
 !define MUI_ABORTWARNING
-!define MUI_ICON "..\ui\icons\pixelpin.ico"
-!define MUI_UNICON "..\ui\icons\pixelpin.ico"
+!define MUI_ICON "..\assets\icons\pixelpin.ico"
+!define MUI_UNICON "..\assets\icons\pixelpin.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_PARAMETERS "--tray"
 !define MUI_FINISHPAGE_RUN_TEXT "立即启动 ${APP_NAME}（常驻系统托盘与悬浮球）"
 
 ; Wizard Pages
 !insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_LICENSE "..\LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
@@ -56,14 +55,19 @@ SetCompressorDictSize 64
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 
-; Languages (Simplified Chinese default + English fallback)
+; Languages
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
+
+LangString RequestAppExit ${LANG_SIMPCHINESE} "此目录下的 PixelPin 正在运行。请先保存正在编辑的内容并结束录屏。$\r$\n$\r$\n是否允许安装程序请求 PixelPin 正常退出并继续安装？选择“否”可手动从托盘退出。"
+LangString RequestAppExit ${LANG_ENGLISH} "PixelPin is running in this folder. Save your work and finish any recording first.$\r$\n$\r$\nAllow setup to ask PixelPin to exit and continue installation? Choose No to exit manually from the tray."
+LangString ExistingInstallBusy ${LANG_SIMPCHINESE} "PixelPin 尚未退出，或安装目录不可写。请从托盘退出 PixelPin 并确认目录可写，然后点击“重试”继续安装。"
+LangString ExistingInstallBusy ${LANG_ENGLISH} "PixelPin is still running or the installation folder is not writable. Exit PixelPin from the tray, check folder permissions, then click Retry to continue."
 
 VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "${APP_NAME}"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "CompanyName" "${APP_PUBLISHER}"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "${APP_NAME} Windows 安装程序"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "${APP_NAME} Native C++20/Qt6 安装程序"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${APP_VERSION}.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "MIT License"
@@ -73,9 +77,9 @@ Var DetectedAutorun
 Var UpdatePid
 
 !include "update_transaction.nsh"
+!include "close_running_app.nsh"
 
-; Check whether $R3 (settings.json path) contains `"run_after_boot": true` or `"run_after_boot":true`.
-; Sets $DetectedAutorun = "1" when matched.
+; Inspect settings.json ($R3) for `"run_after_boot": true` or `"run_after_boot":true`
 Function CheckSettingsFileAutorun
   IfFileExists "$R3" 0 check_done
   ClearErrors
@@ -84,7 +88,6 @@ Function CheckSettingsFileAutorun
   read_loop:
     FileRead $R4 $R5
     IfErrors close_file
-    ; Look for "run_after_boot" on this line first (fast skip for all other ~90 lines)
     StrCpy $R6 '"run_after_boot"'
     Call LineContainsNeedle
     ${If} $R7 == "1"
@@ -101,7 +104,6 @@ Function CheckSettingsFileAutorun
   check_done:
 FunctionEnd
 
-; Pure-NSIS substring search: checks if $R5 contains $R6 -> sets $R7 = "1" or "0"
 Function LineContainsNeedle
   Push $0
   Push $1
@@ -136,11 +138,10 @@ Function LineContainsNeedle
   Pop $0
 FunctionEnd
 
-Section "!${APP_NAME} 主程序 (必选)" SecCore
+Section "!${APP_NAME} 原生主程序 (必选)" SecCore
   SectionIn RO
 
   ${If} $UpdatePid > 0
-    ; Wait for the requesting instance to flush and close its files.
     System::Call 'kernel32::OpenProcess(i 0x00100000, i 0, i $UpdatePid) p .r0 ?e'
     Pop $1
     ${If} $0 != 0
@@ -155,18 +156,15 @@ Section "!${APP_NAME} 主程序 (必选)" SecCore
       Abort
     ${EndIf}
     Call PrepareAppUpdate
-  ${ElseIf} $PortableTestMode == "0"
-    nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
-    Pop $0
-    Pop $1
-    Sleep 400
+  ${ElseIf} ${FileExists} "$INSTDIR\${APP_EXE}"
+    Call WaitForWritableInstallation
+    Call PrepareAppUpdate
   ${EndIf}
 
   ClearErrors
   SetOutPath "$INSTDIR"
-  File "${DIST_SOURCE_DIR}\${APP_EXE}"
-  SetOutPath "$INSTDIR\_internal"
-  File /r "${DIST_SOURCE_DIR}\_internal\*.*"
+  File /r "${DIST_SOURCE_DIR}\*.*"
+
   ${If} $UpdatePrepared == 1
     ${If} ${Errors}
       Call RestoreAppUpdate
@@ -186,12 +184,10 @@ Section "!${APP_NAME} 主程序 (必选)" SecCore
   WriteUninstaller "$INSTDIR\Uninstall.exe"
 
   ${If} $PortableTestMode == "0"
-    ; Start Menu Shortcuts
     CreateDirectory "$SMPROGRAMS\${APP_NAME}"
     CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "--tray" "$INSTDIR\${APP_EXE}" 0
     CreateShortcut "$SMPROGRAMS\${APP_NAME}\卸载 ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\Uninstall.exe" 0
 
-    ; Standard Windows Add/Remove Programs Registration
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP_NAME}"
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE},0"
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${APP_VERSION}"
@@ -216,8 +212,7 @@ Section "创建桌面快捷方式" SecDesktop
 SectionEnd
 
 Section /o "开机自动启动" SecAutorun
-  ; Actual registry + settings.json synchronization runs in hidden -SyncAutorun below
-  ; so both checked (enable) and unchecked (disable on upgrade) states stay 1:1 in sync.
+  ; Bidirectional sync with HKCU\...\Run and settings.json runs in -SyncAutorun below
 SectionEnd
 
 Section -SyncAutorun
@@ -253,13 +248,15 @@ Section -SyncAutorun
   ${EndIf}
 SectionEnd
 
-; Defined after Sections so ${SecAutorun} resolves to the exact section index.
 Function .onInit
   StrCpy $PortableTestMode "0"
   StrCpy $DetectedAutorun "0"
   ${GetParameters} $R0
   StrCpy $UpdatePid "0"
   StrCpy $UpdatePrepared "0"
+
+  Call VerifyStagedSha256
+
   ClearErrors
   ${GetOptions} $R0 "/UPDATE=" $R1
   ${IfNot} ${Errors}
@@ -275,7 +272,6 @@ Function .onInit
     Return
   ${EndIf}
 
-  ; Explicit CLI override (/AUTORUN=1 or /AUTORUN=0) takes highest precedence
   ClearErrors
   ${GetOptions} $R0 "/AUTORUN=" $R1
   ${IfNot} ${Errors}
@@ -287,8 +283,7 @@ Function .onInit
     Return
   ${EndIf}
 
-  ; Auto-detect prior auto-start preference on upgrade / reinstall:
-  ; 1. Portable data dir inside $INSTDIR (if portable.flag / portable.txt exists)
+  ; Upgrade auto-detection: pre-check SecAutorun when prior installation had autorun enabled
   ${If} $INSTDIR != ""
     IfFileExists "$INSTDIR\portable.flag" check_portable_cfg 0
     IfFileExists "$INSTDIR\portable.txt" check_portable_cfg check_normal_cfg
@@ -300,12 +295,10 @@ Function .onInit
 
   check_normal_cfg:
   ${If} $PortableTestMode == "0"
-    ; 2. Existing HKCU\Software\Microsoft\Windows\CurrentVersion\Run\PixelPin
     ReadRegStr $R2 HKCU "${RUN_KEY}" "${APP_NAME}"
     ${If} $R2 != ""
       StrCpy $DetectedAutorun "1"
     ${EndIf}
-    ; 3. Existing %LOCALAPPDATA%\PixelPin\data\settings.json ("run_after_boot": true)
     ${If} $DetectedAutorun == "0"
       StrCpy $R3 "$LOCALAPPDATA\${APP_NAME}\data\settings.json"
       Call CheckSettingsFileAutorun
@@ -319,9 +312,9 @@ Function .onInit
 FunctionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装 ${APP_NAME} 核心程序、离线 OCR 模型及运行库。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装 ${APP_NAME} C++20/Qt6 原生核心程序、离线 OCR 推理组件与精简运行库。"
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "在桌面创建 ${APP_NAME} 启动快捷方式。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutorun} "登录 Windows 后自动在后台启动 ${APP_NAME}。"
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutorun} "登录 Windows 后自动在后台启动 ${APP_NAME}（与配置中心双向同步）。"
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
 Section "Uninstall"
@@ -329,7 +322,6 @@ Section "Uninstall"
   Pop $0
   Pop $1
 
-  ; Clean up shortcuts and system integration registry keys
   Delete "$DESKTOP\${APP_NAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APP_NAME}"
   DeleteRegValue HKCU "${RUN_KEY}" "${APP_NAME}"
@@ -346,8 +338,18 @@ Section "Uninstall"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.apng\shell\PixelPin"
   DeleteRegKey HKCU "${UNINST_KEY}"
 
-  ; Remove application binaries
+  ; Remove managed native binaries & plugins while leaving user %LOCALAPPDATA%\PixelPin\data intact
+  RMDir /r "$INSTDIR\platforms"
+  RMDir /r "$INSTDIR\imageformats"
+  RMDir /r "$INSTDIR\iconengines"
+  RMDir /r "$INSTDIR\styles"
+  RMDir /r "$INSTDIR\printsupport"
+  RMDir /r "$INSTDIR\sqldrivers"
+  RMDir /r "$INSTDIR\tls"
+  RMDir /r "$INSTDIR\models"
+  RMDir /r "$INSTDIR\licenses"
   RMDir /r "$INSTDIR\_internal"
+  Delete "$INSTDIR\*.dll"
   Delete "$INSTDIR\${APP_EXE}"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"

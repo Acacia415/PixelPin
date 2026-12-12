@@ -1,0 +1,105 @@
+#pragma once
+
+#include <optional>
+
+#include <QColor>
+#include <QDialog>
+#include <QFrame>
+#include <QImage>
+#include <QRectF>
+#include <QString>
+
+class QPainter;
+class QWidget;
+
+namespace pixelpin::ui {
+
+[[nodiscard]] bool isFrostedGlassEffect(const QString& effect) noexcept;
+
+[[nodiscard]] bool isEffectiveAppDark(std::optional<bool> explicitDark = std::nullopt) noexcept;
+
+[[nodiscard]] int queryWindowsBuildNumber() noexcept;
+
+[[nodiscard]] QString buildGlassStylesheet(
+    const QColor& accentColor = {},
+    std::optional<bool> dark = std::nullopt,
+    const QString& effect = QStringLiteral("liquid"));
+
+void paintGlass(
+    QPainter& painter,
+    const QRectF& rect,
+    const QString& effect = QStringLiteral("liquid"),
+    qreal radius = 16.0,
+    bool card = false,
+    std::optional<bool> dark = std::nullopt);
+
+[[nodiscard]] QImage blurImagePatch(const QImage& srcPatch);
+
+void paintFrostedOverlayPanel(
+    QPainter& painter,
+    const QImage& backdropImage,
+    const QRect& sourceRect,
+    const QRectF& localRect,
+    const QString& effect = QStringLiteral("liquid"),
+    qreal radius = 9.0,
+    std::optional<bool> dark = std::nullopt);
+
+bool applyNativeBackdrop(
+    QWidget* widget,
+    const QString& effect,
+    std::optional<bool> dark = std::nullopt,
+    bool themedCaption = false);
+
+class GlassDialog : public QDialog {
+    Q_OBJECT
+
+public:
+    explicit GlassDialog(
+        QWidget* parent = nullptr,
+        QString effect = QStringLiteral("liquid"),
+        QColor accentColor = {},
+        std::optional<bool> dark = std::nullopt);
+
+    void setGlassEffect(const QString& effect);
+    void setGlassAppearance(const QString& effect, const QColor& accent, std::optional<bool> dark);
+    [[nodiscard]] const QString& glassEffect() const noexcept { return effect_; }
+    [[nodiscard]] bool isNativeBackdropEnabled() const noexcept { return nativeBackdropEnabled_; }
+
+    void setThemedCaption(bool enabled) noexcept { themedCaption_ = enabled; }
+    [[nodiscard]] virtual qreal glassCornerRadius() const noexcept;
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void showEvent(QShowEvent* event) override;
+    void refreshNativeBackdrop();
+
+private:
+    QString effect_;
+    QColor accentColor_;
+    std::optional<bool> dark_;
+    bool themedCaption_ = false;
+    bool nativeBackdropEnabled_ = false;
+};
+
+class GlassCard : public QFrame {
+    Q_OBJECT
+
+public:
+    explicit GlassCard(
+        QWidget* parent = nullptr,
+        QString effect = QStringLiteral("liquid"),
+        std::optional<bool> dark = std::nullopt);
+
+    void setGlassEffect(const QString& effect);
+    void setGlassAppearance(const QString& effect, std::optional<bool> dark);
+    [[nodiscard]] const QString& glassEffect() const noexcept { return effect_; }
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+
+private:
+    QString effect_;
+    std::optional<bool> dark_;
+};
+
+}  // namespace pixelpin::ui

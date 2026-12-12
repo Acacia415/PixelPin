@@ -1,0 +1,40 @@
+add_library(pixelpin_ui_toolbar STATIC
+    vector_icon_atlas.hpp
+    vector_icon_atlas.cpp
+    annotation_subbar.hpp
+    annotation_subbar.cpp
+    annotation_option_buttons.cpp
+    annotation_mosaic_controls.cpp
+    annotation_eraser_controls.cpp
+    annotation_spotlight_controls.cpp
+    annotation_watermark_controls.cpp
+    toolbar_item_widgets.hpp
+    toolbar_item_widgets.cpp
+    capture_main_toolbar.hpp
+    capture_main_toolbar.cpp
+    capture_mark_toolbar.cpp
+    annotation_tool_icons.cpp
+    mark_toolbar_options.hpp
+    mark_toolbar_options.cpp
+    toolbar_customizer_dialog.hpp
+    toolbar_customizer_dialog.cpp
+)
+
+set_target_properties(pixelpin_ui_toolbar PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+    AUTOUIC ON
+)
+
+target_include_directories(pixelpin_ui_toolbar PUBLIC
+    "${CMAKE_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+target_link_libraries(pixelpin_ui_toolbar PUBLIC
+    pixelpin_ui_foundation
+    pixelpin_contracts
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+)

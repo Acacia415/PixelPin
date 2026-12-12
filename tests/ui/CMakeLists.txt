@@ -1,0 +1,265 @@
+add_executable(test_ui_foundation_and_desktop
+    test_ui_foundation_and_desktop.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_foundation_and_desktop PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_foundation_and_desktop PRIVATE
+    pixelpin_ui_foundation
+    pixelpin_ui_desktop
+    pixelpin_fakes
+    Qt6::Test
+)
+add_test(NAME UiFoundationAndDesktopSuite COMMAND test_ui_foundation_and_desktop)
+set_tests_properties(UiFoundationAndDesktopSuite PROPERTIES
+    LABELS "ui;m1"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+add_executable(test_ui_overlay_m1
+    test_ui_overlay_m1.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_overlay_m1 PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_overlay_m1 PRIVATE
+    pixelpin_ui_overlay
+    pixelpin_ui_foundation
+    pixelpin_fakes
+    Qt6::Test
+)
+add_test(NAME UiOverlayM1Suite COMMAND test_ui_overlay_m1)
+set_tests_properties(UiOverlayM1Suite PROPERTIES
+    LABELS "ui;m1"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+add_executable(test_ui_capture_presets test_ui_capture_presets.cpp)
+set_target_properties(test_ui_capture_presets PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_capture_presets PRIVATE pixelpin_ui_overlay Qt6::Test)
+add_test(NAME UiCapturePresetsSuite COMMAND test_ui_capture_presets)
+set_tests_properties(UiCapturePresetsSuite PROPERTIES LABELS "ui;m1" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_capture_hover test_ui_capture_hover.cpp)
+set_target_properties(test_ui_capture_hover PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_capture_hover PRIVATE pixelpin_ui_overlay pixelpin_fakes Qt6::Test)
+add_test(NAME UiCaptureHoverSuite COMMAND test_ui_capture_hover)
+set_tests_properties(UiCaptureHoverSuite PROPERTIES LABELS "ui;m1" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_toolbar_and_canvas_m2
+    test_ui_toolbar_and_canvas_m2.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_toolbar_and_canvas_m2 PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_toolbar_and_canvas_m2 PRIVATE
+    pixelpin_ui_overlay
+    pixelpin_ui_toolbar
+    pixelpin_ui_foundation
+    pixelpin_fakes
+    Qt6::Test
+)
+add_test(NAME UiToolbarAndCanvasM2Suite COMMAND test_ui_toolbar_and_canvas_m2)
+set_tests_properties(UiToolbarAndCanvasM2Suite PROPERTIES
+    LABELS "ui;m2"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+add_executable(test_ui_save_export test_ui_save_export.cpp)
+set_target_properties(test_ui_save_export PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_save_export PRIVATE pixelpin_ui_overlay pixelpin_ui_pin pixelpin_ui_settings Qt6::Test)
+add_test(NAME UiSaveExportSuite COMMAND test_ui_save_export)
+set_tests_properties(UiSaveExportSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_settings_caption test_ui_settings_caption.cpp)
+set_target_properties(test_ui_settings_caption PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_settings_caption PRIVATE pixelpin_ui_settings Qt6::Test)
+add_test(NAME UiSettingsCaptionSuite COMMAND test_ui_settings_caption)
+set_tests_properties(UiSettingsCaptionSuite PROPERTIES LABELS "ui;m5" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_settings_ignored_processes test_ui_settings_ignored_processes.cpp)
+set_target_properties(test_ui_settings_ignored_processes PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_settings_ignored_processes PRIVATE pixelpin_ui_settings Qt6::Test)
+add_test(NAME UiSettingsIgnoredProcessesSuite COMMAND test_ui_settings_ignored_processes)
+set_tests_properties(UiSettingsIgnoredProcessesSuite PROPERTIES LABELS "ui;m5" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_automatic_mosaic
+    test_ui_automatic_mosaic.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_automatic_mosaic PROPERTIES AUTOMOC ON AUTORCC ON)
+target_link_libraries(test_ui_automatic_mosaic PRIVATE pixelpin_ui_overlay pixelpin_fakes Qt6::Test)
+add_test(NAME UiAutomaticMosaicSuite COMMAND test_ui_automatic_mosaic)
+set_tests_properties(UiAutomaticMosaicSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_pin_and_workflows_m3
+    test_ui_pin_and_workflows_m3.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_pin_and_workflows_m3 PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_pin_and_workflows_m3 PRIVATE
+    pixelpin_ui_workflows
+    pixelpin_ui_pin
+    pixelpin_ui_overlay
+    pixelpin_ui_toolbar
+    pixelpin_ui_foundation
+    pixelpin_fakes
+    Qt6::Test
+)
+add_test(NAME UiPinAndWorkflowsM3Suite COMMAND test_ui_pin_and_workflows_m3)
+set_tests_properties(UiPinAndWorkflowsM3Suite PROPERTIES
+    LABELS "ui;m3"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+add_executable(test_ui_pin_lock_tip test_ui_pin_lock_tip.cpp)
+set_target_properties(test_ui_pin_lock_tip PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_pin_lock_tip PRIVATE pixelpin_ui_pin Qt6::Test)
+add_test(NAME UiPinLockTipSuite COMMAND test_ui_pin_lock_tip)
+set_tests_properties(UiPinLockTipSuite PROPERTIES LABELS "ui;m3" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_pin_archive test_ui_pin_archive.cpp)
+set_target_properties(test_ui_pin_archive PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_pin_archive PRIVATE pixelpin_ui_pin Qt6::Test)
+add_test(NAME UiPinArchiveSuite COMMAND test_ui_pin_archive)
+set_tests_properties(UiPinArchiveSuite PROPERTIES LABELS "ui;m3" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_pin_mouse test_ui_pin_mouse.cpp)
+set_target_properties(test_ui_pin_mouse PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_pin_mouse PRIVATE pixelpin_ui_pin pixelpin_fakes Qt6::Test)
+add_test(NAME UiPinMouseSuite COMMAND test_ui_pin_mouse)
+set_tests_properties(UiPinMouseSuite PROPERTIES LABELS "ui;m3" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_image_edit test_ui_image_edit.cpp)
+set_target_properties(test_ui_image_edit PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_image_edit PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiImageEditSuite COMMAND test_ui_image_edit)
+set_tests_properties(UiImageEditSuite PROPERTIES LABELS "ui;m4" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_longshot test_ui_longshot.cpp)
+set_target_properties(test_ui_longshot PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_longshot PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiLongShotSuite COMMAND test_ui_longshot)
+set_tests_properties(UiLongShotSuite PROPERTIES LABELS "ui;m4" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_translate_and_longshot_m4
+    test_ui_translate_and_longshot_m4.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_translate_and_longshot_m4 PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_translate_and_longshot_m4 PRIVATE
+    pixelpin_ui_workflows
+    pixelpin_ui_pin
+    pixelpin_ui_overlay
+    pixelpin_ui_toolbar
+    pixelpin_ui_foundation
+    pixelpin_fakes
+    Qt6::PrintSupport
+    Qt6::Test
+)
+add_test(NAME UiTranslateAndLongshotM4Suite COMMAND test_ui_translate_and_longshot_m4)
+set_tests_properties(UiTranslateAndLongshotM4Suite PROPERTIES
+    LABELS "ui;m4"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+if(TARGET pixelpin_core_annotations)
+    add_executable(test_ui_annotation_preview test_ui_annotation_preview.cpp)
+    set_target_properties(test_ui_annotation_preview PROPERTIES AUTOMOC ON)
+    target_link_libraries(test_ui_annotation_preview PRIVATE pixelpin_ui_overlay pixelpin_core_annotations Qt6::Test)
+    add_test(NAME UiAnnotationPreviewSuite COMMAND test_ui_annotation_preview)
+    set_tests_properties(UiAnnotationPreviewSuite PROPERTIES LABELS "ui;core;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+    add_executable(test_ui_capture_crop_annotations test_ui_capture_crop_annotations.cpp)
+    set_target_properties(test_ui_capture_crop_annotations PROPERTIES AUTOMOC ON)
+    target_link_libraries(test_ui_capture_crop_annotations PRIVATE pixelpin_ui_overlay pixelpin_core_annotations Qt6::Test)
+    add_test(NAME UiCaptureCropAnnotationsSuite COMMAND test_ui_capture_crop_annotations)
+    set_tests_properties(UiCaptureCropAnnotationsSuite PROPERTIES LABELS "ui;core;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
+add_executable(test_ui_ocr_text_compatibility test_ui_ocr_text_compatibility.cpp)
+set_target_properties(test_ui_ocr_text_compatibility PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_ocr_text_compatibility PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiOcrTextCompatibilitySuite COMMAND test_ui_ocr_text_compatibility)
+set_tests_properties(UiOcrTextCompatibilitySuite PROPERTIES LABELS "ui;m3" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_annotation_gestures test_ui_annotation_gestures.cpp)
+set_target_properties(test_ui_annotation_gestures PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_annotation_gestures PRIVATE pixelpin_ui_overlay Qt6::Test)
+add_test(NAME UiAnnotationGestureSuite COMMAND test_ui_annotation_gestures)
+set_tests_properties(UiAnnotationGestureSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_capture_interaction test_ui_capture_interaction.cpp)
+set_target_properties(test_ui_capture_interaction PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_capture_interaction PRIVATE pixelpin_ui_overlay pixelpin_fakes Qt6::Test)
+add_test(NAME UiCaptureInteractionSuite COMMAND test_ui_capture_interaction)
+set_tests_properties(UiCaptureInteractionSuite PROPERTIES LABELS "ui;m1" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_capture_toolbar_placement test_ui_capture_toolbar_placement.cpp)
+set_target_properties(test_ui_capture_toolbar_placement PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_capture_toolbar_placement PRIVATE pixelpin_ui_overlay pixelpin_fakes Qt6::Test)
+add_test(NAME UiCaptureToolbarPlacementSuite COMMAND test_ui_capture_toolbar_placement)
+set_tests_properties(UiCaptureToolbarPlacementSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_mark_toolbar test_ui_mark_toolbar.cpp)
+set_target_properties(test_ui_mark_toolbar PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_mark_toolbar PRIVATE pixelpin_ui_overlay pixelpin_ui_settings pixelpin_fakes Qt6::Test)
+add_test(NAME UiMarkToolbarSuite COMMAND test_ui_mark_toolbar)
+set_tests_properties(UiMarkToolbarSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_recording_devices test_ui_recording_devices.cpp)
+set_target_properties(test_ui_recording_devices PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_recording_devices PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiRecordingDevicesSuite COMMAND test_ui_recording_devices)
+set_tests_properties(UiRecordingDevicesSuite PROPERTIES
+    LABELS "ui;m5"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
+add_executable(test_ui_desktop_action_options test_ui_desktop_action_options.cpp)
+set_target_properties(test_ui_desktop_action_options PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_desktop_action_options PRIVATE pixelpin_ui_desktop pixelpin_ui_settings Qt6::Test)
+add_test(NAME UiDesktopActionOptionsSuite COMMAND test_ui_desktop_action_options)
+set_tests_properties(UiDesktopActionOptionsSuite PROPERTIES LABELS "ui;m1" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_ai_recognition_jobs test_ui_ai_recognition_jobs.cpp)
+set_target_properties(test_ui_ai_recognition_jobs PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_ai_recognition_jobs PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiAiRecognitionJobsSuite COMMAND test_ui_ai_recognition_jobs)
+set_tests_properties(UiAiRecognitionJobsSuite PROPERTIES LABELS "ui;m5" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_recorder_ai_settings_m5
+    test_ui_recorder_ai_settings_m5.cpp
+    "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
+)
+set_target_properties(test_ui_recorder_ai_settings_m5 PROPERTIES
+    AUTOMOC ON
+    AUTORCC ON
+)
+target_link_libraries(test_ui_recorder_ai_settings_m5 PRIVATE
+    pixelpin_ui_settings
+    pixelpin_ui_workflows
+    pixelpin_ui_pin
+    pixelpin_ui_overlay
+    pixelpin_ui_toolbar
+    pixelpin_ui_foundation
+    pixelpin_fakes
+    Qt6::Test
+)
+add_test(NAME UiRecorderAiSettingsM5Suite COMMAND test_ui_recorder_ai_settings_m5)
+set_tests_properties(UiRecorderAiSettingsM5Suite PROPERTIES
+    LABELS "ui;m5"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)

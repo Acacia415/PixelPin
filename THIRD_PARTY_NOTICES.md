@@ -1,21 +1,17 @@
-# Third-Party Open-Source Notices
+# Third-party components in PixelPin 2.0
 
-PixelPin is an independent clean-room implementation licensed under the [MIT License](LICENSE).
-Binary distributions and source installations rely on the following open-source software packages and models, which remain governed by their respective licenses:
+PixelPin's own code is distributed under the [MIT license](LICENSE). The following components retain their upstream notices and license terms.
 
-| Component | License | Upstream / Source | Usage in PixelPin |
-| --- | --- | --- | --- |
-| **PySide6 / shiboken6 (Qt for Python)** | LGPL-3.0-only | https://www.qt.io/qt-for-python | Dynamically linked GUI toolkit, DPI windowing, painting, and multimedia |
-| **NumPy** | BSD-3-Clause | https://github.com/numpy/numpy | Image array operations and pixel compositing |
-| **Pillow (PIL Fork)** | MIT-CMU | https://github.com/python-pillow/Pillow | Image encoding/decoding (PNG, JPEG, WebP, GIF, TIFF, ICO) |
-| **OpenCV (`opencv-python-headless`)** | Apache-2.0 | https://github.com/opencv/opencv-python | Scrollable long-screenshot stitching, inpainting fallback, and MP4 video encoding |
-| **DXcam** | MIT | https://github.com/ra1nty/DXcam | Windows DXGI Desktop Duplication high-speed screen capture |
-| **comtypes** | MIT | https://github.com/enthought/comtypes | Windows COM interfaces (IAccessible / UI Automation / Shell dialogs) |
-| **uiautomation** | Apache-2.0 | https://github.com/yinkaisheng/Python-UIAutomation-for-Windows | Windows UI Automation element boundary inspection |
-| **RapidOCR & PP-OCRv6 ONNX Models** | Apache-2.0 | https://github.com/RapidAI/RapidOCR | Offline local Chinese/English text detection, orientation, and recognition |
-| **ONNX Runtime** | MIT | https://github.com/microsoft/onnxruntime | Local CPU inference runtime for bundled OCR models |
-| **urllib3 / Requests** | MIT / Apache-2.0 | https://github.com/psf/requests | Optional user-configured translation / AI HTTP client |
+| Component | Use | Source and notices |
+| --- | --- | --- |
+| Qt 6.12.0 | GUI, network, printing, SQLite, SVG and Windows plugins | [Qt Base](https://code.qt.io/cgit/qt/qtbase.git/tree/?h=v6.12.0), [Qt SVG](https://code.qt.io/cgit/qt/qtsvg.git/tree/?h=v6.12.0) |
+| ONNX Runtime 1.32.0 | Offline OCR inference | [Microsoft ONNX Runtime](https://github.com/microsoft/onnxruntime/tree/v1.32.0), [license](https://github.com/microsoft/onnxruntime/blob/v1.32.0/LICENSE), [notices](https://github.com/microsoft/onnxruntime/blob/v1.32.0/ThirdPartyNotices.txt) |
+| PP-OCRv6 and text orientation models | Text detection, recognition and orientation | [PaddleOCR](https://github.com/PaddlePaddle/PaddleOCR), [RapidOCR](https://github.com/RapidAI/RapidOCR) |
+| quirc | QR code decoding | [Upstream revision](src/core/ocr/third_party/quirc/UPSTREAM), [license](src/core/ocr/third_party/quirc/LICENSE) |
+| OpenCV 5.1.0, zlib, libtiff, libwebp | Image processing and codecs | [OpenCV](https://github.com/opencv/opencv), licenses in the installed `licenses` folder |
+| libavif and libaom | AVIF support | [libavif](https://github.com/AOMediaCodec/libavif), [libaom](https://aomedia.googlesource.com/aom/), licenses and patent notice in the installed `licenses` folder |
+| LLVM-MinGW | C++ runtime, unwinding, Windows threads | [LLVM-MinGW](https://github.com/mstorsjo/llvm-mingw), [LLVM](https://github.com/llvm/llvm-project/blob/main/LICENSE.TXT), [MinGW-w64](https://www.mingw-w64.org/) |
 
-## LGPL-3.0 Dynamic Linking Notice (PySide6 / Qt6)
+The Windows distribution dynamically loads the Qt libraries and plugins. Users may replace these libraries with compatible modified builds and debug those modifications. See the [GNU Lesser General Public License version 3](https://www.gnu.org/licenses/lgpl-3.0.html) and the [GNU General Public License version 3](https://www.gnu.org/licenses/gpl-3.0.html). The Qt source links above identify the corresponding module versions.
 
-In packaged Windows installer releases (`PixelPin-Setup-x64.exe`), Qt6 and PySide6 shared libraries (`*.dll` / `*.pyd`) are distributed unmodified in the `_internal/PySide6` directory alongside the executable rather than statically linked. Users may inspect or replace those LGPL shared libraries in accordance with the GNU Lesser General Public License v3.0.
+ONNX Runtime is copyright Microsoft Corporation and distributed under the [MIT license](https://github.com/microsoft/onnxruntime/blob/v1.32.0/LICENSE). The OCR models are distributed separately from this source tree with the Windows installer. See the upstream [PaddleOCR license](https://github.com/PaddlePaddle/PaddleOCR/blob/main/LICENSE) and [RapidOCR license](https://github.com/RapidAI/RapidOCR/blob/main/LICENSE).
