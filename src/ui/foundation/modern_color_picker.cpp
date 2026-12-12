@@ -56,11 +56,13 @@ QIcon makeEyedropperIcon() {
 }  // namespace
 
 ModernColorPickerDialog::ModernColorPickerDialog(
-    const QColor& initialColor, QWidget* parent, const QString& effect, ScreenSampler sampler)
+    const QColor& initialColor, QWidget* parent, const QString& effect, ScreenSampler sampler,
+    const contracts::ISettingsStore* settingsStore)
     : GlassDialog(parent, effect),
       state_(initialColor),
       lastEmitted_(state_.color()),
-      sampler_(sampler ? std::move(sampler) : ScreenSampler(defaultSampleScreenColor)) {
+      sampler_(sampler ? std::move(sampler) : ScreenSampler(defaultSampleScreenColor)),
+      formatMode_(loadColorPickerFormat(settingsStore)), settingsStore_(settingsStore) {
     setObjectName(QStringLiteral("colorPicker"));
     setWindowTitle(QStringLiteral("选择颜色"));
     setWindowFlag(Qt::WindowStaysOnTopHint, true);
@@ -116,6 +118,7 @@ ModernColorPickerDialog::ModernColorPickerDialog(
     bottom->addLayout(fields);
     formatCombo_ = new QComboBox(this);
     formatCombo_->addItems({QStringLiteral("Hex"), QStringLiteral("RGB"), QStringLiteral("HSV")});
+    formatCombo_->setCurrentIndex(static_cast<int>(formatMode_));
     fields->addWidget(formatCombo_);
     fields->addStretch();
 
@@ -215,9 +218,12 @@ void ModernColorPickerDialog::setColor(const QColor& color) {
 }
 
 void ModernColorPickerDialog::setColorFormatMode(ColorFormatMode mode) {
+    const int index = static_cast<int>(mode);
+    if (mode == formatMode_ || index < 0 || index >= formatCombo_->count()) return;
     formatMode_ = mode;
     const QSignalBlocker blocker(formatCombo_);
-    formatCombo_->setCurrentIndex(static_cast<int>(mode));
+    formatCombo_->setCurrentIndex(index);
+    saveColorPickerFormat(settingsStore_, mode);
     refreshControls();
 }
 

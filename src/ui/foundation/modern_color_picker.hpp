@@ -29,7 +29,8 @@ public:
         const QColor& initialColor,
         QWidget* parent = nullptr,
         const QString& effect = QStringLiteral("liquid"),
-        ScreenSampler sampler = {});
+        ScreenSampler sampler = {},
+        const contracts::ISettingsStore* settingsStore = nullptr);
     ~ModernColorPickerDialog() override;
 
     [[nodiscard]] QColor currentColor() const noexcept { return state_.color(); }
@@ -74,6 +75,7 @@ private:
     QPoint lastCursorPos_{-999999, -999999};
     ScreenSampler sampler_;
     ColorFormatMode formatMode_ = ColorFormatMode::Hex;
+    const contracts::ISettingsStore* settingsStore_ = nullptr;
     bool picking_ = false;
 
     std::unique_ptr<QWindow> pickWindow_;

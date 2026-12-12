@@ -3,6 +3,11 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
@@ -10,13 +15,53 @@
 #include <QPen>
 #include <QPixmap>
 #include <QRegularExpression>
+#include <QSaveFile>
+#include <QSettings>
 #include <QWheelEvent>
+
+#include "pixelpin/contracts/i_settings_store.hpp"
 
 namespace pixelpin::ui {
 
 namespace {
 constexpr double kSliderWheelStep = 0.01;
+constexpr qint64 kMaxFormatFileBytes = 4096;
+
+QString colorPickerStoragePath(const contracts::ISettingsStore* store, const char* name) {
+    if (!store) return {};
+    const auto path = store->storagePolicy().dataDirectory / name;
+    return store->isStoragePathAllowed(path, true) ? QString::fromStdU16String(path.u16string()) : QString{};
+}
 }  // namespace
+
+ColorFormatMode loadColorPickerFormat(const contracts::ISettingsStore* store) {
+    const auto path = colorPickerStoragePath(store, "color_picker.json");
+    QFile file(path);
+    if (path.isEmpty() || !file.open(QIODevice::ReadOnly) || file.size() > kMaxFormatFileBytes)
+        return ColorFormatMode::Hex;
+    const auto bytes = file.read(kMaxFormatFileBytes + 1);
+    if (bytes.size() > kMaxFormatFileBytes) return ColorFormatMode::Hex;
+    const int mode = QJsonDocument::fromJson(bytes).object().value(QStringLiteral("format")).toInt();
+    return mode >= 0 && mode <= 2 ? static_cast<ColorFormatMode>(mode) : ColorFormatMode::Hex;
+}
+
+void saveColorPickerFormat(const contracts::ISettingsStore* store, ColorFormatMode mode) {
+    const auto path = colorPickerStoragePath(store, "color_picker.json");
+    if (path.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath())) return;
+    const auto data = QJsonDocument(QJsonObject{{QStringLiteral("format"), static_cast<int>(mode)}})
+                          .toJson(QJsonDocument::Compact);
+    QSaveFile file(path);
+    if (file.open(QIODevice::WriteOnly) && file.write(data) == data.size()) file.commit();
+}
+
+void configureClassicColorPickerStorage(const contracts::ISettingsStore* store) {
+    const auto user = colorPickerStoragePath(store, "qt-settings/user");
+    const auto system = colorPickerStoragePath(store, "qt-settings/system");
+    if (user.isEmpty() || system.isEmpty()) return;
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, user);
+    QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, system);
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+}
 
 void paintCheckerboard(QPainter& painter, const QRectF& rect, int cell) {
     const int step = std::max(2, cell);

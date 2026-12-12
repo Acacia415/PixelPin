@@ -243,7 +243,7 @@ void ImageEditWindow::openResizeDialog() {
 }
 
 void ImageEditWindow::openPaddingDialog() {
-    auto* dialog = new ImageEditPaddingDialog(currentImage().size(), settings_, this);
+    auto* dialog = new ImageEditPaddingDialog(currentImage().size(), settings_, this, settingsStore_);
     connect(dialog, &QDialog::accepted, this, [this, dialog]() { expandCanvasPadding(dialog->margins(), dialog->color()); });
     connect(dialog, &QDialog::finished, dialog, &QObject::deleteLater);
     dialog->open();

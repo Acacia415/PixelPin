@@ -251,6 +251,7 @@ QPushButton* SettingsDialogShell::colorButton(const char* key, std::string& fiel
             notifyFieldMutated();
         };
         if (data_.color_dialog_style == 0) {
+            configureClassicColorPickerStorage(settingsStore_);
             QColorDialog dialog(initial, this);
             dialog.setWindowTitle(QStringLiteral("选择颜色"));
             dialog.setOptions(QColorDialog::ShowAlphaChannel | QColorDialog::DontUseNativeDialog);
@@ -259,7 +260,7 @@ QPushButton* SettingsDialogShell::colorButton(const char* key, std::string& fiel
             connect(&dialog, &QColorDialog::currentColorChanged, this, update);
             update(dialog.exec() == QDialog::Accepted ? dialog.selectedColor() : initial);
         } else {
-            ModernColorPickerDialog dialog(initial, this, QString::fromStdString(data_.glass_effect));
+            ModernColorPickerDialog dialog(initial, this, QString::fromStdString(data_.glass_effect), {}, settingsStore_);
             connect(&dialog, &ModernColorPickerDialog::currentColorChanged, this, update);
             update(dialog.exec() == QDialog::Accepted ? dialog.selectedColor() : initial);
         }

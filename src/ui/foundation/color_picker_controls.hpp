@@ -10,6 +10,8 @@
 
 class QPainter;
 
+namespace pixelpin::contracts { class ISettingsStore; }
+
 namespace pixelpin::ui {
 
 enum class ColorFormatMode : int {
@@ -17,6 +19,10 @@ enum class ColorFormatMode : int {
     Rgb = 1,
     Hsv = 2
 };
+
+[[nodiscard]] ColorFormatMode loadColorPickerFormat(const contracts::ISettingsStore* store);
+void saveColorPickerFormat(const contracts::ISettingsStore* store, ColorFormatMode mode);
+void configureClassicColorPickerStorage(const contracts::ISettingsStore* store);
 
 void paintCheckerboard(QPainter& painter, const QRectF& rect, int cell = 4);
 

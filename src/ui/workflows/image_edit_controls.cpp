@@ -87,9 +87,10 @@ void ImageEditResizeDialog::refresh() {
     buttons_->button(QDialogButtonBox::Ok)->setEnabled(validEditedImageSize(output.width(), output.height(), maxPixels_));
 }
 
-ImageEditPaddingDialog::ImageEditPaddingDialog(QSize original, const contracts::SettingsData& settings, QWidget* parent)
+ImageEditPaddingDialog::ImageEditPaddingDialog(QSize original, const contracts::SettingsData& settings, QWidget* parent,
+                                               const contracts::ISettingsStore* settingsStore)
     : GlassDialog(parent, QString::fromStdString(settings.glass_effect), {}, false), original_(original),
-      colorDialogStyle_(settings.color_dialog_style), maxPixels_(settings.max_capture_pixels) {
+      colorDialogStyle_(settings.color_dialog_style), maxPixels_(settings.max_capture_pixels), settingsStore_(settingsStore) {
     nameEditorDialog(*this, QStringLiteral("imageEditPaddingDialog"));
     setWindowTitle(QStringLiteral("图像扩边"));
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
@@ -125,6 +126,7 @@ QMargins ImageEditPaddingDialog::margins() const {
 
 void ImageEditPaddingDialog::chooseColor() {
     if (colorDialogStyle_ == 0) {
+        configureClassicColorPickerStorage(settingsStore_);
         QColorDialog dialog(color_, this);
         dialog.setWindowTitle(QStringLiteral("边框颜色"));
         dialog.setOptions(QColorDialog::ShowAlphaChannel | QColorDialog::DontUseNativeDialog);
@@ -132,7 +134,7 @@ void ImageEditPaddingDialog::chooseColor() {
         dialog.setWindowModality(Qt::WindowModal);
         if (dialog.exec() == QDialog::Accepted && dialog.selectedColor().isValid()) color_ = dialog.selectedColor();
     } else {
-        ModernColorPickerDialog dialog(color_, this, glassEffect());
+        ModernColorPickerDialog dialog(color_, this, glassEffect(), {}, settingsStore_);
         dialog.setWindowTitle(QStringLiteral("边框颜色"));
         if (dialog.exec() == QDialog::Accepted && dialog.selectedColor().isValid()) color_ = dialog.selectedColor();
     }

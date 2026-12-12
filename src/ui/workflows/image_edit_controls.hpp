@@ -15,6 +15,8 @@ class QLabel;
 class QPushButton;
 class QSpinBox;
 
+namespace pixelpin::contracts { class ISettingsStore; }
+
 namespace pixelpin::ui {
 
 class ImageEditResizeDialog final : public GlassDialog {
@@ -35,7 +37,8 @@ private:
 
 class ImageEditPaddingDialog final : public GlassDialog {
 public:
-    ImageEditPaddingDialog(QSize original, const contracts::SettingsData& settings, QWidget* parent);
+    ImageEditPaddingDialog(QSize original, const contracts::SettingsData& settings, QWidget* parent,
+                           const contracts::ISettingsStore* settingsStore = nullptr);
     [[nodiscard]] QMargins margins() const;
     [[nodiscard]] QColor color() const { return color_; }
 
@@ -46,6 +49,7 @@ private:
     QSize original_;
     int colorDialogStyle_;
     qint64 maxPixels_;
+    const contracts::ISettingsStore* settingsStore_ = nullptr;
     QColor color_ = Qt::white;
     std::array<QSpinBox*, 4> edges_{};
     QPushButton* colorButton_ = nullptr;

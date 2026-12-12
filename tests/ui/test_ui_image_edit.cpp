@@ -1,9 +1,17 @@
 #include <QComboBox>
 #include <QDialog>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QPushButton>
+#include <QScopeGuard>
+#include <QSettings>
 #include <QSpinBox>
+#include <QTemporaryDir>
 #include <QtTest>
 
+#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "ui/foundation/modern_color_picker.hpp"
 #include "ui/workflows/image_edit_window.hpp"
 
 using pixelpin::ui::ImageEditWindow;
@@ -13,6 +21,52 @@ class ImageEditUiTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void pickerInheritsAndPersistsTheOriginalColorFormat() {
+        using pixelpin::ui::ColorFormatMode;
+        using pixelpin::ui::ModernColorPickerDialog;
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const QByteArray previousDataDir = qgetenv("PIXELPIN_DATA_DIR");
+        const auto restoreDataDir = qScopeGuard([previousDataDir] {
+            if (previousDataDir.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", previousDataDir);
+        });
+        QVERIFY(qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8()));
+        pixelpin::fakes::FakeSettingsStore store;
+        QFile stateFile(data.filePath(QStringLiteral("color_picker.json")));
+        QVERIFY(stateFile.open(QIODevice::WriteOnly));
+        QCOMPARE(stateFile.write("{\"format\":2}"), 12);
+        stateFile.close();
+
+        const QColor initial(QStringLiteral("#804785c3"));
+        ModernColorPickerDialog first(initial, nullptr, QStringLiteral("liquid"), {}, &store);
+        QCOMPARE(first.colorFormatMode(), ColorFormatMode::Hsv);
+        const auto before = first.currentColor();
+        auto* formats = first.findChild<QComboBox*>();
+        QVERIFY(formats);
+        QCOMPARE(formats->currentIndex(), 2);
+        formats->setCurrentIndex(1);
+        QCOMPARE(first.currentColor(), before);
+        QVERIFY(stateFile.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(stateFile.readAll()).object().value(QStringLiteral("format")).toInt(), 1);
+        stateFile.close();
+        ModernColorPickerDialog reopened(initial, nullptr, QStringLiteral("liquid"), {}, &store);
+        QCOMPARE(reopened.colorFormatMode(), ColorFormatMode::Rgb);
+
+        QVERIFY(stateFile.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QCOMPARE(stateFile.write("{\"format\":true}"), 15);
+        stateFile.close();
+        ModernColorPickerDialog invalid(initial, nullptr, QStringLiteral("liquid"), {}, &store);
+        QCOMPARE(invalid.colorFormatMode(), ColorFormatMode::Hex);
+
+        const auto originalFormat = QSettings::defaultFormat();
+        const auto restoreFormat = qScopeGuard([originalFormat] { QSettings::setDefaultFormat(originalFormat); });
+        pixelpin::ui::configureClassicColorPickerStorage(&store);
+        QSettings palette(QSettings::IniFormat, QSettings::UserScope, QStringLiteral("PixelPinColorTest"));
+        QCOMPARE(QSettings::defaultFormat(), QSettings::IniFormat);
+        QVERIFY(palette.fileName().startsWith(data.filePath(QStringLiteral("qt-settings/user/"))));
+    }
+
     void modalResizeAndFourIndependentPaddingEdges() {
         ImageBuffer source(120, 60);
         source.fillRgba(11, 77, 163, 255);
