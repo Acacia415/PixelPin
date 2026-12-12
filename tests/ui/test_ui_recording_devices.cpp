@@ -1,6 +1,7 @@
 #include <QComboBox>
 #include <QMenu>
 #include <QPushButton>
+#include <QToolButton>
 #include <QtTest>
 
 #include "pixelpin/fakes/fake_screen_recorder.hpp"
@@ -13,6 +14,35 @@ class RecordingDevicesTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void recordingStartsAfterDelayedCountdownAndRetakeDiscardsTheStoppedClip() {
+        pixelpin::fakes::FakeScreenRecorder recorder;
+        RecorderHudWindow hud({70, 80, 320, 220}, {}, &recorder);
+        hud.setSavePathPicker([](QWidget*, const QString&, const QString&) { return QString{}; });
+
+        QVERIFY(hud.beginCountdown(2));
+        QTest::qSleep(2100);
+        QCoreApplication::processEvents();
+        QCOMPARE(hud.recorderState(), RecorderState::Recording);
+        QCOMPARE(hud.countdownRemaining(), 0);
+        QVERIFY(hud.stopAndFinalize());
+        QVERIFY(hud.stopSaveButton()->isEnabled());
+        QVERIFY(hud.lastStats().encodedFrames > 0);
+
+        auto* options = hud.findChild<QToolButton*>();
+        auto* retake = hud.findChild<QPushButton*>(QStringLiteral("ReRecordButton"));
+        QVERIFY(options && options->menu() && retake && retake->isEnabled());
+        auto* countdownSelector = options->menu()->actions().first()->menu();
+        QVERIFY(countdownSelector);
+        countdownSelector->actions().at(1)->trigger();
+        retake->click();
+        QCOMPARE(hud.recorderState(), RecorderState::Countdown);
+        QCOMPARE(hud.lastStats().encodedFrames, 0);
+        QCOMPARE(recorder.stats().encodedFrames, 0);
+        QTest::keyClick(&hud, Qt::Key_Escape);
+        QCOMPARE(hud.recorderState(), RecorderState::Idle);
+        QVERIFY(!hud.stopSaveButton()->isEnabled());
+    }
+
     void selectedAudioDevicesArePassedToTheMp4Recording() {
         pixelpin::fakes::FakeScreenRecorder recorder;
         RecorderHudWindow hud({70, 80, 320, 220}, {}, &recorder);

@@ -88,18 +88,12 @@ private slots:
         hud.regionOverlay()->show();
         QVERIFY(!hud.regionOverlay()->grab().isNull());
 
-        // 2-step countdown -> auto-transitions into Recording
-        QVERIFY(hud.beginCountdown(2));
-        QCOMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Countdown);
-        QCOMPARE(hud.countdownRemaining(), 2);
-        QVERIFY(!hud.grab().isNull());
-
-        QVERIFY(hud.stepCountdownTick());
+        // The countdown transitions into Recording on its own.
+        QVERIFY(hud.beginCountdown(1));
         QCOMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Countdown);
         QCOMPARE(hud.countdownRemaining(), 1);
-
-        QVERIFY(hud.stepCountdownTick());
-        QCOMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Recording);
+        QVERIFY(!hud.grab().isNull());
+        QTRY_COMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Recording);
         QVERIFY(hud.findChild<QPushButton*>(QStringLiteral("PixRecordPauseButton"))->isEnabled());
 
         // Pause and Resume

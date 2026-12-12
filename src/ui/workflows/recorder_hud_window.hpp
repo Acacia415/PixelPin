@@ -3,6 +3,7 @@
 #include <memory>
 
 #include <QColor>
+#include <QDeadlineTimer>
 #include <QImage>
 #include <QRect>
 #include <QString>
@@ -48,7 +49,6 @@ public:
     [[nodiscard]] QString resolvedOutputFilePath() const;
 
     bool beginCountdown(int seconds = 3);
-    bool stepCountdownTick();
     bool startRecordingNow();
     bool togglePauseResume();
     bool stopAndFinalize();
@@ -96,7 +96,9 @@ private:
     bool beginExport(const QString& path, bool quick);
     void completeExport(const contracts::RecordExportResult& result, bool quick);
     void handleEscape();
+    void refreshCountdown();
     void cancelCountdown();
+    void rerecord();
     void cancelExport();
     void applyStateVisuals(contracts::RecorderState nextState);
 
@@ -117,6 +119,7 @@ private:
     QThreadPool exportPool_;
     std::stop_source exportStop_;
     QTimer countdownTimer_, escapeTimer_, cameraTimer_;
+    QDeadlineTimer countdownDeadline_;
     bool hasRecording_ = false;
     bool saveCompleted_ = false;
     bool chooserOpen_ = false;

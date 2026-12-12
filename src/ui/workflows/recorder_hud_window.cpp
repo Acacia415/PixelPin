@@ -51,6 +51,8 @@ bool modifiedEscape() {
 
 using contracts::RecorderState;
 
+constexpr int kHideToolbarInCapture = 2;
+
 }  // namespace
 
 RecorderHudWindow::RecorderHudWindow(
@@ -73,8 +75,8 @@ RecorderHudWindow::RecorderHudWindow(
     cameraTimer_.setInterval(33);
     connect(&cameraTimer_, &QTimer::timeout, this, &RecorderHudWindow::pollCamera);
 
-    countdownTimer_.setInterval(1000);
-    connect(&countdownTimer_, &QTimer::timeout, this, &RecorderHudWindow::stepCountdownTick);
+    countdownTimer_.setInterval(80);
+    connect(&countdownTimer_, &QTimer::timeout, this, &RecorderHudWindow::refreshCountdown);
     escapeTimer_.setInterval(50);
     connect(&escapeTimer_, &QTimer::timeout, this, [this] {
         const bool pressed = escapePressed();
@@ -122,19 +124,23 @@ bool RecorderHudWindow::beginCountdown(int seconds) {
     if (closed_ || chooserOpen_ || (state_ != RecorderState::Idle && state_ != RecorderState::Error)) return false;
     if (!isVisible()) showSession();
     if (seconds <= 0) return startRecordingNow();
+    countdownDeadline_.setRemainingTime(qint64(seconds) * 1000, Qt::PreciseTimer);
     countdownRemaining_ = seconds;
     regionOverlay_->setCountdown(seconds);
-    applyStateVisuals(RecorderState::Countdown);
     countdownTimer_.start();
+    applyStateVisuals(RecorderState::Countdown);
     return true;
 }
 
-bool RecorderHudWindow::stepCountdownTick() {
-    if (state_ != RecorderState::Countdown) return false;
-    --countdownRemaining_;
-    regionOverlay_->setCountdown(countdownRemaining_);
-    if (countdownRemaining_ > 0) return true;
-    return startRecordingNow();
+void RecorderHudWindow::refreshCountdown() {
+    if (state_ != RecorderState::Countdown) return;
+    const auto seconds = static_cast<int>((countdownDeadline_.remainingTime() + 999) / 1000);
+    if (seconds == 0) {
+        startRecordingNow();
+    } else if (seconds != countdownRemaining_) {
+        countdownRemaining_ = seconds;
+        regionOverlay_->setCountdown(seconds);
+    }
 }
 
 void RecorderHudWindow::cancelCountdown() {
@@ -142,6 +148,15 @@ void RecorderHudWindow::cancelCountdown() {
     countdownRemaining_ = 0;
     regionOverlay_->setCountdown(0);
     applyStateVisuals(RecorderState::Idle);
+}
+
+void RecorderHudWindow::rerecord() {
+    ++recordingGeneration_;
+    recorder_->discard();
+    hasRecording_ = false;
+    saveCompleted_ = false;
+    updateStats({});
+    beginCountdown(countdownSeconds_);
 }
 
 bool RecorderHudWindow::startRecordingNow() {
@@ -155,10 +170,9 @@ bool RecorderHudWindow::startRecordingNow() {
     reportedAudioWarnings_ = 0;
     updateStats({});
     const auto config = buildRecordConfig();
-    if (isVisible()) {
-        setCaptureExcluded(this, settings_.record_toolbar_display_mode == 2 ||
-                                  (settings_.record_toolbar_display_mode == 0 && geometry().intersects(logicalRegion_)));
-    }
+    const bool excludeToolbar = isVisible() && settings_.record_toolbar_display_mode == kHideToolbarInCapture &&
+                                geometry().intersects(logicalRegion_);
+    if (excludeToolbar) setCaptureExcluded(this);
     const auto generation = ++recordingGeneration_;
     const auto observer = [this, generation](const contracts::RecordStats& stats) {
         auto apply = [this, generation, stats] {
@@ -175,6 +189,7 @@ bool RecorderHudWindow::startRecordingNow() {
             QMetaObject::invokeMethod(this, std::move(apply), Qt::QueuedConnection);
     };
     if (!recorder_->start(config, observer)) {
+        if (excludeToolbar) setCaptureExcluded(this, false);
         lastStats_ = recorder_->stats();
         applyStateVisuals(RecorderState::Error);
         emit recordingFailed(lastStats_.errorMessage.empty() ? QStringLiteral("启动录屏引擎失败")
@@ -197,6 +212,7 @@ bool RecorderHudWindow::togglePauseResume() {
 bool RecorderHudWindow::stopAndFinalize() {
     if (state_ != RecorderState::Recording && state_ != RecorderState::Paused) return false;
     const auto stopped = recorder_->stop();
+    if (isVisible()) setCaptureExcluded(this, false);
     hasRecording_ = stopped.state != RecorderState::Error && stopped.encodedFrames > 0;
     applyStateVisuals(hasRecording_ ? RecorderState::Idle : RecorderState::Error);
     updateStats(stopped);

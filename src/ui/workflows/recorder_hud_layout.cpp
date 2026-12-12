@@ -158,7 +158,7 @@ void RecorderHudWindow::buildLayout() {
         else beginCountdown(countdownSeconds_);
     });
     connect(pauseBtn_, &QPushButton::clicked, this, &RecorderHudWindow::togglePauseResume);
-    connect(rerecordBtn_, &QPushButton::clicked, this, [this] { beginCountdown(countdownSeconds_); });
+    connect(rerecordBtn_, &QPushButton::clicked, this, &RecorderHudWindow::rerecord);
     connect(stopSaveBtn_, &QPushButton::clicked, this, &RecorderHudWindow::exportManual);
     connect(cancelEncodeBtn_, &QPushButton::clicked, this, &RecorderHudWindow::cancelExport);
     connect(cancelBtn_, &QPushButton::clicked, this, &RecorderHudWindow::cancelRecording);
