@@ -235,7 +235,7 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
             auto next = style_;
             next.sizeIndex = i;
             next.coreStyle.strokeWidth = kStrokeWidthPresets[static_cast<std::size_t>(i)];
-            next.coreStyle.effectStrength = 8 + i * 6;
+            next.coreStyle.effectStrength = std::array{8, 14, 22}[static_cast<std::size_t>(i)];
             emitUpdatedStyle(next);
         });
     }
@@ -293,7 +293,7 @@ void AnnotationSubBar::setIconScale(double scale) {
                     btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, btnClear_}) {
         b->setIconScale(scale_);
     }
-    btnSmartErase_->setIconScale(scale_);
+    for (auto* b : {btnSmartErase_, mosaicRect_, mosaicEllipse_, mosaicBrush_}) b->setIconScale(scale_);
     btnMosaicSync_->setIconScale(scale_);
     scaleSpotlightControls();
     for (auto* b : {btnPlainText_, btnWatermark_, btnWatermarkText_, btnWatermarkStyle_, btnWatermarkOutline_})

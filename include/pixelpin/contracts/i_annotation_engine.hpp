@@ -50,7 +50,8 @@ public:
     [[nodiscard]] virtual std::optional<AnnotationLayer> rasterizeOverlay(
         const AnnotationPrimitive&, PixelRect) const { return {}; }
     [[nodiscard]] virtual ImageBuffer rasterizeBefore(const ImageBuffer& base, uint64_t) const { return base; }
-    [[nodiscard]] virtual std::optional<AnnotationLayer> rasterizeLensOverlay(
+    [[nodiscard]] virtual ImageBuffer prepareMosaicBackdrop(const ImageBuffer&, AnnotationKind, int32_t) const { return {}; }
+    [[nodiscard]] virtual std::optional<AnnotationLayer> rasterizeBackdropEffect(
         const AnnotationPrimitive&, const ImageBuffer&, PixelRect) const { return {}; }
     [[nodiscard]] virtual bool supportsSmartErase() const noexcept { return false; }
 };

@@ -22,11 +22,12 @@ add_library(pixelpin_ui_overlay STATIC
     overlay_canvas_bridge.cpp
     overlay_canvas_render.cpp
     overlay_vector_preview.cpp
-    overlay_lens_preview.cpp
+    overlay_backdrop_effects.cpp
     overlay_annotation_tools.cpp
     annotation_pencil.cpp
     annotation_arrow.cpp
     annotation_geometry.cpp
+    annotation_draft.cpp
     annotation_text_editor.cpp
     annotation_session_preferences.cpp
     overlay_smart_erase.cpp

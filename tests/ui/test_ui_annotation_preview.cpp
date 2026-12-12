@@ -115,6 +115,51 @@ private slots:
         QVERIFY(anywhere->bounds.width > wordBoundary->bounds.width);
     }
 
+    void manualMosaicFillsTheSelectedShapeAndTracksTheBrushStroke() {
+        auto engine = pixelpin::core::createAnnotationEngine();
+        OverlayCanvasBridge canvas(engine.get(), {});
+        const PixelRect area{0, 0, 180, 120};
+        QImage clean(area.width, area.height, QImage::Format_RGBA8888);
+        for (int y = 0; y < clean.height(); ++y)
+            for (int x = 0; x < clean.width(); ++x)
+                clean.setPixelColor(x, y, (x + y) % 2 ? QColor(224, 220, 215) : QColor(24, 20, 15));
+        const auto base = ImageBuffer::fromRaw(clean.constBits(), clean.width(), clean.height(), clean.bytesPerLine());
+
+        canvas.setActiveToolSlot(QStringLiteral("mosaic"));
+        auto style = canvas.uiStyle();
+        style.coreStyle.mosaicShape = MosaicShape::Ellipse;
+        canvas.setUiStyle(style);
+        QVERIFY(canvas.beginPointerInteraction({20, 20}, area, false, false));
+        QVERIFY(canvas.endPointerInteraction({100, 80}, area, false));
+        QVERIFY(engine->primitives().front().points.empty());
+        const auto preview = [&] {
+            auto image = clean.copy();
+            QPainter painter(&image);
+            canvas.paintAnnotations(painter, area, clean);
+            painter.end();
+            return image;
+        };
+        auto image = preview();
+        QVERIFY(image.pixelColor(40, 60) != clean.pixelColor(40, 60));
+        QCOMPARE(image.pixelColor(28, 28), clean.pixelColor(28, 28));
+        const auto exported = canvas.composeAnnotatedSelection(base, area);
+        const QImage saved(exported.data(), exported.width(), exported.height(), exported.stride(), QImage::Format_RGBA8888);
+        QCOMPARE(image.pixelColor(40, 60), saved.pixelColor(40, 60));
+
+        QVERIFY(canvas.undo());
+        style.coreStyle.mosaicShape = MosaicShape::Brush;
+        canvas.setUiStyle(style);
+        QVERIFY(canvas.beginPointerInteraction({18, 60}, area, false, false));
+        canvas.updatePointerInteraction({82, 32}, area, false);
+        QVERIFY(canvas.endPointerInteraction({138, 61}, area, false));
+        const auto stroke = engine->primitives().front();
+        QCOMPARE(stroke.style.strokeWidth, 26);
+        QCOMPARE(stroke.points.size(), std::size_t(3));
+        image = preview();
+        QVERIFY(image.pixelColor(82, 32) != clean.pixelColor(82, 32));
+        QCOMPARE(image.pixelColor(82, 70), clean.pixelColor(82, 70));
+    }
+
     void spotlightAndMagnifierRespectShapeShadowAndTheirSampleSource() {
         auto engine = pixelpin::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});

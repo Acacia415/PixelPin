@@ -30,7 +30,9 @@ QPainterPath clippingPath(const contracts::AnnotationPrimitive& item) {
             return stroke.createStroke(path);
         }
     } else {
-        path.addRect(QRectF(item.bounds.x, item.bounds.y, item.bounds.width, item.bounds.height));
+        const QRectF box(item.bounds.x, item.bounds.y, item.bounds.width, item.bounds.height);
+        if (item.style.mosaicShape == contracts::MosaicShape::Ellipse) path.addEllipse(box);
+        else path.addRect(box);
     }
     return path;
 }

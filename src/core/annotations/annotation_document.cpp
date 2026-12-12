@@ -112,9 +112,16 @@ public:
         const auto until = find(id);
         return render(std::span(items_.data(), static_cast<std::size_t>(until - items_.begin())), base);
     }
-    std::optional<AnnotationLayer> rasterizeLensOverlay(
+    ImageBuffer prepareMosaicBackdrop(const ImageBuffer& source, AnnotationKind kind, int32_t strength) const override {
+        if (source.empty()) return {};
+        const QImage image(source.data(), source.width(), source.height(), source.stride(), QImage::Format_RGBA8888);
+        const auto backdrop = prepareMosaicImage(image, kind, strength);
+        return ImageBuffer::fromRaw(backdrop.constBits(), backdrop.width(), backdrop.height(), backdrop.bytesPerLine());
+    }
+    std::optional<AnnotationLayer> rasterizeBackdropEffect(
         const AnnotationPrimitive& item, const ImageBuffer& sample, PixelRect viewport) const override {
-        return renderLensOverlay(item, sample, viewport);
+        if (auto lens = renderLensOverlay(item, sample, viewport)) return lens;
+        return renderMosaicOverlay(item, sample, viewport);
     }
     bool supportsSmartErase() const noexcept override {
 #ifdef PIXELPIN_WITH_OPENCV

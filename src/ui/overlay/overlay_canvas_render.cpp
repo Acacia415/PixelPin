@@ -1,6 +1,7 @@
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 
 #include <algorithm>
+#include <array>
 
 #include <QKeyEvent>
 #include <QPainter>
@@ -101,7 +102,8 @@ bool OverlayCanvasBridge::adjustStyleByWheel(int delta) {
     if (activeSlot_ == QStringLiteral("text")) {
         next.coreStyle.fontSize = std::clamp(next.coreStyle.fontSize + step * 2, 8, 144);
     } else if (activeSlot_ == QStringLiteral("mosaic")) {
-        next.coreStyle.effectStrength = std::clamp(next.coreStyle.effectStrength + step * 2, 4, 40);
+        next.sizeIndex = std::clamp(next.sizeIndex + step, 0, 2);
+        next.coreStyle.effectStrength = std::array{8, 14, 22}[next.sizeIndex];
     } else {
         if (activeSlot_ == QStringLiteral("pencil") && uiStyle_.pencilKind == contracts::AnnotationKind::Highlighter) {
             if ((step < 0 && pencilWidth() == 1) || (step > 0 && pencilWidth() == 999)) return false;
@@ -151,7 +153,7 @@ void OverlayCanvasBridge::paintAnnotations(
                                         worldBounds.width, worldBounds.height};
     const auto paintItem = [&](const contracts::AnnotationPrimitive& item) {
         if (!paintVectorPreview(worldPainter, item, selection, viewport) &&
-            !paintLensPreview(worldPainter, item, selection, viewport, cleanSelectionImage) &&
+            !paintBackdropEffectPreview(worldPainter, item, selection, viewport, cleanSelectionImage) &&
             !paintSmartErasePreview(worldPainter, item, selection, cleanSelectionImage))
             paintAnnotationPrimitive(worldPainter, item, selection, cleanSelectionImage);
     };

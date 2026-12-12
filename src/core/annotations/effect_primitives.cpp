@@ -177,8 +177,18 @@ QPainterPath effectPath(const AnnotationPrimitive& item) {
         for (const auto& rect : item.mosaicRegions) if (rect.isValid()) mask.addRect(box(rect));
         return mask;
     }
+    if (item.style.mosaicShape == MosaicShape::Ellipse) {
+        QPainterPath ellipse;
+        if (item.bounds.isValid()) ellipse.addEllipse(box(item.bounds));
+        return ellipse;
+    }
+    if (item.style.mosaicShape == MosaicShape::Rectangle) {
+        QPainterPath rectangle;
+        if (item.bounds.isValid()) rectangle.addRect(box(item.bounds));
+        return rectangle;
+    }
     if (!item.points.empty()) return strokeOutline(brushPath(item), penWidth(item));
-    return boxPath(item);
+    return item.style.mosaicShape == MosaicShape::Brush ? QPainterPath{} : boxPath(item);
 }
 
 void drawEffect(QImage& canvas, const QImage& clean, const AnnotationPrimitive& item) {
@@ -198,7 +208,8 @@ void drawEffect(QImage& canvas, const QImage& clean, const AnnotationPrimitive& 
             drawRedaction(canvas, clean, fallback, path);
         }
     } else if (item.kind == AnnotationKind::Mosaic || item.kind == AnnotationKind::GaussianBlur) {
-        drawRedaction(canvas, clean, item, path);
+        if (item.style.mosaicShape != MosaicShape::Inferred) drawConfiguredMosaic(canvas, clean, item, path);
+        else drawRedaction(canvas, clean, item, path);
     } else if (item.style.lens.magnification > 0) {
         drawConfiguredLens(canvas, clean, item);
     } else {

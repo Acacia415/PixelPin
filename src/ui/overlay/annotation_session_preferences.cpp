@@ -112,6 +112,9 @@ void loadSubtools(const QJsonObject& subs, ToolbarUiStyle& style) {
     if (mosaic == QStringLiteral("pixelate")) style.mosaicKind = AnnotationKind::Mosaic;
     else if (mosaic == QStringLiteral("blur")) style.mosaicKind = AnnotationKind::GaussianBlur;
     else if (mosaic == QStringLiteral("smart_erase") && style.smartEraseAvailable) style.mosaicKind = AnnotationKind::SmartErase;
+    const auto drawMode = subs.value("mosaic_draw_mode").toString();
+    style.coreStyle.mosaicShape = drawMode == QStringLiteral("ellipse") ? contracts::MosaicShape::Ellipse
+        : drawMode == QStringLiteral("brush") ? contracts::MosaicShape::Brush : contracts::MosaicShape::Rectangle;
     const auto spotlight = subs.value("spotlight_mode").toString();
     if (spotlight == QStringLiteral("magnifier")) style.spotlightKind = AnnotationKind::MagnifierLens;
     else if (spotlight == QStringLiteral("spotlight")) style.spotlightKind = AnnotationKind::Spotlight;
@@ -132,6 +135,8 @@ QJsonObject subtools(const ToolbarUiStyle& style) {
                        : style.arrowKind == AnnotationKind::Line ? "line" : "arrow"},
         {"mosaic_mode", style.mosaicKind == AnnotationKind::SmartErase ? "smart_erase"
                         : style.mosaicKind == AnnotationKind::GaussianBlur ? "blur" : "pixelate"},
+        {"mosaic_draw_mode", style.coreStyle.mosaicShape == contracts::MosaicShape::Brush ? "brush"
+                             : style.coreStyle.mosaicShape == contracts::MosaicShape::Ellipse ? "ellipse" : "rect"},
         {"spotlight_mode", style.spotlightKind == AnnotationKind::MagnifierLens ? "magnifier" : "spotlight"},
         {"spotlight_shape", style.coreStyle.lens.rectangular ? "rect" : "ellipse"},
         {"spotlight_magnification", style.coreStyle.lens.magnification},

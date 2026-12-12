@@ -61,8 +61,7 @@ void CaptureSession::handleRightClick(contracts::PixelPoint point) {
         }
         if (canvasBridge_.handleRightClick(*selection_) || canvasBridge_.resetArrowCurveAt(point, *selection_)) return;
         if (detector_ && settings_.quick_set_mark_rect == 1 && snapshot_.virtualBounds.contains(point)
-            && (canvasBridge_.activeToolSlot() == QStringLiteral("geometry")
-                || canvasBridge_.activeToolSlot() == QStringLiteral("spotlight"))) {
+            && canvasBridge_.supportsElementMark()) {
             const auto bounds = settings_.mark_limit_to_selection ? *selection_ : snapshot_.virtualBounds;
             if (bounds.contains(point)) {
                 const auto level = settings_.element_detection >= 2 ? contracts::ElementDetectionLevel::UiAutomationSubControls

@@ -42,6 +42,8 @@ struct AnnotationLensStyle {
     bool operator==(const AnnotationLensStyle&) const = default;
 };
 
+enum class MosaicShape : uint8_t { Inferred, Rectangle, Ellipse, Brush };
+
 struct AnnotationStyle {
     RgbaColor strokeColor{255, 59, 48, 255};
     RgbaColor fillColor{0, 0, 0, 0};
@@ -62,6 +64,7 @@ struct AnnotationStyle {
     bool textBold = true, textItalic = false, textBackground = false;
     RgbaColor textBackgroundColor{24, 24, 27, 153};
     AnnotationLensStyle lens;
+    MosaicShape mosaicShape = MosaicShape::Inferred;
     bool operator==(const AnnotationStyle&) const = default;
 };
 

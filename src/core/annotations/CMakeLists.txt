@@ -5,6 +5,7 @@ add_library(pixelpin_core_annotations STATIC
     brush_highlighter.cpp
     effect_primitives.cpp
     lens_primitives.cpp
+    mosaic_primitives.cpp
     smart_erase.cpp
     text_feather_layout.cpp
     handle_hit_tester.cpp

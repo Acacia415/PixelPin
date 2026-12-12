@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -92,6 +93,7 @@ public:
     bool editAnnotationTextAt(contracts::PixelPoint world, const contracts::PixelRect& selection, QWidget* host);
     void hoverAnnotationControls(contracts::PixelPoint world, const contracts::PixelRect& selection);
     bool isCornerHandleAt(contracts::PixelPoint world, const contracts::PixelRect& selection, bool alt) const;
+    bool supportsElementMark() const;
     bool addElementMark(const contracts::PixelRect& bounds, const contracts::PixelRect& selection);
     bool resetArrowCurveAt(contracts::PixelPoint world, const contracts::PixelRect& selection);
     bool finishPolylineAt(contracts::PixelPoint world, const contracts::PixelRect& selection);
@@ -129,11 +131,14 @@ private:
         contracts::PixelPoint canvasPt,
         contracts::AnnotationKind kind,
         const contracts::PixelRect& selection) const;
+    static contracts::PixelRect boundsOfPoints(std::span<const contracts::PixelPoint> points) noexcept;
+    bool usesMosaicBrush() const;
+    int mosaicBrushWidth() const;
     [[nodiscard]] contracts::AnnotationPrimitive buildDraftPrimitive(
         contracts::PixelPoint currentCanvasPt, bool shiftPressed) const;
     bool syncWatermarkDocument(bool ensure);
     void paintDocumentWatermark(QPainter& painter, const contracts::PixelRect& selection) const;
-    bool paintLensPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
+    bool paintBackdropEffectPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
                           const contracts::PixelRect& selection, const contracts::PixelRect& viewport, const QImage& clean) const;
     bool paintVectorPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
                             const contracts::PixelRect& selection, const contracts::PixelRect& viewport) const;
@@ -179,9 +184,15 @@ private:
         std::vector<contracts::AnnotationPrimitive> prior;
         contracts::ImageBuffer pixels;
     };
-    mutable qint64 lensCleanKey_ = 0;
-    mutable contracts::ImageBuffer lensClean_;
+    struct MosaicBackdrop {
+        contracts::AnnotationKind kind;
+        int32_t strength;
+        contracts::ImageBuffer pixels;
+    };
+    mutable qint64 previewCleanKey_ = 0;
+    mutable contracts::ImageBuffer previewClean_;
     mutable std::vector<LensSample> lensSamples_;
+    mutable std::vector<MosaicBackdrop> mosaicBackdrops_;
     mutable qint64 erasePreviewKey_ = 0;
     mutable std::vector<ErasePreview> erasePreviews_;
     bool dragging_ = false;

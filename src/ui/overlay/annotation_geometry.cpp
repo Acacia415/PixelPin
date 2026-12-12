@@ -66,6 +66,8 @@ void OverlayCanvasBridge::beginPrimitiveDrag(
         uiStyle_.coreStyle = primitive.style;
         if (primitive.kind == AnnotationKind::Spotlight || primitive.kind == AnnotationKind::MagnifierLens)
             uiStyle_.spotlightKind = primitive.kind;
+        if (primitive.kind == AnnotationKind::Mosaic || primitive.kind == AnnotationKind::GaussianBlur ||
+            primitive.kind == AnnotationKind::SmartErase) uiStyle_.mosaicKind = primitive.kind;
         emit styleSyncedFromFocus(uiStyle_);
     }
     emit canvasChanged();
@@ -98,11 +100,17 @@ void OverlayCanvasBridge::paintGeometryCornerHandles(QPainter& painter, const Pi
     painter.restore();
 }
 
+bool OverlayCanvasBridge::supportsElementMark() const {
+    return activeSlot_ == QStringLiteral("geometry") || activeSlot_ == QStringLiteral("spotlight") ||
+           (activeSlot_ == QStringLiteral("mosaic") && !isAutoMosaicActive() && !usesMosaicBrush());
+}
+
 bool OverlayCanvasBridge::addElementMark(const PixelRect& bounds, const PixelRect& selection) {
     if (bounds.width < 2 || bounds.height < 2) return false;
     AnnotationPrimitive item;
     item.kind = uiStyle_.activeKindForSlot(activeSlot_);
     item.style = uiStyle_.coreStyle;
+    if (activeSlot_ == QStringLiteral("mosaic")) item.style.strokeWidth = mosaicBrushWidth();
     item.bounds = {bounds.x - selection.x, bounds.y - selection.y, bounds.width, bounds.height};
     const auto id = engine_->addPrimitive(item);
     if (!id) return false;

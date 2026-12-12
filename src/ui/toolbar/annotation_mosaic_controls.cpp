@@ -8,6 +8,27 @@ namespace pixelpin::ui {
 
 void AnnotationSubBar::buildAutomaticMosaicControls() {
     btnAutoMosaic_->setObjectName(QStringLiteral("automaticMosaicButton"));
+    using contracts::MosaicShape;
+    mosaicRect_ = new SubPillButton(QStringLiteral("矩形"), this);
+    mosaicEllipse_ = new SubPillButton(QStringLiteral("椭圆"), this);
+    mosaicBrush_ = new SubPillButton(QStringLiteral("画笔"), this);
+    mosaicRect_->setToolTip(QStringLiteral("矩形框选区域打码"));
+    mosaicEllipse_->setToolTip(QStringLiteral("椭圆框选区域打码"));
+    mosaicBrush_->setToolTip(QStringLiteral("鼠标拖动画笔打码"));
+    const auto selectShape = [&](SubPillButton* button, MosaicShape shape) {
+        connect(button, &QAbstractButton::clicked, this, [this, shape] {
+            auto next = style_;
+            next.automaticMosaic = false;
+            next.coreStyle.mosaicShape = shape;
+            emitUpdatedStyle(next);
+        });
+    };
+    selectShape(mosaicRect_, MosaicShape::Rectangle);
+    selectShape(mosaicEllipse_, MosaicShape::Ellipse);
+    selectShape(mosaicBrush_, MosaicShape::Brush);
+    auto index = layout_->indexOf(btnPixelate_);
+    for (auto* button : {mosaicRect_, mosaicEllipse_, mosaicBrush_, btnAutoMosaic_})
+        layout_->insertWidget(index++, button);
     btnMosaicSync_ = new SubPillButton(QStringLiteral("同步操作"), this);
     btnSmartErase_ = new SubPillButton(QStringLiteral("智能擦除"), this);
     btnSmartErase_->setToolTip(QStringLiteral("本地消除区域内的文字与杂物"));
@@ -21,7 +42,7 @@ void AnnotationSubBar::buildAutomaticMosaicControls() {
     layout_->addWidget(btnMosaicSync_);
     connect(btnAutoMosaic_, &QAbstractButton::clicked, this, [this]() {
         auto next = style_;
-        next.automaticMosaic = !next.automaticMosaic;
+        next.automaticMosaic = true;
         emitUpdatedStyle(next);
     });
     using contracts::AnnotationKind;
@@ -55,6 +76,11 @@ void AnnotationSubBar::syncAutomaticMosaicControls(bool active) {
     const bool erase = kind == AnnotationKind::SmartErase;
     btnAutoMosaic_->setVisible(active);
     btnAutoMosaic_->setSelectedState(automatic);
+    const auto shape = style_.coreStyle.mosaicShape;
+    for (auto* button : {mosaicRect_, mosaicEllipse_, mosaicBrush_}) button->setVisible(active);
+    mosaicRect_->setSelectedState(!automatic && (shape == contracts::MosaicShape::Rectangle || shape == contracts::MosaicShape::Inferred));
+    mosaicEllipse_->setSelectedState(!automatic && shape == contracts::MosaicShape::Ellipse);
+    mosaicBrush_->setSelectedState(!automatic && shape == contracts::MosaicShape::Brush);
     btnPixelate_->setVisible(active);
     btnPixelate_->setSelectedState(kind == AnnotationKind::Mosaic);
     btnBlur_->setVisible(active);
