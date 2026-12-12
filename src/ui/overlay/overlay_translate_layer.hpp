@@ -35,6 +35,9 @@ namespace pixelpin::ui {
     const std::vector<contracts::TranslatedBlock>& blocks,
     const QString& fontFamily = QStringLiteral("Microsoft YaHei UI"));
 
+[[nodiscard]] bool hasRenderedTranslation(const QSize& source, const contracts::TranslationOutcome& outcome);
+[[nodiscard]] QImage renderTranslationOverlay(const QImage& source, const contracts::TranslationOutcome& outcome);
+
 class OverlayTranslateLayer final : public QObject {
     Q_OBJECT
 
@@ -52,7 +55,7 @@ public:
     void clear();
     void setVisibleOverlay(bool visible);
     [[nodiscard]] bool isVisibleOverlay() const noexcept { return visible_ && (!blocks_.empty() || translating_ || !statusMessage_.isEmpty()); }
-    [[nodiscard]] bool hasTranslatedBlocks() const noexcept { return !blocks_.empty(); }
+    [[nodiscard]] bool hasTranslatedBlocks() const noexcept { return rendered_ || !blocks_.empty(); }
     [[nodiscard]] bool isTranslating() const noexcept { return translating_; }
     [[nodiscard]] bool lastFromCache() const noexcept { return fromCache_; }
     [[nodiscard]] int streamedUpdateCount() const noexcept { return streamedUpdateCount_; }
@@ -89,6 +92,7 @@ private:
     std::stop_source stopSource_;
 
     std::vector<contracts::TranslatedBlock> blocks_;
+    std::shared_ptr<const contracts::ImageBuffer> rendered_;
     QString fontFamily_ = QStringLiteral("Microsoft YaHei UI");
     QString statusMessage_;
     int streamedUpdateCount_ = 0;

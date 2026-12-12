@@ -22,6 +22,10 @@ namespace pixelpin::ui {
 
 namespace {
 
+QImage imageView(const contracts::ImageBuffer& image) {
+    return {image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888};
+}
+
 void drawSingleTranslatedBlock(
     QPainter& painter,
     const QRectF& targetWorldRect,
@@ -87,13 +91,29 @@ QImage renderInPlaceTranslatedImage(
     const QString& fontFamily) {
     if (cleanSelectionImage.isNull() || blocks.empty()) return cleanSelectionImage;
     QImage out = cleanSelectionImage.convertToFormat(QImage::Format_RGBA8888);
+    out.setDevicePixelRatio(1);
     QPainter painter(&out);
     const QRectF imgBounds(out.rect());
     for (const auto& blk : blocks) {
         const QRectF r = QRectF(blk.bounds.x, blk.bounds.y, blk.bounds.width, blk.bounds.height).intersected(imgBounds);
         if (!r.isEmpty()) drawSingleTranslatedBlock(painter, r, blk, fontFamily);
     }
+    painter.end();
+    out.setDevicePixelRatio(cleanSelectionImage.devicePixelRatio());
     return out;
+}
+
+bool hasRenderedTranslation(const QSize& source, const contracts::TranslationOutcome& outcome) {
+    const auto& image = outcome.renderedImage;
+    return image && !image->empty() && source == QSize(image->width(), image->height());
+}
+
+QImage renderTranslationOverlay(const QImage& source, const contracts::TranslationOutcome& outcome) {
+    if (!hasRenderedTranslation(source.size(), outcome))
+        return renderInPlaceTranslatedImage(source, outcome.blocks);
+    auto result = imageView(*outcome.renderedImage).copy();
+    result.setDevicePixelRatio(source.devicePixelRatio());
+    return result;
 }
 
 OverlayTranslateLayer::OverlayTranslateLayer(
@@ -130,7 +150,8 @@ void OverlayTranslateLayer::setServices(
 void OverlayTranslateLayer::clear() {
     stopSource_.request_stop();
     stopSource_ = std::stop_source{};
-    const bool hadContent = visible_ || !blocks_.empty() || !statusMessage_.isEmpty();
+    const bool hadContent = visible_ || hasTranslatedBlocks() || !statusMessage_.isEmpty();
+    rendered_.reset();
     blocks_.clear();
     statusMessage_.clear();
     streamedUpdateCount_ = 0;
@@ -190,6 +211,7 @@ bool OverlayTranslateLayer::startInPlaceTranslation(
     stopSource_.request_stop();
     stopSource_ = std::stop_source{};
 
+    rendered_.reset();
     blocks_.clear();
     streamedUpdateCount_ = 0;
     fontFamily_ = QString::fromStdString(settings.theme_font);
@@ -226,11 +248,13 @@ bool OverlayTranslateLayer::startInPlaceTranslation(
     if (blocks_.empty() && !outcome.blocks.empty()) {
         blocks_ = outcome.blocks;
     }
+    if (hasRenderedTranslation({selectionBuffer.width(), selectionBuffer.height()}, outcome))
+        rendered_ = outcome.renderedImage;
     fromCache_ = outcome.fromCache;
     statusMessage_.clear();
     emit translationCompleted(fromCache_);
     emit translationUpdated();
-    return !blocks_.empty();
+    return hasTranslatedBlocks();
 }
 
 void OverlayTranslateLayer::paintInPlaceBlocks(
@@ -239,6 +263,10 @@ void OverlayTranslateLayer::paintInPlaceBlocks(
     if (!visible_ || !selection.isValid()) return;
 
     const QRectF selWorld(selection.x, selection.y, selection.width, selection.height);
+    if (rendered_) {
+        worldPainter.drawImage(selWorld, imageView(*rendered_));
+        return;
+    }
     for (const auto& blk : blocks_) {
         const QRectF wr = QRectF(selection.x + blk.bounds.x,
                                  selection.y + blk.bounds.y,
@@ -273,9 +301,11 @@ void OverlayTranslateLayer::paintInPlaceBlocks(
 contracts::ImageBuffer OverlayTranslateLayer::composeTranslatedSelection(
     const contracts::ImageBuffer& cleanSelectionBuffer,
     const contracts::PixelRect& /*selection*/) const {
-    if (!visible_ || blocks_.empty() || cleanSelectionBuffer.empty()) {
+    if (!visible_ || !hasTranslatedBlocks() || cleanSelectionBuffer.empty()) {
         return cleanSelectionBuffer;
     }
+    if (rendered_ && rendered_->width() == cleanSelectionBuffer.width()
+        && rendered_->height() == cleanSelectionBuffer.height()) return *rendered_;
     const QImage view(cleanSelectionBuffer.data(), cleanSelectionBuffer.width(),
                       cleanSelectionBuffer.height(), cleanSelectionBuffer.stride(), QImage::Format_RGBA8888);
     const QImage rendered = renderInPlaceTranslatedImage(view, blocks_, fontFamily_);

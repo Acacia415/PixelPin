@@ -8,6 +8,7 @@
 #include <QKeyEvent>
 #include <QLabel>
 #include <QMargins>
+#include <QPainter>
 #include <QPrinter>
 #include <QPushButton>
 #include <QSignalSpy>
@@ -64,6 +65,63 @@ private slots:
         Q_INIT_RESOURCE(assets);
         qRegisterMetaType<pixelpin::contracts::TranslatedBlock>();
         qRegisterMetaType<pixelpin::contracts::StitchUpdate>();
+    }
+
+    void translationBoundsArePhysicalPixelsAtFractionalAndDoubleScale() {
+        QImage source(240, 120, QImage::Format_RGBA8888);
+        source.fill(Qt::black);
+        const std::vector<pixelpin::contracts::TranslatedBlock> blocks{
+            {0, {132, 66, 84, 40}, "source", "Target", true}};
+        const auto reference = pixelpin::ui::renderInPlaceTranslatedImage(source, blocks);
+        QCOMPARE(reference.pixelColor(215, 105), QColor("#f8fafc"));
+        for (const auto scale : {1.25, 1.5, 1.75, 2.0}) {
+            source.setDevicePixelRatio(scale);
+            auto result = pixelpin::ui::renderInPlaceTranslatedImage(source, blocks);
+            QCOMPARE(result.devicePixelRatio(), scale);
+            result.setDevicePixelRatio(1);
+            QCOMPARE(result, reference);
+            QCOMPARE(source.pixelColor(215, 105), QColor(Qt::black));
+        }
+    }
+
+    void renderedTranslationUsesOriginalPixelSizeAndClearsWithTheSelection() {
+        using namespace pixelpin;
+        class PictureService final : public contracts::ITranslatorService {
+        public:
+            contracts::TranslationOutcome translate(const contracts::TranslateRequest& request, StreamCallback,
+                                                    std::stop_token) override {
+                auto image = std::make_shared<contracts::ImageBuffer>(request.image.width(), request.image.height());
+                image->fillRgba(171, 205, 239);
+                contracts::TranslationOutcome outcome;
+                outcome.renderedImage = std::move(image);
+                return outcome;
+            }
+            contracts::ConnectivityReport verifyConnectivity(const contracts::TranslateRequest&, std::stop_token) override {
+                return {};
+            }
+            void clearCache() override {}
+        } translator;
+        contracts::SettingsData settings;
+        settings.translate_provider = "baidu";
+        const auto input = makePatternBuffer(90, 40, 42);
+        const contracts::PixelRect selection{10, 15, 90, 40};
+        ui::OverlayTranslateLayer layer(&translator);
+        QVERIFY(layer.startInPlaceTranslation(input, settings));
+        QVERIFY(layer.hasTranslatedBlocks());
+        QVERIFY(layer.blocks().empty());
+        const auto translated = layer.composeTranslatedSelection(input, selection);
+        QCOMPARE(translated.rowPtr(39)[89 * 4], 171);
+        QImage preview(120, 60, QImage::Format_RGBA8888);
+        preview.fill(Qt::black);
+        QPainter painter(&preview);
+        layer.paintInPlaceBlocks(painter, selection);
+        painter.end();
+        QCOMPARE(preview.pixelColor(10, 15), QColor("#abcdef"));
+        QCOMPARE(preview.pixelColor(99, 54), QColor("#abcdef"));
+        QCOMPARE(preview.pixelColor(9, 15), QColor(Qt::black));
+        layer.clear();
+        QVERIFY(!layer.hasTranslatedBlocks());
+        QCOMPARE(layer.composeTranslatedSelection(input, selection).rowPtr(0)[0], 42);
     }
 
     void testInPlaceOverlayStreamingTranslationWithoutPopupWindow() {
