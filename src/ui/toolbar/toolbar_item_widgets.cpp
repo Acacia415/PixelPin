@@ -142,7 +142,8 @@ void CaptureActionButton::paintEvent(QPaintEvent* /*event*/) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
     QColor cardBg(Qt::white);
-    if (inMainBar_) {
+    const bool onGlass = inMainBar_ || qobject_cast<CaptureSecondaryBar*>(parentWidget());
+    if (onGlass) {
         paintMainBarHoverFeedback(painter, this);
     } else {
         cardBg = paintButtonCard(painter, *this, active_);
@@ -152,7 +153,7 @@ void CaptureActionButton::paintEvent(QPaintEvent* /*event*/) {
     painter.scale(scale_, scale_);
     const QColor fg = !isEnabled() ? QColor(QStringLiteral("#c0c4cc"))
         : (active_ ? QColor{QLatin1StringView(kToolbarAccentBlueHex)} : QColor(QStringLiteral("#242424")));
-    paintCaptureActionVectorIcon(painter, action_, fg, inMainBar_, cardBg);
+    paintCaptureActionVectorIcon(painter, action_, fg, onGlass, cardBg);
 }
 
 AnnotationToolButton::AnnotationToolButton(
@@ -248,7 +249,7 @@ void CaptureSecondaryBar::setIconScale(double scale) {
 }
 
 void CaptureSecondaryBar::setButtons(const std::vector<CaptureActionButton*>& buttons) {
-    while (layout_->count() > 0) layout_->takeAt(0);
+    while (auto* item = layout_->takeAt(0)) delete item;
     for (auto* btn : buttons) {
         btn->setParent(this);
         btn->setInMainBar(false);

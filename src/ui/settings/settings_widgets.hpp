@@ -30,6 +30,8 @@ private:
     int pendingModifier_ = 0;
 };
 
+void fitSettingsChoice(QComboBox* choice);
+
 class SettingsRows final : public QWidget {
 public:
     explicit SettingsRows(QWidget* parent = nullptr, bool inset = false);
@@ -52,12 +54,17 @@ public:
 
 protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
+    void changeEvent(QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
     void hidePopup() override;
     void wheelEvent(QWheelEvent* event) override;
 
 private:
     void refreshText();
+    void fitSummary();
+    QString summary_;
     QListWidget* list_;
     std::vector<std::pair<SettingsCheckBox*, int>> checks_;
 };
