@@ -4,6 +4,7 @@
 #include <QImage>
 #include <QPoint>
 #include <QPointF>
+#include <QPointer>
 #include <QRect>
 #include <QSize>
 #include <QString>
@@ -52,11 +53,11 @@ struct PinViewportState {
     double dpr,
     int margin) noexcept;
 
-[[nodiscard]] QPoint placePinAuxiliaryBar(
+[[nodiscard]] QPoint placePenetrationBar(
     const QRect& pinGlobalContentRect,
     const QSize& barSize,
     const QRect& screenAvailableGeometry,
-    int gap = 8) noexcept;
+    int gap = 4) noexcept;
 
 class PinPenetrationBar final : public QWidget {
     Q_OBJECT
@@ -68,19 +69,11 @@ public:
     [[nodiscard]] QSlider* opacitySlider() const noexcept { return slider_; }
     [[nodiscard]] QPushButton* exitButton() const noexcept { return exitButton_; }
 
-protected:
-    void paintEvent(QPaintEvent* event) override;
-    void mousePressEvent(QMouseEvent* event) override;
-    void mouseMoveEvent(QMouseEvent* event) override;
-    void mouseReleaseEvent(QMouseEvent* event) override;
-
 private:
-    PinWindow* pin_ = nullptr;
+    QPointer<PinWindow> pin_;
     QSlider* slider_ = nullptr;
     QLabel* percentLabel_ = nullptr;
     QPushButton* exitButton_ = nullptr;
-    bool dragging_ = false;
-    QPoint dragLastGlobal_;
 };
 
 class PinToastBadge final : public QWidget {

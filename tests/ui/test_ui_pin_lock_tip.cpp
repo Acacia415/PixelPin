@@ -6,6 +6,9 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMouseEvent>
+#include <QPushButton>
+#include <QScreen>
+#include <QSlider>
 #include <QWheelEvent>
 #include <QtTest>
 
@@ -38,10 +41,10 @@ private:
     fakes::FakeOcrEngine fake_;
 };
 
-void sendMouse(ui::PinWindow& pin, QEvent::Type type, QPoint position, Qt::MouseButton button,
+void sendMouse(QWidget& widget, QEvent::Type type, QPoint position, Qt::MouseButton button,
                Qt::MouseButtons buttons) {
-    QMouseEvent event(type, position, pin.mapToGlobal(position), button, buttons, Qt::NoModifier);
-    QApplication::sendEvent(&pin, &event);
+    QMouseEvent event(type, position, widget.mapToGlobal(position), button, buttons, Qt::NoModifier);
+    QApplication::sendEvent(&widget, &event);
 }
 
 }  // namespace
@@ -295,6 +298,50 @@ private slots:
         QTRY_VERIFY(received.has_value());
         QVERIFY(!received->ok);
         QCOMPARE(received->errorMessage, std::string("OCR test failure"));
+    }
+
+    void penetrationControlsAnchorDragAndRestoreOpacity() {
+        const QRect screen(0, 0, 800, 600);
+        const QSize barSize(280, 34);
+        QCOMPARE(ui::placePenetrationBar({200, 100, 300, 200}, barSize, screen), QPoint(200, 62));
+        QCOMPARE(ui::placePenetrationBar({200, 10, 300, 200}, barSize, screen), QPoint(200, 214));
+        QCOMPARE(ui::placePenetrationBar({550, 10, 300, 590}, barSize, screen), QPoint(520, 0));
+
+        QImage source(240, 160, QImage::Format_RGB32);
+        source.fill(Qt::blue);
+        contracts::SettingsData config{};
+        config.pin_through_toolbar = true;
+        config.pin_through_opacity = 50;
+        ui::PinWindow pin(source, config);
+        pin.show();
+        const QRect available = pin.screen()->availableGeometry();
+        pin.move(available.topLeft() + QPoint(140, 170));
+        pin.setPinOpacityPercent(80, false);
+        pin.setClickThrough(true);
+        auto* bar = pin.penetrationBar();
+        QVERIFY(bar && bar->isVisible());
+        QVERIFY(bar->testAttribute(Qt::WA_ShowWithoutActivating));
+        QCOMPARE(bar->opacitySlider()->value(), 50);
+        QCOMPARE(bar->exitButton()->text(), QStringLiteral("退出鼠标穿透"));
+        QCOMPARE(bar->pos(), ui::placePenetrationBar(pin.globalContentRect(), bar->size(), available));
+
+        auto* handle = bar->findChild<QWidget*>(QStringLiteral("penetrationDragHandle"));
+        QVERIFY(handle);
+        QCOMPARE(handle->size(), QSize(56, 24));
+        const QPoint start = pin.pos();
+        const QPoint delta(19, 12);
+        const QPoint origin(6, 6);
+        sendMouse(*handle, QEvent::MouseButtonPress, origin, Qt::LeftButton, Qt::LeftButton);
+        sendMouse(*handle, QEvent::MouseMove, origin + delta, Qt::NoButton, Qt::LeftButton);
+        sendMouse(*handle, QEvent::MouseButtonRelease, origin, Qt::LeftButton, Qt::NoButton);
+        QCOMPARE(pin.pos(), start + delta);
+        QCOMPARE(bar->pos(), ui::placePenetrationBar(pin.globalContentRect(), bar->size(), available));
+        bar->opacitySlider()->setValue(35);
+        QCOMPARE(pin.pinOpacityPercent(), 35);
+        bar->exitButton()->click();
+        QVERIFY(!bar->isVisible());
+        QVERIFY(!pin.isClickThrough());
+        QCOMPARE(pin.pinOpacityPercent(), 80);
     }
 };
 

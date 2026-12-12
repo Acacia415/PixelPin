@@ -111,10 +111,11 @@ void PinWindow::syncAuxiliaryBars() {
         penetrationBar_->adjustSize();
         const QRect gcr = globalContentRect();
         QScreen* scr = QApplication::screenAt(gcr.center());
+        if (!scr) scr = screen();
         if (!scr) scr = QApplication::primaryScreen();
         const QRect avail = scr ? scr->availableGeometry() : QRect(0, 0, 1920, 1080);
-        penetrationBar_->move(placePinAuxiliaryBar(gcr, penetrationBar_->size(), avail, 8));
-        penetrationBar_->show();
+        penetrationBar_->move(placePenetrationBar(gcr, penetrationBar_->size(), avail));
+        if (!penetrationBar_->isVisible()) penetrationBar_->show();
         penetrationBar_->raise();
     } else if (!penetrationBar_.isNull()) {
         penetrationBar_->hide();

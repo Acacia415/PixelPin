@@ -1,6 +1,7 @@
 add_library(pixelpin_ui_pin STATIC
     pin_viewport_transform.hpp
     pin_viewport_transform.cpp
+    pin_penetration_bar.cpp
     pin_ocr_text_layer.hpp
     pin_ocr_text_layer.cpp
     pin_ocr_text_mapping.cpp

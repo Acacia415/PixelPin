@@ -3,12 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QMouseEvent>
 #include <QPainter>
-#include <QPushButton>
-#include <QSlider>
 #include <QTransform>
 
 #include "ui/foundation/theme_manager.hpp"
@@ -68,111 +63,6 @@ QRect computeZoomedPinGeometry(
     const QPointF anchorGlobal(currentFrame.left() + anchorLocal.x(), currentFrame.top() + anchorLocal.y());
     const auto newPos = (anchorGlobal - QPointF(margin + rx * newContentW, margin + ry * newContentH)).toPoint();
     return QRect(newPos, QSize(newContentW + margin * 2, newContentH + margin * 2));
-}
-
-QPoint placePinAuxiliaryBar(
-    const QRect& pinGlobalContentRect,
-    const QSize& barSize,
-    const QRect& screenAvailableGeometry,
-    int gap) noexcept {
-    int x = pinGlobalContentRect.center().x() - barSize.width() / 2;
-    int y = pinGlobalContentRect.top() - barSize.height() - gap;
-    if (screenAvailableGeometry.isValid()) {
-        if (y < screenAvailableGeometry.top()) {
-            y = pinGlobalContentRect.bottom() + gap;
-        }
-        x = std::clamp(x, screenAvailableGeometry.left(),
-                       std::max(screenAvailableGeometry.left(), screenAvailableGeometry.right() - barSize.width()));
-        y = std::clamp(y, screenAvailableGeometry.top(),
-                       std::max(screenAvailableGeometry.top(), screenAvailableGeometry.bottom() - barSize.height()));
-    }
-    return QPoint(x, y);
-}
-
-PinPenetrationBar::PinPenetrationBar(PinWindow* ownerPin)
-    : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint),
-      pin_(ownerPin) {
-    setObjectName(QStringLiteral("pinPenetrationBar"));
-    setAttribute(Qt::WA_TranslucentBackground, true);
-    setCursor(Qt::SizeAllCursor);
-
-    auto* row = new QHBoxLayout(this);
-    row->setContentsMargins(10, 5, 8, 5);
-    row->setSpacing(8);
-
-    auto* badge = new QLabel(QStringLiteral("穿透中"), this);
-    badge->setFont(labelFont(9.0, true));
-    badge->setStyleSheet(QStringLiteral("color: #15803d;"));
-    row->addWidget(badge);
-
-    slider_ = new QSlider(Qt::Horizontal, this);
-    slider_->setFixedWidth(92);
-    slider_->setRange(10, 100);
-    slider_->setCursor(Qt::ArrowCursor);
-    row->addWidget(slider_);
-
-    percentLabel_ = new QLabel(QStringLiteral("50%"), this);
-    percentLabel_->setFixedWidth(34);
-    percentLabel_->setFont(labelFont(9.0));
-    percentLabel_->setStyleSheet(QStringLiteral("color: #334155;"));
-    row->addWidget(percentLabel_);
-
-    exitButton_ = new QPushButton(QStringLiteral("取消穿透"), this);
-    exitButton_->setCursor(Qt::PointingHandCursor);
-    exitButton_->setFont(labelFont(9.0));
-    exitButton_->setStyleSheet(QStringLiteral(
-        "QPushButton { background: #1677ff; color: white; border: none; border-radius: 5px; padding: 3px 8px; }"
-        "QPushButton:hover { background: #2984ff; }"));
-    row->addWidget(exitButton_);
-
-    connect(slider_, &QSlider::valueChanged, this, [this](int val) {
-        percentLabel_->setText(QStringLiteral("%1%").arg(val));
-        if (pin_) pin_->setPinOpacityPercent(val, false);
-    });
-    connect(exitButton_, &QPushButton::clicked, this, [this]() {
-        if (pin_) pin_->setClickThrough(false);
-    });
-}
-
-void PinPenetrationBar::syncFromPin() {
-    if (!pin_) return;
-    slider_->blockSignals(true);
-    slider_->setValue(pin_->pinOpacityPercent());
-    slider_->blockSignals(false);
-    percentLabel_->setText(QStringLiteral("%1%").arg(pin_->pinOpacityPercent()));
-}
-
-void PinPenetrationBar::paintEvent(QPaintEvent* /*event*/) {
-    QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setPen(QPen(QColor(22, 163, 74, 150), 1.2));
-    p.setBrush(QColor(250, 253, 250, 238));
-    p.drawRoundedRect(QRectF(rect()).adjusted(0.6, 0.6, -0.6, -0.6), 8.0, 8.0);
-}
-
-void PinPenetrationBar::mousePressEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton) {
-        dragging_ = true;
-        dragLastGlobal_ = event->globalPosition().toPoint();
-        event->accept();
-    }
-}
-
-void PinPenetrationBar::mouseMoveEvent(QMouseEvent* event) {
-    if (!dragging_) return;
-    const QPoint now = event->globalPosition().toPoint();
-    const QPoint delta = now - dragLastGlobal_;
-    dragLastGlobal_ = now;
-    move(pos() + delta);
-    if (pin_) pin_->move(pin_->pos() + delta);
-    event->accept();
-}
-
-void PinPenetrationBar::mouseReleaseEvent(QMouseEvent* event) {
-    if (event->button() == Qt::LeftButton) {
-        dragging_ = false;
-        event->accept();
-    }
 }
 
 PinToastBadge::PinToastBadge(QWidget* parent) : QWidget(parent) {
