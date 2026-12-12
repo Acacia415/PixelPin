@@ -1,5 +1,8 @@
 #include "settings_widgets.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 #include <QCursor>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -161,6 +164,11 @@ bool needsSettingsCaption() noexcept {
     return QGuiApplication::platformName() == QStringLiteral("windows") && build > 0 && build < 22000;
 }
 
+int SettingsCaption::resizeBorder(qreal dpr) noexcept {
+    // Python round() uses ties to even, including 10.5 physical pixels at 175%.
+    return std::max(1, static_cast<int>(std::nearbyint(dpr * 6)));
+}
+
 SettingsCaption::SettingsCaption(QWidget* window) : QWidget(window), window_(window) {
     setObjectName(QStringLiteral("settingsCaption"));
     setFixedHeight(34);
@@ -196,9 +204,6 @@ SettingsCaption::SettingsCaption(QWidget* window) : QWidget(window), window_(win
     auto* minimize = button(QStringLiteral("最小化"), QStyle::SP_TitleBarMinButton);
     maximize_ = button(QStringLiteral("最大化"), QStyle::SP_TitleBarMaxButton);
     auto* close = button(QStringLiteral("关闭"), QStyle::SP_TitleBarCloseButton);
-    close->setStyleSheet(QStringLiteral(
-        "QToolButton { background:transparent; border:0; }"
-        "QToolButton:hover, QToolButton:focus { background:#e81123; }"));
     connect(minimize, &QToolButton::clicked, window_, &QWidget::showMinimized);
     connect(maximize_, &QToolButton::clicked, this, &SettingsCaption::toggleMaximize);
     connect(close, &QToolButton::clicked, window_, &QWidget::close);

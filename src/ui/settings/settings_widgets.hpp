@@ -65,6 +65,7 @@ private:
 class SettingsCaption final : public QWidget {
 public:
     explicit SettingsCaption(QWidget* window);
+    [[nodiscard]] static int resizeBorder(qreal dpr) noexcept;
     void syncMaximizeButton();
 protected:
     void mousePressEvent(QMouseEvent* event) override;

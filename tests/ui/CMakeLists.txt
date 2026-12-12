@@ -77,6 +77,12 @@ target_link_libraries(test_ui_save_export PRIVATE pixelpin_ui_overlay pixelpin_u
 add_test(NAME UiSaveExportSuite COMMAND test_ui_save_export)
 set_tests_properties(UiSaveExportSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_ui_settings_caption test_ui_settings_caption.cpp)
+set_target_properties(test_ui_settings_caption PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_settings_caption PRIVATE pixelpin_ui_settings Qt6::Test)
+add_test(NAME UiSettingsCaptionSuite COMMAND test_ui_settings_caption)
+set_tests_properties(UiSettingsCaptionSuite PROPERTIES LABELS "ui;m5" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_settings_ignored_processes test_ui_settings_ignored_processes.cpp)
 set_target_properties(test_ui_settings_ignored_processes PROPERTIES AUTOMOC ON)
 target_link_libraries(test_ui_settings_ignored_processes PRIVATE pixelpin_ui_settings Qt6::Test)

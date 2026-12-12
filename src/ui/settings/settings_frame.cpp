@@ -132,7 +132,7 @@ bool SettingsDialogShell::nativeEvent(const QByteArray& type, void* message, qin
             RECT client{};
             if (ScreenToClient(msg.hwnd, &point) && GetClientRect(msg.hwnd, &client)
                 && PtInRect(&client, point)) {
-                const int border = qMax(1, qRound(devicePixelRatioF() * 6));
+                const int border = SettingsCaption::resizeBorder(devicePixelRatioF());
                 const bool left = point.x < border;
                 const bool right = point.x >= client.right - border;
                 if (point.y < border) *result = left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
