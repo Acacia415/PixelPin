@@ -72,15 +72,15 @@ ServiceRegistry ServiceRegistry::createDefault(bool forceFakes) {
         reg.longShot = core::createLongShotStitcher();
 #endif
 #if defined(PIXELPIN_HAS_CORE_RECORDER)
-        reg.recorder = core::createScreenRecorder();
+        reg.recorder = core::createScreenRecorder(reg.settings);
 #endif
 #if defined(PIXELPIN_HAS_CORE_AITOOLBOX)
-        reg.aiToolbox = core::createAiToolboxService();
+        reg.aiToolbox = core::createAiToolboxService(reg.settings);
 #endif
 #if defined(PIXELPIN_HAS_CORE_SYSTEM)
         reg.pinArchive = core::createPinArchiveStore();
         reg.systemIntegration = core::createSystemIntegration();
-        reg.updater = core::createUpdateCoordinator();
+        reg.updater = core::createUpdateCoordinator(reg.settings);
 #endif
     }
 

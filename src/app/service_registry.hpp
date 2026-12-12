@@ -17,7 +17,7 @@
 namespace pixelpin::app {
 
 struct ServiceRegistry {
-    std::unique_ptr<contracts::ISettingsStore> settings;
+    std::shared_ptr<contracts::ISettingsStore> settings;
     std::shared_ptr<const contracts::IImageCodec> imageCodec;
     std::unique_ptr<contracts::ICaptureBackend> capture;
     std::unique_ptr<contracts::IElementDetector> elementDetector;

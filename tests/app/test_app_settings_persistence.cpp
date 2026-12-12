@@ -4,9 +4,12 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
+#include <QLineEdit>
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "../core/a7/local_http_server.hpp"
+#include "app/service_registry.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
@@ -75,6 +78,40 @@ private slots:
         }
         QVERIFY(diskValue());
     }
+
+#if defined(PIXELPIN_HAS_CORE_AITOOLBOX)
+    void recognitionUsesTheEditedModelBeforeTheSettingsWindowCloses() {
+        QStringList requested;
+        LocalHttpServer server([&](QTcpSocket& socket, const TestRequest& request) {
+            requested.append(request.json().value("model").toString());
+            LocalHttpServer::send(socket, LocalHttpServer::reply(QStringLiteral("fixture")));
+        });
+        auto services = app::ServiceRegistry::createDefault(false);
+        auto settings = services.settings->defaults();
+        settings.translate_provider = "ai";
+        settings.ai_api_base_url = server.url();
+        settings.ai_api_key = "fixture";
+        settings.ai_model = "original";
+        settings.ai_use_vision = true;
+        QVERIFY(services.settings->save(settings).ok);
+        const auto original = fileBytes();
+        ui::SettingsDialogShell dialog(settings, services.settings.get());
+        dialog.show();
+        auto* model = dialog.fieldControl<QLineEdit>("ai_model");
+        QVERIFY(model);
+        model->setText(QStringLiteral("edited"));
+        QVERIFY(QMetaObject::invokeMethod(model, "editingFinished"));
+        QCOMPARE(services.settings->current().ai_model, std::string("edited"));
+        contracts::ImageBuffer frame(128, 64);
+        frame.fillRgba(255, 255, 255);
+        QVERIFY(services.aiToolbox->recognizeDocument(frame).ok);
+        QCOMPARE(requested, QStringList{QStringLiteral("edited")});
+        QCOMPARE(fileBytes(), original);
+        QVERIFY(dialog.close());
+        QVERIFY(store_->load().ok);
+        QCOMPARE(store_->current().ai_model, std::string("edited"));
+    }
+#endif
 
     void failedCloseLeavesWindowAndDraftAvailableForRetry() {
         QDir folder(data_->path());
