@@ -121,7 +121,7 @@ void CaptureSession::showOverlays() {
 void CaptureSession::disposeSession() {
     if (!active_ && windows_.empty()) return;
     active_ = false;
-    dragging_ = false;
+    dragging_ = externalDragRelease_ = false;
     closeConfirmCooldown_.invalidate();
     if (const auto dialog = std::exchange(closeConfirmDialog_, {})) dialog->reject();
     hoverTransition_.stop(true);
@@ -151,8 +151,12 @@ void CaptureSession::cancel() {
 }
 
 bool CaptureSession::commit(const QString& action) {
-    if (!active_) return false;
     if (action == QStringLiteral("save")) return openSaveDialog() != nullptr;
+    return completeSelection(action);
+}
+
+bool CaptureSession::completeSelection(const QString& action) {
+    if (!active_) return false;
     const auto targetSel = selection_.has_value() ? selection_ : displaySelection();
     if (!targetSel.has_value() || !targetSel->isValid()) return false;
     ensureAutomaticWatermark();
@@ -281,8 +285,9 @@ SelectionHandle CaptureSession::selectionHandleAt(contracts::PixelPoint point) c
     return hitTestSelectionHandle(*selection_, point, radius);
 }
 
-void CaptureSession::beginDrag(contracts::PixelPoint point, bool manual) {
-    if (!active_ || isModalOpen()) return;
+void CaptureSession::beginDrag(contracts::PixelPoint point, bool manual, bool externalRelease) {
+    if (!active_ || isModalOpen() || externalDragRelease_) return;
+    externalDragRelease_ = externalRelease;
     shiftTapArmed_ = spaceDown_ = spacePanned_ = false;
     cursor_ = dragStart_ = lastDragPoint_ = point;
 
@@ -375,7 +380,7 @@ void CaptureSession::endDrag(contracts::PixelPoint point) {
         hoverTransition_.stop(true);
     }
     cachedCleanRect_.reset();
-    hoverClickPending_ = spaceDown_ = spacePanned_ = dragging_ = false;
+    hoverClickPending_ = spaceDown_ = spacePanned_ = dragging_ = externalDragRelease_ = false;
     clickCandidate_.reset();
     refreshAllOverlays(true);
     emit selectionChanged(selection_);

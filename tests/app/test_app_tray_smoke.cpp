@@ -12,6 +12,7 @@
 #include "service_registry.hpp"
 #include "single_instance_ipc.hpp"
 #include "ui/overlay/capture_session.hpp"
+#include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
 class AppTraySmokeTest final : public QObject {
@@ -133,6 +134,129 @@ private slots:
         (*action)->trigger();
         QVERIFY(controller.activeCaptureSession()->isDrawingPolygon());
         controller.activeCaptureSession()->cancel();
+    }
+
+    void testGlobalMouseDragUsesOneCaptureAndConfiguredMask() {
+        using namespace pixelpin;
+        auto services = app::ServiceRegistry::createDefault(true);
+        auto* input = dynamic_cast<fakes::FakeGlobalInputManager*>(services.globalInput.get());
+        QVERIFY(input);
+        app::AppController controller(std::move(services));
+        auto settings = controller.currentSettings();
+        settings.global_mouse_display_mask = false;
+        settings.ocr_confirmation = 1;
+        settings.capture_mask_color = "#ff000000";
+        controller.applyUpdatedSettings(settings);
+
+        using Phase = contracts::MouseGesturePhase;
+        using Action = contracts::GlobalActionId;
+        const contracts::PixelPoint origin{40, 32};
+        auto send = [&](Phase phase, Action action, contracts::PixelPoint point) {
+            input->simulateGesture({action, phase, origin, point});
+        };
+        auto outsideColor = [](ui::CaptureSession& capture) {
+            const auto screenshot = capture.screenWindows().front()->grab().toImage();
+            return screenshot.pixelColor(qRound(13 * screenshot.devicePixelRatio()),
+                                         qRound(12 * screenshot.devicePixelRatio()));
+        };
+
+        send(Phase::Started, Action::OcrCapture, {50, 46});
+        auto* capture = controller.activeCaptureSession();
+        QVERIFY(capture && capture->isActive() && capture->isDragging());
+        QVERIFY(!capture->showCaptureMask());
+        QCOMPARE(outsideColor(*capture), QColor(88, 61, 60));
+        const auto originalTimestamp = capture->snapshot().timestampMs;
+        QSignalSpy workflows(&controller, &app::AppController::workflowDispatched);
+        send(Phase::Dragging, Action::OcrCapture, {110, 88});
+        QCOMPARE(capture->selection(), std::optional(contracts::PixelRect{40, 32, 71, 57}));
+
+        auto* window = capture->screenWindows().front().get();
+        QMouseEvent release(QEvent::MouseButtonRelease, QPointF(110, 88), QPointF(110, 88),
+                            Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(window, &release);
+        QVERIFY(capture->isDragging());
+        QVERIFY(workflows.isEmpty());
+
+        send(Phase::Completed, Action::OcrCapture, {41, 33});
+        QCOMPARE(capture->selection(), std::optional(contracts::PixelRect{40, 32, 2, 2}));
+        QTRY_COMPARE(workflows.count(), 1);
+        QCOMPARE(workflows.first().first().toString(), QStringLiteral("ocr"));
+        QVERIFY(!capture->isActive());
+        QCOMPARE(capture->snapshot().timestampMs, originalTimestamp);
+
+        send(Phase::Started, Action::EditCapture, {62, 59});
+        capture = controller.activeCaptureSession();
+        QVERIFY(capture && capture->isActive() && capture->isDragging());
+        QVERIFY(capture->showCaptureMask());
+        QCOMPARE(outsideColor(*capture), QColor(Qt::black));
+        send(Phase::Completed, Action::EditCapture, {95, 79});
+        QVERIFY(capture->isActive() && !capture->isDragging());
+        QCOMPARE(capture->selection(), std::optional(contracts::PixelRect{40, 32, 56, 48}));
+        QCOMPARE(workflows.count(), 1);
+        capture->cancel();
+
+        settings.global_mouse_display_mask = true;
+        controller.applyUpdatedSettings(settings);
+        send(Phase::Started, Action::OcrCapture, {55, 60});
+        capture = controller.activeCaptureSession();
+        QVERIFY(capture && capture->showCaptureMask());
+        send(Phase::Cancelled, Action::OcrCapture, {61, 66});
+        QVERIFY(!capture->isActive());
+
+        capture = controller.startCaptureSession({}, false);
+        QVERIFY(capture && capture->isActive());
+        send(Phase::Started, Action::OcrCapture, {55, 60});
+        send(Phase::Completed, Action::OcrCapture, {61, 66});
+        QCOMPARE(controller.activeCaptureSession(), capture);
+        QVERIFY(capture->isActive() && !capture->isDragging());
+        QVERIFY(!capture->selection());
+        QCoreApplication::processEvents();
+        QCOMPARE(workflows.count(), 1);
+    }
+
+    void testIgnoreCopyMacrosTracksMouseAndRespectsSettings() {
+        class KeyReceiver final : public QWidget {
+        public:
+            int copies = 0;
+            void keyPressEvent(QKeyEvent* event) override {
+                if (event->key() == Qt::Key_C) ++copies;
+            }
+        } receiver;
+        pixelpin::app::AppController controller(pixelpin::app::ServiceRegistry::createDefault(true));
+        auto settings = controller.currentSettings();
+        settings.ignore_copy_macros = true;
+        controller.applyUpdatedSettings(settings);
+        auto press = [&](int key, Qt::KeyboardModifiers modifiers) {
+            QKeyEvent event(QEvent::KeyPress, key, modifiers);
+            QCoreApplication::sendEvent(&receiver, &event);
+        };
+        auto releaseMouse = [&] {
+            const QPointF point(5, 8);
+            QMouseEvent event(QEvent::MouseButtonRelease, point, point, Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(&receiver, &event);
+        };
+
+        press(Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(receiver.copies, 1);
+        releaseMouse();
+        press(Qt::Key_Control, Qt::NoModifier);
+        press(Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(receiver.copies, 1);
+        press(Qt::Key_C, Qt::NoModifier);
+        QCOMPARE(receiver.copies, 2);
+        QTest::qWait(125);
+        press(Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(receiver.copies, 3);
+        releaseMouse();
+        press(Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(receiver.copies, 4);
+
+        settings.ignore_copy_macros = false;
+        controller.applyUpdatedSettings(settings);
+        releaseMouse();
+        press(Qt::Key_Control, Qt::NoModifier);
+        press(Qt::Key_C, Qt::ControlModifier);
+        QCOMPARE(receiver.copies, 5);
     }
 
     void testPortableInstancesUseSeparateDataDirectories() {

@@ -59,7 +59,8 @@ public:
     void applyUpdatedSettings(const contracts::SettingsData& updated, bool persistToStore = true);
 
     ui::CaptureSession* triggerCapture(const QString& presetAction = {}, bool polygon = false);
-    ui::CaptureSession* startCaptureSession(const QString& presetAction = {}, bool showOverlays = true, bool polygon = false);
+    ui::CaptureSession* startCaptureSession(const QString& presetAction = {}, bool showOverlays = true,
+                                            bool polygon = false);
     ui::PinWindow* triggerPinAction();
     ui::PinWindow* spawnPinFromImage(
         const QImage& image,
@@ -119,6 +120,7 @@ signals:
     void quickSaveCompleted(const QString& filePath);
 
 private:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void refreshAppearanceAndIcons();
     void bindConfiguredHotkeys();
     void buildTrayMenu();
@@ -141,6 +143,8 @@ private:
     void openPinOcrConfirmation(ui::PinWindow* pin, int flag, const QString& text);
     void handleDesktopActionKey(const QString& key);
     void handleGlobalMouseGesture(const contracts::MouseGestureEvent& event);
+    ui::CaptureSession* createCaptureSession(const QString& presetAction, bool showOverlays, bool polygon,
+                                            const contracts::MouseGestureEvent* gesture);
     void updateCaptureSaveContext();
     bool openTranslatedPin(const contracts::ImageBuffer& image, const contracts::PixelRect& selection);
     bool queueQuickSave(const contracts::ImageBuffer& image);
@@ -171,6 +175,10 @@ private:
     int pendingTrayAction_ = 0;
     std::unique_ptr<ui::DesktopEntryController> desktopEntry_;
     std::unique_ptr<ui::CaptureSession> activeCapture_;
+    QPointer<ui::CaptureSession> globalMouseCapture_;
+    QElapsedTimer inputClock_;
+    qint64 lastMouseRelease_ = -1, lastControlPress_ = -1;
+    bool ignoreCopyMacros_ = true;
     std::unique_ptr<ui::HistoryCenterDialog> historyDialog_;
     std::unique_ptr<ui::SettingsDialogShell> settingsDialog_;
 
@@ -188,7 +196,6 @@ private:
     bool globalAnnotationSerial_ = false;
     std::optional<contracts::PixelRect> lastSelection_;
     QImage lastCaptureImage_;
-    QString pendingCaptureAction_;
     QString lastQuickSavedPath_;
     struct QuickSaveNotice { QString path; int action; QElapsedTimer shown; };
     std::optional<QuickSaveNotice> quickSaveNotice_;

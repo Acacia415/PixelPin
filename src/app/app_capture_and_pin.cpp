@@ -44,13 +44,22 @@ ui::CaptureSession* AppController::triggerCapture(const QString& presetAction, b
 }
 
 ui::CaptureSession* AppController::startCaptureSession(const QString& presetAction, bool showOverlays, bool polygon) {
+    return createCaptureSession(presetAction, showOverlays, polygon, nullptr);
+}
+
+ui::CaptureSession* AppController::createCaptureSession(const QString& presetAction, bool showOverlays, bool polygon,
+                                                       const contracts::MouseGestureEvent* gesture) {
     if (!services_.capture || (activeCapture_ && activeCapture_->isActive())) return nullptr;
     activeCapture_.reset();
     updateCaptureSaveContext();
-    pendingCaptureAction_ = presetAction;
     const auto cfg = currentSettings();
     activeCapture_ = std::make_unique<ui::CaptureSession>(
         *services_.capture, cfg, services_.elementDetector.get(), lastSelection_, this);
+    const bool globalMouse = gesture != nullptr;
+    if (gesture) {
+        const bool edit = gesture->action == contracts::GlobalActionId::EditCapture;
+        activeCapture_->setInitialCaptureMask(edit || cfg.global_mouse_display_mask);
+    }
     activeCapture_->bindServices(services_.annotations.get(), services_.settings.get(),
                                  services_.imageCodec, services_.translator.get(), services_.ocr.get());
     activeCapture_->bindArchiveStore(services_.pinArchive.get());
@@ -63,7 +72,8 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
     }
 
     connect(activeCapture_.get(), &ui::CaptureSession::completed, this,
-            [this](const contracts::PixelRect& sel, const contracts::ImageBuffer& img, const QString& act) {
+            [this, externalSave = globalMouse && presetAction == QStringLiteral("save")](
+                const contracts::PixelRect& sel, const contracts::ImageBuffer& img, const QString& act) {
                 lastSelection_ = sel;
                 lastCaptureImage_ = toQImageCopy(img);
                 activeCapture_->recordCaptureHistory(sel);
@@ -71,7 +81,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
                     desktopEntry_->setCaptureActive(false);
                     refreshHistoryEntry();
                 }
-                if (act != QStringLiteral("save")) dispatchSelectionAction(sel, img, act);
+                if (externalSave || act != QStringLiteral("save")) dispatchSelectionAction(sel, img, act);
             });
     connect(activeCapture_.get(), &ui::CaptureSession::confirmCloseChanged, this, [this](bool saved) {
         if (!saved) showTrayMessage(QStringLiteral("关闭确认选项本次已应用，但未能保存"), QSystemTrayIcon::Warning);
@@ -94,18 +104,21 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
                 (void)services_.settings->save(next);
             });
     connect(activeCapture_.get(), &ui::CaptureSession::selectionChanged, this,
-            [this](const std::optional<contracts::PixelRect>& sel) {
-                if (pendingCaptureAction_.isEmpty() || !activeCapture_ || activeCapture_->isDragging()) return;
-                if (!sel.has_value() || sel->width < 4 || sel->height < 4) return;
-                const QString preset = std::exchange(pendingCaptureAction_, QString{});
-                if (preset == QStringLiteral("translate")) {
+            [this, globalMouse, action = presetAction](const std::optional<contracts::PixelRect>& sel) mutable {
+                if (action.isEmpty() || !activeCapture_ || activeCapture_->isDragging()) return;
+                const int minimumSize = globalMouse ? 2 : 4;
+                if (!sel || sel->width < minimumSize || sel->height < minimumSize) return;
+                const QString preset = std::exchange(action, QString{});
+                if (!globalMouse && preset == QStringLiteral("translate")) {
                     activeCapture_->startInPlaceTranslation();
-                } else if (preset == QStringLiteral("save")) {
+                } else if (!globalMouse && preset == QStringLiteral("save")) {
                     activeCapture_->openSaveDialog();
                 } else {
                     const QPointer<ui::CaptureSession> cap(activeCapture_.get());
-                    QTimer::singleShot(0, this, [cap, preset]() {
-                        if (cap && cap->isActive()) cap->commit(preset);
+                    QTimer::singleShot(0, this, [cap, preset, globalMouse]() {
+                        if (!cap || !cap->isActive()) return;
+                        if (globalMouse) cap->completeSelection(preset);
+                        else cap->commit(preset);
                     });
                 }
             });
@@ -116,6 +129,10 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
         return nullptr;
     }
     if (polygon) activeCapture_->setPolygonMode(true);
+    if (gesture) {
+        activeCapture_->beginDrag(gesture->startPoint, true, true);
+        activeCapture_->moveCursor(gesture->currentPoint);
+    }
     if (showOverlays && interactiveUi_) {
         activeCapture_->showOverlays();
         ui::playScreenshotSound(cfg.capture_sound_timing, ui::ScreenshotSoundTiming::Started);
@@ -304,35 +321,6 @@ void AppController::setPinsUserHidden(bool hidden, const ui::PinWindow* except) 
         }
     }
     updatePinGroupVisibility(activeGroup);
-}
-
-void AppController::handleGlobalMouseGesture(const contracts::MouseGestureEvent& event) {
-    if (event.phase != contracts::MouseGesturePhase::Completed) return;
-    const int32_t x = std::min(event.startPoint.x, event.currentPoint.x);
-    const int32_t y = std::min(event.startPoint.y, event.currentPoint.y);
-    const int32_t w = std::abs(event.currentPoint.x - event.startPoint.x);
-    const int32_t h = std::abs(event.currentPoint.y - event.startPoint.y);
-    if (w < 4 || h < 4 || !services_.capture) return;
-
-    const auto snap = services_.capture->captureAllDisplays();
-    const contracts::PixelRect region{x, y, w, h};
-    const auto buf = services_.capture->composeSelection(snap, region);
-    if (buf.empty()) return;
-
-    QString act = QStringLiteral("copy");
-    if (event.action == contracts::GlobalActionId::PinClipboard) act = QStringLiteral("pin");
-    else if (event.action == contracts::GlobalActionId::OcrCapture) act = QStringLiteral("ocr");
-    else if (event.action == contracts::GlobalActionId::QuickSaveCapture) act = QStringLiteral("quick_save");
-    else if (event.action == contracts::GlobalActionId::EditCapture) act = QStringLiteral("image_edit");
-    else if (event.action == contracts::GlobalActionId::SaveCapture) act = QStringLiteral("save");
-    else if (event.action == contracts::GlobalActionId::TranslateCapture) {
-        if (auto* cap = startCaptureSession(QString{}, interactiveUi_)) {
-            cap->setSelection(region);
-            cap->startInPlaceTranslation();
-        }
-        return;
-    }
-    dispatchSelectionAction(region, buf, act);
 }
 
 std::size_t AppController::openPinCount() const noexcept {

@@ -49,7 +49,7 @@ void OverlayScreenWidget::refreshSurfaceCursor(contracts::PixelPoint physicalPoi
 }
 
 void OverlayScreenWidget::mousePressEvent(QMouseEvent* event) {
-    if (!session_ || session_->isModalOpen()) return;
+    if (!session_ || session_->isModalOpen() || session_->waitsForExternalDragRelease()) return;
     const QPointF localPos = event->position();
     const contracts::PixelPoint pt = mapEventToPhysical(localPos);
     session_->syncKeyboardModifiers(event->modifiers());
@@ -102,7 +102,8 @@ void OverlayScreenWidget::mousePressEvent(QMouseEvent* event) {
 }
 
 void OverlayScreenWidget::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (!session_ || session_->isModalOpen() || session_->canvasBridge().hasInlineTextEditor()) return;
+    if (!session_ || session_->isModalOpen() || session_->waitsForExternalDragRelease() ||
+        session_->canvasBridge().hasInlineTextEditor()) return;
     if (event->button() == Qt::LeftButton && session_->isDrawingPolygon()) {
         session_->addPolygonVertex(mapEventToPhysical(event->position()));
         session_->finishPolygon();
@@ -162,7 +163,7 @@ void OverlayScreenWidget::mouseReleaseEvent(QMouseEvent* event) {
             event->accept();
             return;
         }
-        if (session_->isDragging()) {
+        if (session_->isDragging() && !session_->waitsForExternalDragRelease()) {
             session_->endDrag(pt);
             refreshSurfaceCursor(pt, event->position());
             event->accept();

@@ -47,12 +47,14 @@ public:
     void showOverlays();
     void cancel();
     bool commit(const QString& action = QStringLiteral("copy"));
+    bool completeSelection(const QString& action);
     [[nodiscard]] bool isActive() const noexcept { return active_; }
     [[nodiscard]] bool isDragging() const noexcept { return dragging_; }
     [[nodiscard]] bool isModalOpen() const noexcept {
         return closeConfirmDialog_ || coordinateEditor_ || customizerDialog_ || saveDialog_;
     }
     [[nodiscard]] bool toolbarHidden() const noexcept { return toolbarHidden_; }
+    void setInitialCaptureMask(bool visible) noexcept { showCaptureMask_ = visible; }
     [[nodiscard]] bool showCaptureMask() const noexcept { return showCaptureMask_; }
     [[nodiscard]] bool showAuxiliary() const noexcept { return showAuxiliary_; }
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
@@ -89,7 +91,8 @@ public:
     [[nodiscard]] bool isShiftDown() const noexcept { return shiftDown_; }
     void moveCursor(contracts::PixelPoint point);
     [[nodiscard]] SelectionHandle selectionHandleAt(contracts::PixelPoint point) const noexcept;
-    void beginDrag(contracts::PixelPoint point, bool manual = false);
+    [[nodiscard]] bool waitsForExternalDragRelease() const noexcept { return externalDragRelease_; }
+    void beginDrag(contracts::PixelPoint point, bool manual = false, bool externalRelease = false);
     void updateDrag(contracts::PixelPoint point);
     void endDrag(contracts::PixelPoint point);
     bool nudgeSelection(int32_t dx, int32_t dy, SelectionNudgeMode mode);
@@ -180,7 +183,7 @@ private:
     bool pendingAutomaticWatermark_ = false;
     bool polygonMode_ = false;
     SelectionHandle dragHandle_ = SelectionHandle::None;
-    bool active_ = false, dragging_ = false, hoverClickPending_ = false;
+    bool active_ = false, dragging_ = false, hoverClickPending_ = false, externalDragRelease_ = false;
     bool showCaptureMask_ = true, showAuxiliary_ = false, toolbarHidden_ = false;
     bool shiftDown_ = false, altDown_ = false, spaceDown_ = false, spacePanned_ = false, shiftTapArmed_ = false;
 };

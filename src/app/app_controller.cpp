@@ -48,6 +48,9 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     if (services_.settings) {
         services_.settings->load();
     }
+    ignoreCopyMacros_ = currentSettings().ignore_copy_macros;
+    inputClock_.start();
+    qApp->installEventFilter(this);
     refreshAppearanceAndIcons();
     setupDesktopEntry();
     applyHistoryLimits(currentSettings());
@@ -63,6 +66,7 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
 }
 
 AppController::~AppController() {
+    qApp->removeEventFilter(this);
     if (services_.globalInput) {
         services_.globalInput->unregisterAllHotkeys();
     }
