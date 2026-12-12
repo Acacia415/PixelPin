@@ -8,7 +8,6 @@
 #include <QHBoxLayout>
 #include <QLayout>
 #include <QPainter>
-#include <QPen>
 #include <QSignalBlocker>
 
 #include "ui/foundation/dwm_glass_helper.hpp"
@@ -27,7 +26,7 @@ constexpr std::array<const char*, 6> kPresetColors{
 QString subbarComboStylesheet() {
     ensureFoundationIconsInitialized();
     return QStringLiteral(R"(
-        QComboBox { background:#ffffff; color:#303133; border:1px solid #e5e7eb; border-radius:5px; padding:1px 18px 1px 7px; font-size:12px; }
+        QComboBox { background:#ffffff; color:#303133; border:1px solid #e5e7eb; border-radius:5px; padding:1px 18px 1px 7px; }
         QComboBox:hover { background:#f8fbff; border-color:#bfd7ff; }
         QComboBox::drop-down { subcontrol-origin:padding; subcontrol-position:top right; width:16px; border:0; }
         QComboBox::down-arrow { image:url(":/pixelpin/ui/icons/spin-down.svg"); width:8px; height:5px; }
@@ -37,123 +36,6 @@ QString subbarComboStylesheet() {
 }
 
 }  // namespace
-
-SubPillButton::SubPillButton(const QString& label, QWidget* parent, bool checkablePill)
-    : QAbstractButton(parent), label_(label), checkablePill_(checkablePill) {
-    setText(label_);
-    setAccessibleName(label_);
-    setFocusPolicy(Qt::NoFocus);
-    setCursor(Qt::ArrowCursor);
-    setIconScale(1.0);
-}
-
-void SubPillButton::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
-    setFont(labelFont(std::max(8.0, std::round(9.0 * scale_))));
-    const int w = std::max(static_cast<int>(std::lround(38.0 * scale_)),
-                           fontMetrics().horizontalAdvance(label_) + static_cast<int>(std::lround(14.0 * scale_)));
-    setFixedSize(w, static_cast<int>(std::lround(24.0 * scale_)));
-    update();
-}
-
-void SubPillButton::setSelectedState(bool selected) {
-    if (selected_ != selected) {
-        selected_ = selected;
-        update();
-    }
-}
-
-void SubPillButton::paintEvent(QPaintEvent* /*event*/) {
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    QColor fg;
-    if (checkablePill_ && selected_) {
-        painter.setPen(QPen(QColor(QStringLiteral("#bfd7ff")), 1.0));
-        painter.setBrush(QColor(QStringLiteral("#e8f2ff")));
-        fg = QColor(QLatin1StringView(kToolbarAccentBlueHex));
-    } else {
-        painter.setPen(QPen(QColor(QStringLiteral("#e5e7eb")), 1.0));
-        painter.setBrush(QColor(underMouse() ? QStringLiteral("#f3f4f6") : QStringLiteral("#ffffff")));
-        fg = QColor(QStringLiteral("#303133"));
-    }
-    painter.drawRoundedRect(r, 5.0, 5.0);
-    painter.setFont(font());
-    painter.setPen(fg);
-    painter.drawText(r, Qt::AlignCenter, label_);
-}
-
-SizeDotButton::SizeDotButton(int index, double dotRadius, const QString& tip, QWidget* parent)
-    : QAbstractButton(parent), index_(index), dotRadius_(dotRadius) {
-    setToolTip(tip);
-    setAccessibleName(tip);
-    setFocusPolicy(Qt::NoFocus);
-    setCursor(Qt::ArrowCursor);
-    setFixedSize(24, 24);
-}
-
-void SizeDotButton::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
-    const int side = static_cast<int>(std::lround(24.0 * scale_));
-    setFixedSize(side, side);
-    update();
-}
-
-void SizeDotButton::setSelectedState(bool selected) {
-    if (selected_ != selected) { selected_ = selected; update(); }
-}
-
-void SizeDotButton::paintEvent(QPaintEvent* /*event*/) {
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    if (selected_) {
-        painter.setPen(QPen(QColor(QStringLiteral("#bfd7ff")), 1.0));
-        painter.setBrush(QColor(QStringLiteral("#e8f2ff")));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0), 5.0, 5.0);
-    } else if (underMouse()) {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(QStringLiteral("#f2f3f5")));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0), 5.0, 5.0);
-    }
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(selected_ ? QColor{QLatin1StringView(kToolbarAccentBlueHex)} : QColor(QStringLiteral("#595959")));
-    const qreal r = dotRadius_ * scale_;
-    painter.drawEllipse(QPointF(width() * 0.5, height() * 0.5), r, r);
-}
-
-ColorSwatchButton::ColorSwatchButton(const QColor& color, QWidget* parent)
-    : QAbstractButton(parent), color_(color) {
-    setToolTip(QStringLiteral("颜色 %1").arg(color_.name()));
-    setAccessibleName(toolTip());
-    setFocusPolicy(Qt::NoFocus);
-    setCursor(Qt::ArrowCursor);
-    setFixedSize(22, 24);
-}
-
-void ColorSwatchButton::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
-    setFixedSize(static_cast<int>(std::lround(22.0 * scale_)), static_cast<int>(std::lround(24.0 * scale_)));
-    update();
-}
-
-void ColorSwatchButton::setSelectedState(bool selected) {
-    if (selected_ != selected) { selected_ = selected; update(); }
-}
-
-void ColorSwatchButton::paintEvent(QPaintEvent* /*event*/) {
-    QPainter painter(this);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    const QPointF c(width() * 0.5, height() * 0.5);
-    if (selected_) {
-        painter.setPen(QPen(QColor{QLatin1StringView(kToolbarAccentBlueHex)}, 1.6));
-        painter.setBrush(Qt::NoBrush);
-        painter.drawEllipse(c, 9.2 * scale_, 9.2 * scale_);
-    }
-    const QColor border = (color_.lightnessF() > 0.85f) ? QColor(QStringLiteral("#c0c4cc")) : color_.darker(115);
-    painter.setPen(QPen(border, 1.0));
-    painter.setBrush(color_);
-    painter.drawEllipse(c, 6.6 * scale_, 6.6 * scale_);
-}
 
 AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("annotationSubBar"));
@@ -183,6 +65,7 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     btnTextItalic_ = new SubPillButton(QStringLiteral("I"), this);
     btnTextItalic_->setToolTip(QStringLiteral("斜体"));
     btnTextOutline_ = new SubPillButton(QStringLiteral("描边"), this);
+    btnTextOutline_->setToolTip(QStringLiteral("原版默认白色羽化描边"));
     btnTextBackground_ = new SubPillButton(QStringLiteral("底框"), this);
     btnTextBackground_->setToolTip(QStringLiteral("半透明圆角文字底框"));
     buildEraserControls();
@@ -193,18 +76,24 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
                     btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, eraserBrush_, eraserRect_, btnClear_}) {
         layout_->addWidget(b);
     }
+    layout_->insertWidget(layout_->indexOf(btnClear_), eraserDivider_);
 
-    buildAutomaticMosaicControls();
-    buildWatermarkControls();
     const QString comboQss = subbarComboStylesheet();
+    buildAutomaticMosaicControls(comboQss);
+    buildWatermarkControls(comboQss);
     buildSpotlightControls(comboQss);
     comboTextFont_ = new QComboBox(this);
     comboTextFont_->setObjectName(QStringLiteral("textAnnotationFontCombo"));
     comboTextFont_->setFocusPolicy(Qt::NoFocus);
     comboTextFont_->setStyleSheet(comboQss);
+    comboTextFont_->setToolTip(QStringLiteral("文字字体"));
     comboTextFont_->setFixedSize(136, 24);
-    QStringList fonts{QStringLiteral("Microsoft YaHei UI"), QStringLiteral("Segoe UI"), QStringLiteral("Consolas"), QStringLiteral("Arial")};
-    for (const QString& fam : QFontDatabase::families()) {
+    QStringList fonts{QStringLiteral("Microsoft YaHei UI"), QStringLiteral("Microsoft YaHei"),
+                      QStringLiteral("SimHei"), QStringLiteral("SimSun"), QStringLiteral("KaiTi"),
+                      QStringLiteral("Segoe UI"), QStringLiteral("Consolas"), QStringLiteral("Arial")};
+    auto installedFonts = QFontDatabase::families();
+    installedFonts.sort();
+    for (const QString& fam : installedFonts) {
         if (!fonts.contains(fam)) fonts.push_back(fam);
     }
     for (const QString& fam : fonts) comboTextFont_->addItem(fam, fam);
@@ -288,15 +177,17 @@ void AnnotationSubBar::setIconScale(double scale) {
                     btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, eraserBrush_, eraserRect_, btnClear_}) {
         b->setIconScale(scale_);
     }
-    for (auto* b : {btnSmartErase_, mosaicRect_, mosaicEllipse_, mosaicBrush_}) b->setIconScale(scale_);
-    btnMosaicSync_->setIconScale(scale_);
+    scaleMosaicControls();
     scaleSpotlightControls();
-    for (auto* b : {btnPlainText_, btnWatermark_, btnWatermarkText_, btnWatermarkStyle_, btnWatermarkOutline_})
-        b->setIconScale(scale_);
+    scaleWatermarkControls();
+    eraserDivider_->setIconScale(scale_);
     for (auto* d : sizeDots_) d->setIconScale(scale_);
     for (auto* sw : swatches_) sw->setIconScale(scale_);
     sizeDivider_->setIconScale(scale_);
     colorDivider_->setIconScale(scale_);
+    const auto font = labelFont(std::max(8, qRound(9 * scale_)));
+    comboTextFont_->setFont(font);
+    comboTextSize_->setFont(font);
     comboTextFont_->setFixedSize(static_cast<int>(std::lround(136.0 * scale_)), static_cast<int>(std::lround(24.0 * scale_)));
     comboTextSize_->setFixedSize(static_cast<int>(std::lround(72.0 * scale_)), static_cast<int>(std::lround(24.0 * scale_)));
     adjustSize();
@@ -339,12 +230,18 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
 
     if (plain) {
         const QSignalBlocker bf(comboTextFont_), bs(comboTextSize_);
-        const int fIdx = comboTextFont_->findData(QString::fromStdString(style_.coreStyle.fontFamily));
-        if (fIdx >= 0) comboTextFont_->setCurrentIndex(fIdx);
+        const auto family = QString::fromStdString(style_.coreStyle.fontFamily);
+        int fIdx = comboTextFont_->findData(family);
+        if (fIdx < 0 && !family.isEmpty()) {
+            comboTextFont_->insertItem(0, family, family);
+            fIdx = 0;
+        }
+        comboTextFont_->setCurrentIndex(std::max(0, fIdx));
         int sIdx = comboTextSize_->findData(style_.coreStyle.fontSize);
         if (sIdx < 0) {
-            comboTextSize_->addItem(QString::number(style_.coreStyle.fontSize), style_.coreStyle.fontSize);
-            sIdx = comboTextSize_->count() - 1;
+            sIdx = 0;
+            while (sIdx < comboTextSize_->count() && comboTextSize_->itemData(sIdx).toInt() < style_.coreStyle.fontSize) ++sIdx;
+            comboTextSize_->insertItem(sIdx, QString::number(style_.coreStyle.fontSize), style_.coreStyle.fontSize);
         }
         comboTextSize_->setCurrentIndex(sIdx);
     }

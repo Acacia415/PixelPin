@@ -1,6 +1,8 @@
+#include <QComboBox>
 #include <QDragEnterEvent>
 #include <QMimeData>
 #include <QPushButton>
+#include <QSlider>
 #include <QtTest>
 
 #include "pixelpin/fakes/fake_capture_backend.hpp"
@@ -105,6 +107,63 @@ private slots:
         QVERIFY(toolbar.toolButton(QStringLiteral("serial"))->isHidden());
         QVERIFY(!toolbar.actionButton(QStringLiteral("copy"))->isHidden());
         QVERIFY(parseMarkToolbarSlots(QString{}).isEmpty());
+    }
+
+    void mosaicUsesSeparateManualAndAutomaticControls() {
+        QWidget host;
+        CaptureMainToolbar toolbar(&host);
+        host.show();
+        ToolbarUiStyle initial;
+        initial.smartEraseAvailable = true;
+        toolbar.syncAnnotationState(QStringLiteral("mosaic"), initial, false);
+        auto* sub = toolbar.subBar();
+        auto* automatic = sub->findChild<SubPillButton*>(QStringLiteral("automaticMosaicButton"));
+        auto* mode = sub->findChild<QComboBox*>(QStringLiteral("AutoMosaicModeComboBox"));
+        auto* strength = sub->findChild<QSlider*>(QStringLiteral("automaticMosaicStrength"));
+        QVERIFY(automatic && mode && strength);
+        QVERIFY(mode->isHidden() && strength->isHidden());
+
+        automatic->click();
+        QVERIFY(mode->isVisible() && strength->isVisible());
+        QCOMPARE(mode->currentText(), QStringLiteral("像素格"));
+        QCOMPARE(strength->minimum(), 2);
+        QCOMPARE(strength->maximum(), 28);
+        mode->setCurrentIndex(1);
+        QCOMPARE(sub->uiStyle().autoMosaic.kind, AnnotationKind::GaussianBlur);
+        QCOMPARE(sub->uiStyle().mosaicKind, AnnotationKind::Mosaic);
+        QCOMPARE(strength->minimum(), 3);
+        QCOMPARE(strength->maximum(), 50);
+        strength->setValue(27);
+        QCOMPARE(sub->uiStyle().autoMosaic.blurStrength, 27);
+        mode->setCurrentIndex(2);
+        QCOMPARE(sub->uiStyle().autoMosaic.kind, AnnotationKind::SmartErase);
+        QVERIFY(strength->isHidden());
+    }
+
+    void textOptionsRestoreCustomFontSizeAndWatermarkSummary() {
+        QWidget host;
+        CaptureMainToolbar toolbar(&host);
+        host.show();
+        ToolbarUiStyle style;
+        style.coreStyle.fontFamily = "Imported Legacy Font";
+        style.coreStyle.fontSize = 27;
+        toolbar.syncAnnotationState(QStringLiteral("text"), style, false);
+        auto* sub = toolbar.subBar();
+        QCOMPARE(sub->fontFamilyCombo()->currentText(), QStringLiteral("Imported Legacy Font"));
+        const auto* sizes = sub->fontSizeCombo();
+        QCOMPARE(sizes->currentData().toInt(), 27);
+        QCOMPARE(sizes->itemData(sizes->currentIndex() - 1).toInt(), 24);
+        QCOMPARE(sizes->itemData(sizes->currentIndex() + 1).toInt(), 28);
+
+        style.watermarkMode = true;
+        style.watermark.text = QStringLiteral("第一行\n第二行");
+        toolbar.syncAnnotationState(QStringLiteral("text"), style, false);
+        QVERIFY(!sub->fontSizeCombo()->isVisible());
+        bool found = false;
+        for (const auto* button : sub->findChildren<SubPillButton*>()) {
+            if (button->isVisible() && button->text() == QStringLiteral("文字：第一行 ↵ 第二行")) found = true;
+        }
+        QVERIFY(found);
     }
 
     void settingsEditorSavesGroupedDraggingAndRecycleChangesImmediately() {

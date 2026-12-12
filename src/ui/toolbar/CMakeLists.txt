@@ -3,6 +3,7 @@ add_library(pixelpin_ui_toolbar STATIC
     vector_icon_atlas.cpp
     annotation_subbar.hpp
     annotation_subbar.cpp
+    annotation_option_buttons.cpp
     annotation_mosaic_controls.cpp
     annotation_eraser_controls.cpp
     annotation_spotlight_controls.cpp

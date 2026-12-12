@@ -25,6 +25,7 @@ class SubPillButton final : public QAbstractButton {
 public:
     explicit SubPillButton(const QString& label, QWidget* parent = nullptr, bool checkablePill = true);
 
+    void setLabel(const QString& label);
     void setIconScale(double scale);
     void setSelectedState(bool selected);
     [[nodiscard]] bool isSelectedState() const noexcept { return selected_; }
@@ -108,15 +109,17 @@ protected:
 
 private:
     void emitUpdatedStyle(const ToolbarUiStyle& next);
-    void buildAutomaticMosaicControls();
+    void buildAutomaticMosaicControls(const QString& comboStyle);
     void syncAutomaticMosaicControls(bool active);
+    void scaleMosaicControls();
     void buildEraserControls();
     void syncEraserControls(bool active);
     void buildSpotlightControls(const QString& comboStyle);
     void syncSpotlightControls(bool active);
     void scaleSpotlightControls();
-    void buildWatermarkControls();
+    void buildWatermarkControls(const QString& comboStyle);
     void syncWatermarkControls(bool active);
+    void scaleWatermarkControls();
     void openWatermarkStyle();
     void setToolbarColor(const QColor& color);
 
@@ -138,7 +141,9 @@ private:
     SubPillButton* btnPixelate_ = nullptr;
     SubPillButton* btnBlur_ = nullptr;
     SubPillButton* btnAutoMosaic_ = nullptr, *btnMosaicSync_ = nullptr, *btnSmartErase_ = nullptr;
+    QComboBox* autoMosaicMode_ = nullptr;
     QSlider* mosaicStrength_ = nullptr;
+    ToolbarDividerWidget* mosaicDivider_ = nullptr, *mosaicSyncDivider_ = nullptr;
     SubPillButton* mosaicRect_ = nullptr;
     SubPillButton* mosaicEllipse_ = nullptr;
     SubPillButton* mosaicBrush_ = nullptr;
@@ -148,6 +153,7 @@ private:
     SubPillButton* spotlightRect_ = nullptr;
     SubPillButton* spotlightShadow_ = nullptr;
     SubPillButton* spotlightEraseMarks_ = nullptr;
+    ToolbarDividerWidget* spotlightModeDivider_ = nullptr, *spotlightShapeDivider_ = nullptr;
     QComboBox* spotlightMagnification_ = nullptr;
     SubPillButton* btnTextBold_ = nullptr;
     SubPillButton* btnTextItalic_ = nullptr;
@@ -156,8 +162,10 @@ private:
     SubPillButton *btnPlainText_ = nullptr, *btnWatermark_ = nullptr, *btnWatermarkText_ = nullptr,
                   *btnWatermarkStyle_ = nullptr, *btnWatermarkOutline_ = nullptr;
     QComboBox* watermarkPosition_ = nullptr;
+    ToolbarDividerWidget* textModeDivider_ = nullptr;
     SubPillButton* eraserBrush_ = nullptr;
     SubPillButton* eraserRect_ = nullptr;
+    ToolbarDividerWidget* eraserDivider_ = nullptr;
     SubPillButton* btnClear_ = nullptr;
 
     QComboBox* comboTextFont_ = nullptr;

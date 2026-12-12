@@ -1,5 +1,6 @@
 #include "annotation_subbar.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -8,9 +9,16 @@
 #include <QHBoxLayout>
 #include <QSignalBlocker>
 
+#include "ui/foundation/theme_manager.hpp"
+#include "ui/toolbar/toolbar_item_widgets.hpp"
+
 namespace pixelpin::ui {
 
 void AnnotationSubBar::buildSpotlightControls(const QString& comboStyle) {
+    btnMagnify_->setToolTip(QStringLiteral("局部放大镜：放大框内画面"));
+    btnSpotlight_->setToolTip(QStringLiteral("聚光灯：压暗选区外围突出焦点"));
+    spotlightModeDivider_ = new ToolbarDividerWidget(this, 24);
+    spotlightShapeDivider_ = new ToolbarDividerWidget(this, 24);
     spotlightEllipse_ = new SubPillButton(QStringLiteral("圆形"), this);
     spotlightRect_ = new SubPillButton(QStringLiteral("矩形"), this);
     spotlightShadow_ = new SubPillButton(QStringLiteral("阴影"), this);
@@ -27,8 +35,10 @@ void AnnotationSubBar::buildSpotlightControls(const QString& comboStyle) {
     auto index = layout_->indexOf(btnSpotlight_);
     layout_->insertWidget(index, btnMagnify_);
     index = layout_->indexOf(btnSpotlight_) + 1;
+    layout_->insertWidget(index++, spotlightModeDivider_);
     layout_->insertWidget(index++, spotlightEllipse_);
     layout_->insertWidget(index++, spotlightRect_);
+    layout_->insertWidget(index++, spotlightShapeDivider_);
     layout_->insertWidget(index++, spotlightMagnification_);
     layout_->insertWidget(index++, spotlightShadow_);
     layout_->insertWidget(index, spotlightEraseMarks_);
@@ -61,6 +71,8 @@ void AnnotationSubBar::buildSpotlightControls(const QString& comboStyle) {
 void AnnotationSubBar::syncSpotlightControls(bool active) {
     for (auto* button : {btnSpotlight_, btnMagnify_, spotlightEllipse_, spotlightRect_, spotlightShadow_, spotlightEraseMarks_})
         button->setVisible(active);
+    spotlightModeDivider_->setVisible(active);
+    spotlightShapeDivider_->setVisible(active);
     spotlightMagnification_->setVisible(active);
     if (!active) return;
     const auto& lens = style_.coreStyle.lens;
@@ -84,7 +96,10 @@ void AnnotationSubBar::scaleSpotlightControls() {
     if (!spotlightMagnification_) return;
     for (auto* button : {spotlightEllipse_, spotlightRect_, spotlightShadow_, spotlightEraseMarks_})
         button->setIconScale(scale_);
-    spotlightMagnification_->setFixedSize(qRound(64 * scale_), qRound(24 * scale_));
+    spotlightModeDivider_->setIconScale(scale_);
+    spotlightShapeDivider_->setIconScale(scale_);
+    spotlightMagnification_->setFont(labelFont(std::max(8, qRound(9 * scale_))));
+    spotlightMagnification_->setFixedHeight(qRound(24 * scale_));
 }
 
 }  // namespace pixelpin::ui

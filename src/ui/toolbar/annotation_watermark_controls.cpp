@@ -1,5 +1,6 @@
 #include "annotation_subbar.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 
@@ -10,25 +11,35 @@
 #include <QSignalBlocker>
 #include <QSlider>
 
+#include "ui/foundation/theme_manager.hpp"
+#include "ui/toolbar/toolbar_item_widgets.hpp"
+
 namespace pixelpin::ui {
 
-void AnnotationSubBar::buildWatermarkControls() {
+void AnnotationSubBar::buildWatermarkControls(const QString& comboStyle) {
     btnPlainText_ = new SubPillButton(QStringLiteral("文字"), this);
     btnWatermark_ = new SubPillButton(QStringLiteral("水印"), this);
     btnWatermark_->setToolTip(QStringLiteral("水印 Shift+J"));
     btnWatermarkText_ = new SubPillButton(QStringLiteral("设置水印文字…"), this, false);
+    btnWatermarkText_->setToolTip(QStringLiteral("点击编辑水印文字与时间变量"));
     btnWatermarkStyle_ = new SubPillButton(QStringLiteral("样式 ▾"), this, false);
     btnWatermarkStyle_->setToolTip(QStringLiteral("不透明度 / 字号 / 间距 / 角度"));
     btnWatermarkOutline_ = new SubPillButton(QStringLiteral("描边"), this);
+    btnWatermarkOutline_->setToolTip(QStringLiteral("水印文字对比色描边"));
+    textModeDivider_ = new ToolbarDividerWidget(this, 24);
     watermarkPosition_ = new QComboBox(this);
     watermarkPosition_->setFocusPolicy(Qt::NoFocus);
     watermarkPosition_->setToolTip(QStringLiteral("水印位置"));
+    watermarkPosition_->setStyleSheet(comboStyle);
     const QStringList positions{QStringLiteral("平铺"), QStringLiteral("右下"), QStringLiteral("左下"),
                                 QStringLiteral("右上"), QStringLiteral("左上"), QStringLiteral("顶部居中"),
                                 QStringLiteral("底部居中"), QStringLiteral("居中")};
     for (const auto& position : positions) watermarkPosition_->addItem(position);
     int index = layout_->indexOf(btnTextBold_);
-    for (auto* button : {btnPlainText_, btnWatermark_, btnWatermarkText_}) layout_->insertWidget(index++, button);
+    layout_->insertWidget(index++, btnPlainText_);
+    layout_->insertWidget(index++, btnWatermark_);
+    layout_->insertWidget(index++, textModeDivider_);
+    layout_->insertWidget(index++, btnWatermarkText_);
     layout_->insertWidget(index++, watermarkPosition_);
     layout_->insertWidget(index++, btnWatermarkStyle_);
     layout_->insertWidget(index, btnWatermarkOutline_);
@@ -67,6 +78,7 @@ void AnnotationSubBar::syncWatermarkControls(bool active) {
     btnPlainText_->setSelectedState(!visible);
     btnWatermark_->setVisible(active);
     btnWatermark_->setSelectedState(visible);
+    textModeDivider_->setVisible(active);
     for (auto* button : {btnWatermarkText_, btnWatermarkStyle_, btnWatermarkOutline_}) button->setVisible(visible);
     watermarkPosition_->setVisible(visible);
     if (!visible) return;
@@ -74,8 +86,16 @@ void AnnotationSubBar::syncWatermarkControls(bool active) {
     watermarkPosition_->setCurrentIndex(style_.watermark.position);
     auto text = style_.watermark.text.trimmed().replace(u'\n', QStringLiteral(" ↵ "));
     if (text.size() > 12) text = text.left(12) + u'…';
-    btnWatermarkText_->setText(text.isEmpty() ? QStringLiteral("设置水印文字…") : QStringLiteral("文字：%1").arg(text));
+    btnWatermarkText_->setLabel(text.isEmpty() ? QStringLiteral("设置水印文字…") : QStringLiteral("文字：%1").arg(text));
     btnWatermarkOutline_->setSelectedState(style_.watermark.outline);
+}
+
+void AnnotationSubBar::scaleWatermarkControls() {
+    for (auto* button : {btnPlainText_, btnWatermark_, btnWatermarkText_, btnWatermarkStyle_, btnWatermarkOutline_})
+        button->setIconScale(scale_);
+    textModeDivider_->setIconScale(scale_);
+    watermarkPosition_->setFont(labelFont(std::max(8, qRound(9 * scale_))));
+    watermarkPosition_->setFixedHeight(qRound(24 * scale_));
 }
 
 void AnnotationSubBar::setToolbarColor(const QColor& color) {
