@@ -21,14 +21,28 @@
 #include "ui/toolbar/toolbar_customizer_dialog.hpp"
 
 namespace pixelpin::ui {
+namespace {
+
+QWidget* editButtonRow(QPushButton* button) {
+    auto* row = new QWidget();
+    auto* layout = new QHBoxLayout(row);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+    layout->addWidget(button);
+    layout->addStretch(1);
+    return row;
+}
+
+}  // namespace
 
 void SettingsDialogShell::addCaptureButtonsRow(SettingsRows* rows) {
     auto* button = new QPushButton(QStringLiteral("编辑按钮"));
+    button->setObjectName(QStringLiteral("editFunctionButtons"));
     registerBoundWidget("capture_function_buttons", button, [this] {
         if (activeCaptureToolbarDlg_)
             activeCaptureToolbarDlg_->setSerializedValue(QString::fromStdString(data_.capture_function_buttons));
     });
-    rows->addRow(QStringLiteral("调整功能按钮"), button);
+    rows->addRow(QStringLiteral("调整功能按钮"), editButtonRow(button));
     connect(button, &QPushButton::clicked, this, [this]() {
         if (!activeCaptureToolbarDlg_) {
             auto* dialog = new ToolbarCustomizerDialog(QString::fromStdString(data_.capture_function_buttons), this,
@@ -55,7 +69,7 @@ void SettingsDialogShell::addMarkButtonsRow(SettingsRows* rows) {
         if (activeMarkToolbarDlg_)
             activeMarkToolbarDlg_->setValue(QString::fromStdString(data_.mark_toolbar_buttons));
     });
-    rows->addRow(QStringLiteral("调整标注按钮"), button);
+    rows->addRow(QStringLiteral("调整标注按钮"), editButtonRow(button));
     connect(button, &QPushButton::clicked, this, [this]() {
         if (!activeMarkToolbarDlg_) {
             auto* dialog = new MarkToolbarOptionsDialog(QString::fromStdString(data_.mark_toolbar_buttons), this,

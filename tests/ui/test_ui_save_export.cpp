@@ -112,6 +112,15 @@ private slots:
 
         recording->setText(QStringLiteral("video"));
         QCOMPARE(recordingPreview->text(), nativePath(QStringLiteral("video.mp4")));
+
+        dialog.show();
+        QVERIFY(!dialog.close());
+        QVERIFY(dialog.isVisible());
+        QCOMPARE(store.current().save_manual_template, std::string("manual.png"));
+        manual->setText(QStringLiteral("repaired.png"));
+        QVERIFY(dialog.close());
+        QCOMPARE(store.current().save_manual_template, std::string("repaired.png"));
+        QCOMPARE(store.current().save_quick_recording_template, std::string("video"));
     }
 
     void savedFilenameUsesTheSharedLegacySyntaxAndSourceContext() {

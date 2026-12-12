@@ -13,15 +13,15 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QMessageBox>
-#include <QPainter>
 #include <QPushButton>
 #include <QRadioButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
-#include "ui/foundation/modern_color_picker.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
+#include "ui/foundation/color_picker_controls.hpp"
+#include "ui/foundation/modern_color_picker.hpp"
 
 namespace pixelpin::ui {
 namespace {
@@ -42,22 +42,6 @@ public:
         return hint;
     }
 };
-
-QIcon colorSwatch(const QColor& color) {
-    QPixmap pixmap(16, 16);
-    pixmap.fill(Qt::transparent);
-    QPainter p(&pixmap);
-    const QRect area(0, 0, 14, 14);
-    p.setClipRect(area);
-    for (int y = 0; y < area.height(); y += 4) {
-        for (int x = 0; x < area.width(); x += 4) {
-            p.fillRect(x, y, 4, 4, (x + y) % 8 == 0 ? Qt::white : QColor("#cccccc"));
-        }
-    }
-    p.fillRect(area, color);
-    p.end();
-    return QIcon(pixmap);
-}
 
 }  // namespace
 
@@ -164,54 +148,6 @@ void SettingsDialogShell::bindFlags(
     rows->addRow(label, group);
 }
 
-void SettingsDialogShell::bindMouse(SettingsRows* rows, const char* key, const QString& label, int64_t& field,
-                                    const IntChoiceList& choices, bool requireModifier) {
-    constexpr int modifiers = 0x1e000000;
-    auto* group = new QWidget();
-    group->setMaximumWidth(308);
-    auto* row = horizontal(group);
-    auto* mods = new SettingsFlagsCombo(
-        {{QStringLiteral("Shift"), 0x02000000}, {QStringLiteral("Ctrl"), 0x04000000},
-         {QStringLiteral("Alt"), 0x08000000}, {QStringLiteral("Win"), 0x10000000}}, int(field) & modifiers, group);
-    mods->setFixedWidth(116);
-    row->addWidget(mods);
-    row->addWidget(new QLabel(QStringLiteral("+"), group));
-    auto* trigger = new QComboBox(group);
-    trigger->setFixedWidth(134);
-    for (const auto& [name, code] : choices) trigger->addItem(name, code);
-    row->addWidget(trigger);
-    auto* status = new QLabel(group);
-    status->setFixedWidth(22);
-    row->addWidget(status);
-    row->addStretch();
-
-    auto sync = [group, mods, trigger, status, &field]() {
-        const QSignalBlocker blocker(trigger);
-        mods->setValue(int(field) & modifiers);
-        trigger->setCurrentIndex(qMax(0, trigger->findData(int(field) & 0xffff)));
-        status->clear();
-        group->setProperty("settingsValue", qlonglong(field));
-    };
-    sync();
-    auto apply = [this, group, mods, trigger, status, requireModifier, &field]() {
-        const int button = trigger->currentData().toInt();
-        const int mask = mods->value();
-        if ((button != 0 && mask == 0 && requireModifier) || (button == 1 && mask == 0)) {
-            status->setText(QStringLiteral("!"));
-            status->setToolTip(QStringLiteral("必须同时设置辅助修饰键"));
-            return;
-        }
-        status->clear();
-        field = button == 0 ? 0 : (mask | button);
-        group->setProperty("settingsValue", qlonglong(field));
-        notifyFieldMutated();
-    };
-    mods->valueChanged = [apply](int) { apply(); };
-    connect(trigger, &QComboBox::currentIndexChanged, this, apply);
-    registerBoundWidget(key, group, sync);
-    rows->addRow(label, group);
-}
-
 void SettingsDialogShell::bindHotkey(SettingsRows* rows, const char* key, const QString& label,
                                       std::string& field, const std::string& defaults) {
     auto* group = new QWidget();
@@ -237,7 +173,7 @@ QPushButton* SettingsDialogShell::colorButton(const char* key, std::string& fiel
     auto* button = new ColorButton();
     const auto sync = [button, &field]() {
         const auto color = QColor(QString::fromStdString(field));
-        button->setIcon(colorSwatch(color));
+        button->setIcon(makeColorSwatchIcon(color, button->iconSize()));
         button->setProperty("settingsValue", color);
     };
     sync();
@@ -287,7 +223,7 @@ QPushButton* SettingsDialogShell::bindColor(SettingsRows* rows, const char* key,
     syncUiCallbacks_.push_back(refresh);
     connect(restore, &QPushButton::clicked, this, [this, button, defaults, &field]() {
         field = defaults;
-        button->setIcon(colorSwatch(QColor(QString::fromStdString(field))));
+        button->setIcon(makeColorSwatchIcon(QColor(QString::fromStdString(field)), button->iconSize()));
         button->setProperty("settingsValue", QColor(QString::fromStdString(field)));
         notifyFieldMutated();
     });

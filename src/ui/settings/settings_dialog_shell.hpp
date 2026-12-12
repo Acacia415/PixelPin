@@ -79,6 +79,7 @@ public:
 
     bool exportPixconfFile(const QString& filePath, bool includeSecrets = false) const;
     bool importPixconfFile(const QString& filePath);
+    void done(int result) override;
     contracts::ConnectivityReport probeTranslationConnectivity();
     contracts::ReleaseInfo triggerUpdateCheck(const QString& currentVersion = QStringLiteral("2.0.0"));
     void showUpdateStatus(const QString& message, bool success);
@@ -148,6 +149,7 @@ private:
     void buildAnnotations();
     void buildPin();
     void buildSaving();
+    bool applyPendingSaveEdits();
     void buildShortcuts();
     void addGlobalActionsEditor(SettingsRows* rows);
     void addBuiltinShortcutsEditor(SettingsRows* rows);

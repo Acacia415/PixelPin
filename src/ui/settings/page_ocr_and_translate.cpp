@@ -14,6 +14,12 @@
 namespace pixelpin::ui {
 
 void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
+    const auto addServiceNote = [](SettingsRows* rows, const QString& text) {
+        auto* note = new QLabel(text);
+        note->setWordWrap(true);
+        note->setStyleSheet(QStringLiteral("color:#888888;font-size:12px;"));
+        rows->addRow(note);
+    };
     auto* translation = addSectionCard(page, QStringLiteral("翻译"));
     auto* rows = translation;
     auto* provider = bindStrCombo(rows, "translate_provider", QStringLiteral("翻译服务"), data_.translate_provider,
@@ -44,7 +50,7 @@ void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
     syncUiCallbacks_.push_back([this, fallback]() { fallback->setEnabled(data_.translate_enable_fallback); });
     translation->addRow(QStringLiteral("同语言时改译为"), fallbackRow);
     rows = translation;
-    addHint(rows, QStringLiteral("当源语言与目标语言相同时，自动翻译为回退语言。"));
+    addServiceNote(rows, QStringLiteral("当源语言与目标语言相同时，自动翻译为回退语言。"));
     auto* vision = bindBool(rows, "ai_use_vision", QStringLiteral("使用支持图像的模型辅助翻译"), data_.ai_use_vision,
                             QStringLiteral("图像翻译"));
     vision->setToolTip(QStringLiteral("关闭时仅发送已识别的文字。开启后，图像也会发送到所选的视觉模型。"));
@@ -65,14 +71,14 @@ void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
     };
     connect(youdaoKey, &QLineEdit::textEdited, this, enableCustomKey);
     connect(youdaoSecret, &QLineEdit::textEdited, this, enableCustomKey);
-    addHint(rows, QStringLiteral("请为有道智云应用开通「图片翻译」并填写 APP ID 与密钥。截图时提交所选图像，连通性测试提交内置小图。"));
+    addServiceNote(rows, QStringLiteral("请为有道智云应用开通「图片翻译」并填写 APP ID 与密钥。截图时提交所选图像，连通性测试提交内置小图。"));
     translation->addRow(youdao);
 
     auto* baidu = new SettingsRows(translation);
     rows = baidu;
     bindString(rows, "baidu_app_id", QStringLiteral("APP ID"), data_.baidu_app_id, true);
     bindString(rows, "baidu_app_secret", QStringLiteral("密钥 (Secret Key)"), data_.baidu_app_secret, true);
-    addHint(rows, QStringLiteral("请在百度翻译开放平台开通「图片翻译」并填写 APP ID 与密钥。截图时提交所选图像，连通性测试提交内置小图。"));
+    addServiceNote(rows, QStringLiteral("请在百度翻译开放平台开通「图片翻译」并填写 APP ID 与密钥。截图时提交所选图像，连通性测试提交内置小图。"));
     translation->addRow(baidu);
 
     auto* ai = new SettingsRows(translation);

@@ -100,10 +100,10 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
         fields->setContentsMargins(0, 0, 0, 0);
         auto* key = new SettingsHotkeyEdit(QString::fromLatin1(spec.defaultKey), false);
         key->setObjectName(QString::fromLatin1(spec.id));
-        key->setEnabled(!spec.fixed && spec.routedWindows);
+        key->setEnabled(!spec.fixed);
         fields->addWidget(key, 1);
         entries->emplace_back(&spec, key);
-        if (!spec.fixed && spec.routedWindows) {
+        if (!spec.fixed) {
             auto* clear = new QPushButton(QStringLiteral("清除"), row);
             auto* restore = new QPushButton(QStringLiteral("还原"), row);
             fields->addWidget(clear);

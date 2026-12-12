@@ -238,7 +238,15 @@ void SettingsDialogShell::buildSaving() {
             auto* controls = new QHBoxLayout(bar);
             controls->setContentsMargins(0, 0, 0, 0);
             auto* cleanup = bindBool(staging, "save_auto_cleanup", QStringLiteral("自动清理早于"), data_.save_auto_cleanup);
-            auto* days = bindInt(staging, "save_auto_days", {}, data_.save_auto_days, 1, 365);
+            auto* days = new QSpinBox(bar);
+            days->setMinimumWidth(98);
+            days->setRange(1, 365);
+            days->setValue(data_.save_auto_days);
+            connect(days, &QSpinBox::valueChanged, this, [this](int selected) {
+                data_.save_auto_days = selected;
+                notifyFieldMutated();
+            });
+            registerBoundWidget("save_auto_days", days, [this, days]() { days->setValue(data_.save_auto_days); });
             controls->addWidget(cleanup);
             controls->addWidget(days);
             controls->addWidget(new QLabel(QStringLiteral("天"), bar));
@@ -267,6 +275,42 @@ void SettingsDialogShell::buildSaving() {
     rows = addSectionCard(page, QStringLiteral("自动保存"));
     enableGroup(rows, "save_auto_enabled", QStringLiteral("自动保存"), data_.save_auto_enabled);
     section(rows, SaveKind::Automatic, "save_auto_template", data_.save_auto_template, "save_auto_conflict", &data_.save_auto_conflict);
+}
+
+bool SettingsDialogShell::applyPendingSaveEdits() {
+    auto candidate = data_;
+    const auto directory = fieldControl<QLineEdit>("capture_directory")->text().trimmed();
+    candidate.capture_directory = directory.toStdString();
+    const auto root = directory.isEmpty()
+        ? QString::fromStdU16String((settingsStore_->storagePolicy().dataDirectory / "captures").u16string())
+        : directory;
+    struct TemplateField {
+        const char* key;
+        std::string& value;
+        QString root;
+        QString extension;
+        bool manual = false;
+    };
+    const auto imageExtension = QStringLiteral("png");
+    const TemplateField templates[]{
+        {"save_manual_template", candidate.save_manual_template, root, imageExtension, true},
+        {"save_quick_template", candidate.save_quick_template, root, imageExtension},
+        {"save_quick_recording_template", candidate.save_quick_recording_template, root, QStringLiteral("mp4")},
+        {"save_auto_template", candidate.save_auto_template, QDir(root).filePath(QStringLiteral("PixelPinAutoSave")), imageExtension},
+    };
+    for (const auto& item : templates) {
+        const auto text = fieldControl<QLineEdit>(item.key)->text().trimmed();
+        QString error;
+        if (savePreviewPath(text, item.root, item.extension, item.manual, *settingsStore_, error).isEmpty()) {
+            showStatus(QStringLiteral("设置未应用：%1").arg(error));
+            return false;
+        }
+        item.value = text.toStdString();
+    }
+    if (candidate == data_) return true;
+    data_ = candidate;
+    notifyFieldMutated();
+    return data_ == candidate;
 }
 
 void SettingsDialogShell::buildTransfer() {

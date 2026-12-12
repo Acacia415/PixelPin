@@ -137,6 +137,10 @@ SettingsDialogShell::~SettingsDialogShell() {
     cancelConnectivityProbe();
 }
 
+void SettingsDialogShell::done(int result) {
+    if (applyPendingSaveEdits()) GlassDialog::done(result);
+}
+
 bool SettingsDialogShell::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::Wheel) {
         if (auto* choice = qobject_cast<QComboBox*>(watched); choice && !choice->view()->isVisible()) {

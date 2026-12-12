@@ -192,16 +192,14 @@ void SettingsDialogShell::buildSystem() {
     updateRow->setMaximumWidth(420);
     auto* updateLayout = new QHBoxLayout(updateRow);
     updateLayout->setContentsMargins(0, 0, 0, 0);
+    updateLayout->setSpacing(8);
     auto* choices = new SettingsRows(updateRow);
     auto* mode = bindIntCombo(choices, "upgrade_mode", {}, data_.upgrade_mode,
         {{QStringLiteral("自动升级"), 1}, {QStringLiteral("更新弹窗"), 2}, {QStringLiteral("不检查"), 0}});
     auto* channel = bindIntCombo(choices, "upgrade_type", {}, data_.upgrade_type,
         {{QStringLiteral("正式版"), 0}, {QStringLiteral("测试版"), 1}});
-    for (auto* combo : {mode, channel}) {
-        combo->setMinimumWidth(0);
-        combo->setMaximumWidth(110);
-        updateLayout->addWidget(combo);
-    }
+    updateLayout->addWidget(mode);
+    updateLayout->addWidget(channel);
     choices->hide();
     checkUpdateBtn_ = new QPushButton(QStringLiteral("检查更新"), updateRow);
     checkUpdateBtn_->setObjectName(QStringLiteral("checkUpdatesButton"));
@@ -210,6 +208,7 @@ void SettingsDialogShell::buildSystem() {
         else triggerUpdateCheck();
     });
     updateLayout->addWidget(checkUpdateBtn_);
+    updateLayout->addStretch();
     rows->addRow(QStringLiteral("升级配置"), updateRow);
     updateStatusLbl_ = new QLabel(rows);
     updateStatusLbl_->setObjectName(QStringLiteral("updateStatusLabel"));

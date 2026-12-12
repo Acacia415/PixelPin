@@ -3,6 +3,7 @@
 
 #include <algorithm>
 
+#include <QCursor>
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -18,7 +19,8 @@ void SettingsDialogShell::bindOcrLanguage(SettingsRows* rows) {
     auto* button = new QPushButton();
     auto* menu = new QMenu(button);
     auto* languageRow = new QWidget();
-    button->setMinimumWidth(156);
+    button->setFixedWidth(200);
+    button->setAccessibleName(QStringLiteral("文字识别语言"));
     auto* columns = new QHBoxLayout(languageRow);
     columns->setContentsMargins(0, 0, 0, 0);
     columns->setSpacing(8);
@@ -27,7 +29,7 @@ void SettingsDialogShell::bindOcrLanguage(SettingsRows* rows) {
     columns->addWidget(manage);
     columns->addStretch();
     rows->addRow(QStringLiteral("语言"), languageRow);
-    button->setMenu(menu);
+    connect(button, &QPushButton::clicked, menu, [menu]() { menu->popup(QCursor::pos()); });
 
     const auto catalog = [this]() -> std::vector<OcrLanguageComponent> {
         if (ocrEngine_) return ocrEngine_->languageCatalog();

@@ -77,6 +77,7 @@ void SettingsRows::add(const QString& label, QWidget* field) {
 SettingsFlagsCombo::SettingsFlagsCombo(const Choices& choices, int initial, QWidget* parent)
     : QComboBox(parent), list_(new QListWidget(this)) {
     setEditable(true);
+    setMinimumContentsLength(16);
     lineEdit()->setReadOnly(true);
     lineEdit()->installEventFilter(this);
     list_->installEventFilter(this);
@@ -259,7 +260,7 @@ QIcon settingsNavigationIcon(const QString& name, const QColor& accent, bool dar
             for (const auto& point : {QPointF(8.5, 18), QPointF(18.5, 8), QPointF(16, 5.5), QPointF(6, 15.5)}) pencil.lineTo(point);
             pencil.closeSubpath();
             p.drawPath(pencil);
-            p.drawLine(QPointF(14, 7.5), QPointF(16.5, 10));
+            p.drawLine(14, 7, 16, 10);
         } else if (name == QStringLiteral("贴图")) {
             QPainterPath pin(QPointF(8, 4));
             for (const auto& point : {QPointF(16, 4), QPointF(15, 7), QPointF(15, 12), QPointF(18, 15),
@@ -274,7 +275,7 @@ QIcon settingsNavigationIcon(const QString& name, const QColor& accent, bool dar
         } else if (name == QStringLiteral("鼠标")) {
             p.drawRoundedRect(QRectF(6, 3, 12, 18), 6, 6);
             p.drawLine(6, 10, 18, 10);
-            p.drawLine(QPointF(12, 5.5), QPointF(12, 8.5));
+            p.drawLine(12, 5, 12, 8);
         } else {
             p.drawRoundedRect(QRectF(2, 5, 20, 14), 2, 2);
             for (int y : {9, 12}) for (int x : {6, 10, 14, 18}) p.drawPoint(x, y);

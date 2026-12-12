@@ -12,6 +12,7 @@ add_library(pixelpin_ui_settings STATIC
     settings_watermark.cpp
     settings_custom_shortcuts.cpp
     settings_ignored_processes.cpp
+    settings_mouse_actions.cpp
     settings_builtin_shortcuts.cpp
     settings_proxy.cpp
     release_update_progress_dialog.hpp
