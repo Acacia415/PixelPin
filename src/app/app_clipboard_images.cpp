@@ -16,11 +16,22 @@
 #include <QScreen>
 #include <QUrl>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/save_export_job.hpp"
 
 namespace pixelpin::app {
 namespace {
+
+std::optional<quint32> windowsClipboardSequence() {
+#ifdef _WIN32
+    if (QApplication::platformName() == QStringLiteral("windows")) return GetClipboardSequenceNumber();
+#endif
+    return std::nullopt;
+}
 
 struct ClipboardCacheFile {
     QString path;
@@ -107,7 +118,17 @@ void publishImage(const QImage& image, const std::shared_ptr<ClipboardCacheFile>
 
 }  // namespace
 
+void AppController::onClipboardChanged() {
+    // The Windows notification for a write can arrive after a new copy has already started.
+    if (!clipboardSequence_ || !clipboardContentStillCurrent()) invalidateClipboardIntent();
+}
+
+bool AppController::clipboardContentStillCurrent() const {
+    return !clipboardSequence_ || windowsClipboardSequence() == clipboardSequence_;
+}
+
 void AppController::invalidateClipboardIntent() {
+    clipboardSequence_ = windowsClipboardSequence();
     ++clipboardGeneration_;
     if (clipboardOcr_) {
         clipboardOcr_->request_stop();
@@ -122,6 +143,7 @@ bool AppController::copyClipboardImage(const contracts::ImageBuffer& image, bool
     const auto settings = currentSettings();
     const QString extension = clipboardExtension(settings.clipboard_image_file_format, image);
     const auto afterCopy = [this, report, pasteAfterCopy, size = QSize(image.width(), image.height())]() {
+        clipboardSequence_ = windowsClipboardSequence();
         if (report) showTrayMessage(QStringLiteral("已复制 %1 × %2 像素截图").arg(size.width()).arg(size.height()));
         if (pasteAfterCopy) schedulePasteAfterCopy();
     };
@@ -140,7 +162,7 @@ bool AppController::copyClipboardImage(const contracts::ImageBuffer& image, bool
         [this, watcher, generation, image = clipboardImage(image), afterCopy]() {
             const auto result = watcher->result();
             watcher->deleteLater();
-            if (generation != clipboardGeneration_) return;
+            if (generation != clipboardGeneration_ || !clipboardContentStillCurrent()) return;
             if (result) {
                 publishImage(image, result);
                 afterCopy();

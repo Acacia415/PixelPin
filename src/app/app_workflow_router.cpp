@@ -83,6 +83,7 @@ bool AppController::dispatchSelectionAction(
             [this, layout = cfg.ocr_layout, punctuation = cfg.ocr_punctuation, removeSpaces = cfg.ocr_remove_spaces,
              verticalOrder](contracts::OcrResult result) {
             clipboardOcr_.reset();
+            if (!clipboardContentStillCurrent()) return;
             auto raw = QString::fromStdString(result.fullText);
             if (std::ranges::any_of(result.lines, [](const auto& line) { return line.bounds.height > line.bounds.width * 1.6; })) {
                 ui::PinOcrTextLayer layer;

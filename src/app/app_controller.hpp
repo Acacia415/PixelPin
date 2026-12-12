@@ -165,7 +165,9 @@ private:
     void queueAutomaticSave(const contracts::ImageBuffer& image, int actionFlags);
     void completeQuickSave(const QString& path, const contracts::SettingsData& settings);
     void handleQuickSaveNotice();
+    void onClipboardChanged();
     void invalidateClipboardIntent();
+    [[nodiscard]] bool clipboardContentStillCurrent() const;
     bool copyClipboardImage(const contracts::ImageBuffer& image, bool report, bool pasteAfterCopy = false);
     void schedulePasteAfterCopy();
     [[nodiscard]] contracts::ImageBuffer scaleCopyForDisplay(const contracts::ImageBuffer& image,
@@ -183,6 +185,7 @@ private:
     std::unique_ptr<ReleaseUpdates> releaseUpdates_;
     std::shared_ptr<std::stop_source> clipboardOcr_;
     quint64 clipboardGeneration_ = 0;
+    std::optional<quint32> clipboardSequence_;
     QIcon appIcon_;
     QIcon trayVisualIcon_;
     std::unique_ptr<QMenu> trayMenu_;

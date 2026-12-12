@@ -48,7 +48,7 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     captureSavePool_.setExpiryTimeout(3000);
     ensurePixelPinResourcesInitialized();
     ui::ensureFoundationIconsInitialized();
-    connect(QApplication::clipboard(), &QClipboard::dataChanged, this, &AppController::invalidateClipboardIntent);
+    connect(QApplication::clipboard(), &QClipboard::dataChanged, this, &AppController::onClipboardChanged);
     if (services_.settings) {
         services_.settings->load();
     }

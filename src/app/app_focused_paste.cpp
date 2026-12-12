@@ -70,7 +70,7 @@ void AppController::schedulePasteAfterCopy() {
     if (QApplication::platformName() != QStringLiteral("windows")) return;
     const auto generation = clipboardGeneration_;
     QTimer::singleShot(300, this, [this, generation]() {
-        if (generation != clipboardGeneration_ || QApplication::closingDown() ||
+        if (generation != clipboardGeneration_ || !clipboardContentStillCurrent() || QApplication::closingDown() ||
             (activeCapture_ && activeCapture_->isActive()) ||
             (activeLongShot_ && activeLongShot_->isVisible()) || !currentSettings().capture_paste_after_copy) return;
         pasteToWindowsInput();
