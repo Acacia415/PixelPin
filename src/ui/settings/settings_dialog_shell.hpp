@@ -36,6 +36,7 @@ class QVBoxLayout;
 
 namespace pixelpin::ui {
 
+class MarkToolbarOptionsDialog;
 class SettingsCaption;
 class SettingsRows;
 class TranslationWorker;
@@ -181,6 +182,7 @@ private:
     QPushButton* checkUpdateBtn_ = nullptr;
     QLabel* updateStatusLbl_ = nullptr;
     QLabel* status_ = nullptr;
+    QPointer<MarkToolbarOptionsDialog> activeMarkToolbarDlg_;
     QPointer<ReleaseUpdateProgressDialog> activeUpdateDlg_;
 };
 

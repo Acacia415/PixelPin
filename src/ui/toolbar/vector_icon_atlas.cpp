@@ -116,17 +116,31 @@ PartitionedFunctionButtons partitionCaptureFunctionButtons(const QString& raw) {
     return out;
 }
 
-QStringList parseMarkToolbarSlots(const QString& raw) {
+std::vector<QStringList> parseMarkToolbarColumns(const QString& raw) {
     static const QStringList kValid{
         QStringLiteral("geometry"), QStringLiteral("pencil"), QStringLiteral("arrow"), QStringLiteral("text"),
         QStringLiteral("serial"), QStringLiteral("mosaic"), QStringLiteral("eraser"), QStringLiteral("spotlight")};
-    const QString effective = raw.trimmed().isEmpty() ? QLatin1StringView(kDefaultMarkToolbarButtons) : raw;
-    QStringList out;
-    for (const QString& piece : effective.split(QLatin1Char(','), Qt::SkipEmptyParts)) {
-        const QString s = piece.trimmed().section(QLatin1Char('|'), 0, 0).trimmed();
-        if (kValid.contains(s) && !out.contains(s)) out.push_back(s);
+    const QString effective = std::ranges::any_of(raw, [](QChar c) { return c.unicode() < 32; })
+        ? QString::fromLatin1(kDefaultMarkToolbarButtons) : raw;
+    std::vector<QStringList> columns;
+    QStringList seen;
+    for (const auto& piece : effective.split(u',')) {
+        QStringList column;
+        for (const auto& token : piece.split(u'+')) {
+            const auto slot = token.trimmed();
+            if (!kValid.contains(slot) || seen.contains(slot)) continue;
+            column.push_back(slot);
+            seen.push_back(slot);
+        }
+        if (!column.isEmpty()) columns.push_back(std::move(column));
     }
-    return out;
+    return columns;
+}
+
+QStringList parseMarkToolbarSlots(const QString& raw) {
+    QStringList visible;
+    for (const auto& column : parseMarkToolbarColumns(raw)) visible.append(column);
+    return visible;
 }
 
 QPoint computeFloatingToolbarPosition(
@@ -319,85 +333,6 @@ void paintCaptureActionVectorIcon(
     painter.restore();
 }
 
-void paintAnnotationToolVectorIcon(
-    QPainter& painter, const QString& slot, const ToolbarUiStyle& style, const QColor& fg) {
-    painter.save();
-    const QPen pen(fg, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
-    painter.setPen(pen);
-    painter.setBrush(Qt::NoBrush);
-
-    if (slot == QStringLiteral("geometry")) {
-        if (style.coreStyle.filled) { QColor fill(fg); fill.setAlpha(48); painter.setBrush(fill); }
-        if (style.geometryKind == contracts::AnnotationKind::Ellipse) painter.drawEllipse(QRectF(2.5, 3.5, 13.0, 11.0));
-        else painter.drawRoundedRect(QRectF(3.0, 3.0, 12.0, 12.0), 1.5, 1.5);
-    } else if (slot == QStringLiteral("pencil")) {
-        if (style.pencilKind == contracts::AnnotationKind::Highlighter) {
-            QColor hl(fg); hl.setAlpha(85);
-            painter.setPen(Qt::NoPen); painter.setBrush(hl);
-            painter.drawRoundedRect(QRectF(2.5, 13.2, 13.0, 2.8), 1.2, 1.2);
-            painter.setPen(pen); painter.setBrush(Qt::NoBrush);
-            QPainterPath b(QPointF(5.0, 11.5)); b.lineTo(11.5, 3.0); b.lineTo(14.8, 5.8); b.lineTo(8.3, 14.0); b.closeSubpath();
-            painter.drawPath(b);
-        } else {
-            QPainterPath b(QPointF(3.2, 14.8)); b.lineTo(4.2, 11.0); b.lineTo(12.2, 3.0); b.lineTo(15.0, 5.8); b.lineTo(7.0, 13.8); b.closeSubpath();
-            painter.drawPath(b);
-            painter.drawLine(QPointF(10.5, 4.7), QPointF(13.3, 7.5));
-        }
-    } else if (slot == QStringLiteral("arrow")) {
-        if (style.arrowKind == contracts::AnnotationKind::Polyline) {
-            QPainterPath p(QPointF(2.8, 14.2)); p.lineTo(7.2, 5.2); p.lineTo(11.0, 11.2); p.lineTo(15.2, 3.8);
-            painter.drawPath(p);
-        } else if (style.arrowKind == contracts::AnnotationKind::Line) {
-            painter.drawLine(QPointF(3.5, 14.5), QPointF(14.5, 3.5));
-            painter.setBrush(fg); painter.setPen(Qt::NoPen);
-            painter.drawEllipse(QPointF(3.5, 14.5), 1.6, 1.6);
-            painter.drawEllipse(QPointF(14.5, 3.5), 1.6, 1.6);
-        } else {
-            painter.drawLine(QPointF(3.5, 14.5), QPointF(14.5, 3.5));
-            painter.drawLine(QPointF(8.8, 3.5), QPointF(14.5, 3.5));
-            painter.drawLine(QPointF(14.5, 3.5), QPointF(14.5, 9.2));
-        }
-    } else if (slot == QStringLiteral("text")) {
-        painter.drawLine(QPointF(3.8, 3.8), QPointF(14.2, 3.8));
-        painter.drawLine(QPointF(3.8, 3.8), QPointF(3.8, 6.0));
-        painter.drawLine(QPointF(14.2, 3.8), QPointF(14.2, 6.0));
-        painter.drawLine(QPointF(9.0, 3.8), QPointF(9.0, 14.6));
-        painter.drawLine(QPointF(6.5, 14.6), QPointF(11.5, 14.6));
-    } else if (slot == QStringLiteral("serial")) {
-        painter.drawEllipse(QRectF(2.5, 2.5, 13.0, 13.0));
-        painter.drawLine(QPointF(7.6, 7.2), QPointF(9.3, 5.8));
-        painter.drawLine(QPointF(9.3, 5.8), QPointF(9.3, 12.3));
-        painter.drawLine(QPointF(7.4, 12.3), QPointF(11.2, 12.3));
-    } else if (slot == QStringLiteral("mosaic")) {
-        painter.setPen(QPen(fg, 1.2));
-        painter.drawRoundedRect(QRectF(3.0, 3.0, 12.0, 12.0), 1.2, 1.2);
-        painter.setPen(Qt::NoPen); painter.setBrush(fg);
-        for (const auto& [gx, gy] : std::array<std::pair<int, int>, 5>{{{0, 0}, {2, 0}, {1, 1}, {0, 2}, {2, 2}}}) {
-            painter.drawRect(QRectF(3.4 + gx * 3.8, 3.4 + gy * 3.8, 3.6, 3.6));
-        }
-    } else if (slot == QStringLiteral("eraser")) {
-        painter.drawPolygon(QPolygonF({QPointF(7.2, 14.5), QPointF(3.0, 10.3), QPointF(10.6, 2.8), QPointF(15.0, 7.2), QPointF(9.8, 14.5)}));
-        painter.drawLine(QPointF(6.5, 6.9), QPointF(11.3, 11.7));
-        painter.drawLine(QPointF(9.8, 14.5), QPointF(15.2, 14.5));
-    } else if (slot == QStringLiteral("spotlight")) {
-        if (style.spotlightKind == contracts::AnnotationKind::Spotlight) {
-            QPainterPath outer; outer.addRoundedRect(QRectF(2.4, 2.4, 13.2, 13.2), 2.0, 2.0);
-            QPainterPath hole; hole.addEllipse(QRectF(4.8, 4.8, 8.4, 8.4));
-            QColor dim(fg); dim.setAlpha(95);
-            painter.setPen(Qt::NoPen); painter.setBrush(dim);
-            painter.drawPath(outer.subtracted(hole));
-            painter.setPen(pen); painter.setBrush(Qt::NoBrush);
-            painter.drawPath(hole);
-        } else {
-            painter.drawEllipse(QRectF(2.5, 2.5, 9.8, 9.8));
-            painter.drawLine(QPointF(11.2, 11.2), QPointF(15.4, 15.4));
-            painter.drawLine(QPointF(5.5, 7.4), QPointF(9.3, 7.4));
-            painter.drawLine(QPointF(7.4, 5.5), QPointF(7.4, 9.3));
-        }
-    }
-    painter.restore();
-}
-
 QPixmap renderCaptureActionPixmap(const QString& action, int size, bool transparent) {
     const int s = std::max(12, size);
     QPixmap pix(s, s);
@@ -410,12 +345,13 @@ QPixmap renderCaptureActionPixmap(const QString& action, int size, bool transpar
 }
 
 QPixmap renderAnnotationToolPixmap(const QString& slot, const ToolbarUiStyle& style, bool active, int size) {
-    const int s = std::max(12, size);
+    const int s = std::max(16, size);
     QPixmap pix(s, s);
-    pix.fill(Qt::transparent);
+    pix.fill(Qt::white);
     QPainter p(&pix);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.scale(s / 18.0, s / 18.0);
+    // The editor uses the crop starting four pixels inside a 35-by-34 button.
+    p.translate(4.5, 4.0);
     const QColor fg(active ? QLatin1StringView(kToolbarAccentBlueHex) : QStringLiteral("#242424"));
     paintAnnotationToolVectorIcon(p, slot, style, fg);
     return pix;

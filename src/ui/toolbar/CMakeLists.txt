@@ -11,6 +11,10 @@ add_library(pixelpin_ui_toolbar STATIC
     toolbar_item_widgets.cpp
     capture_main_toolbar.hpp
     capture_main_toolbar.cpp
+    capture_mark_toolbar.cpp
+    annotation_tool_icons.cpp
+    mark_toolbar_options.hpp
+    mark_toolbar_options.cpp
     toolbar_customizer_dialog.hpp
     toolbar_customizer_dialog.cpp
 )

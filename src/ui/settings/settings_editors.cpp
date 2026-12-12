@@ -1,8 +1,6 @@
 #include "settings_dialog_shell.hpp"
 #include "settings_widgets.hpp"
 
-#include <algorithm>
-
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QHeaderView>
@@ -11,14 +9,15 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
-#include <QListWidget>
 #include <QMenu>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
+#include "ui/foundation/theme_manager.hpp"
 #include "ui/overlay/magnifier_hud.hpp"
+#include "ui/toolbar/mark_toolbar_options.hpp"
 #include "ui/toolbar/toolbar_customizer_dialog.hpp"
 
 namespace pixelpin::ui {
@@ -41,45 +40,28 @@ void SettingsDialogShell::addCaptureButtonsRow(SettingsRows* rows) {
 void SettingsDialogShell::addMarkButtonsRow(SettingsRows* rows) {
     auto* button = new QPushButton(QStringLiteral("编辑按钮"));
     button->setObjectName(QStringLiteral("editMarkButtons"));
-    registerBoundWidget("mark_toolbar_buttons", button, []() {});
+    registerBoundWidget("mark_toolbar_buttons", button, [this] {
+        if (activeMarkToolbarDlg_)
+            activeMarkToolbarDlg_->setValue(QString::fromStdString(data_.mark_toolbar_buttons));
+    });
     rows->addRow(QStringLiteral("调整标注按钮"), button);
     connect(button, &QPushButton::clicked, this, [this]() {
-        GlassDialog dialog(this, QString::fromStdString(data_.glass_effect));
-        dialog.setWindowTitle(QStringLiteral("调整标注按钮"));
-        dialog.resize(380, 420);
-        auto* layout = new QVBoxLayout(&dialog);
-        auto* list = new QListWidget(&dialog);
-        list->setDragDropMode(QAbstractItemView::InternalMove);
-        const auto active = parseMarkToolbarSlots(QString::fromStdString(data_.mark_toolbar_buttons));
-        QStringList ordered = active;
-        const StrChoiceList choices{
-            {QStringLiteral("几何"), "geometry"}, {QStringLiteral("画笔"), "pencil"}, {QStringLiteral("箭头"), "arrow"},
-            {QStringLiteral("文字"), "text"}, {QStringLiteral("序号"), "serial"}, {QStringLiteral("马赛克"), "mosaic"},
-            {QStringLiteral("橡皮擦"), "eraser"}, {QStringLiteral("聚光灯"), "spotlight"}};
-        for (const auto& [label, key] : choices) {
-            const auto id = QString::fromStdString(key);
-            if (!ordered.contains(id)) ordered.push_back(id);
+        if (!activeMarkToolbarDlg_) {
+            auto* dialog = new MarkToolbarOptionsDialog(QString::fromStdString(data_.mark_toolbar_buttons), this,
+                QString::fromStdString(data_.glass_effect), QColor(QString::fromStdString(data_.theme_color)),
+                resolveEffectiveDarkMode(data_.theme_mode));
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            activeMarkToolbarDlg_ = dialog;
+            connect(dialog, &MarkToolbarOptionsDialog::buttonsChanged, this, [this, dialog](const QString& raw) {
+                data_.mark_toolbar_buttons = raw.toStdString();
+                notifyFieldMutated();
+                dialog->setValue(QString::fromStdString(data_.mark_toolbar_buttons));
+            });
         }
-        for (const auto& id : ordered) {
-            const auto it = std::ranges::find_if(choices, [&](const auto& entry) { return id == QString::fromStdString(entry.second); });
-            auto* row = new QListWidgetItem(it->first, list);
-            row->setData(Qt::UserRole, id);
-            row->setCheckState(active.contains(id) ? Qt::Checked : Qt::Unchecked);
-        }
-        layout->addWidget(list);
-        auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dialog);
-        layout->addWidget(buttons);
-        connect(buttons, &QDialogButtonBox::accepted, &dialog, &QDialog::accept);
-        connect(buttons, &QDialogButtonBox::rejected, &dialog, &QDialog::reject);
-        if (dialog.exec() != QDialog::Accepted) return;
-        QStringList enabled;
-        for (int i = 0; i < list->count(); ++i) {
-            const auto* item = list->item(i);
-            if (item->checkState() == Qt::Checked) enabled.push_back(item->data(Qt::UserRole).toString());
-        }
-        if (enabled.isEmpty()) return;
-        data_.mark_toolbar_buttons = enabled.join(u',').toStdString();
-        notifyFieldMutated();
+        if (activeMarkToolbarDlg_->isMinimized()) activeMarkToolbarDlg_->showNormal();
+        else activeMarkToolbarDlg_->show();
+        activeMarkToolbarDlg_->raise();
+        activeMarkToolbarDlg_->activateWindow();
     });
 }
 

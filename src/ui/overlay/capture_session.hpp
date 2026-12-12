@@ -138,7 +138,7 @@ private:
     [[nodiscard]] const contracts::ScreenFrame* cursorScreenFrame() const noexcept;
     void probeHoverElement(contracts::PixelPoint point);
     void syncAllToolbars();
-    void refreshAllOverlays(bool syncMagnifiers = true);
+    void refreshAllOverlays(bool syncMagnifiers = true, bool repositionToolbar = true);
     void disposeSession();
     void requestCloseByKey();
     [[nodiscard]] contracts::ImageBuffer applyPolygonMask(contracts::ImageBuffer image) const;
@@ -174,6 +174,7 @@ private:
     SaveFilenameContext saveFilenameContext_;
     OverlayScreenWidget* manualToolbarOwner_ = nullptr;
     std::optional<QPoint> manualToolbarPos_;
+    contracts::PixelPoint toolbarAnchorPoint_;
     contracts::PixelPoint cursor_{0, 0}, dragStart_{0, 0}, lastDragPoint_{0, 0};
     std::optional<contracts::PixelRect> selection_, originalSelection_, lastSelection_, hoverRawRect_, clickCandidate_;
     contracts::ElementHitStack hoverStack_;

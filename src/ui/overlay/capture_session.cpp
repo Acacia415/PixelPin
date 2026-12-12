@@ -85,6 +85,7 @@ bool CaptureSession::start() {
     cursor_ = {
         snapshot_.frames.front().display.physical.x + snapshot_.frames.front().display.physical.width / 2,
         snapshot_.frames.front().display.physical.y + snapshot_.frames.front().display.physical.height / 2};
+    toolbarAnchorPoint_ = cursor_;
     active_ = true;
     syncAllToolbars();
 
@@ -194,8 +195,6 @@ void CaptureSession::setSelection(const std::optional<contracts::PixelRect>& rec
     cachedCleanRect_.reset();
     if (cleared) {
         canvasBridge_.resetForSelection(std::nullopt);
-        manualToolbarOwner_ = nullptr;
-        manualToolbarPos_.reset();
     } else {
         hoverRawRect_.reset();
         hoverTransition_.stop(true);
@@ -272,7 +271,8 @@ void CaptureSession::moveCursor(contracts::PixelPoint point) {
     }
     if (dragging_) updateDrag(point);
     else if (!selection_.has_value() && !polygonMode_) probeHoverElement(point);
-    refreshAllOverlays(true);
+    // Moving the pointer between screens leaves a placed toolbar accessible on its screen.
+    refreshAllOverlays(true, false);
 }
 
 SelectionHandle CaptureSession::selectionHandleAt(contracts::PixelPoint point) const noexcept {
@@ -400,7 +400,8 @@ OverlayScreenWidget* CaptureSession::informationOwner(const contracts::PixelRect
 QString CaptureSession::informationText(const contracts::PixelRect& rect) const {
     return formatMeasurementText(rect, measurementOptions_, displayList_);
 }
-void CaptureSession::refreshAllOverlays(bool syncMagnifiers) {
+void CaptureSession::refreshAllOverlays(bool syncMagnifiers, bool repositionToolbar) {
+    if (repositionToolbar) toolbarAnchorPoint_ = cursor_;
     if (active_ && selection_ && !dragging_) {
         canvasBridge_.anchorDocumentToSelection(*selection_);
         ensureAutomaticWatermark();

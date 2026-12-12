@@ -45,6 +45,7 @@ protected:
     void mouseMoveEvent(QMouseEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
 private:
     double scale_ = 1.0;
@@ -85,6 +86,7 @@ public:
     [[nodiscard]] const QString& slotKey() const noexcept { return slot_; }
     [[nodiscard]] bool hasSubmodeCaret() const noexcept { return hasCaret_; }
     [[nodiscard]] QRectF caretHitRect() const noexcept;
+    void setGrouped(bool grouped);
     void setIconScale(double scale);
     void setActiveState(bool active);
     [[nodiscard]] bool isActiveState() const noexcept { return active_; }
@@ -101,6 +103,7 @@ private:
     QString slot_;
     ToolbarUiStyle style_{};
     double scale_ = 1.0;
+    bool baseCaret_ = true;
     bool hasCaret_ = true;
     bool active_ = false;
 };

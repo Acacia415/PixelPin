@@ -79,15 +79,14 @@ void CaptureSession::ensureAutomaticWatermark() {
 
 OverlayScreenWidget* CaptureSession::toolbarOwner(const contracts::PixelRect& rect) const {
     if (manualToolbarOwner_) return manualToolbarOwner_;
-    const contracts::PixelPoint br{std::max(rect.x, rect.right() - 1), std::max(rect.y, rect.bottom() - 1)};
     OverlayScreenWidget* firstOverlap = nullptr;
     for (const auto& win : windows_) {
         if (rect.intersection(win->displayGeometry().physical).has_value()) {
             if (!firstOverlap) firstOverlap = win.get();
-            if (win->displayGeometry().physical.contains(br)) return win.get();
+            if (win->displayGeometry().physical.contains(toolbarAnchorPoint_)) return win.get();
         }
     }
-    return firstOverlap ? firstOverlap : informationOwner(rect);
+    return firstOverlap;
 }
 
 std::optional<QPoint> CaptureSession::manualToolbarPosition(const OverlayScreenWidget* win) const noexcept {
@@ -98,16 +97,15 @@ std::optional<QPoint> CaptureSession::manualToolbarPosition(const OverlayScreenW
 }
 
 void CaptureSession::setManualToolbarPosition(OverlayScreenWidget* owner, const QPoint& localPos) {
-    if (!owner) return;
+    if (!owner || !active_ || !selection_ || dragging_ || canvasBridge_.isAnnotationDragging()
+        || toolbarHidden_ || isModalOpen()) return;
     manualToolbarOwner_ = owner;
-    const QSize tbSize = owner->toolbar() ? owner->toolbar()->size() : QSize(120, 40);
-    const int cx = std::clamp(localPos.x(), 0, std::max(0, owner->width() - tbSize.width()));
-    const int cy = std::clamp(localPos.y(), 0, std::max(0, owner->height() - tbSize.height()));
-    manualToolbarPos_ = QPoint(cx, cy);
+    manualToolbarPos_ = localPos;
     refreshAllOverlays(true);
 }
 
 void CaptureSession::resetToolbarPosition() {
+    if (!active_ || isModalOpen()) return;
     manualToolbarOwner_ = nullptr;
     manualToolbarPos_.reset();
     refreshAllOverlays(true);

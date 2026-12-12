@@ -152,10 +152,13 @@ bool OverlayScreenWidget::isCursorOverOverlayUi(const QPointF& localPoint) const
 }
 
 void OverlayScreenWidget::syncToolbarPlacement() {
-    if (!toolbar_) return;
-    const bool showTb = session_ && session_->isActive() && !session_->toolbarHidden() && session_->selection().has_value()
+    if (!toolbar_ || !session_) return;
+    const auto selection = session_->selection();
+    const auto visibleSelection = selection ? selection->intersection(frame_.display.physical) : std::nullopt;
+    const auto manualPos = session_->manualToolbarPosition(this);
+    const bool showTb = session_->isActive() && !session_->toolbarHidden() && selection
         && !session_->isDragging() && !session_->canvasBridge().isAnnotationDragging()
-        && session_->toolbarOwner(*session_->selection()) == this;
+        && session_->toolbarOwner(*selection) == this && (manualPos || visibleSelection);
     if (!showTb) {
         if (toolbar_->isVisible()) toolbar_->hide();
         return;
@@ -163,26 +166,22 @@ void OverlayScreenWidget::syncToolbarPlacement() {
     toolbar_->syncQrCodeState(session_->qrLayer().buttonVisible(*session_), session_->qrLayer().enabled());
     toolbar_->adjustSize();
     QPoint targetPos;
-    if (const auto manualPos = session_->manualToolbarPosition(this); manualPos.has_value()) {
+    if (manualPos) {
         targetPos = *manualPos;
     } else {
-        const auto localSel = frame_.display.localRect(*session_->selection());
+        const auto localSel = frame_.display.localRect(*visibleSelection);
         const contracts::PixelRect primary{
-            static_cast<int32_t>(std::lround(localSel.x)),
-            static_cast<int32_t>(std::lround(localSel.y)),
-            std::max<int32_t>(1, static_cast<int32_t>(std::lround(localSel.width))),
-            std::max<int32_t>(1, static_cast<int32_t>(std::lround(localSel.height)))};
+            static_cast<int32_t>(std::nearbyint(localSel.x)),
+            static_cast<int32_t>(std::nearbyint(localSel.y)),
+            std::max(1, static_cast<int>(std::nearbyint(localSel.width))),
+            std::max(1, static_cast<int>(std::nearbyint(localSel.height)))};
         std::optional<contracts::PixelRect> secondary;
-        const QRectF infoR = currentInfoPillRect();
-        if (!infoR.isEmpty()) {
-            secondary = contracts::PixelRect{
-                static_cast<int32_t>(std::lround(infoR.left())),
-                static_cast<int32_t>(std::lround(infoR.top())),
-                static_cast<int32_t>(std::lround(infoR.width())),
-                static_cast<int32_t>(std::lround(infoR.height()))};
+        const QRect info = currentInfoPillRect().toAlignedRect();
+        if (!info.isEmpty()) {
+            secondary = contracts::PixelRect{info.x(), info.y(), info.width(), info.height()};
         }
-        targetPos = computeFloatingToolbarPosition(
-            primary, toolbar_->size(), contracts::PixelRect{0, 0, width(), height()}, secondary, 8);
+        const contracts::PixelRect limit{8, 8, std::max(1, width() - 16), std::max(1, height() - 16)};
+        targetPos = computeFloatingToolbarPosition(primary, toolbar_->size(), limit, secondary);
     }
     if (toolbar_->pos() != targetPos) toolbar_->move(targetPos);
     if (!toolbar_->isVisible()) toolbar_->show();

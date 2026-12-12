@@ -82,14 +82,19 @@ void ToolbarGripWidget::mousePressEvent(QMouseEvent* event) {
 }
 
 void ToolbarGripWidget::mouseMoveEvent(QMouseEvent* event) {
-    if (dragging_ && event->buttons().testFlag(Qt::LeftButton)) {
+    if (dragging_ && event->buttons() == Qt::LeftButton) {
         const QPointF target = toolbarStart_ + (event->globalPosition() - pointerStart_);
-        emit positionRequested(QPoint(static_cast<int>(std::lround(target.x())), static_cast<int>(std::lround(target.y()))));
+        emit positionRequested(target.toPoint());
     }
     event->accept();
 }
 
 void ToolbarGripWidget::mouseReleaseEvent(QMouseEvent* event) { dragging_ = false; event->accept(); }
+
+void ToolbarGripWidget::hideEvent(QHideEvent* event) {
+    dragging_ = false;
+    QWidget::hideEvent(event);
+}
 
 void ToolbarGripWidget::mouseDoubleClickEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
@@ -147,7 +152,7 @@ void CaptureActionButton::paintEvent(QPaintEvent* /*event*/) {
 
 AnnotationToolButton::AnnotationToolButton(
     const QString& slot, const QString& label, const QString& hint, bool hasCaret, QWidget* parent)
-    : QAbstractButton(parent), slot_(slot), hasCaret_(hasCaret) {
+    : QAbstractButton(parent), slot_(slot), baseCaret_(hasCaret), hasCaret_(hasCaret) {
     setObjectName(QStringLiteral("tool_%1").arg(slot_));
     setAccessibleName(label);
     setToolTip(QStringLiteral("%1  %2").arg(label, hint));
@@ -159,6 +164,11 @@ AnnotationToolButton::AnnotationToolButton(
 QRectF AnnotationToolButton::caretHitRect() const noexcept {
     const qreal w = std::round(12.0 * scale_);
     return QRectF(width() - w, 0.0, w, height());
+}
+
+void AnnotationToolButton::setGrouped(bool grouped) {
+    hasCaret_ = baseCaret_ || grouped;
+    update();
 }
 
 void AnnotationToolButton::setIconScale(double scale) {

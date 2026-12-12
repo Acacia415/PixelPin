@@ -43,7 +43,7 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel) : QWi
         {"text", "文字 / 水印", "Shift+8", true},
         {"serial", "递增序号", "Shift+4", false},
         {"mosaic", "马赛克 / 模糊", "Shift+7", true},
-        {"eraser", "橡皮擦", "Shift+9", false},
+        {"eraser", "橡皮擦", "Shift+9", true},
         {"spotlight", "聚光灯 / 局部放大", "Shift+0", true},
     }};
     for (const auto& t : kTools) {
@@ -109,6 +109,7 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel) : QWi
     secondaryBar_->hide();
     subRow->addWidget(secondaryBar_, 0, Qt::AlignRight);
 
+    setVisibleToolSlots(QLatin1StringView(kDefaultMarkToolbarButtons));
     setFunctionButtonsConfig(QLatin1StringView(kDefaultCaptureFunctionButtons), true);
     setIconSizeLevel(iconSizeLevel);
 }
@@ -143,16 +144,6 @@ void CaptureMainToolbar::setIconSizeLevel(int level) {
     for (auto& [_, btn] : actionButtons_) btn->setIconScale(iconScale_);
     subBar_->setIconScale(iconScale_);
     secondaryBar_->setIconScale(iconScale_);
-    adjustSize();
-    update();
-}
-
-void CaptureMainToolbar::setVisibleToolSlots(const QString& markToolbarButtonsCsv) {
-    const QStringList visible = parseMarkToolbarSlots(markToolbarButtonsCsv);
-    for (auto& [slot, btn] : toolButtons_) {
-        btn->setVisible(visible.contains(slot));
-    }
-    divLeft_->setVisible(!visible.isEmpty());
     adjustSize();
     update();
 }
@@ -204,6 +195,14 @@ void CaptureMainToolbar::syncQrCodeState(bool visible, bool active) {
 
 void CaptureMainToolbar::syncAnnotationState(const QString& activeSlot, const ToolbarUiStyle& style, bool canUndo) {
     activeSlot_ = activeSlot;
+    for (std::size_t index = 0; index < toolColumns_.size(); ++index) {
+        auto& head = columnHeads_[static_cast<qsizetype>(index)];
+        if (head != activeSlot_ && toolColumns_[index].contains(activeSlot_)) {
+            head = activeSlot_;
+            relayoutToolColumns();
+            break;
+        }
+    }
     style_ = style;
     undoButton_->setEnabled(canUndo);
     for (auto& [slot, btn] : toolButtons_) {
@@ -239,36 +238,6 @@ void CaptureMainToolbar::closeSecondaryBar() {
         adjustSize();
         update();
     }
-}
-
-void CaptureMainToolbar::cycleToolSubmode(const QString& slot) {
-    auto next = style_;
-    if (slot == QStringLiteral("geometry")) {
-        next.geometryKind = (next.geometryKind == contracts::AnnotationKind::Rectangle)
-            ? contracts::AnnotationKind::Ellipse : contracts::AnnotationKind::Rectangle;
-    } else if (slot == QStringLiteral("pencil")) {
-        next.pencilKind = (next.pencilKind == contracts::AnnotationKind::Brush)
-            ? contracts::AnnotationKind::Highlighter : contracts::AnnotationKind::Brush;
-    } else if (slot == QStringLiteral("arrow")) {
-        next.arrowKind = (next.arrowKind == contracts::AnnotationKind::Arrow) ? contracts::AnnotationKind::Line
-            : ((next.arrowKind == contracts::AnnotationKind::Line) ? contracts::AnnotationKind::Polyline : contracts::AnnotationKind::Arrow);
-    } else if (slot == QStringLiteral("text")) {
-        next.watermarkMode = !next.watermarkMode;
-    } else if (slot == QStringLiteral("mosaic")) {
-        if (next.mosaicKind == contracts::AnnotationKind::Mosaic) next.mosaicKind = contracts::AnnotationKind::GaussianBlur;
-        else if (next.mosaicKind == contracts::AnnotationKind::GaussianBlur && next.smartEraseAvailable)
-            next.mosaicKind = contracts::AnnotationKind::SmartErase;
-        else next.mosaicKind = contracts::AnnotationKind::Mosaic;
-    } else if (slot == QStringLiteral("spotlight")) {
-        next.spotlightKind = (next.spotlightKind == contracts::AnnotationKind::Spotlight)
-            ? contracts::AnnotationKind::MagnifierLens : contracts::AnnotationKind::Spotlight;
-    }
-    if (activeSlot_ != slot) {
-        emit toolSelected(slot);
-        next.setQStrokeColor(style_.qStrokeColor());
-    }
-    syncAnnotationState(slot, next, undoButton_->isEnabled());
-    emit styleChanged(next);
 }
 
 QRectF CaptureMainToolbar::mainBarRect() const noexcept {

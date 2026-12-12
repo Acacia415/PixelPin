@@ -63,11 +63,14 @@ protected:
     void contextMenuEvent(QContextMenuEvent* event) override;
 
 private:
+    void relayoutToolColumns();
     void cycleToolSubmode(const QString& slot);
 
     QString effect_ = QStringLiteral("liquid");
     QImage backdrop_;
     QString activeSlot_;
+    std::vector<QStringList> toolColumns_;
+    QStringList columnHeads_;
     QString functionConfigRaw_;
     QStringList alwaysShowActions_;
     QStringList secondaryActions_;

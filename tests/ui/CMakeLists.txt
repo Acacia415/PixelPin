@@ -177,6 +177,18 @@ target_link_libraries(test_ui_capture_interaction PRIVATE pixelpin_ui_overlay pi
 add_test(NAME UiCaptureInteractionSuite COMMAND test_ui_capture_interaction)
 set_tests_properties(UiCaptureInteractionSuite PROPERTIES LABELS "ui;m1" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_ui_capture_toolbar_placement test_ui_capture_toolbar_placement.cpp)
+set_target_properties(test_ui_capture_toolbar_placement PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_capture_toolbar_placement PRIVATE pixelpin_ui_overlay pixelpin_fakes Qt6::Test)
+add_test(NAME UiCaptureToolbarPlacementSuite COMMAND test_ui_capture_toolbar_placement)
+set_tests_properties(UiCaptureToolbarPlacementSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_mark_toolbar test_ui_mark_toolbar.cpp)
+set_target_properties(test_ui_mark_toolbar PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_mark_toolbar PRIVATE pixelpin_ui_overlay pixelpin_ui_settings pixelpin_fakes Qt6::Test)
+add_test(NAME UiMarkToolbarSuite COMMAND test_ui_mark_toolbar)
+set_tests_properties(UiMarkToolbarSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_recording_devices test_ui_recording_devices.cpp)
 set_target_properties(test_ui_recording_devices PROPERTIES AUTOMOC ON)
 target_link_libraries(test_ui_recording_devices PRIVATE pixelpin_ui_workflows Qt6::Test)

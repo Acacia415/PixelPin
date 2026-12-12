@@ -1,0 +1,45 @@
+#pragma once
+
+#include "ui/foundation/dwm_glass_helper.hpp"
+
+#include <QStringList>
+#include <vector>
+
+class QHBoxLayout;
+class QPushButton;
+
+namespace pixelpin::ui {
+
+class MarkToolbarOptionsDialog final : public GlassDialog {
+    Q_OBJECT
+
+public:
+    MarkToolbarOptionsDialog(const QString& raw, QWidget* parent, const QString& effect,
+                             const QColor& accent, bool dark);
+
+    [[nodiscard]] QString value() const;
+    void setValue(const QString& raw);
+
+signals:
+    void buttonsChanged(const QString& value);
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override;
+
+private:
+    void moveColumn(int source, int target);
+    void moveTool(const QString& slot, int column, qsizetype row);
+    void appendTool(const QString& slot);
+    void hideTool(const QString& slot);
+    void commitColumns(std::vector<QStringList> columns);
+    void rebuild();
+
+    std::vector<QStringList> columns_;
+    QWidget* visibleHost_ = nullptr;
+    QWidget* recycleHost_ = nullptr;
+    QHBoxLayout* visibleLayout_ = nullptr;
+    QHBoxLayout* recycleLayout_ = nullptr;
+    QPushButton* resetButton_ = nullptr;
+};
+
+}  // namespace pixelpin::ui

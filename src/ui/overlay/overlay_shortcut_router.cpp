@@ -204,7 +204,10 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (id == "capture.toggle_toolbar") {
         if (event->isAutoRepeat()) return true;
         if (dragging_) setSpaceDown(true);
-        else if (selection_) { toolbarHidden_ = !toolbarHidden_; syncAllToolbars(); }
+        else if (selection_) {
+            toolbarHidden_ = !toolbarHidden_;
+            refreshAllOverlays();
+        }
         return true;
     }
     if (id.starts_with("capture.move_") || id.starts_with("capture.shrink_") || id.starts_with("capture.expand_")) {

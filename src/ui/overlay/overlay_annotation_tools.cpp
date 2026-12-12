@@ -49,6 +49,7 @@ bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
     if (!parseMarkToolbarSlots(QString::fromStdString(settings_.mark_toolbar_buttons)).contains(slot)) return false;
     const auto previous = uiStyle_;
     auto next = previous;
+    if (action == "marks.mosaic" && next.automaticMosaic) next.coreStyle.mosaicShape = contracts::MosaicShape::Rectangle;
     if (action == "marks.mosaic" || action == "marks.mosaic_auto")
         next.automaticMosaic = action == "marks.mosaic_auto";
     if (action == "marks.text" || action == "marks.watermark") next.watermarkMode = action == "marks.watermark";

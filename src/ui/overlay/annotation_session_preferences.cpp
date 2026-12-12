@@ -115,6 +115,7 @@ void loadSubtools(const QJsonObject& subs, ToolbarUiStyle& style) {
     style.eraserRectangle = subs.value("eraser_mode").toString() == QStringLiteral("rect");
     style.eraserCornerRadius = qRound(std::clamp(subs.value("eraser_rect_round_radius").toDouble(style.eraserCornerRadius), 0.0, 500.0));
     const auto drawMode = subs.value("mosaic_draw_mode").toString();
+    style.automaticMosaic = drawMode == QStringLiteral("auto");
     style.coreStyle.mosaicShape = drawMode == QStringLiteral("ellipse") ? contracts::MosaicShape::Ellipse
         : drawMode == QStringLiteral("brush") ? contracts::MosaicShape::Brush : contracts::MosaicShape::Rectangle;
     const auto spotlight = subs.value("spotlight_mode").toString();
@@ -137,7 +138,7 @@ QJsonObject subtools(const ToolbarUiStyle& style) {
                        : style.arrowKind == AnnotationKind::Line ? "line" : "arrow"},
         {"mosaic_mode", style.mosaicKind == AnnotationKind::SmartErase ? "smart_erase"
                         : style.mosaicKind == AnnotationKind::GaussianBlur ? "blur" : "pixelate"},
-        {"mosaic_draw_mode", style.coreStyle.mosaicShape == contracts::MosaicShape::Brush ? "brush"
+        {"mosaic_draw_mode", style.automaticMosaic ? "auto" : style.coreStyle.mosaicShape == contracts::MosaicShape::Brush ? "brush"
                              : style.coreStyle.mosaicShape == contracts::MosaicShape::Ellipse ? "ellipse" : "rect"},
         {"eraser_mode", style.eraserRectangle ? "rect" : "brush"},
         {"eraser_rect_round_radius", style.eraserCornerRadius},
@@ -185,11 +186,11 @@ void OverlayCanvasBridge::restoreMarkToolbar(bool pin) {
     const auto profile = readProfile(statePath(markingStore_));
     loadTextStyle(profile.value("text_style").toObject(), uiStyle_.coreStyle);
     uiStyle_.eraserCornerRadius = qRound(std::clamp(profile.value("eraser_rect_round_radius").toDouble(), 0.0, 500.0));
+    uiStyle_.watermarkMode = uiStyle_.automaticMosaic = false;
     if (settings_.mark_remember_toolbar_selection)
         loadSubtools(profile.value("subtool_selections").toObject(), uiStyle_);
     const auto remembered = profile.value(pin ? "last_pin_tool" : "last_screenshot_tool").toString();
     const auto allowed = parseMarkToolbarSlots(QString::fromStdString(settings_.mark_toolbar_buttons));
-    uiStyle_.watermarkMode = uiStyle_.automaticMosaic = false;
     uiStyle_.setQStrokeColor(profileColor(profile.value("shared_color")));
     const auto slot = remember && allowed.contains(remembered) ? remembered : QString{};
     if (activeSlot_ == slot) {

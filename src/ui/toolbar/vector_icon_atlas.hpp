@@ -38,7 +38,7 @@ struct ToolbarUiStyle {
     contracts::AnnotationKind pencilKind = contracts::AnnotationKind::Brush;
     contracts::AnnotationKind arrowKind = contracts::AnnotationKind::Arrow;
     contracts::AnnotationKind mosaicKind = contracts::AnnotationKind::Mosaic;
-    contracts::AnnotationKind spotlightKind = contracts::AnnotationKind::Spotlight;
+    contracts::AnnotationKind spotlightKind = contracts::AnnotationKind::MagnifierLens;
     contracts::AnnotationStyle coreStyle{.strokeWidth = 4, .fontSize = 20, .effectStrength = 14,
                                          .lens = {.magnification = 2.0}, .mosaicShape = contracts::MosaicShape::Rectangle};
     AutomaticMosaicStyle autoMosaic;
@@ -77,6 +77,7 @@ struct PartitionedFunctionButtons {
 [[nodiscard]] QString formatCaptureFunctionButtons(const std::vector<std::pair<QString, int>>& entries);
 [[nodiscard]] PartitionedFunctionButtons partitionCaptureFunctionButtons(const QString& raw);
 
+[[nodiscard]] std::vector<QStringList> parseMarkToolbarColumns(const QString& raw);
 [[nodiscard]] QStringList parseMarkToolbarSlots(const QString& raw);
 
 [[nodiscard]] QPoint computeFloatingToolbarPosition(
