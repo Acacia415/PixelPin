@@ -55,21 +55,28 @@ bool OverlayCanvasBridge::finishPolylineAt(PixelPoint world, const PixelRect& se
 }
 
 void OverlayCanvasBridge::paintArrowCurveHandle(QPainter& painter, const PixelRect& selection) const {
-    if (settings_.arrow_disable_curve_control_point || !focusedId_) return;
-    const auto* arrow = draftPreview_ && draftPreview_->id == *focusedId_
-        ? &*draftPreview_ : engine_->findById(*focusedId_);
-    if (!arrow || arrow->kind != AnnotationKind::Arrow || arrow->points.size() < 2 || !canEditAnnotation(*arrow)) return;
-    const auto from = arrow->points.front(), to = arrow->points.back();
-    if (from == to) return;
-    const auto mid = arrow->curveControl
-        ? QPointF(arrow->curveControl->x + 0.5, arrow->curveControl->y + 0.5)
-        : QPointF((double(from.x) + to.x) / 2 + 0.5, (double(from.y) + to.y) / 2 + 0.5);
-    painter.save();
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setBrush(QColor(255, 255, 255, 224));
-    painter.setPen(QPen(QColor(QStringLiteral("#3288ff")), 1.5));
-    painter.drawEllipse(mid + QPointF(selection.x, selection.y), 6, 6);
-    painter.restore();
+    if (settings_.arrow_disable_curve_control_point ||
+        (dragging_ && (!secondaryEditing_ || activeEditHandle_ != HandleRole::CurveControl))) return;
+    auto paintHandle = [&](const AnnotationPrimitive* arrow) {
+        if (!arrow || arrow->kind != AnnotationKind::Arrow || arrow->points.size() < 2 || !canEditAnnotation(*arrow)) return;
+        const auto from = arrow->points.front(), to = arrow->points.back();
+        if (from == to) return;
+        const auto mid = arrow->curveControl
+            ? QPointF(arrow->curveControl->x + 0.5, arrow->curveControl->y + 0.5)
+            : QPointF((double(from.x) + to.x) / 2 + 0.5, (double(from.y) + to.y) / 2 + 0.5);
+        painter.save();
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setBrush(QColor(255, 255, 255, 224));
+        painter.setPen(QPen(QColor(QStringLiteral("#3288ff")), 1.5));
+        painter.drawEllipse(mid + QPointF(selection.x, selection.y), 6, 6);
+        painter.restore();
+    };
+    if (focusedId_) paintHandle(draftPreview_ && draftPreview_->id == *focusedId_
+                                ? &*draftPreview_ : engine_->findById(*focusedId_));
+    if (!pinMarkup_ && !dragging_ && annotationHover_) {
+        const auto hit = engine_->hitTest(*annotationHover_, 10, AnnotationKind::Arrow);
+        if (hit.hit() && hit.primitiveId != focusedId_) paintHandle(engine_->findById(hit.primitiveId));
+    }
 }
 
 }  // namespace pixelpin::ui

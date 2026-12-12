@@ -15,6 +15,10 @@ namespace {
 
 using contracts::PixelPoint;
 
+bool nearSelectionBorder(contracts::PixelPoint pt, int32_t w, int32_t h, int32_t tol) noexcept {
+    return pt.x <= tol || pt.y <= tol || pt.x >= (w - 1 - tol) || pt.y >= (h - 1 - tol);
+}
+
 constexpr std::array<int, 6> pencilAngles{0, 45, 30, 15, 10, 5};
 
 QCursor pencilCursor(int mode, qreal width, const QColor& color) {
@@ -118,6 +122,28 @@ void OverlayCanvasBridge::addStrokePoint(PixelPoint point, const contracts::Pixe
 std::vector<contracts::PixelPoint> OverlayCanvasBridge::strokePoints() const {
     if (pinStrokeEnd_ && !draftPoints_.empty()) return {draftPoints_.front(), *pinStrokeEnd_};
     return draftPoints_;
+}
+
+std::optional<uint64_t> OverlayCanvasBridge::probeStrokeOrEdgeContinuation(
+    contracts::PixelPoint canvasPt,
+    contracts::AnnotationKind kind,
+    const contracts::PixelRect& selection) const {
+    if (kind != contracts::AnnotationKind::Brush && kind != contracts::AnnotationKind::Highlighter) {
+        return std::nullopt;
+    }
+    if (const auto ep = engine_->probeEndpointContinuation(canvasPt, kind, 8); ep.has_value()) {
+        return ep;
+    }
+    const auto items = engine_->primitives();
+    if (!items.empty() && items.back().kind == kind && !items.back().points.empty()) {
+        const auto lastEnd = items.back().points.back();
+        if (nearSelectionBorder(lastEnd, selection.width, selection.height, 6)
+            && nearSelectionBorder(canvasPt, selection.width, selection.height, 8)
+            && std::hypot(canvasPt.x - lastEnd.x, canvasPt.y - lastEnd.y) <= 28.0) {
+            return items.back().id;
+        }
+    }
+    return std::nullopt;
 }
 
 }  // namespace pixelpin::ui

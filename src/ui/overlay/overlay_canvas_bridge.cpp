@@ -19,10 +19,6 @@ contracts::PixelRect boundingBoxOfPoints(const std::vector<contracts::PixelPoint
     return contracts::PixelRect{minX, minY, (maxX - minX) + 1, (maxY - minY) + 1};
 }
 
-bool nearSelectionBorder(contracts::PixelPoint pt, int32_t w, int32_t h, int32_t tol) noexcept {
-    return pt.x <= tol || pt.y <= tol || pt.x >= (w - 1 - tol) || pt.y >= (h - 1 - tol);
-}
-
 }  // namespace
 
 OverlayCanvasBridge::OverlayCanvasBridge(
@@ -65,6 +61,7 @@ void OverlayCanvasBridge::resetForSelection(const std::optional<contracts::Pixel
     draftPoints_.clear();
     draftPreview_.reset();
     focusedId_.reset();
+    annotationHover_.reset();
     activeEditId_.reset();
     emit canvasChanged();
 }
@@ -78,28 +75,6 @@ contracts::PixelPoint OverlayCanvasBridge::toCanvasPoint(
         cy = std::clamp(cy, 0, selection.height - 1);
     }
     return {cx, cy};
-}
-
-std::optional<uint64_t> OverlayCanvasBridge::probeStrokeOrEdgeContinuation(
-    contracts::PixelPoint canvasPt,
-    contracts::AnnotationKind kind,
-    const contracts::PixelRect& selection) const {
-    if (kind != contracts::AnnotationKind::Brush && kind != contracts::AnnotationKind::Highlighter) {
-        return std::nullopt;
-    }
-    if (const auto ep = engine_->probeEndpointContinuation(canvasPt, kind, 8); ep.has_value()) {
-        return ep;
-    }
-    const auto items = engine_->primitives();
-    if (!items.empty() && items.back().kind == kind && !items.back().points.empty()) {
-        const auto lastEnd = items.back().points.back();
-        if (nearSelectionBorder(lastEnd, selection.width, selection.height, 6)
-            && nearSelectionBorder(canvasPt, selection.width, selection.height, 8)
-            && std::hypot(canvasPt.x - lastEnd.x, canvasPt.y - lastEnd.y) <= 28.0) {
-            return items.back().id;
-        }
-    }
-    return std::nullopt;
 }
 
 bool OverlayCanvasBridge::beginPointerInteraction(
@@ -117,6 +92,11 @@ bool OverlayCanvasBridge::beginPointerInteraction(
         return true;
     }
 
+    if (!dragging_ && isCornerHandleAt(worldPoint, selection, altPressed)) {
+        beginPrimitiveDrag(*focusedRectangle(), contracts::HandleRole::CornerRadius, canvasPt);
+        return true;
+    }
+
     const bool allowSecondary = activeSlot_.isEmpty() || (altPressed && activeSlot_ != QStringLiteral("eraser"));
     const bool allowArrowBend = activeSlot_ == QStringLiteral("arrow") && !settings_.arrow_disable_curve_control_point;
     if (allowSecondary || allowArrowBend) {
@@ -125,15 +105,9 @@ bool OverlayCanvasBridge::beginPointerInteraction(
         const bool curve = hit.handle == contracts::HandleRole::CurveControl;
         if (hit.hit() && (allowSecondary || curve)) {
             if (const auto* prim = engine_->findById(hit.primitiveId); prim && canEditAnnotation(*prim)) {
-                focusedId_ = activeEditId_ = hit.primitiveId;
-                activeEditHandle_ = curve && settings_.arrow_disable_curve_control_point
+                const auto handle = curve && settings_.arrow_disable_curve_control_point
                     ? contracts::HandleRole::Body : hit.handle;
-                editOriginalPrimitive_ = *prim;
-                startCanvasPt_ = canvasPt;
-                secondaryEditing_ = dragging_ = true;
-                uiStyle_.coreStyle = prim->style;
-                emit styleSyncedFromFocus(uiStyle_);
-                emit canvasChanged();
+                beginPrimitiveDrag(*prim, handle, canvasPt);
                 return true;
             }
         } else if (activeSlot_.isEmpty()) {
@@ -283,8 +257,16 @@ void OverlayCanvasBridge::updatePointerInteraction(
         const int32_t dx = canvasPt.x - startCanvasPt_.x;
         const int32_t dy = canvasPt.y - startCanvasPt_.y;
         contracts::AnnotationPrimitive updated = editOriginalPrimitive_;
-        if (activeEditHandle_ == contracts::HandleRole::CurveControl) {
-            if (dx || dy) updated.curveControl = canvasPt;
+        if (activeEditHandle_ == contracts::HandleRole::CurveControl ||
+            activeEditHandle_ == contracts::HandleRole::CornerRadius) {
+            if (dx || dy) {
+                if (activeEditHandle_ == contracts::HandleRole::CurveControl) updated.curveControl = canvasPt;
+                else {
+                    const auto& r = updated.bounds;
+                    updated.style.cornerRadius = std::max(0, std::min({
+                        canvasPt.x - r.x, r.right() - canvasPt.x, canvasPt.y - r.y, r.bottom() - canvasPt.y}));
+                }
+            }
             draftPreview_ = updated;
             emit canvasChanged();
             return;
@@ -353,7 +335,7 @@ bool OverlayCanvasBridge::endPointerInteraction(
 
     if (secondaryEditing_ || continuingExistingStroke_) {
         updatePointerInteraction(worldPoint, selection, shiftPressed);
-        if (activeEditHandle_ == contracts::HandleRole::CurveControl && draftPreview_ && activeEditId_) {
+        if (draftPreview_ && activeEditId_) {
             engine_->updatePrimitive(*activeEditId_, *draftPreview_);
             draftPreview_.reset();
         }
@@ -382,6 +364,7 @@ bool OverlayCanvasBridge::endPointerInteraction(
     if (kind == contracts::AnnotationKind::Brush || kind == contracts::AnnotationKind::Highlighter || !isTinyDot) {
         const uint64_t addedId = engine_->addPrimitive(finalPrim);
         focusedId_ = addedId;
+        annotationHover_ = canvasPt;
         if (isTinyDot) {
             lastSingleTapPrimitiveId_ = addedId;
             lastSingleTapCanvasPt_ = canvasPt;

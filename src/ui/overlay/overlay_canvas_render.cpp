@@ -248,7 +248,7 @@ bool OverlayCanvasBridge::handleKeyPress(QKeyEvent* event, const std::optional<c
 }
 
 void OverlayCanvasBridge::paintAnnotations(
-    QPainter& worldPainter, const contracts::PixelRect& selection, const QImage& cleanSelectionImage) const {
+    QPainter& worldPainter, const contracts::PixelRect& selection, const QImage& cleanSelectionImage, double handleScale) const {
     if (!selection.isValid()) return;
     std::erase_if(erasePreviews_, [this](const auto& preview) {
         const auto id = preview.item.id;
@@ -270,6 +270,7 @@ void OverlayCanvasBridge::paintAnnotations(
         }
     }
     paintArrowCurveHandle(worldPainter, selection);
+    paintGeometryCornerHandles(worldPainter, selection, handleScale);
 }
 
 contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(

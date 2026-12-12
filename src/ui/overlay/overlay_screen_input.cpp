@@ -26,8 +26,13 @@ void OverlayScreenWidget::refreshSurfaceCursor(contracts::PixelPoint physicalPoi
         setCursor(Qt::PointingHandCursor);
         return;
     }
+    if (const auto selection = session_->selection(); selection &&
+        session_->canvasBridge().isCornerHandleAt(physicalPoint, *selection, session_->isAltDown())) {
+        setCursor(Qt::PointingHandCursor);
+        return;
+    }
     if (session_->selection().has_value() && !session_->canvasBridge().activeToolSlot().isEmpty()
-        && session_->selection()->contains(physicalPoint)) {
+        && (session_->selection()->contains(physicalPoint) || !session_->settings().mark_limit_to_selection)) {
         setCursor(session_->canvasBridge().markToolCursor(1.0 / crossDpr_));
         return;
     }

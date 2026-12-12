@@ -93,7 +93,8 @@ enum class HandleRole : uint8_t {
     EndVertex = 11,
     CurveControl = 12,
     PolylineVertex = 13,
-    SerialArrowTip = 14
+    SerialArrowTip = 14,
+    CornerRadius = 15
 };
 
 struct HitTestResult {

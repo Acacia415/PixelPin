@@ -217,7 +217,8 @@ void PinMarkupBridge::paintMarkup(
     painter.scale(contentRect.width() / visibleSourceRect.width(),
                   contentRect.height() / visibleSourceRect.height());
     painter.translate(-visibleSourceRect.topLeft());
-    canvas_.paintAnnotations(painter, fullSourceRect(transformedCleanImage.size()), transformedCleanImage);
+    const auto scale = std::max(0.6, pin_->devicePixelRatioF() * visibleSourceRect.width() / contentRect.width());
+    canvas_.paintAnnotations(painter, fullSourceRect(transformedCleanImage.size()), transformedCleanImage, scale);
     painter.restore();
 }
 

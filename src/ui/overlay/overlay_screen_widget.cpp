@@ -273,9 +273,10 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
     const auto polygon = session_->polygonPath();
     if ((flags & MagnifierContent::Annotations) != 0) {
         painter.save();
-        if (!polygon.isEmpty()) painter.setClipPath(polygon, Qt::IntersectClip);
+        if (session_->settings().mark_limit_to_selection && !polygon.isEmpty())
+            painter.setClipPath(polygon, Qt::IntersectClip);
         session_->translateLayer().paintInPlaceBlocks(painter, *sel);
-        session_->canvasBridge().paintAnnotations(painter, *sel, session_->cleanSelectionImage());
+        session_->canvasBridge().paintAnnotations(painter, *sel, session_->cleanSelectionImage(), frame_.display.dpr);
         painter.restore();
     }
     const bool drawOutline = (flags & MagnifierContent::SelectionBorder) != 0;
@@ -320,7 +321,14 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
         painter.scale(scaleX, scaleY);
         painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
         session_->translateLayer().paintInPlaceBlocks(painter, *dispSel);
-        session_->canvasBridge().paintAnnotations(painter, *dispSel, session_->cleanSelectionImage());
+        if (!session_->settings().mark_limit_to_selection) {
+            painter.restore();
+            painter.save();
+            painter.setClipRect(QRectF(event->rect()));
+            painter.scale(scaleX, scaleY);
+            painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
+        }
+        session_->canvasBridge().paintAnnotations(painter, *dispSel, session_->cleanSelectionImage(), frame_.display.dpr);
         painter.restore();
 
         if (session_->showAuxiliary()) {

@@ -7,10 +7,12 @@
 #include <QTemporaryDir>
 #include <QPushButton>
 #include <QPlainTextEdit>
+#include <QPainter>
 #include <QSignalSpy>
 #include <QtTest>
 
 #include "pixelpin/fakes/fake_capture_backend.hpp"
+#include "pixelpin/fakes/fake_element_detector.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/annotation_session_preferences.hpp"
@@ -298,6 +300,106 @@ private slots:
         canvas.setSettings(settings);
         QVERIFY(!canvas.editAnnotationTextAt({90, 80}, area, &host));
         QVERIFY(!canvas.resetArrowCurveAt({110, 112}, area));
+    }
+
+    void quickElementMarkClipsToTheSelectionAndKeepsTheToolActive() {
+        using namespace pixelpin::contracts;
+        pixelpin::fakes::FakeCaptureBackend capture;
+        pixelpin::fakes::FakeElementDetector detector;
+        SettingsData settings;
+        settings.element_detection = 2;
+        settings.quick_mark_padding = 6;
+        CaptureSession session(capture, settings, &detector);
+        QVERIFY(session.start());
+        session.handleRightClick({120, 100});
+        QVERIFY(session.isActive());
+        const PixelRect selection{115, 75, 130, 52};
+        session.setSelection(selection);
+        auto& canvas = session.canvasBridge();
+        canvas.setActiveToolSlot(QStringLiteral("geometry"));
+        session.handleRightClick({150, 95});
+        const auto items = canvas.engine().primitives();
+        QCOMPARE(items.size(), std::size_t(1));
+        QCOMPARE(items.front().kind, AnnotationKind::Rectangle);
+        QCOMPARE(items.front().bounds, (PixelRect{0, 0, 111, 47}));
+        session.handleRightClick({25, 28});
+        QCOMPARE(canvas.activeToolSlot(), QStringLiteral("geometry"));
+        QCOMPARE(session.selection(), std::optional(selection));
+        QVERIFY(canvas.undo());
+        QVERIFY(canvas.engine().primitives().empty());
+        session.cancel();
+    }
+
+    void quickElementMarkRemainsVisibleOutsideTheSelectionWhenAllowed() {
+        using namespace pixelpin::contracts;
+        pixelpin::fakes::FakeCaptureBackend capture;
+        pixelpin::fakes::FakeElementDetector detector;
+        SettingsData settings;
+        settings.element_detection = 2;
+        settings.mark_limit_to_selection = false;
+        settings.capture_show_magnifier = false;
+        settings.capture_shortcut_tips = false;
+        CaptureSession session(capture, settings, &detector);
+        QVERIFY(session.start());
+        auto* screen = session.screenWindows().front().get();
+        session.setSelection(PixelRect{125, 90, 130, 64});
+        auto& canvas = session.canvasBridge();
+        canvas.setActiveToolSlot(QStringLiteral("geometry"));
+        const auto grab = [&] { return screen->grab().toImage(); };
+        const auto before = grab();
+        session.handleRightClick({103, 95});
+        const auto marked = canvas.engine().primitives();
+        QCOMPARE(marked.size(), std::size_t(1));
+        QCOMPARE(marked.front().bounds, (PixelRect{-25, -10, 120, 36}));
+        const auto after = grab();
+        const auto point = screen->displayGeometry().physicalToLocal({100, 101});
+        const auto x = qRound(point.x * after.devicePixelRatio());
+        const auto y = qRound(point.y * after.devicePixelRatio());
+        QVERIFY(after.valid(x, y));
+        QVERIFY(after.pixelColor(x, y) != before.pixelColor(x, y));
+        session.cancel();
+    }
+
+    void cornerRoundingUsesAVisualPreviewAndOneUndo() {
+        using namespace pixelpin::contracts;
+        SettingsData settings;
+        OverlayCanvasBridge canvas(nullptr, settings);
+        const PixelRect area{0, 0, 260, 180};
+        canvas.setActiveToolSlot(QStringLiteral("geometry"));
+        QVERIFY(canvas.beginPointerInteraction({20, 20}, area, false, false));
+        QVERIFY(canvas.endPointerInteraction({160, 110}, area, false));
+        const auto id = *canvas.focusedPrimitiveId();
+        auto handleColor = [&] {
+            QImage image(area.width, area.height, QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::black);
+            QPainter painter(&image);
+            canvas.paintAnnotations(painter, area, {});
+            painter.end();
+            return image.pixelColor(36, 36);
+        };
+        canvas.hoverAnnotationControls({200, 145}, area);
+        QCOMPARE(handleColor(), QColor(Qt::black));
+        canvas.hoverAnnotationControls({36, 36}, area);
+        const auto accent = handleColor();
+        QVERIFY(accent.blue() > 230 && accent.red() < 110 && accent.green() < 180);
+        QVERIFY(canvas.isCornerHandleAt({36, 36}, area, false));
+        QVERIFY(canvas.beginPointerInteraction({36, 36}, area, false, false));
+        canvas.updatePointerInteraction({60, 65}, area, false);
+        QCOMPARE(canvas.engine().findById(id)->style.cornerRadius, 0);
+        QVERIFY(canvas.endPointerInteraction({60, 65}, area, false));
+        QCOMPARE(canvas.engine().findById(id)->style.cornerRadius, 40);
+        QVERIFY(canvas.undo());
+        QCOMPARE(canvas.engine().findById(id)->style.cornerRadius, 0);
+        QVERIFY(canvas.redo());
+        QCOMPARE(canvas.engine().findById(id)->style.cornerRadius, 40);
+
+        canvas.setActiveToolSlot({});
+        QVERIFY(canvas.beginPointerInteraction({80, 20}, area, false, false));
+        QVERIFY(canvas.endPointerInteraction({80, 20}, area, false));
+        QVERIFY(canvas.isCornerHandleAt({60, 60}, area, false));
+        settings.geometry_control_point_display = 0;
+        canvas.setSettings(settings);
+        QVERIFY(!canvas.isCornerHandleAt({60, 60}, area, false));
     }
 
     void shortcutTipsFollowTheCaptureStageAndCursorMonitor() {

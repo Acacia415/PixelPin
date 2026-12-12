@@ -3,6 +3,8 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <algorithm>
+
 #include <QKeyEvent>
 
 namespace pixelpin::ui {
@@ -52,25 +54,28 @@ bool CaptureSession::handleWheel(contracts::PixelPoint point, int delta) {
 void CaptureSession::handleRightClick(contracts::PixelPoint point) {
     if (!active_ || isModalOpen()) return;
     if (selection_.has_value()) {
-        if (canvasBridge_.resetArrowCurveAt(point, *selection_) || canvasBridge_.handleRightClick(*selection_)) {
+        if (canvasBridge_.hasInlineTextEditor()) {
+            canvasBridge_.cancelInlineTextEditor();
+            refreshAllOverlays(true);
             return;
         }
-        if (!canvasBridge_.activeToolSlot().isEmpty()) {
-            canvasBridge_.setActiveToolSlot(QString{});
-            return;
+        if (canvasBridge_.handleRightClick(*selection_) || canvasBridge_.resetArrowCurveAt(point, *selection_)) return;
+        if (detector_ && settings_.quick_set_mark_rect == 1 && snapshot_.virtualBounds.contains(point)
+            && (canvasBridge_.activeToolSlot() == QStringLiteral("geometry")
+                || canvasBridge_.activeToolSlot() == QStringLiteral("spotlight"))) {
+            const auto bounds = settings_.mark_limit_to_selection ? *selection_ : snapshot_.virtualBounds;
+            if (bounds.contains(point)) {
+                const auto level = settings_.element_detection >= 2 ? contracts::ElementDetectionLevel::UiAutomationSubControls
+                                                                   : contracts::ElementDetectionLevel::TopLevelWindowsOnly;
+                const auto hits = detector_->probeAt(point, level);
+                if (const auto* hit = hits.active()) {
+                    const auto pad = std::clamp(settings_.quick_mark_padding, 0, 999);
+                    const auto target = contracts::PixelRect{hit->bounds.x - pad, hit->bounds.y - pad,
+                        hit->bounds.width + 2 * pad, hit->bounds.height + 2 * pad}.intersection(bounds);
+                    if (target && canvasBridge_.addElementMark(*target, *selection_)) return;
+                }
+            }
         }
-        selection_.reset();
-        polygonClip_ = {};
-        lockedAspectRatio_.reset();
-        cachedCleanRect_.reset();
-        canvasBridge_.resetForSelection(std::nullopt);
-        manualToolbarOwner_ = nullptr;
-        manualToolbarPos_.reset();
-        probeHoverElement(cursor_);
-        refreshAllOverlays(true);
-        emit selectionChanged(std::nullopt);
-    } else {
-        cancel();
     }
 }
 

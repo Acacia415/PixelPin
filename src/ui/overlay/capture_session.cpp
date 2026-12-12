@@ -261,7 +261,10 @@ void CaptureSession::probeHoverElement(contracts::PixelPoint point) {
 void CaptureSession::moveCursor(contracts::PixelPoint point) {
     if (!active_) return;
     cursor_ = point;
-    if (selection_) canvasBridge_.hoverAutoMosaic(point, *selection_);
+    if (selection_) {
+        canvasBridge_.hoverAutoMosaic(point, *selection_);
+        canvasBridge_.hoverAnnotationControls(point, *selection_);
+    }
     if (dragging_) updateDrag(point);
     else if (!selection_.has_value() && !polygonMode_) probeHoverElement(point);
     refreshAllOverlays(true);

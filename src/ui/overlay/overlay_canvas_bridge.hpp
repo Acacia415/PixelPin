@@ -88,6 +88,9 @@ public:
 
     bool handleRightClick(const contracts::PixelRect& selection);
     bool editAnnotationTextAt(contracts::PixelPoint world, const contracts::PixelRect& selection, QWidget* host);
+    void hoverAnnotationControls(contracts::PixelPoint world, const contracts::PixelRect& selection);
+    bool isCornerHandleAt(contracts::PixelPoint world, const contracts::PixelRect& selection, bool alt) const;
+    bool addElementMark(const contracts::PixelRect& bounds, const contracts::PixelRect& selection);
     bool resetArrowCurveAt(contracts::PixelPoint world, const contracts::PixelRect& selection);
     bool finishPolylineAt(contracts::PixelPoint world, const contracts::PixelRect& selection);
     bool cancelPointerInteraction();
@@ -105,7 +108,7 @@ public:
     void paintAnnotations(
         QPainter& worldPainter,
         const contracts::PixelRect& selection,
-        const QImage& cleanSelectionImage) const;
+        const QImage& cleanSelectionImage, double handleScale = 1.0) const;
 
     [[nodiscard]] contracts::ImageBuffer composeAnnotatedSelection(
         const contracts::ImageBuffer& cleanSelectionBuffer,
@@ -132,6 +135,10 @@ private:
                               QWidget* overlayHost, std::optional<uint64_t> editing = {});
     bool canEditAnnotation(const contracts::AnnotationPrimitive& item) const;
     void paintArrowCurveHandle(QPainter& painter, const contracts::PixelRect& selection) const;
+    void paintGeometryCornerHandles(QPainter& painter, const contracts::PixelRect& selection, double scale) const;
+    const contracts::AnnotationPrimitive* focusedRectangle() const;
+    void beginPrimitiveDrag(const contracts::AnnotationPrimitive& primitive, contracts::HandleRole handle,
+                            contracts::PixelPoint point);
     void selectMarkTool(const QString& slot, bool persist);
     void syncMarkStrokeColor();
     void saveMarkStyle(const ToolbarUiStyle& before, const ToolbarUiStyle& after);
@@ -170,6 +177,7 @@ private:
     std::vector<contracts::PixelPoint> draftPoints_;
     std::optional<contracts::AnnotationPrimitive> draftPreview_;
     std::optional<uint64_t> focusedId_;
+    std::optional<contracts::PixelPoint> annotationHover_;
     std::optional<uint64_t> activeEditId_;
     contracts::HandleRole activeEditHandle_ = contracts::HandleRole::None;
     contracts::AnnotationPrimitive editOriginalPrimitive_{};

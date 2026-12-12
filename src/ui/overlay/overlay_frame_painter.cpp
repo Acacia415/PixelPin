@@ -161,7 +161,11 @@ void paintAnnotationPrimitive(
             painter.setPen(QPen(stroke, sw, Qt::SolidLine, Qt::SquareCap, Qt::MiterJoin));
             if (item.style.filled) { QColor fill = stroke; fill.setAlpha(72); painter.setBrush(fill); }
             else painter.setBrush(Qt::NoBrush);
-            (item.kind == contracts::AnnotationKind::Ellipse) ? painter.drawEllipse(r) : painter.drawRect(r);
+            if (item.kind == contracts::AnnotationKind::Ellipse) painter.drawEllipse(r);
+            else {
+                const auto radius = std::clamp<double>(item.style.cornerRadius, 0.0, std::min(r.width(), r.height()) / 2);
+                painter.drawRoundedRect(r, radius, radius);
+            }
             break;
         }
         case contracts::AnnotationKind::Line:

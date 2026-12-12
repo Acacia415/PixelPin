@@ -185,6 +185,15 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
                                                 : contracts::PixelPoint{-1, -1};
         if (markup_->canvas().hoverAutoMosaic(point, {0, 0, transformedImage_.width(), transformedImage_.height()})) update();
     }
+    const bool alt = event->modifiers().testFlag(Qt::AltModifier);
+    if (!markup_->annotationsHidden() && (markup_->isToolbarVisible() || alt)) {
+        const auto source = mapLocalToSource(local, false);
+        if (source && markup_->canvas().isCornerHandleAt({qRound(source->x()), qRound(source->y())},
+                {0, 0, transformedImage_.width(), transformedImage_.height()}, alt)) {
+            setCursor(Qt::PointingHandCursor);
+            return;
+        }
+    }
     if (markup_->hasActiveTool() && QRectF(contentRect()).contains(local)) {
         setCursor(markup_->canvas().markToolCursor(viewport_.zoom / std::max(0.1, dpr_)));
     } else if (const auto edges = settings_.pin_border_resize && !(viewport_.locked && (settings_.pin_lock_type & 1))
