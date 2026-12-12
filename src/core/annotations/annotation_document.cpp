@@ -105,6 +105,9 @@ public:
     ImageBuffer rasterizePrimitive(const ImageBuffer& base, const AnnotationPrimitive& item) const override {
         return render(std::span(&item, 1), base);
     }
+    std::optional<AnnotationLayer> rasterizeOverlay(const AnnotationPrimitive& item, PixelRect viewport) const override {
+        return renderOverlay(item, viewport);
+    }
     bool supportsSmartErase() const noexcept override {
 #ifdef PIXELPIN_WITH_OPENCV
         return true;

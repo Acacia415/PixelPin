@@ -42,6 +42,7 @@ void drawText(QPainter& painter, const AnnotationPrimitive& item, const QRect& c
 HitTestResult hitPrimitive(const AnnotationPrimitive& item, PixelPoint point, int tolerance);
 bool nearContinuation(const AnnotationPrimitive& item, PixelPoint point, int tolerance);
 ImageBuffer render(std::span<const AnnotationPrimitive> items, const ImageBuffer& base);
+std::optional<AnnotationLayer> renderOverlay(const AnnotationPrimitive& item, PixelRect viewport);
 
 class History {
 public:

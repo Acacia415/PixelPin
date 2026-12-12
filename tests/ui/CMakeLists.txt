@@ -145,6 +145,14 @@ set_tests_properties(UiTranslateAndLongshotM4Suite PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+if(TARGET pixelpin_core_annotations)
+    add_executable(test_ui_annotation_preview test_ui_annotation_preview.cpp)
+    set_target_properties(test_ui_annotation_preview PROPERTIES AUTOMOC ON)
+    target_link_libraries(test_ui_annotation_preview PRIVATE pixelpin_ui_overlay pixelpin_core_annotations Qt6::Test)
+    add_test(NAME UiAnnotationPreviewSuite COMMAND test_ui_annotation_preview)
+    set_tests_properties(UiAnnotationPreviewSuite PROPERTIES LABELS "ui;core;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
+
 add_executable(test_ui_capture_interaction test_ui_capture_interaction.cpp)
 set_target_properties(test_ui_capture_interaction PROPERTIES AUTOMOC ON)
 target_link_libraries(test_ui_capture_interaction PRIVATE pixelpin_ui_overlay pixelpin_fakes Qt6::Test)

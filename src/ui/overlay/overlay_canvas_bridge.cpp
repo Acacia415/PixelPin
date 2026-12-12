@@ -34,6 +34,7 @@ OverlayCanvasBridge::~OverlayCanvasBridge() { cancelInlineTextEditor(); }
 
 void OverlayCanvasBridge::setExternalEngine(contracts::IAnnotationEngine* externalEngine) {
     erasePreviews_.clear();
+    vectorPreviews_.clear();
     cachedWatermark_.reset();
     if (externalEngine) {
         if (externalEngine != ownedEngine_.get()) ownedEngine_.reset();
@@ -56,6 +57,7 @@ void OverlayCanvasBridge::resetForSelection(const std::optional<contracts::Pixel
     cancelInlineTextEditor();
     autoMosaic_.reset();
     engine_->clear();
+    vectorPreviews_.clear();
     dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
     lastSingleTapPrimitiveId_.reset();
     draftPoints_.clear();

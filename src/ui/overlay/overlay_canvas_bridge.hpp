@@ -10,6 +10,7 @@
 #include <QObject>
 #include <QPlainTextEdit>
 #include <QPainterPath>
+#include <QCache>
 #include <QPointer>
 #include <QString>
 
@@ -108,7 +109,8 @@ public:
     void paintAnnotations(
         QPainter& worldPainter,
         const contracts::PixelRect& selection,
-        const QImage& cleanSelectionImage, double handleScale = 1.0) const;
+        const QImage& cleanSelectionImage, double handleScale = 1.0,
+        std::optional<contracts::PixelRect> annotationBounds = {}) const;
 
     [[nodiscard]] contracts::ImageBuffer composeAnnotatedSelection(
         const contracts::ImageBuffer& cleanSelectionBuffer,
@@ -129,6 +131,8 @@ private:
         contracts::PixelPoint currentCanvasPt, bool shiftPressed) const;
     bool syncWatermarkDocument(bool ensure);
     void paintDocumentWatermark(QPainter& painter, const contracts::PixelRect& selection) const;
+    bool paintVectorPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
+                            const contracts::PixelRect& selection, const contracts::PixelRect& viewport) const;
     bool paintSmartErasePreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
                                 const contracts::PixelRect& selection, const QImage& clean) const;
     void openInlineTextEditor(contracts::PixelPoint canvasPt, const contracts::PixelRect& selection,
@@ -159,6 +163,12 @@ private:
         QPoint offset;
         QPainterPath clip;
     };
+    struct VectorPreview {
+        contracts::AnnotationPrimitive item;
+        contracts::PixelRect viewport;
+        contracts::AnnotationLayer layer;
+    };
+    mutable QCache<uint64_t, VectorPreview> vectorPreviews_{24 * 1024 * 1024};
     mutable qint64 erasePreviewKey_ = 0;
     mutable std::vector<ErasePreview> erasePreviews_;
     bool dragging_ = false;

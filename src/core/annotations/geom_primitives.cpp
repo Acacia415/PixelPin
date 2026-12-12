@@ -25,6 +25,13 @@ QPainterPath headShape(QPointF tip, QPointF direction, qreal length, qreal halfW
     return path;
 }
 
+QFont arrowNoteFont(const AnnotationPrimitive& arrow) {
+    QFont font(QStringLiteral("Microsoft YaHei UI"));
+    font.setPixelSize(std::max(13, qRound(penWidth(arrow)) * 3 + 6));
+    font.setWeight(QFont::DemiBold);
+    return font;
+}
+
 void drawArrow(QPainter& painter, const QPainterPath& path, qreal width, const QColor& stroke) {
     const auto head = arrowHead(path, width);
     if (head.isEmpty()) {
@@ -142,10 +149,18 @@ QRectF arrowCommentBounds(const AnnotationPrimitive& item) {
     if (item.text.empty() || !qobject_cast<QGuiApplication*>(QCoreApplication::instance())) return {};
     const auto text = QString::fromStdString(item.text).trimmed();
     if (text.isEmpty()) return {};
-    const auto mid = linePath(item).pointAtPercent(0.5);
-    QFontMetricsF metrics(annotationFont(item));
-    const auto width = metrics.horizontalAdvance(text) + 4;
-    return {mid.x() - width * 0.5, mid.y() - metrics.height() - penWidth(item), width, metrics.height()};
+    const QFontMetricsF metrics(arrowNoteFont(item));
+    const auto lines = text.split(u'\n');
+    qreal width = 0;
+    for (const auto& line : lines) width = std::max(width, metrics.horizontalAdvance(line));
+    width += 8;
+    const auto height = lines.size() * metrics.height() + 4;
+    const auto [start, end] = endpoints(item);
+    const auto delta = start - end;
+    const auto axis = std::hypot(delta.x(), delta.y()) > 1.0
+        ? unitVector(delta) : QPointF(-1, 0);
+    const auto anchor = start + QPointF(axis.x() * (width / 2 + 8), axis.y() * (height / 2 + 6));
+    return {anchor.x() - width / 2, anchor.y() - height / 2, width, height};
 }
 
 void drawSerialLabel(QPainter& painter, const AnnotationPrimitive& item, const QColor& background) {
@@ -195,8 +210,17 @@ void drawGeometry(QPainter& painter, const AnnotationPrimitive& item) {
             drawArrow(painter, path, pen.widthF(), stroke);
             const auto comment = arrowCommentBounds(item);
             if (!comment.isEmpty()) {
-                painter.setFont(annotationFont(item));
-                painter.drawText(comment, Qt::AlignCenter, QString::fromStdString(item.text).trimmed());
+                const auto font = arrowNoteFont(item);
+                const QFontMetricsF metrics(font);
+                QPainterPath letters;
+                letters.setFillRule(Qt::WindingFill);
+                auto baseline = comment.top() + 2 + metrics.ascent();
+                for (const auto& line : QString::fromStdString(item.text).trimmed().split(u'\n')) {
+                    const auto x = comment.center().x() - metrics.horizontalAdvance(line) / 2;
+                    letters.addText(QPointF(x, baseline), font, line);
+                    baseline += metrics.height();
+                }
+                painter.fillPath(letters, stroke);
             }
         } else {
             painter.drawPath(path);

@@ -10,6 +10,11 @@
 
 namespace pixelpin::contracts {
 
+struct AnnotationLayer {
+    PixelRect bounds;
+    ImageBuffer pixels;
+};
+
 class IAnnotationEngine {
 public:
     virtual ~IAnnotationEngine() = default;
@@ -41,6 +46,9 @@ public:
     [[nodiscard]] virtual ImageBuffer rasterizePrimitive(const ImageBuffer& baseImage, const AnnotationPrimitive&) const {
         return baseImage;
     }
+    // An empty optional leaves canvas-dependent effects and fake rendering to the caller.
+    [[nodiscard]] virtual std::optional<AnnotationLayer> rasterizeOverlay(
+        const AnnotationPrimitive&, PixelRect) const { return {}; }
     [[nodiscard]] virtual bool supportsSmartErase() const noexcept { return false; }
 };
 

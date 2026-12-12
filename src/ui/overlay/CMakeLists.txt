@@ -21,6 +21,7 @@ add_library(pixelpin_ui_overlay STATIC
     overlay_canvas_bridge.hpp
     overlay_canvas_bridge.cpp
     overlay_canvas_render.cpp
+    overlay_vector_preview.cpp
     overlay_annotation_tools.cpp
     annotation_pencil.cpp
     annotation_arrow.cpp

@@ -248,22 +248,31 @@ bool OverlayCanvasBridge::handleKeyPress(QKeyEvent* event, const std::optional<c
 }
 
 void OverlayCanvasBridge::paintAnnotations(
-    QPainter& worldPainter, const contracts::PixelRect& selection, const QImage& cleanSelectionImage, double handleScale) const {
+    QPainter& worldPainter, const contracts::PixelRect& selection, const QImage& cleanSelectionImage, double handleScale,
+    std::optional<contracts::PixelRect> annotationBounds) const {
     if (!selection.isValid()) return;
     std::erase_if(erasePreviews_, [this](const auto& preview) {
         const auto id = preview.item.id;
         return id != 0 && !engine_->findById(id);
     });
-    for (const auto& item : engine_->primitives()) {
-        if (item.kind == contracts::AnnotationKind::Watermark || (draftPreview_ && draftPreview_->id == item.id)) continue;
-        if (!paintSmartErasePreview(worldPainter, item, selection, cleanSelectionImage))
+    const auto worldBounds = annotationBounds.value_or(selection);
+    const contracts::PixelRect viewport{worldBounds.x - selection.x, worldBounds.y - selection.y,
+                                        worldBounds.width, worldBounds.height};
+    const auto paintItem = [&](const contracts::AnnotationPrimitive& item) {
+        if (!paintVectorPreview(worldPainter, item, selection, viewport) &&
+            !paintSmartErasePreview(worldPainter, item, selection, cleanSelectionImage))
             paintAnnotationPrimitive(worldPainter, item, selection, cleanSelectionImage);
+    };
+    for (const auto& item : engine_->primitives()) {
+        if (item.kind == contracts::AnnotationKind::Watermark ||
+            (item.kind == contracts::AnnotationKind::FeatheredText && item.id == editingTextId_) ||
+            (draftPreview_ && draftPreview_->id == item.id)) continue;
+        paintItem(item);
     }
-    if (draftPreview_ && !paintSmartErasePreview(worldPainter, *draftPreview_, selection, cleanSelectionImage))
-        paintAnnotationPrimitive(worldPainter, *draftPreview_, selection, cleanSelectionImage);
+    if (draftPreview_) paintItem(*draftPreview_);
     paintDocumentWatermark(worldPainter, selection);
     if (isAutoMosaicActive()) autoMosaic_.paint(worldPainter, selection, *engine_);
-    if (focusedId_.has_value() && settings_.mark_secondary_editing != 2) {
+    if (focusedId_.has_value() && focusedId_ != editingTextId_ && settings_.mark_secondary_editing != 2) {
         if (const auto* f = engine_->findById(*focusedId_); f && f->kind != contracts::AnnotationKind::Arrow) {
             const QRectF wr(selection.x + f->bounds.x, selection.y + f->bounds.y, f->bounds.width, f->bounds.height);
             paintSelectionFrame(worldPainter, wr, 1.5, 1.0, 1, QColor{QLatin1StringView(kToolbarAccentBlueHex)}, true, true);

@@ -3,6 +3,38 @@
 #include <QPainter>
 
 namespace pixelpin::core::annotations {
+namespace {
+
+void drawVectorAnnotation(QPainter& painter, const AnnotationPrimitive& item, const QRect& canvas) {
+    painter.setRenderHint(QPainter::Antialiasing);
+    if (brushKind(item.kind)) drawBrush(painter, item);
+    else if (item.kind == AnnotationKind::FeatheredText) drawText(painter, item, canvas);
+    else drawGeometry(painter, item);
+}
+
+QRectF vectorPaintBounds(const AnnotationPrimitive& item) {
+    const auto pad = penWidth(item) * 2 + 2;
+    if (brushKind(item.kind))
+        return brushPath(item).boundingRect().adjusted(-pad, -pad, pad, pad);
+    if (item.kind == AnnotationKind::FeatheredText)
+        return textBounds(item).adjusted(-8, -8, 8, 8);
+    if (pathKind(item.kind)) {
+        const auto path = linePath(item);
+        auto bounds = path.boundingRect().adjusted(-pad, -pad, pad, pad);
+        if (item.kind == AnnotationKind::Arrow) {
+            bounds = bounds.united(arrowHead(path, penWidth(item)).boundingRect());
+            const auto comment = arrowCommentBounds(item);
+            if (comment.isValid()) bounds = bounds.united(comment.adjusted(-4, -4, 4, 4));
+        }
+        return bounds.adjusted(-2, -2, 2, 2);
+    }
+    auto bounds = box(item.bounds).adjusted(-pad, -pad, pad, pad);
+    if (item.kind == AnnotationKind::SerialNumber)
+        bounds = bounds.united(serialLeader(item).boundingRect()).adjusted(-2, -2, 2, 2);
+    return bounds;
+}
+
+}  // namespace
 
 ImageBuffer render(std::span<const AnnotationPrimitive> items, const ImageBuffer& base) {
     auto out = base;
@@ -16,16 +48,23 @@ ImageBuffer render(std::span<const AnnotationPrimitive> items, const ImageBuffer
             continue;
         }
         QPainter painter(&canvas);
-        painter.setRenderHint(QPainter::Antialiasing);
-        if (brushKind(item.kind)) {
-            drawBrush(painter, item);
-        } else if (item.kind == AnnotationKind::FeatheredText) {
-            drawText(painter, item, canvas.rect());
-        } else {
-            drawGeometry(painter, item);
-        }
+        drawVectorAnnotation(painter, item, canvas.rect());
     }
     return out;
+}
+
+std::optional<AnnotationLayer> renderOverlay(const AnnotationPrimitive& item, PixelRect viewport) {
+    if (effectKind(item.kind) || item.kind == AnnotationKind::Watermark) return std::nullopt;
+    if (!viewport.isValid() || !item.visible) return AnnotationLayer{};
+    const auto area = vectorPaintBounds(item).intersected(box(viewport)).toAlignedRect();
+    if (area.isEmpty()) return AnnotationLayer{};
+    AnnotationLayer layer{{area.x(), area.y(), area.width(), area.height()}, ImageBuffer(area.width(), area.height())};
+    QImage image(layer.pixels.data(), area.width(), area.height(), layer.pixels.stride(), QImage::Format_RGBA8888);
+    QPainter painter(&image);
+    painter.translate(-area.topLeft());
+    drawVectorAnnotation(painter, item, area);
+    painter.end();
+    return layer;
 }
 
 }  // namespace pixelpin::core::annotations
