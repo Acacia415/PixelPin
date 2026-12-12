@@ -57,10 +57,10 @@ bool OverlayCanvasBridge::resetArrowCurveAt(PixelPoint world, const PixelRect& s
     return true;
 }
 
-bool OverlayCanvasBridge::finishPolylineAt(PixelPoint world, const PixelRect& selection) {
+bool OverlayCanvasBridge::finishPolylineAt(PixelPoint world, const PixelRect& selection, bool shiftPressed) {
     if (!dragging_ || activeSlot_ != QStringLiteral("arrow") || uiStyle_.arrowKind != AnnotationKind::Polyline ||
         draftPoints_.empty()) return false;
-    const auto point = toCanvasPoint(world, selection);
+    const auto point = snapAnnotationEnd(draftPoints_.back(), toCanvasPoint(world, selection), selection, shiftPressed);
     if (draftPoints_.back() != point) draftPoints_.push_back(point);
     return handleRightClick(selection);
 }

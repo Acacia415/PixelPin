@@ -87,7 +87,7 @@ void CaptureSession::triggerConfiguredClickAction(contracts::PixelPoint point, i
     if (!selection_ || (!fromHover && !selection_->contains(point))) return;
     if (dragging_) endDrag(point);
     if (!selection_) return;
-    if (canvasBridge_.isAnnotationDragging()) canvasBridge_.endPointerInteraction(point, *selection_, shiftDown_);
+    if (canvasBridge_.isAnnotationDragging()) canvasBridge_.endPointerInteraction(point, *selection_, shiftDown_, altDown_);
     if (actionCode == 1) commit(QStringLiteral("copy"));
     else if (actionCode == 2) commit(QStringLiteral("pin"));
     else if (actionCode == 5) commit(QStringLiteral("ocr"));

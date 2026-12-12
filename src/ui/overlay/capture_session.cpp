@@ -69,6 +69,7 @@ bool CaptureSession::start() {
     }
     loadCaptureHistory();
     canvasBridge_.restoreMarkToolbar(false);
+    canvasBridge_.setDesktopBounds(snapshot_.virtualBounds);
     canvasBridge_.resetForSelection(std::nullopt);
     translateLayer_.clear();
     cachedCleanRect_.reset();

@@ -1,4 +1,5 @@
 #include "ui/overlay/overlay_canvas_bridge.hpp"
+#include "ui/overlay/selection_rect_controller.hpp"
 
 #include <algorithm>
 #include <array>
@@ -33,8 +34,26 @@ contracts::PixelRect OverlayCanvasBridge::boundsOfPoints(std::span<const contrac
     return contracts::PixelRect{minX, minY, (maxX - minX) + 1, (maxY - minY) + 1};
 }
 
+contracts::PixelRect OverlayCanvasBridge::localAnnotationBounds(const contracts::PixelRect& selection) const noexcept {
+    if (settings_.mark_limit_to_selection || !desktopBounds_.isValid()) return {0, 0, selection.width, selection.height};
+    return {desktopBounds_.x - selection.x, desktopBounds_.y - selection.y, desktopBounds_.width, desktopBounds_.height};
+}
+
+contracts::PixelPoint OverlayCanvasBridge::snapAnnotationEnd(
+    contracts::PixelPoint start, contracts::PixelPoint end, const contracts::PixelRect& selection, bool shiftPressed) const noexcept {
+    if (!shiftPressed || start == end) return end;
+    const auto bounds = localAnnotationBounds(selection);
+    const auto dx = double(end.x) - start.x;
+    const auto dy = double(end.y) - start.y;
+    constexpr auto step = std::numbers::pi / 4;
+    const auto heading = std::round(std::atan2(dy, dx) / step) * step;
+    const auto length = std::hypot(dx, dy);
+    return {std::clamp(start.x + qRound(std::cos(heading) * length), bounds.x, bounds.right() - 1),
+            std::clamp(start.y + qRound(std::sin(heading) * length), bounds.y, bounds.bottom() - 1)};
+}
+
 contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
-    contracts::PixelPoint currentCanvasPt, bool shiftPressed) const {
+    contracts::PixelPoint currentCanvasPt, const contracts::PixelRect& selection, bool shiftPressed, bool altPressed) const {
     contracts::AnnotationPrimitive p;
     p.kind = uiStyle_.activeKindForSlot(activeSlot_);
     p.style = uiStyle_.coreStyle;
@@ -56,7 +75,9 @@ contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
         || p.kind == contracts::AnnotationKind::Polyline) {
         p.points = p.kind == contracts::AnnotationKind::Polyline ? draftPoints_ : strokePoints();
         if (p.kind == contracts::AnnotationKind::Polyline) {
-            if (p.points.empty() || p.points.back() != currentCanvasPt) p.points.push_back(currentCanvasPt);
+            const auto from = p.points.empty() ? startCanvasPt_ : p.points.back();
+            const auto to = snapAnnotationEnd(from, currentCanvasPt, selection, shiftPressed);
+            if (p.points.empty() || p.points.back() != to) p.points.push_back(to);
         } else {
             p.style.strokeWidth = pencilWidth();
             p.style.smoothBrush = p.kind == contracts::AnnotationKind::Brush && settings_.pencil_smooth_handwriting;
@@ -65,24 +86,22 @@ contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
         return p;
     }
 
-    contracts::PixelPoint endPt = currentCanvasPt;
-    if (shiftPressed) {
-        const int32_t dx = endPt.x - startCanvasPt_.x;
-        const int32_t dy = endPt.y - startCanvasPt_.y;
-        if (p.kind == contracts::AnnotationKind::Line || p.kind == contracts::AnnotationKind::Arrow) {
-            const auto heading = std::round(std::atan2(double(dy), double(dx)) / (std::numbers::pi / 4.0)) *
-                                 (std::numbers::pi / 4.0);
-            const double length = std::hypot(double(dx), double(dy));
-            endPt = {startCanvasPt_.x + qRound(std::cos(heading) * length),
-                     startCanvasPt_.y + qRound(std::sin(heading) * length)};
-        } else {
-            const int32_t side = std::max(std::abs(dx), std::abs(dy));
-            endPt.x = startCanvasPt_.x + (dx >= 0 ? side : -side);
-            endPt.y = startCanvasPt_.y + (dy >= 0 ? side : -side);
-        }
+    if (p.kind == contracts::AnnotationKind::Line || p.kind == contracts::AnnotationKind::Arrow) {
+        const auto end = snapAnnotationEnd(startCanvasPt_, currentCanvasPt, selection, shiftPressed);
+        p.points = {startCanvasPt_, end};
+        p.bounds = boundsOfPoints(p.points);
+    } else if (pinMarkup_ && shiftPressed) {
+        const int dx = currentCanvasPt.x - startCanvasPt_.x;
+        const int dy = currentCanvasPt.y - startCanvasPt_.y;
+        const auto side = std::max(std::abs(dx), std::abs(dy));
+        const contracts::PixelPoint end{startCanvasPt_.x + (dx < 0 ? -side : side),
+                                        startCanvasPt_.y + (dy < 0 ? -side : side)};
+        p.bounds = computeDragRect(startCanvasPt_, end, localAnnotationBounds(selection));
+    } else {
+        const auto ratio = shiftPressed ? std::optional(1.0) : std::nullopt;
+        p.bounds = computeDragRect(startCanvasPt_, currentCanvasPt, localAnnotationBounds(selection),
+                                   ratio, altPressed && !pinMarkup_);
     }
-    if (activeSlot_ != QStringLiteral("mosaic")) p.points = {startCanvasPt_, endPt};
-    p.bounds = contracts::PixelRect::fromDrag(startCanvasPt_, endPt);
     return p;
 }
 

@@ -169,8 +169,9 @@ bool OverlayCanvasBridge::beginPointerInteraction(
     }
 
     if (kind == contracts::AnnotationKind::Polyline && !draftPoints_.empty()) {
-        draftPoints_.push_back(canvasPt);
-        draftPreview_ = buildDraftPrimitive(canvasPt, false);
+        const auto vertex = snapAnnotationEnd(draftPoints_.back(), canvasPt, selection, shiftPressed);
+        if (draftPoints_.back() != vertex) draftPoints_.push_back(vertex);
+        draftPreview_ = buildDraftPrimitive(vertex, selection, false, false);
         dragging_ = true;
         emit canvasChanged();
         return true;
@@ -199,14 +200,14 @@ bool OverlayCanvasBridge::beginPointerInteraction(
     pinStrokeEnd_.reset();
     strokeLinePrefix_ = !pinMarkup_ && activeSlot_ == QStringLiteral("pencil") && strokeUsesLine(shiftPressed)
         ? std::optional<std::size_t>(1) : std::nullopt;
-    draftPreview_ = buildDraftPrimitive(canvasPt, shiftPressed);
+    draftPreview_ = buildDraftPrimitive(canvasPt, selection, shiftPressed, altPressed);
     dragging_ = true;
     emit canvasChanged();
     return true;
 }
 
 void OverlayCanvasBridge::updatePointerInteraction(
-    contracts::PixelPoint worldPoint, const contracts::PixelRect& selection, bool shiftPressed) {
+    contracts::PixelPoint worldPoint, const contracts::PixelRect& selection, bool shiftPressed, bool altPressed) {
     if (!dragging_ || !selection.isValid()) return;
     const contracts::PixelPoint canvasPt = toCanvasPoint(worldPoint, selection);
     if (eraserStroke_) {
@@ -286,12 +287,12 @@ void OverlayCanvasBridge::updatePointerInteraction(
     if (kind == contracts::AnnotationKind::Brush || kind == contracts::AnnotationKind::Highlighter)
         addStrokePoint(canvasPt, selection, shiftPressed);
     else if (usesMosaicBrush() && draftPoints_.back() != canvasPt) draftPoints_.push_back(canvasPt);
-    draftPreview_ = buildDraftPrimitive(canvasPt, shiftPressed);
+    draftPreview_ = buildDraftPrimitive(canvasPt, selection, shiftPressed, altPressed);
     emit canvasChanged();
 }
 
 bool OverlayCanvasBridge::endPointerInteraction(
-    contracts::PixelPoint worldPoint, const contracts::PixelRect& selection, bool shiftPressed) {
+    contracts::PixelPoint worldPoint, const contracts::PixelRect& selection, bool shiftPressed, bool altPressed) {
     if (!dragging_) return false;
     const contracts::PixelPoint canvasPt = toCanvasPoint(worldPoint, selection);
 
@@ -306,7 +307,7 @@ bool OverlayCanvasBridge::endPointerInteraction(
     }
 
     if (draftPreview_ && draftPreview_->kind == contracts::AnnotationKind::SerialNumber) {
-        updatePointerInteraction(worldPoint, selection, shiftPressed);
+        updatePointerInteraction(worldPoint, selection, shiftPressed, altPressed);
         auto serial = std::move(*draftPreview_);
         draftPreview_.reset();
         dragging_ = false;
@@ -320,7 +321,7 @@ bool OverlayCanvasBridge::endPointerInteraction(
     }
 
     if (secondaryEditing_ || continuingExistingStroke_) {
-        updatePointerInteraction(worldPoint, selection, shiftPressed);
+        updatePointerInteraction(worldPoint, selection, shiftPressed, altPressed);
         if (draftPreview_ && activeEditId_) {
             engine_->updatePrimitive(*activeEditId_, *draftPreview_);
             if (draftPreview_->kind == contracts::AnnotationKind::EraserRectangle &&
@@ -343,7 +344,7 @@ bool OverlayCanvasBridge::endPointerInteraction(
 
     const auto kind = uiStyle_.activeKindForSlot(activeSlot_);
     if (kind == contracts::AnnotationKind::Polyline) {
-        draftPreview_ = buildDraftPrimitive(canvasPt, shiftPressed);
+        draftPreview_ = buildDraftPrimitive(canvasPt, selection, shiftPressed, altPressed);
         emit canvasChanged();
         return true;
     }
@@ -351,7 +352,7 @@ bool OverlayCanvasBridge::endPointerInteraction(
     if (kind == contracts::AnnotationKind::Brush || kind == contracts::AnnotationKind::Highlighter)
         addStrokePoint(canvasPt, selection, shiftPressed);
     else if (usesMosaicBrush() && draftPoints_.back() != canvasPt) draftPoints_.push_back(canvasPt);
-    const contracts::AnnotationPrimitive finalPrim = buildDraftPrimitive(canvasPt, shiftPressed);
+    const contracts::AnnotationPrimitive finalPrim = buildDraftPrimitive(canvasPt, selection, shiftPressed, altPressed);
     dragging_ = false;
     draftPreview_.reset();
     draftPoints_.clear();

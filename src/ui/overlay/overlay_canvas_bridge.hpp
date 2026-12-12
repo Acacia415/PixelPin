@@ -71,6 +71,7 @@ public:
     [[nodiscard]] bool canUndo() const noexcept { return engine_->canUndo(); }
     [[nodiscard]] bool canRedo() const noexcept { return engine_->canRedo(); }
 
+    void setDesktopBounds(contracts::PixelRect bounds) noexcept { desktopBounds_ = bounds; }
     void resetForSelection(const std::optional<contracts::PixelRect>& selection);
 
     bool beginPointerInteraction(
@@ -83,12 +84,12 @@ public:
     void updatePointerInteraction(
         contracts::PixelPoint worldPoint,
         const contracts::PixelRect& selection,
-        bool shiftPressed);
+        bool shiftPressed, bool altPressed = false);
 
     bool endPointerInteraction(
         contracts::PixelPoint worldPoint,
         const contracts::PixelRect& selection,
-        bool shiftPressed);
+        bool shiftPressed, bool altPressed = false);
 
     bool handleRightClick(const contracts::PixelRect& selection);
     bool editAnnotationTextAt(contracts::PixelPoint world, const contracts::PixelRect& selection, QWidget* host);
@@ -97,7 +98,7 @@ public:
     bool supportsElementMark() const;
     bool addElementMark(const contracts::PixelRect& bounds, const contracts::PixelRect& selection);
     bool resetArrowCurveAt(contracts::PixelPoint world, const contracts::PixelRect& selection);
-    bool finishPolylineAt(contracts::PixelPoint world, const contracts::PixelRect& selection);
+    bool finishPolylineAt(contracts::PixelPoint world, const contracts::PixelRect& selection, bool shiftPressed = false);
     bool cancelPointerInteraction();
     bool prepareForDoubleClickCommit();
     bool commitInlineTextEditor(const contracts::PixelRect& selection);
@@ -138,8 +139,11 @@ private:
     int mosaicBrushWidth() const;
     int eraserRadius() const;
     std::span<const contracts::AnnotationPrimitive> visibleAnnotations() const;
-    [[nodiscard]] contracts::AnnotationPrimitive buildDraftPrimitive(
-        contracts::PixelPoint currentCanvasPt, bool shiftPressed) const;
+    contracts::PixelRect localAnnotationBounds(const contracts::PixelRect& selection) const noexcept;
+    contracts::PixelPoint snapAnnotationEnd(contracts::PixelPoint start, contracts::PixelPoint end,
+                                            const contracts::PixelRect& selection, bool shiftPressed) const noexcept;
+    [[nodiscard]] contracts::AnnotationPrimitive buildDraftPrimitive(contracts::PixelPoint currentCanvasPt,
+        const contracts::PixelRect& selection, bool shiftPressed, bool altPressed) const;
     bool syncWatermarkDocument(bool ensure);
     void paintDocumentWatermark(QPainter& painter, const contracts::PixelRect& selection) const;
     bool paintBackdropEffectPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
@@ -169,6 +173,7 @@ private:
     std::unique_ptr<contracts::IAnnotationEngine> ownedEngine_;
     contracts::IAnnotationEngine* engine_ = nullptr;
     contracts::SettingsData settings_{};
+    contracts::PixelRect desktopBounds_;
     QString activeSlot_;
     ToolbarUiStyle uiStyle_{};
     AutoMosaicLayer autoMosaic_;

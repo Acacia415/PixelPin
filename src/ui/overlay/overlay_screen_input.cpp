@@ -120,7 +120,7 @@ void OverlayScreenWidget::mouseDoubleClickEvent(QMouseEvent* event) {
         } else {
             const auto action = session_->settings().capture_double_action;
             auto& canvas = session_->canvasBridge();
-            if (const auto selection = session_->selection(); selection && canvas.finishPolylineAt(point, *selection)) {
+            if (const auto selection = session_->selection(); selection && canvas.finishPolylineAt(point, *selection, session_->isShiftDown())) {
                 event->accept();
                 return;
             }
@@ -142,7 +142,7 @@ void OverlayScreenWidget::mouseMoveEvent(QMouseEvent* event) {
     const QPointF localPos = event->position();
     const contracts::PixelPoint pt = mapEventToPhysical(localPos);
     if (session_->canvasBridge().isAnnotationDragging() && session_->selection().has_value()) {
-        session_->canvasBridge().updatePointerInteraction(pt, *session_->selection(), session_->isShiftDown());
+        session_->canvasBridge().updatePointerInteraction(pt, *session_->selection(), session_->isShiftDown(), session_->isAltDown());
     }
     session_->moveCursor(pt);
     if (session_->qrLayer().hover(*this, localPos)) update();
@@ -157,7 +157,7 @@ void OverlayScreenWidget::mouseReleaseEvent(QMouseEvent* event) {
         session_->syncKeyboardModifiers(event->modifiers());
         const contracts::PixelPoint pt = mapEventToPhysical(event->position());
         if (session_->canvasBridge().isAnnotationDragging() && session_->selection().has_value()) {
-            session_->canvasBridge().endPointerInteraction(pt, *session_->selection(), session_->isShiftDown());
+            session_->canvasBridge().endPointerInteraction(pt, *session_->selection(), session_->isShiftDown(), session_->isAltDown());
             refreshSurfaceCursor(pt, event->position());
             event->accept();
             return;

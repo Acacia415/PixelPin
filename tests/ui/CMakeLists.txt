@@ -153,6 +153,12 @@ if(TARGET pixelpin_core_annotations)
     set_tests_properties(UiAnnotationPreviewSuite PROPERTIES LABELS "ui;core;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
+add_executable(test_ui_annotation_gestures test_ui_annotation_gestures.cpp)
+set_target_properties(test_ui_annotation_gestures PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_annotation_gestures PRIVATE pixelpin_ui_overlay Qt6::Test)
+add_test(NAME UiAnnotationGestureSuite COMMAND test_ui_annotation_gestures)
+set_tests_properties(UiAnnotationGestureSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_capture_interaction test_ui_capture_interaction.cpp)
 set_target_properties(test_ui_capture_interaction PROPERTIES AUTOMOC ON)
 target_link_libraries(test_ui_capture_interaction PRIVATE pixelpin_ui_overlay pixelpin_fakes Qt6::Test)
