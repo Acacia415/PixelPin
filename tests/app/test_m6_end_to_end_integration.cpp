@@ -420,6 +420,7 @@ private slots:
         QVERIFY(controller.dispatchSelectionAction(
             {0, 0, fixtureBuf.width(), fixtureBuf.height()}, fixtureBuf, QStringLiteral("ocr_table")));
         QVERIFY(controller.lastAiDialog() != nullptr);
+        QTRY_VERIFY_WITH_TIMEOUT(controller.lastAiDialog()->currentTableResult().ok, 20'000);
         const QString xlsxOut = sandboxBase + QStringLiteral("/m6_table.xlsx");
         QVERIFY(controller.lastAiDialog()->exportTableToXlsx(xlsxOut));
         QVERIFY(QFileInfo(xlsxOut).size() > 100);

@@ -27,7 +27,7 @@ struct ServiceRegistry {
     std::unique_ptr<contracts::ITranslatorService> translator;
     std::unique_ptr<contracts::ILongShotStitcher> longShot;
     std::unique_ptr<contracts::IScreenRecorder> recorder;
-    std::unique_ptr<contracts::IAiToolboxService> aiToolbox;
+    std::shared_ptr<contracts::IAiToolboxService> aiToolbox;
     std::unique_ptr<contracts::IPinArchiveStore> pinArchive;
     std::unique_ptr<contracts::ISystemIntegration> systemIntegration;
     std::unique_ptr<contracts::IUpdateCoordinator> updater;

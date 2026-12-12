@@ -186,6 +186,12 @@ set_tests_properties(UiRecordingDevicesSuite PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+add_executable(test_ui_ai_recognition_jobs test_ui_ai_recognition_jobs.cpp)
+set_target_properties(test_ui_ai_recognition_jobs PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_ai_recognition_jobs PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiAiRecognitionJobsSuite COMMAND test_ui_ai_recognition_jobs)
+set_tests_properties(UiAiRecognitionJobsSuite PROPERTIES LABELS "ui;m5" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_recorder_ai_settings_m5
     test_ui_recorder_ai_settings_m5.cpp
     "${CMAKE_SOURCE_DIR}/assets/assets.qrc"

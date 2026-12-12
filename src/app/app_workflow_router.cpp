@@ -185,9 +185,8 @@ ui::TableMarkdownDialog* AppController::openAiRecognitionDialog(
     const contracts::ImageBuffer& image, ui::AiRecognitionMode mode) {
     if (image.empty()) return nullptr;
     auto* dlg = new ui::TableMarkdownDialog(
-        image, mode, currentSettings(), services_.aiToolbox.get(), services_.settings.get());
+        image, mode, currentSettings(), services_.aiToolbox, services_.settings.get());
     dlg->setAttribute(Qt::WA_DeleteOnClose, true);
-    dlg->runRecognition();
     lastAiDialog_ = dlg;
     trackManagedWindow(dlg);
     if (interactiveUi_) {

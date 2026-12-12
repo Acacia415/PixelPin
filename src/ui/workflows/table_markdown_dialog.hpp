@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <stop_token>
 
 #include <QImage>
 #include <QString>
@@ -11,12 +12,13 @@
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
-#include "pixelpin/fakes/fake_ai_toolbox.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 
+class QCloseEvent;
 class QComboBox;
 class QLabel;
 class QPlainTextEdit;
+class QProgressBar;
 class QPushButton;
 class QStackedWidget;
 class QTableWidget;
@@ -58,11 +60,11 @@ public:
         const contracts::ImageBuffer& sourceImage,
         AiRecognitionMode initialMode = AiRecognitionMode::Table,
         const contracts::SettingsData& settings = {},
-        contracts::IAiToolboxService* aiService = nullptr,
+        std::shared_ptr<contracts::IAiToolboxService> aiService = {},
         contracts::ISettingsStore* settingsStore = nullptr,
         QWidget* parent = nullptr);
+    ~TableMarkdownDialog() override;
 
-    void setAiService(contracts::IAiToolboxService* aiService);
     void setRecognitionMode(AiRecognitionMode mode);
     [[nodiscard]] AiRecognitionMode recognitionMode() const noexcept { return mode_; }
 
@@ -96,16 +98,22 @@ signals:
     void fileExported(const QString& outputPath);
     void exportFailed(const QString& reason);
 
+protected:
+    void closeEvent(QCloseEvent* event) override;
+
 private:
+    QWidget* buildRecognitionStatus();
+    void stopRecognition();
+    void setRecognitionStatus(const QString& title, const QString& detail, bool working);
     [[nodiscard]] bool checkAllowedExportPath(const QString& outputPath);
     void populateTableUi(const contracts::TableRecognitionResult& res);
     void populateDocumentUi(const contracts::DocumentRecognitionResult& res);
     void populateFormulaUi(const contracts::FormulaRecognitionResult& res);
 
-    contracts::ImageBuffer sourceBuffer_;
+    std::shared_ptr<const contracts::ImageBuffer> sourceBuffer_;
     contracts::SettingsData settings_{};
-    std::unique_ptr<fakes::FakeAiToolboxService> fallbackAi_;
-    contracts::IAiToolboxService* aiService_ = nullptr;
+    std::shared_ptr<contracts::IAiToolboxService> aiService_;
+    std::shared_ptr<std::stop_source> request_;
     contracts::ISettingsStore* settingsStore_ = nullptr;
     AiRecognitionMode mode_ = AiRecognitionMode::Table;
 
@@ -115,7 +123,14 @@ private:
 
     OcrImagePane* imagePane_ = nullptr;
     QComboBox* modeCombo_ = nullptr;
+    QStackedWidget* resultStack_ = nullptr;
     QStackedWidget* modeStack_ = nullptr;
+    QWidget* statusPage_ = nullptr;
+    QLabel* statusTitle_ = nullptr;
+    QLabel* statusDetail_ = nullptr;
+    QProgressBar* progress_ = nullptr;
+    QPushButton* cancelRecognition_ = nullptr;
+    QPushButton* retryRecognition_ = nullptr;
     QTableWidget* tableGrid_ = nullptr;
     QStackedWidget* docSubStack_ = nullptr;
     QPlainTextEdit* markdownEditor_ = nullptr;

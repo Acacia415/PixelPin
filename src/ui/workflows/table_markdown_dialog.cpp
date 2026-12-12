@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <filesystem>
+#include <utility>
 #include <QApplication>
 #include <QClipboard>
 #include <QComboBox>
@@ -22,6 +23,7 @@
 #include <QTableWidgetItem>
 #include <QTextBrowser>
 #include <QVBoxLayout>
+#include "pixelpin/fakes/fake_ai_toolbox.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/workflows/ocr_split_window.hpp"
 
@@ -104,14 +106,15 @@ void FormulaCardWidget::paintEvent(QPaintEvent* /*event*/) {
 
 TableMarkdownDialog::TableMarkdownDialog(
     const contracts::ImageBuffer& sourceImage, AiRecognitionMode initialMode,
-    const contracts::SettingsData& settings, contracts::IAiToolboxService* aiService,
+    const contracts::SettingsData& settings, std::shared_ptr<contracts::IAiToolboxService> aiService,
     contracts::ISettingsStore* settingsStore, QWidget* parent)
     : GlassDialog(parent, QString::fromStdString(settings.glass_effect)),
-      sourceBuffer_(sourceImage), settings_(settings), settingsStore_(settingsStore), mode_(initialMode) {
+      sourceBuffer_(std::make_shared<const contracts::ImageBuffer>(sourceImage)), settings_(settings),
+      aiService_(aiService ? std::move(aiService) : std::make_shared<fakes::FakeAiToolboxService>()),
+      settingsStore_(settingsStore), mode_(initialMode) {
     setObjectName(QStringLiteral("tableMarkdownDialog"));
     setWindowTitle(QStringLiteral("PixelPin AI 识别工作台"));
     resize(920, 560);
-    setAiService(aiService);
 
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(12, 10, 12, 10);
@@ -128,21 +131,20 @@ TableMarkdownDialog::TableMarkdownDialog(
     topBar->addStretch(1);
 
     statusLabel_ = new QLabel(QStringLiteral("就绪"), this);
+    statusLabel_->setTextFormat(Qt::PlainText);
     statusLabel_->setStyleSheet(QStringLiteral("color: #64748b; font-size: 12px;"));
     topBar->addWidget(statusLabel_);
 
-    auto* rerunBtn = new QPushButton(QStringLiteral("重新识别"), this);
-    connect(rerunBtn, &QPushButton::clicked, this, &TableMarkdownDialog::runRecognition);
-    topBar->addWidget(rerunBtn);
     root->addLayout(topBar);
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
     splitter->setChildrenCollapsible(false);
 
-    imagePane_ = new OcrImagePane(imageFromAiBuffer(sourceBuffer_), splitter);
+    imagePane_ = new OcrImagePane(imageFromAiBuffer(*sourceBuffer_), splitter);
     splitter->addWidget(imagePane_);
 
-    modeStack_ = new QStackedWidget(splitter);
+    resultStack_ = new QStackedWidget(splitter);
+    modeStack_ = new QStackedWidget(resultStack_);
 
     // Page 0: Table grid + XLSX / CSV / Copy Markdown
     auto* tablePage = new QWidget(modeStack_);
@@ -209,7 +211,9 @@ TableMarkdownDialog::TableMarkdownDialog(
     formulaLayout->addLayout(formulaBtns);
     modeStack_->addWidget(formulaPage);
 
-    splitter->addWidget(modeStack_);
+    resultStack_->addWidget(modeStack_);
+    resultStack_->addWidget(buildRecognitionStatus());
+    splitter->addWidget(resultStack_);
     splitter->setSizes({360, 530});
     root->addWidget(splitter, 1);
 
@@ -232,37 +236,17 @@ TableMarkdownDialog::TableMarkdownDialog(
     runRecognition();
 }
 
-void TableMarkdownDialog::setAiService(contracts::IAiToolboxService* aiService) {
-    if (aiService) { aiService_ = aiService; fallbackAi_.reset(); }
-    else { if (!fallbackAi_) fallbackAi_ = std::make_unique<fakes::FakeAiToolboxService>(); aiService_ = fallbackAi_.get(); }
-}
-
 void TableMarkdownDialog::setRecognitionMode(AiRecognitionMode mode) {
+    if (mode_ == mode) return;
     mode_ = mode;
     if (modeCombo_->currentIndex() != static_cast<int>(mode)) modeCombo_->setCurrentIndex(static_cast<int>(mode));
     modeStack_->setCurrentIndex(static_cast<int>(mode));
     runRecognition();
 }
 
-bool TableMarkdownDialog::runRecognition() {
-    if (!aiService_ || sourceBuffer_.empty()) return false;
-    if (mode_ == AiRecognitionMode::Table) {
-        tableResult_ = aiService_->recognizeTable(sourceBuffer_);
-        populateTableUi(tableResult_);
-        return tableResult_.ok;
-    }
-    if (mode_ == AiRecognitionMode::Document) {
-        docResult_ = aiService_->recognizeDocument(sourceBuffer_);
-        populateDocumentUi(docResult_);
-        return docResult_.ok;
-    }
-    formulaResult_ = aiService_->recognizeFormula(sourceBuffer_);
-    populateFormulaUi(formulaResult_);
-    return formulaResult_.ok;
-}
-
 void TableMarkdownDialog::populateTableUi(const contracts::TableRecognitionResult& res) {
     tableGrid_->clear();
+    tableGrid_->clearSpans();
     tableGrid_->setRowCount(std::max(0, res.rows));
     tableGrid_->setColumnCount(std::max(0, res.cols));
     for (const auto& cell : res.cells) {

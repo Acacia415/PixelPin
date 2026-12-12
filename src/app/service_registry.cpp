@@ -118,7 +118,7 @@ ServiceRegistry ServiceRegistry::createDefault(bool forceFakes) {
         reg.recorder = std::make_unique<fakes::FakeScreenRecorder>();
     }
     if (!reg.aiToolbox) {
-        reg.aiToolbox = std::make_unique<fakes::FakeAiToolboxService>();
+        reg.aiToolbox = std::make_shared<fakes::FakeAiToolboxService>();
     }
     if (!reg.pinArchive) {
         reg.pinArchive = std::make_unique<fakes::FakePinArchiveStore>();

@@ -194,7 +194,6 @@ private slots:
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
 
-        pixelpin::fakes::FakeAiToolboxService fakeAi;
         pixelpin::fakes::FakeSettingsStore fakeStore;
         pixelpin::contracts::SettingsData cfg{};
 
@@ -202,13 +201,13 @@ private slots:
             makeSampleImageBuffer(280, 160),
             pixelpin::ui::AiRecognitionMode::Table,
             cfg,
-            &fakeAi,
+            std::make_shared<pixelpin::fakes::FakeAiToolboxService>(),
             &fakeStore);
         dlg.show();
         QVERIFY(!dlg.grab().isNull());
 
         // 1. Table recognition grid edit + XLSX / CSV export
-        QCOMPARE(dlg.tableWidget()->rowCount(), 2);
+        QTRY_COMPARE(dlg.tableWidget()->rowCount(), 2);
         QCOMPARE(dlg.tableWidget()->columnCount(), 2);
         dlg.tableWidget()->item(1, 1)->setText(QStringLiteral("Native Qt6"));
         QVERIFY(dlg.copyPrimaryContent().contains(QStringLiteral("Native Qt6")));
@@ -226,7 +225,7 @@ private slots:
 
         // 2. Document recognition Markdown editor/preview toggle + .docx / .md export
         dlg.setRecognitionMode(pixelpin::ui::AiRecognitionMode::Document);
-        QVERIFY(dlg.markdownEditor()->toPlainText().contains(QStringLiteral("PixelPin Document")));
+        QTRY_VERIFY(dlg.markdownEditor()->toPlainText().contains(QStringLiteral("PixelPin Document")));
         dlg.setMarkdownPreviewVisible(true);
         QVERIFY(dlg.isMarkdownPreviewVisible());
         QVERIFY(!dlg.grab().isNull());
@@ -237,7 +236,7 @@ private slots:
 
         // 3. Formula recognition SVG card + LaTeX / MathML copy + .svg export
         dlg.setRecognitionMode(pixelpin::ui::AiRecognitionMode::Formula);
-        QCOMPARE(dlg.latexEditor()->toPlainText(), QStringLiteral("E = mc^2"));
+        QTRY_COMPARE(dlg.latexEditor()->toPlainText(), QStringLiteral("E = mc^2"));
         QVERIFY(!dlg.formulaCard()->grab().isNull());
         QVERIFY(dlg.copyFormulaMathMl().contains(QStringLiteral("<math>")));
 
