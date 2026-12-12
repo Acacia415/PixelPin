@@ -177,16 +177,18 @@ void AppController::dispatchTrayAction(int action) {
 }
 
 void AppController::setupDesktopEntry() {
-    desktopEntry_ = std::make_unique<ui::DesktopEntryController>(currentSettings());
+    desktopEntry_ = std::make_unique<ui::DesktopEntryController>(currentSettings(), nullptr, services_.settings.get());
     desktopEntry_->setHiddenReason(QStringLiteral("headless"), !interactiveUi_);
     refreshHistoryEntry();
 
     connect(desktopEntry_.get(), &ui::DesktopEntryController::actionRequested,
             this, &AppController::handleDesktopActionKey);
     connect(desktopEntry_.get(), &ui::DesktopEntryController::configurationRequested,
-            this, [this]() {
-                if (interactiveUi_) openSettingsCenter(0, false)->openDesktopOptions();
-            });
+            this, [this]() { if (interactiveUi_) openSettingsCenter(); });
+    connect(desktopEntry_.get(), &ui::DesktopEntryController::customizationRequested,
+            this, [this]() { if (interactiveUi_) openSettingsCenter(0, false)->openDesktopOptions(); });
+    connect(desktopEntry_.get(), &ui::DesktopEntryController::stateSaveFailed, this,
+            [this](const QString& message) { showTrayMessage(message, QSystemTrayIcon::Warning); });
     connect(desktopEntry_.get(), &ui::DesktopEntryController::settingsUpdated,
             this, [this](const contracts::SettingsData& updated) { applyUpdatedSettings(updated, true); });
     connect(desktopEntry_.get(), &ui::DesktopEntryController::filesDroppedForPin,

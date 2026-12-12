@@ -8,7 +8,6 @@
 #include <QJsonObject>
 
 #include "ui/desktop/fixed_toolbar_widget.hpp"
-#include "ui/desktop/floating_ball_widget.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/settings/custom_shortcut_actions.hpp"
@@ -185,13 +184,12 @@ void AppController::advancePinGroup() {
 }
 
 void AppController::restoreDesktopToolbar() {
-    if (!desktopEntry_) return;
+    if (!desktopEntry_ || !desktopEntry_->restoreTools()) return;
     if (auto settings = currentSettings(); settings.desktop_toolbar_mode == 2) {
         settings.desktop_toolbar_mode = 0;
         applyUpdatedSettings(settings);
         if (settingsDialog_) settingsDialog_->applyExternalSettings(currentSettings());
     }
-    desktopEntry_->floatingBall()->resetDocking(true);
 }
 
 }  // namespace pixelpin::app

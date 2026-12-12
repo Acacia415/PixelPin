@@ -5,6 +5,8 @@
 #include <vector>
 
 #include <QImage>
+#include <QJsonObject>
+#include <QPointer>
 #include <QObject>
 #include <QPixmap>
 #include <QPoint>
@@ -17,6 +19,10 @@
 
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/desktop/floating_ball_widget.hpp"
+
+class QDialog;
+class QMenu;
+namespace pixelpin::contracts { class ISettingsStore; }
 
 namespace pixelpin::ui {
 
@@ -71,8 +77,8 @@ class DesktopEntryController final : public QObject {
 
 public:
     explicit DesktopEntryController(
-        const contracts::SettingsData& initialSettings = {},
-        QObject* parent = nullptr);
+        const contracts::SettingsData& initialSettings = {}, QObject* parent = nullptr,
+        const contracts::ISettingsStore* stateStore = nullptr);
     ~DesktopEntryController() override;
 
     void applySettings(const contracts::SettingsData& settings);
@@ -85,6 +91,7 @@ public:
 
     void evaluateEnvironmentState(bool fullscreenActive, const QString& foregroundProcessPath);
     void setHistoryEntryEnabled(bool enabled);
+    bool restoreTools();
 
     [[nodiscard]] FloatingBallWidget* floatingBall() const noexcept { return ball_.get(); }
     [[nodiscard]] FixedToolbarWidget* fixedToolbar() const noexcept { return fixedBar_.get(); }
@@ -94,12 +101,27 @@ signals:
     void actionRequested(const QString& actionKey);
     void settingsUpdated(const contracts::SettingsData& updated);
     void configurationRequested();
+    void customizationRequested();
+    void stateSaveFailed(const QString& message);
     void filesDroppedForPin(const QStringList& filePaths);
     void imageDroppedForPin(const QImage& image);
 
 private:
     void syncVisibility();
     void probeNativeEnvironment();
+    void updateSnooze();
+    void hideForToday();
+    void savePosition(int mode, const QPoint& point);
+    void restorePosition(int mode, const QRect& previousGeometry = {});
+    [[nodiscard]] QJsonObject readDesktopState() const;
+    bool writeDesktopState(const QString& key, const QJsonValue& value);
+    QWidget* activeWindow() const;
+    void showDesktopMenu(const QPoint& globalPos, bool closeMenu);
+    void requestPermanentClose();
+    const contracts::ISettingsStore* stateStore_;
+    qint64 hiddenUntil_ = 0;
+    QPointer<QMenu> activeMenu_;
+    QPointer<QDialog> closeConfirmation_;
 
     contracts::SettingsData settings_{};
     DesktopActionGroups groups_{};

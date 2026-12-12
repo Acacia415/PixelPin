@@ -7,6 +7,9 @@ add_library(pixelpin_ui_desktop STATIC
     floating_ball_widget.cpp
     fixed_toolbar_widget.hpp
     fixed_toolbar_widget.cpp
+    desktop_entry_controller.cpp
+    desktop_entry_menu.cpp
+    desktop_entry_state.cpp
 )
 
 set_target_properties(pixelpin_ui_desktop PROPERTIES

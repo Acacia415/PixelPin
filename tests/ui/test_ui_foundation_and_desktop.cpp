@@ -1,11 +1,17 @@
 #include <QApplication>
 #include <QCryptographicHash>
+#include <QDateTime>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
 #include <QMimeData>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QMenu>
 #include <QPainter>
 #include <QPushButton>
+#include <QScopeGuard>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -15,6 +21,7 @@
 #include <QtTest>
 
 #include "pixelpin/contracts/settings_data.hpp"
+#include "pixelpin/fakes/fake_settings_store.hpp"
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/desktop/floating_ball_widget.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
@@ -221,6 +228,102 @@ private slots:
         QCoreApplication::sendEvent(ball.windowHandle(), &dropEv);
         QCOMPARE(dropFileSpy.count(), 1);
         QCOMPARE(dropFileSpy.takeFirst().at(0).toStringList().front(), QFileInfo(imgPath).absoluteFilePath());
+    }
+
+    void desktopMenusAndTodayHideInheritTheLegacyStateFile() {
+        using namespace pixelpin;
+        const QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto restoreEnv = qScopeGuard([previous] {
+            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", previous);
+        });
+        qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8());
+        fakes::FakeSettingsStore store;
+
+        const auto area = QApplication::primaryScreen()->availableGeometry();
+        const QPoint fixedPosition = area.topLeft() + QPoint(66, 80);
+        const QPoint ballPosition = area.topLeft() + QPoint(145, 120);
+        const QString path = data.filePath(QStringLiteral("desktop_state.json"));
+        QFile state(path);
+        QVERIFY(state.open(QIODevice::WriteOnly));
+        const QJsonObject legacy{
+            {"0", QJsonArray{ballPosition.x(), ballPosition.y()}},
+            {"1", QJsonArray{fixedPosition.x(), fixedPosition.y()}},
+            {"hidden_until_ms", QDateTime::currentMSecsSinceEpoch() + 90'000},
+            {"future_option", true},
+        };
+        QVERIFY(state.write(QJsonDocument(legacy).toJson()) > 0);
+        state.close();
+        const auto read = [&] {
+            QFile input(path);
+            if (!input.open(QIODevice::ReadOnly)) return QJsonObject{};
+            return QJsonDocument::fromJson(input.readAll()).object();
+        };
+        const auto menuAction = [](QMenu* menu, const QString& key) -> QAction* {
+            if (!menu) return nullptr;
+            for (auto* action : menu->actions()) if (action->text() == key) return action;
+            return nullptr;
+        };
+
+        contracts::SettingsData settings;
+        settings.desktop_toolbar_mode = 1;
+        {
+            ui::DesktopEntryController controller(settings, nullptr, &store);
+            auto* toolbar = controller.fixedToolbar();
+            QCOMPARE(toolbar->pos(), fixedPosition);
+            QVERIFY(controller.hasHiddenReason(QStringLiteral("today")));
+            QVERIFY(!toolbar->isVisible());
+            QVERIFY(controller.restoreTools());
+            QVERIFY(toolbar->isVisible());
+            QVERIFY(!read().contains("hidden_until_ms"));
+
+            toolbar->contextMenuRequested(toolbar->mapToGlobal(QPoint(20, 22)));
+            auto* menu = toolbar->findChild<QMenu*>(QStringLiteral("desktopToolsMenu"));
+            QVERIFY(menu);
+            QSignalSpy configuration(&controller, &ui::DesktopEntryController::configurationRequested);
+            auto* configure = menuAction(menu, QStringLiteral("设置"));
+            QVERIFY(configure);
+            configure->trigger();
+            QCOMPARE(configuration.count(), 1);
+            menu->close();
+
+            const QPoint moved = area.topLeft() + QPoint(100, 110);
+            toolbar->move(moved);
+            toolbar->positionChanged(moved);
+            QCOMPARE(read().value("1").toArray(), (QJsonArray{moved.x(), moved.y()}));
+            toolbar->closeRequested(toolbar->mapToGlobal(QPoint(20, 22)));
+            const auto menus = toolbar->findChildren<QMenu*>(QStringLiteral("desktopToolsMenu"));
+            QVERIFY(!menus.isEmpty());
+            auto* snooze = menuAction(menus.constLast(), QStringLiteral("今日不再显示"));
+            QVERIFY(snooze);
+            snooze->trigger();
+            QVERIFY(!toolbar->isVisible());
+            QVERIFY(read().value("hidden_until_ms").toInteger() > QDateTime::currentMSecsSinceEpoch());
+            QVERIFY(read().value("future_option").toBool());
+        }
+
+        settings.desktop_toolbar_mode = 0;
+        ui::DesktopEntryController restored(settings, nullptr, &store);
+        QCOMPARE(restored.floatingBall()->pos(), ballPosition);
+        QVERIFY(!restored.floatingBall()->isVisible());
+        QVERIFY(restored.restoreTools());
+        QVERIFY(restored.floatingBall()->isVisible());
+        QVERIFY(read().value("future_option").toBool());
+
+        auto* ball = restored.floatingBall();
+        ball->closeRequested(ball->mapToGlobal(QPoint(20, 22)));
+        auto* closeMenu = ball->findChild<QMenu*>(QStringLiteral("desktopToolsMenu"));
+        auto* disable = menuAction(closeMenu, QStringLiteral("永久关闭"));
+        QVERIFY(disable);
+        disable->trigger();
+        auto* confirm = ball->findChild<ui::GlassDialog*>(QStringLiteral("desktopCloseConfirmation"));
+        QVERIFY(confirm && confirm->isVisible());
+        QSignalSpy changed(&restored, &ui::DesktopEntryController::settingsUpdated);
+        confirm->accept();
+        QCOMPARE(changed.count(), 1);
+        QCOMPARE(changed.first().first().value<contracts::SettingsData>().desktop_toolbar_mode, 2);
     }
 
     void testFixedToolbarAndMultiReasonAutoHideGuard() {
