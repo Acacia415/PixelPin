@@ -141,9 +141,12 @@ void CaptureSession::dispatchToolbarAction(const QString& action, OverlayScreenW
 }
 
 SelectionCoordinateDialog* CaptureSession::openCoordinateEditor(OverlayScreenWidget* owner) {
-    if (!active_ || !selection_.has_value() || dragging_ || isModalOpen()) return nullptr;
+    if (!active_ || !selection_.has_value() || dragging_ || canvasBridge_.isAnnotationDragging() || isModalOpen())
+        return nullptr;
     OverlayScreenWidget* host = owner ? owner : informationOwner(*selection_);
     if (!host && !windows_.empty()) host = windows_.front().get();
+    canvasBridge_.commitInlineTextEditor(*selection_);
+    shiftDown_ = altDown_ = spaceDown_ = shiftTapArmed_ = false;
     for (auto& win : windows_) win->infoOptionsPanel()->hide();
 
     auto* editor = new SelectionCoordinateDialog(
@@ -151,17 +154,35 @@ SelectionCoordinateDialog* CaptureSession::openCoordinateEditor(OverlayScreenWid
     coordinateEditor_ = editor;
     refreshAllOverlays(true);
 
+    QPointer<QWidget> keyboardOwner;
+    if (auto* grabber = QWidget::keyboardGrabber();
+        std::ranges::any_of(windows_, [grabber](const auto& window) { return window.get() == grabber; })) {
+        keyboardOwner = grabber;
+        grabber->releaseKeyboard();
+    }
     connect(editor, &SelectionCoordinateDialog::cancelCaptureRequested, this, &CaptureSession::cancel);
-    connect(editor, &QDialog::finished, this, [this, editor](int result) {
+    connect(editor, &QDialog::finished, editor, &QObject::deleteLater);
+    connect(editor, &QDialog::finished, this, [this, editor, owner = QPointer(host), keyboardOwner](int result) {
         if (coordinateEditor_ != editor) return;
         coordinateEditor_.clear();
-        if (active_ && result == QDialog::Accepted) {
+        if (!active_) return;
+        if (result == QDialog::Accepted) {
+            const auto requested = editor->requestedRect();
+            if (selection_ && (requested.width != selection_->width || requested.height != selection_->height))
+                polygonClip_ = {};
             lockedAspectRatio_ = editor->lockedAspectRatio();
-            setSelection(editor->requestedRect());
-        } else if (active_) {
+            if (selection_ != requested) setSelection(requested);
+            else refreshAllOverlays(true);
+        } else {
             refreshAllOverlays(true);
         }
-        editor->deleteLater();
+        if (active_) {
+            if (owner) {
+                owner->activateWindow();
+                owner->setFocus();
+            }
+            if (keyboardOwner) keyboardOwner->grabKeyboard();
+        }
     });
 
     editor->adjustSize();

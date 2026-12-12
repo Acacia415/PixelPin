@@ -249,6 +249,35 @@ private slots:
         QVERIFY(!session.isActive());
     }
 
+    void resizedPolygonBecomesARectangleAndMovingItKeepsTheClip() {
+        pixelpin::fakes::FakeCaptureBackend capture;
+        CaptureSession session(capture);
+        session.showOverlays();
+        QVERIFY(session.setPolygonMode(true));
+        session.addPolygonVertex({40, 40});
+        session.addPolygonVertex({180, 40});
+        session.addPolygonVertex({100, 160});
+        QVERIFY(session.finishPolygon());
+        QVERIFY(!session.polygonPath().isEmpty());
+
+        session.syncKeyboardModifiers(Qt::ShiftModifier | Qt::AltModifier);
+        auto* editor = session.openCoordinateEditor();
+        QVERIFY(editor);
+        QVERIFY(!session.isAltDown() && !session.isShiftDown());
+        editor->xInput()->setValue(60);
+        editor->applyButton()->click();
+        QVERIFY(!session.polygonPath().isEmpty());
+        QCOMPARE(session.selection()->x, 60);
+
+        editor = session.openCoordinateEditor();
+        QVERIFY(editor);
+        editor->widthInput()->setValue(320);
+        editor->applyButton()->click();
+        QCOMPARE(session.selection()->width, 320);
+        QVERIFY(session.polygonPath().isEmpty());
+        session.cancel();
+    }
+
 private:
     bool writePresets(const QByteArray& bytes) const {
         QFile file(data_->filePath(QStringLiteral("presets.json")));
