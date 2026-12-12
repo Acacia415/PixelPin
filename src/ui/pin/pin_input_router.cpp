@@ -186,7 +186,7 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
         if (markup_->canvas().hoverAutoMosaic(point, {0, 0, transformedImage_.width(), transformedImage_.height()})) update();
     }
     if (markup_->hasActiveTool() && QRectF(contentRect()).contains(local)) {
-        setCursor(markup_->canvas().activeToolSlot() == QStringLiteral("text") ? Qt::IBeamCursor : Qt::CrossCursor);
+        setCursor(markup_->canvas().markToolCursor(viewport_.zoom / std::max(0.1, dpr_)));
     } else if (const auto edges = settings_.pin_border_resize && !(viewport_.locked && (settings_.pin_lock_type & 1))
                    ? pinResizeEdges(local, QRectF(contentRect()), kShadowMargin) : Qt::Edges{}; edges) {
         setCursor(pinResizeCursor(edges));

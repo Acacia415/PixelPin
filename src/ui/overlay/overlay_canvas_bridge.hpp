@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include <QCursor>
 #include <QImage>
 #include <QObject>
 #include <QPlainTextEdit>
@@ -53,6 +54,7 @@ public:
     void setActiveToolSlot(const QString& slotOrEmpty);
     void dismissMarkTool();
     void restoreMarkToolbar(bool pin);
+    [[nodiscard]] QCursor markToolCursor(double logicalScale) const;
     bool activateToolShortcut(std::string_view action);
     [[nodiscard]] const QString& activeToolSlot() const noexcept { return activeSlot_; }
 
@@ -133,7 +135,6 @@ private:
     void saveMarkStyle(const ToolbarUiStyle& before, const ToolbarUiStyle& after);
     void saveMarkTool();
     bool pinMarkup_ = false;
-
     std::unique_ptr<contracts::IAnnotationEngine> ownedEngine_;
     contracts::IAnnotationEngine* engine_ = nullptr;
     contracts::SettingsData settings_{};
@@ -156,9 +157,14 @@ private:
     bool secondaryEditing_ = false;
     bool continuingExistingStroke_ = false;
     int32_t takeSerialNumber();
+    int pencilWidth() const noexcept;
+    void addStrokePoint(contracts::PixelPoint point, const contracts::PixelRect& selection, bool shift);
+    bool strokeUsesLine(bool shift) const noexcept;
+    std::optional<std::size_t> strokeLinePrefix_;
+    std::optional<contracts::PixelPoint> pinStrokeEnd_;
+    std::vector<contracts::PixelPoint> strokePoints() const;
     std::optional<uint64_t> lastSingleTapPrimitiveId_;
     contracts::PixelPoint lastSingleTapCanvasPt_{0, 0};
-
     contracts::PixelPoint startCanvasPt_{0, 0};
     std::vector<contracts::PixelPoint> draftPoints_;
     std::optional<contracts::AnnotationPrimitive> draftPreview_;

@@ -177,6 +177,56 @@ private slots:
         QVERIFY(!state.exists());
     }
 
+    void pencilHonorsLineAnglesSmoothingWidthAndCursorSettings() {
+        using namespace pixelpin::contracts;
+        SettingsData settings;
+        settings.pencil_shift_mode = 1;
+        settings.pencil_smooth_handwriting = false;
+        settings.max_pencil_width = 3;
+        settings.pencil_cursor_type = 2;
+        OverlayCanvasBridge canvas(nullptr, settings);
+        canvas.setActiveToolSlot(QStringLiteral("pencil"));
+        const auto cursor = canvas.markToolCursor(1.0);
+        QCOMPARE(cursor.pixmap().size(), QSize(25, 25));
+        QVERIFY(cursor.pixmap().toImage().pixelColor(12, 12).alpha() > 0);
+        QCOMPARE(cursor.pixmap().toImage().pixelColor(12, 1).alpha(), 0);
+
+        const PixelRect area{0, 0, 200, 150};
+        QVERIFY(canvas.beginPointerInteraction({20, 20}, area, false, false));
+        canvas.updatePointerInteraction({30, 24}, area, false);
+        canvas.updatePointerInteraction({48, 44}, area, true);
+        canvas.updatePointerInteraction({56, 45}, area, true);
+        QVERIFY(canvas.endPointerInteraction({58, 46}, area, true));
+        const auto first = canvas.engine().primitives().front();
+        QCOMPARE(first.style.strokeWidth, 3);
+        QVERIFY(!first.style.smoothBrush);
+        QCOMPARE(first.points.size(), std::size_t(3));
+        QCOMPARE(first.points[1], (PixelPoint{30, 24}));
+        QCOMPARE(first.points[2].x - 30, first.points[2].y - 24);
+    }
+
+    void captureHighlighterStartsAtTheConfiguredAngleAndShiftTogglesIt() {
+        using namespace pixelpin::contracts;
+        SettingsData settings;
+        settings.highlighter_default_mode = 1;
+        OverlayCanvasBridge canvas(nullptr, settings);
+        canvas.setActiveToolSlot(QStringLiteral("pencil"));
+        auto style = canvas.uiStyle();
+        style.pencilKind = AnnotationKind::Highlighter;
+        canvas.setUiStyle(style);
+        const PixelRect area{0, 0, 240, 180};
+        QVERIFY(canvas.beginPointerInteraction({20, 20}, area, false, false));
+        canvas.updatePointerInteraction({60, 30}, area, false);
+        canvas.updatePointerInteraction({76, 48}, area, true);
+        QVERIFY(canvas.endPointerInteraction({86, 70}, area, true));
+        const auto stroke = canvas.engine().primitives().front();
+        QCOMPARE(stroke.style.strokeWidth, 18);
+        QCOMPARE(stroke.points.size(), std::size_t(4));
+        QCOMPARE(stroke.points[1].y, 20);
+        QCOMPARE(stroke.points[2], (PixelPoint{76, 48}));
+        QCOMPARE(stroke.points[3], (PixelPoint{86, 70}));
+    }
+
     void shortcutTipsFollowTheCaptureStageAndCursorMonitor() {
         pixelpin::fakes::FakeCaptureBackend capture;
         auto displays = capture.enumerateDisplays();

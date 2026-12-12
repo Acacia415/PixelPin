@@ -9,7 +9,7 @@ bool brushKind(AnnotationKind kind) { return kind == AnnotationKind::Brush || ki
 QPainterPath brushPath(const AnnotationPrimitive& item) {
     if (item.points.empty()) return {};
     QPainterPath path(pixel(item.points.front()));
-    if (item.points.size() < 6 || item.kind == AnnotationKind::Highlighter) {
+    if (item.points.size() < 6 || !item.style.smoothBrush || item.kind == AnnotationKind::Highlighter) {
         for (const auto& point : item.points) path.lineTo(pixel(point));
     } else {
         std::vector<QPointF> smoothed;
@@ -17,9 +17,8 @@ QPainterPath brushPath(const AnnotationPrimitive& item) {
         for (const auto& point : item.points) smoothed.push_back(pixel(point));
         smoothed.push_back(smoothed.back());
         for (int pass = 0; pass < 3; ++pass) {
-            for (std::size_t i = 1; i + 2 < smoothed.size(); ++i)
+            for (std::size_t i = 1; i + 1 < smoothed.size(); ++i)
                 smoothed[i] = (smoothed[i] + smoothed[i + 1]) * 0.5;
-            smoothed[smoothed.size() - 2] = smoothed.back();
             smoothed.pop_back();
         }
         for (std::size_t i = 1; i + 2 < smoothed.size(); ++i)

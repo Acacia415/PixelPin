@@ -49,6 +49,7 @@ struct AnnotationStyle {
     int32_t serialTextSizeLevel = -1;
     int32_t serialArrowSizeLevel = 1;
     bool serialCustomForeground = false;
+    bool smoothBrush = true;
     bool operator==(const AnnotationStyle&) const = default;
 };
 

@@ -39,12 +39,12 @@ struct ToolbarUiStyle {
     contracts::AnnotationKind arrowKind = contracts::AnnotationKind::Arrow;
     contracts::AnnotationKind mosaicKind = contracts::AnnotationKind::Mosaic;
     contracts::AnnotationKind spotlightKind = contracts::AnnotationKind::Spotlight;
-    contracts::AnnotationStyle coreStyle{};
+    contracts::AnnotationStyle coreStyle{.strokeWidth = 4};
     AutomaticMosaicStyle autoMosaic;
     WatermarkPreferences watermark;
     bool watermarkMode = false;
     bool automaticMosaic = false, smartEraseAvailable = false;
-    int sizeIndex = 1;  // 0 -> 2px, 1 -> 4px, 2 -> 8px
+    int sizeIndex = 1;  // 0 -> 2px, 1 -> 4px, 2 -> 7px
 
     [[nodiscard]] contracts::AnnotationKind activeKindForSlot(const QString& slot) const;
     [[nodiscard]] QColor qStrokeColor() const noexcept {

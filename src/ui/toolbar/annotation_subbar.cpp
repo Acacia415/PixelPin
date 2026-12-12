@@ -19,7 +19,7 @@ namespace pixelpin::ui {
 
 namespace {
 
-constexpr std::array<int, 3> kStrokeWidthPresets{2, 4, 8};
+constexpr std::array<int, 3> kStrokeWidthPresets{2, 4, 7};
 constexpr std::array<int, 17> kTextSizePresets{12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 42, 48, 56, 64, 72, 96, 120};
 constexpr std::array<const char*, 8> kPresetColors{
     "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#1677ff", "#af52de", "#ffffff", "#1f2329"};

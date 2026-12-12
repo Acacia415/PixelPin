@@ -162,9 +162,15 @@ bool OverlayCanvasBridge::adjustStyleByWheel(int delta) {
     } else if (activeSlot_ == QStringLiteral("mosaic")) {
         next.coreStyle.effectStrength = std::clamp(next.coreStyle.effectStrength + step * 2, 4, 40);
     } else {
-        const int maxW = std::max(8, settings_.max_pencil_width);
-        next.coreStyle.strokeWidth = std::clamp(next.coreStyle.strokeWidth + step, 1, maxW);
-        next.sizeIndex = (next.coreStyle.strokeWidth <= 2) ? 0 : ((next.coreStyle.strokeWidth <= 5) ? 1 : 2);
+        if (activeSlot_ == QStringLiteral("pencil") && uiStyle_.pencilKind == contracts::AnnotationKind::Highlighter) {
+            if ((step < 0 && pencilWidth() == 1) || (step > 0 && pencilWidth() == 999)) return false;
+            next.coreStyle.strokeWidth += step;
+        } else {
+            const int maxWidth = std::max(1, settings_.max_pencil_width);
+            next.coreStyle.strokeWidth = std::clamp(next.coreStyle.strokeWidth + step, 1, maxWidth);
+        }
+        if (activeSlot_ != QStringLiteral("pencil"))
+            next.sizeIndex = (next.coreStyle.strokeWidth <= 2) ? 0 : ((next.coreStyle.strokeWidth <= 5) ? 1 : 2);
     }
     if (next == uiStyle_) return false;
     setUiStyle(next);

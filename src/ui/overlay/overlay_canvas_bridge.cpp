@@ -103,7 +103,7 @@ std::optional<uint64_t> OverlayCanvasBridge::probeStrokeOrEdgeContinuation(
 
 bool OverlayCanvasBridge::beginPointerInteraction(
     contracts::PixelPoint worldPoint, const contracts::PixelRect& selection,
-    bool altPressed, bool /*shiftPressed*/, QWidget* overlayHost) {
+    bool altPressed, bool shiftPressed, QWidget* overlayHost) {
     if (!selection.isValid()) return false;
     const contracts::PixelPoint canvasPt = toCanvasPoint(worldPoint, selection);
     if (lastSingleTapPrimitiveId_.has_value()
@@ -202,10 +202,12 @@ bool OverlayCanvasBridge::beginPointerInteraction(
             activeEditId_ = *contId;
             editOriginalPrimitive_ = *prev;
             draftPoints_ = prev->points;
-            draftPoints_.push_back(canvasPt);
+            strokeLinePrefix_.reset();
+            pinStrokeEnd_.reset();
+            addStrokePoint(canvasPt, selection, shiftPressed);
             contracts::AnnotationPrimitive updated = *prev;
-            updated.points = draftPoints_;
-            updated.bounds = boundingBoxOfPoints(draftPoints_);
+            updated.points = strokePoints();
+            updated.bounds = boundingBoxOfPoints(updated.points);
             engine_->updatePrimitive(*contId, updated);
             emit canvasChanged();
             return true;
@@ -214,7 +216,10 @@ bool OverlayCanvasBridge::beginPointerInteraction(
 
     startCanvasPt_ = canvasPt;
     draftPoints_ = {canvasPt};
-    draftPreview_ = buildDraftPrimitive(canvasPt, false);
+    pinStrokeEnd_.reset();
+    strokeLinePrefix_ = !pinMarkup_ && activeSlot_ == QStringLiteral("pencil") && strokeUsesLine(shiftPressed)
+        ? std::optional<std::size_t>(1) : std::nullopt;
+    draftPreview_ = buildDraftPrimitive(canvasPt, shiftPressed);
     dragging_ = true;
     emit canvasChanged();
     return true;
@@ -228,8 +233,13 @@ contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
 
     if (p.kind == contracts::AnnotationKind::Brush || p.kind == contracts::AnnotationKind::Highlighter
         || p.kind == contracts::AnnotationKind::Polyline) {
-        p.points = draftPoints_;
-        if (p.points.empty() || p.points.back() != currentCanvasPt) p.points.push_back(currentCanvasPt);
+        p.points = p.kind == contracts::AnnotationKind::Polyline ? draftPoints_ : strokePoints();
+        if (p.kind == contracts::AnnotationKind::Polyline) {
+            if (p.points.empty() || p.points.back() != currentCanvasPt) p.points.push_back(currentCanvasPt);
+        } else {
+            p.style.strokeWidth = pencilWidth();
+            p.style.smoothBrush = p.kind == contracts::AnnotationKind::Brush && settings_.pencil_smooth_handwriting;
+        }
         p.bounds = boundingBoxOfPoints(p.points);
         return p;
     }
@@ -283,10 +293,10 @@ void OverlayCanvasBridge::updatePointerInteraction(
     }
 
     if (continuingExistingStroke_ && activeEditId_.has_value()) {
-        if (draftPoints_.empty() || draftPoints_.back() != canvasPt) draftPoints_.push_back(canvasPt);
+        addStrokePoint(canvasPt, selection, shiftPressed);
         contracts::AnnotationPrimitive updated = editOriginalPrimitive_;
-        updated.points = draftPoints_;
-        updated.bounds = boundingBoxOfPoints(draftPoints_);
+        updated.points = strokePoints();
+        updated.bounds = boundingBoxOfPoints(updated.points);
         engine_->updatePrimitive(*activeEditId_, updated);
         emit canvasChanged();
         return;
@@ -301,10 +311,8 @@ void OverlayCanvasBridge::updatePointerInteraction(
     }
 
     const auto kind = uiStyle_.activeKindForSlot(activeSlot_);
-    if ((kind == contracts::AnnotationKind::Brush || kind == contracts::AnnotationKind::Highlighter)
-        && (draftPoints_.empty() || draftPoints_.back() != canvasPt)) {
-        draftPoints_.push_back(canvasPt);
-    }
+    if (kind == contracts::AnnotationKind::Brush || kind == contracts::AnnotationKind::Highlighter)
+        addStrokePoint(canvasPt, selection, shiftPressed);
     draftPreview_ = buildDraftPrimitive(canvasPt, shiftPressed);
     emit canvasChanged();
 }
@@ -344,6 +352,8 @@ bool OverlayCanvasBridge::endPointerInteraction(
         return true;
     }
 
+    if (kind == contracts::AnnotationKind::Brush || kind == contracts::AnnotationKind::Highlighter)
+        addStrokePoint(canvasPt, selection, shiftPressed);
     const contracts::AnnotationPrimitive finalPrim = buildDraftPrimitive(canvasPt, shiftPressed);
     dragging_ = false;
     draftPreview_.reset();

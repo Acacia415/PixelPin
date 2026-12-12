@@ -28,7 +28,7 @@ void OverlayScreenWidget::refreshSurfaceCursor(contracts::PixelPoint physicalPoi
     }
     if (session_->selection().has_value() && !session_->canvasBridge().activeToolSlot().isEmpty()
         && session_->selection()->contains(physicalPoint)) {
-        setCursor(session_->canvasBridge().activeToolSlot() == QStringLiteral("text") ? Qt::IBeamCursor : Qt::CrossCursor);
+        setCursor(session_->canvasBridge().markToolCursor(1.0 / crossDpr_));
         return;
     }
     const SelectionHandle handle = session_->selectionHandleAt(physicalPoint);
