@@ -205,7 +205,10 @@ void SettingsDialogShell::buildSystem() {
     choices->hide();
     checkUpdateBtn_ = new QPushButton(QStringLiteral("检查更新"), updateRow);
     checkUpdateBtn_->setObjectName(QStringLiteral("checkUpdatesButton"));
-    connect(checkUpdateBtn_, &QPushButton::clicked, this, [this]() { triggerUpdateCheck(); });
+    connect(checkUpdateBtn_, &QPushButton::clicked, this, [this]() {
+        if (receivers(SIGNAL(releaseCheckRequested())) > 0) emit releaseCheckRequested();
+        else triggerUpdateCheck();
+    });
     updateLayout->addWidget(checkUpdateBtn_);
     rows->addRow(QStringLiteral("升级配置"), updateRow);
     updateStatusLbl_ = new QLabel(rows);
@@ -227,7 +230,7 @@ void SettingsDialogShell::buildSystem() {
 
 contracts::ReleaseInfo SettingsDialogShell::triggerUpdateCheck(const QString& currentVersion) {
     if (!updater_) return {};
-    const bool includePre = (data_.upgrade_type == 1);
+    const bool includePre = data_.upgrade_type != 0;
     const contracts::ReleaseInfo info = updater_->checkForUpdates(currentVersion.toStdString(), includePre);
     if (updateStatusLbl_) {
         updateStatusLbl_->parentWidget()->show();
@@ -241,6 +244,14 @@ contracts::ReleaseInfo SettingsDialogShell::triggerUpdateCheck(const QString& cu
     }
     emit checkUpdatesCompleted(info);
     return info;
+}
+
+void SettingsDialogShell::showUpdateStatus(const QString& message, bool success) {
+    if (!updateStatusLbl_) return;
+    updateStatusLbl_->parentWidget()->show();
+    updateStatusLbl_->setStyleSheet(success ? QStringLiteral("color:#15803d;font-weight:600;")
+                                            : QStringLiteral("color:#dc2626;font-weight:600;"));
+    updateStatusLbl_->setText(message);
 }
 
 ReleaseUpdateProgressDialog* SettingsDialogShell::openUpdateProgressDialog(const contracts::ReleaseInfo& info) {

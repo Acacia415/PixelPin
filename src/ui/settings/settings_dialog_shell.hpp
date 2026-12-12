@@ -79,6 +79,7 @@ public:
     bool importPixconfFile(const QString& filePath);
     contracts::ConnectivityReport probeTranslationConnectivity();
     contracts::ReleaseInfo triggerUpdateCheck(const QString& currentVersion = QStringLiteral("2.0.0"));
+    void showUpdateStatus(const QString& message, bool success);
     ReleaseUpdateProgressDialog* openUpdateProgressDialog(const contracts::ReleaseInfo& info);
 
     [[nodiscard]] QListWidget* navigationList() const noexcept { return navigation_; }
@@ -94,6 +95,7 @@ signals:
     void settingsChanged(const contracts::SettingsData& updated);
     void restartAsAdminRequested();
     void checkUpdatesCompleted(const contracts::ReleaseInfo& info);
+    void releaseCheckRequested();
 
 private:
     void changeEvent(QEvent* event) override;

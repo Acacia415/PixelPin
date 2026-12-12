@@ -1,4 +1,5 @@
 #include "app_controller.hpp"
+#include "release_updates.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -140,6 +141,7 @@ bool AppController::initializeTray(bool showTrayIcon, bool synchronizeSystem) {
     syncSystemPreferencesEnabled_ = showTrayIcon && synchronizeSystem;
     if (settingsDialog_) settingsDialog_->setSystemPreferencesManagedExternally(syncSystemPreferencesEnabled_);
     if (syncSystemPreferencesEnabled_) syncSystemPreferences(currentSettings());
+    if (showTrayIcon) setupReleaseUpdates(synchronizeSystem);
     return trayMenu_ != nullptr && !trayMenu_->actions().isEmpty();
 }
 

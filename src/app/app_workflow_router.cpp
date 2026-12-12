@@ -1,4 +1,5 @@
 #include "app_controller.hpp"
+#include "release_updates.hpp"
 
 #include <algorithm>
 #include <span>
@@ -350,6 +351,10 @@ ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage, bool
             services_.systemIntegration.get(),
             services_.updater.get(), nullptr, services_.ocr.get(), translationWorker_.get());
         settingsDialog_->setSystemPreferencesManagedExternally(syncSystemPreferencesEnabled_);
+        if (releaseUpdates_) {
+            connect(settingsDialog_.get(), &ui::SettingsDialogShell::releaseCheckRequested,
+                    releaseUpdates_.get(), &ReleaseUpdates::checkManually);
+        }
         connect(settingsDialog_.get(), &ui::SettingsDialogShell::settingsChanged, this,
                 [this](const contracts::SettingsData& updated) {
                     applyUpdatedSettings(updated, false);

@@ -7,6 +7,10 @@ add_library(pixelpin_app_shell STATIC
     app_controller.cpp
     app_tray_menu.cpp
     app_system_preferences.cpp
+    release_updates.hpp
+    release_updates.cpp
+    release_update_preferences.cpp
+    app_release_updates.cpp
     app_capture_and_pin.cpp
     app_input_compatibility.cpp
     app_clipboard_images.cpp

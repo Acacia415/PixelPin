@@ -1,0 +1,164 @@
+#include <atomic>
+
+#include <QAbstractButton>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QScopeGuard>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "app_controller.hpp"
+#include "release_updates.hpp"
+#include "ui/settings/settings_dialog_shell.hpp"
+
+namespace {
+
+using namespace pixelpin;
+
+class UpdateFixture final : public contracts::IUpdateCoordinator {
+public:
+    std::atomic_int checks{0}, downloads{0}, staged{0};
+    std::atomic_bool prerelease{false};
+
+    contracts::ReleaseInfo checkForUpdates(const std::string& version, bool includePrerelease,
+                                          std::stop_token) override {
+        ++checks;
+        prerelease = includePrerelease;
+        return {true, version, "2.1.0", {}, {}, std::string(64, 'a'), 3};
+    }
+
+    bool downloadAndVerify(const contracts::ReleaseInfo&, const std::filesystem::path& file,
+                           ProgressCallback progress, std::stop_token stop) override {
+        if (stop.stop_requested()) return false;
+        ++downloads;
+        QFile output(QString::fromStdU16String(file.u16string()));
+        if (!QDir().mkpath(QFileInfo(output).absolutePath()) || !output.open(QIODevice::WriteOnly)) return false;
+        if (output.write("QA!") != 3) return false;
+        output.close();
+        if (progress) progress({3, 3, true, "verified"});
+        return true;
+    }
+
+    bool stageTransactionalUpdate(const std::filesystem::path&) override {
+        ++staged;
+        return true;
+    }
+
+    bool rollbackPendingTransactionIfBroken() override { return true; }
+};
+
+QMessageBox* offerDialog() {
+    for (auto* widget : QApplication::topLevelWidgets()) {
+        if (widget->objectName() == QStringLiteral("releaseOffer") && widget->isVisible())
+            return qobject_cast<QMessageBox*>(widget);
+    }
+    return nullptr;
+}
+
+QAbstractButton* offerButton(QMessageBox* dialog, QMessageBox::ButtonRole role) {
+    if (!dialog) return nullptr;
+    for (auto* button : dialog->buttons()) if (dialog->buttonRole(button) == role) return button;
+    return nullptr;
+}
+
+}  // namespace
+
+class AppReleaseUpdatesTest final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void configurationButtonOpensTheReleaseOffer() {
+        auto services = app::ServiceRegistry::createDefault(true);
+        auto backend = std::make_unique<UpdateFixture>();
+        auto* fixture = backend.get();
+        services.updater = std::move(backend);
+        app::AppController controller(std::move(services));
+        QVERIFY(controller.initializeTray(true, false));
+        auto* settings = controller.openSettingsCenter();
+        QVERIFY(settings && settings->checkUpdateButton());
+        settings->checkUpdateButton()->click();
+        QTRY_VERIFY(offerDialog());
+        QCOMPARE(fixture->checks.load(), 1);
+        QCOMPARE(fixture->downloads.load(), 0);
+        QVERIFY(offerButton(offerDialog(), QMessageBox::AcceptRole));
+        offerDialog()->close();
+    }
+
+    void popupModeAsksBeforeDownloadingAndPersistsTheSkippedVersion() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto restore = qScopeGuard([previous] {
+            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", previous);
+        });
+        qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8());
+        QFile state(data.filePath(QStringLiteral("local_state.json")));
+        QVERIFY(state.open(QIODevice::WriteOnly));
+        QVERIFY(state.write(R"({"unrelated":true})") > 0);
+        state.close();
+
+        fakes::FakeSettingsStore store;
+        UpdateFixture fixture;
+        app::ReleaseUpdates dialog(fixture, store, QStringLiteral("2.0.0"), true, [] { return true; }, {});
+        dialog.configure(2, 1, true);
+        dialog.checkAutomatically();
+        QTRY_VERIFY(offerDialog());
+        QCOMPARE(fixture.checks.load(), 1);
+        QVERIFY(fixture.prerelease.load());
+        QCOMPARE(fixture.downloads.load(), 0);
+        auto* later = offerButton(offerDialog(), QMessageBox::RejectRole);
+        QVERIFY(later);
+        later->click();
+        QTRY_VERIFY(!offerDialog());
+        QVERIFY(state.open(QIODevice::ReadOnly));
+        const auto persisted = QJsonDocument::fromJson(state.readAll()).object();
+        QCOMPARE(persisted.value("SkipUpgradeVersion").toString(), QStringLiteral("2.1.0"));
+        QVERIFY(persisted.value("unrelated").toBool());
+    }
+
+    void automaticDownloadWaitsForTheUserBeforeStagingOrInstalling() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto restore = qScopeGuard([previous] {
+            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", previous);
+        });
+        qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8());
+        fakes::FakeSettingsStore store;
+        UpdateFixture fixture;
+        QString launched;
+        bool canPrompt = false;
+        app::ReleaseUpdates updates(fixture, store, QStringLiteral("2.0.0"), true, [&] { return canPrompt; },
+            [&](const QString& package, const contracts::ReleaseInfo& info) {
+                launched = package;
+                return info.latestVersion == "2.1.0";
+            });
+        updates.configure(1, 0, true);
+        updates.checkAutomatically();
+        QTRY_COMPARE(fixture.downloads.load(), 1);
+        QVERIFY(!offerDialog());
+        QVERIFY(launched.isEmpty());
+        QCOMPARE(fixture.staged.load(), 0);
+
+        canPrompt = true;
+        QTRY_VERIFY_WITH_TIMEOUT(offerDialog(), 5000);
+        auto* accept = offerButton(offerDialog(), QMessageBox::AcceptRole);
+        QVERIFY(accept);
+        QCOMPARE(accept->text(), QStringLiteral("安装并重启"));
+        accept->click();
+        QTRY_VERIFY(!launched.isEmpty());
+        QVERIFY(QFileInfo::exists(launched));
+        QCOMPARE(fixture.staged.load(), 1);
+    }
+};
+
+QTEST_MAIN(AppReleaseUpdatesTest)
+#include "test_app_release_updates.moc"
