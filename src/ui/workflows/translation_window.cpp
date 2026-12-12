@@ -42,7 +42,8 @@ QString bilingualHtml(const TranslationOutcome& outcome) {
     return html + QStringLiteral("</body></html>");
 }
 
-bool hasPositionedText(const QImage& source, const TranslationOutcome& outcome) {
+bool canShowOverlay(const QImage& source, const TranslationOutcome& outcome) {
+    if (hasRenderedTranslation(source.size(), outcome)) return true;
     const contracts::PixelRect image{0, 0, source.width(), source.height()};
     return std::ranges::any_of(outcome.blocks, [&](const TranslatedBlock& block) {
         return !block.translatedText.empty() && image.intersection(block.bounds).has_value();
@@ -166,8 +167,8 @@ TranslationWindow::TranslationWindow(contracts::ImageBuffer source, const contra
     });
     connect(pin_, &QAbstractButton::clicked, this, [this] {
         if (!completed_) return;
-        const bool overlay = mode_->currentData() == QStringLiteral("overlay") && hasPositionedText(sourceImage_, outcome_);
-        emit pinRequested(overlay ? renderInPlaceTranslatedImage(sourceImage_, outcome_.blocks)
+        const bool overlay = mode_->currentData() == QStringLiteral("overlay") && canShowOverlay(sourceImage_, outcome_);
+        emit pinRequested(overlay ? renderTranslationOverlay(sourceImage_, outcome_)
                                   : bilingualPinImage(sourceImage_, outcome_));
     });
 
@@ -238,7 +239,8 @@ void TranslationWindow::startTranslation() {
     request_ = worker_.submit(*this, source_, settings_, [this](TranslationOutcome result) {
         cancelTranslation();
         outcome_ = std::move(result);
-        completed_ = outcome_.ok && (!outcome_.blocks.empty() || !outcome_.fullTranslatedText.empty());
+        completed_ = outcome_.ok && (!outcome_.blocks.empty() || !outcome_.fullTranslatedText.empty()
+                                      || hasRenderedTranslation(sourceImage_.size(), outcome_));
         setBusy(false);
         if (completed_) {
             renderResult();
@@ -262,11 +264,11 @@ void TranslationWindow::receiveBlock(const TranslatedBlock& block) {
 }
 
 void TranslationWindow::renderResult() {
-    if (outcome_.blocks.empty() && outcome_.fullTranslatedText.empty()) return;
+    if (!completed_ && outcome_.blocks.empty() && outcome_.fullTranslatedText.empty()) return;
     const bool wantsOverlay = mode_->currentData() == QStringLiteral("overlay");
-    const bool overlay = wantsOverlay && hasPositionedText(sourceImage_, outcome_);
+    const bool overlay = wantsOverlay && canShowOverlay(sourceImage_, outcome_);
     if (overlay) {
-        showImage(renderInPlaceTranslatedImage(sourceImage_, outcome_.blocks));
+        showImage(renderTranslationOverlay(sourceImage_, outcome_));
     } else {
         bilingual_->setHtml(bilingualHtml(outcome_));
         views_->setCurrentIndex(1);
