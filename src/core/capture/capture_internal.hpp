@@ -73,6 +73,8 @@ private:
     HdrToneMapFilter filter_;
     float whiteScale_;
     float ceiling_;
+    uint16_t highlightThreshold_;
+    float mappedCeiling_;
     bool hdr_;
     std::vector<uint8_t> halfToSrgb_;
 };
