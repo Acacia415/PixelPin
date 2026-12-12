@@ -1,3 +1,5 @@
+#include <cstdlib>
+#include <exception>
 #include <filesystem>
 
 #include <QApplication>
@@ -6,16 +8,13 @@
 #include <QStringList>
 
 #include "app_controller.hpp"
+#include "local_crash_diagnostics.hpp"
 #include "service_registry.hpp"
 #include "single_instance_ipc.hpp"
 
-int main(int argc, char* argv[]) {
-    QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("PixelPin"));
-    QApplication::setOrganizationName(QStringLiteral("PixelPin"));
-    QApplication::setApplicationVersion(QStringLiteral("2.0.0"));
-    QApplication::setQuitOnLastWindowClosed(false);
+namespace {
 
+int runPixelPin(QApplication& app, pixelpin::app::LocalCrashDiagnostics& diagnostics) {
     const QStringList args = QCoreApplication::arguments();
     const bool healthLaunch = args.contains(QStringLiteral("--update-health"));
     auto services = pixelpin::app::ServiceRegistry::createDefault();
@@ -70,6 +69,11 @@ int main(int argc, char* argv[]) {
     }
 
     pixelpin::app::AppController controller(std::move(services));
+    diagnostics.configure(controller.services().settings.get(), controller.currentSettings().upload_crash_information);
+    QObject::connect(&controller, &pixelpin::app::AppController::applicationSettingsChanged, &controller,
+        [&](const pixelpin::contracts::SettingsData& settings) {
+            diagnostics.configure(controller.services().settings.get(), settings.upload_crash_information);
+        });
     app.setWindowIcon(controller.appIcon());
     const bool trayReady = controller.initializeTray(true, !healthLaunch);
     if (healthLaunch) {
@@ -83,4 +87,22 @@ int main(int argc, char* argv[]) {
                      &controller, &pixelpin::app::AppController::handleCliArguments);
 
     return app.exec();
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+    QApplication app(argc, argv);
+    QApplication::setApplicationName(QStringLiteral("PixelPin"));
+    QApplication::setOrganizationName(QStringLiteral("PixelPin"));
+    QApplication::setApplicationVersion(QStringLiteral("2.0.0"));
+    QApplication::setQuitOnLastWindowClosed(false);
+
+    pixelpin::app::LocalCrashDiagnostics diagnostics(QCoreApplication::applicationVersion());
+    try {
+        return runPixelPin(app, diagnostics);
+    } catch (...) {
+        (void)diagnostics.record(std::current_exception());
+        return EXIT_FAILURE;
+    }
 }

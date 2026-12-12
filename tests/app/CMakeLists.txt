@@ -67,6 +67,12 @@ target_link_libraries(test_app_release_updates PRIVATE pixelpin_app_shell Qt6::T
 add_test(NAME AppReleaseUpdatesSuite COMMAND test_app_release_updates)
 set_tests_properties(AppReleaseUpdatesSuite PROPERTIES LABELS "app;ui;release" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_app_crash_diagnostics test_app_crash_diagnostics.cpp)
+set_target_properties(test_app_crash_diagnostics PROPERTIES AUTOMOC ON)
+target_link_libraries(test_app_crash_diagnostics PRIVATE pixelpin_app_shell Qt6::Test)
+add_test(NAME AppCrashDiagnosticsSuite COMMAND test_app_crash_diagnostics)
+set_tests_properties(AppCrashDiagnosticsSuite PROPERTIES LABELS "app;release")
+
 if(TARGET PixelPin)
     add_test(NAME PixelPinExeSmokeSelfCheck COMMAND $<TARGET_FILE:PixelPin> --smoke-selfcheck)
     set_tests_properties(PixelPinExeSmokeSelfCheck PROPERTIES

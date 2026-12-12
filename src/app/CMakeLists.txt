@@ -11,6 +11,8 @@ add_library(pixelpin_app_shell STATIC
     release_updates.cpp
     release_update_preferences.cpp
     app_release_updates.cpp
+    local_crash_diagnostics.hpp
+    local_crash_diagnostics.cpp
     app_capture_and_pin.cpp
     app_input_compatibility.cpp
     app_clipboard_images.cpp
