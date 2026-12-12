@@ -14,6 +14,7 @@
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/foundation/capture_window_geometry.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
+#include "common/ocr_text_format.hpp"
 #include "ui/foundation/ocr_worker.hpp"
 #include "ui/foundation/screenshot_sound.hpp"
 #include "ui/overlay/capture_session.hpp"
@@ -72,10 +73,12 @@ bool AppController::dispatchSelectionAction(
         contracts::OcrOptions options;
         options.language = cfg.ocr_language;
         options.applicationLanguage = ui::ocrApplicationLanguage(cfg.app_language);
-        options.removeSpaces = cfg.ocr_remove_spaces;
-        clipboardOcr_ = ocrWorker_->submit(*this, image, std::move(options), [this](contracts::OcrResult result) {
+        options.mergeParagraphs = cfg.ocr_layout == 0;
+        options.punctuationMode = -1;
+        clipboardOcr_ = ocrWorker_->submit(*this, image, std::move(options),
+            [this, layout = cfg.ocr_layout, punctuation = cfg.ocr_punctuation, removeSpaces = cfg.ocr_remove_spaces](contracts::OcrResult result) {
             clipboardOcr_.reset();
-            const QString text = QString::fromStdString(result.fullText);
+            const auto text = ocr_text::formatOcrClipboardText(QString::fromStdString(result.fullText), layout, punctuation, removeSpaces);
             if (result.ok && !text.trimmed().isEmpty()) {
                 QApplication::clipboard()->setText(text);
             } else {
@@ -128,6 +131,7 @@ ui::OcrSplitWindow* AppController::openOcrWindow(
     auto* win = new ui::OcrSplitWindow(image, currentSettings(), services_.ocr.get(),
                                        std::move(cachedResult), nullptr, ocrWorker_.get());
     win->setAttribute(Qt::WA_DeleteOnClose, true);
+    win->loadWindowPreferences(services_.settings.get());
     lastOcrWindow_ = win;
     trackManagedWindow(win);
     if (interactiveUi_) {

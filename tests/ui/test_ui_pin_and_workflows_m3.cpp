@@ -357,7 +357,7 @@ private slots:
         ocrWin.setParagraphLayoutMode(1);  // Merge lines with space
         QCOMPARE(ocrWin.editor()->toPlainText(), QStringLiteral("Alpha Beta Gamma Alpha"));
         ocrWin.setRemoveSpaces(true);
-        QCOMPARE(ocrWin.editor()->toPlainText(), QStringLiteral("AlphaBeta GammaAlpha"));
+        QCOMPARE(ocrWin.editor()->toPlainText(), QStringLiteral("AlphaBetaGammaAlpha"));
     }
 
     void testHistoryCenterPinGroupsArchiveAndRestore() {

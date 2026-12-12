@@ -97,6 +97,7 @@ public:
     void closeFindBar();
     int findMatches(const QString& query, bool stepBackward = false);
     QString copyActiveText();
+    void loadWindowPreferences(contracts::ISettingsStore* store);
     void configureCopyConfirmation(int flag, const QString& initialText, contracts::ISettingsStore* store);
 
     [[nodiscard]] OcrImagePane* imagePane() const noexcept { return imagePane_; }
@@ -140,6 +141,7 @@ private:
     contracts::OcrResult currentResult_{};
 
     int layoutMode_ = 0;
+    int punctuationMode_ = 0;
     bool removeSpaces_ = false;
     bool syncingLink_ = false;
     std::vector<int> editorOffsetToCell_;

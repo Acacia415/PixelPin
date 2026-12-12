@@ -1,6 +1,6 @@
 #include "ocr_internal.hpp"
 
-#include <QRegularExpression>
+#include "common/ocr_text_format.hpp"
 #include <QStringList>
 
 namespace pixelpin::core::ocr {
@@ -14,58 +14,6 @@ bool eastAsian(QChar c) {
 
 bool latinAlpha(QChar c) {
     return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z');
-}
-
-QString punctuation(QString text, int mode, bool removeSpaces) {
-    const QString halfFrom = QStringLiteral("、。〈〉《》【】〔〕！（），．／：；＜＞？＠［＼］～“”‘’＂＇");
-    const QString halfTo = QStringLiteral(",.<><>[][]!(),./:;<>?@[\\]~\"\"''\"'");
-    const QString fullFrom = QStringLiteral("!(),.:;<>?[]~");
-    const QString fullTo = QStringLiteral("！（），。：；《》？【】～");
-    static const QRegularExpression protectedTokens(QStringLiteral(
-        R"((?:https?://|www\.)[^\s<>，。！？]+|[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]+|\b[vV]?[0-9]+(?:[.。．][0-9]+){2,}\b)"));
-    std::vector<bool> tokenPositions(static_cast<std::size_t>(text.size()));
-    auto matches = protectedTokens.globalMatch(text);
-    while (matches.hasNext()) {
-        const auto match = matches.next();
-        std::fill(tokenPositions.begin() + match.capturedStart(), tokenPositions.begin() + match.capturedEnd(), true);
-    }
-
-    QString out;
-    bool openDouble = true, openSingle = true;
-    for (qsizetype i = 0; i < text.size(); ++i) {
-        auto current = text[i];
-        const QChar before = i ? text[i - 1] : QChar{};
-        const QChar after = i + 1 < text.size() ? text[i + 1] : QChar{};
-        if (removeSpaces && current.isSpace()) continue;
-        const bool numeric = before.isDigit() && after.isDigit() && QStringLiteral(".,:。，．：").contains(current);
-        const bool betweenLatin = (latinAlpha(before) || before.isDigit()) && (latinAlpha(after) || after.isDigit());
-        const bool domain = betweenLatin && QStringLiteral(".。．").contains(current);
-        const bool protectedChar = tokenPositions[static_cast<std::size_t>(i)];
-        if (mode == 1 || (mode == 2 && (numeric || domain || protectedChar))) {
-            if (const auto index = halfFrom.indexOf(current); index >= 0) current = halfTo[index];
-            else if (current == u'「' || current == u'」' || current == u'『' || current == u'』') current = u'"';
-            else if (current == u'…') {
-                while (i + 1 < text.size() && text[i + 1] == u'…') ++i;
-                out += QStringLiteral("...");
-                continue;
-            }
-        } else if (mode == 2) {
-            if (const auto index = fullFrom.indexOf(current); index >= 0) current = fullTo[index];
-            else if (current == u'"') { current = openDouble ? u'“' : u'”'; openDouble = !openDouble; }
-            else if (current == u'\'' && !betweenLatin) { current = openSingle ? u'‘' : u'’'; openSingle = !openSingle; }
-        } else if (mode == 0 && QStringLiteral("()（）").contains(current)) {
-            if (eastAsian(before) || eastAsian(after))
-                current = (current == u'(' || current == u'（') ? u'（' : u'）';
-            else if ((latinAlpha(before) || before.isDigit()) || (latinAlpha(after) || after.isDigit()))
-                current = (current == u'(' || current == u'（') ? u'(' : u')';
-        }
-        out += current;
-        if (!removeSpaces && !numeric && !domain && !protectedChar && current != text[i]) {
-            if (mode == 1 && QStringLiteral("!,.:;?").contains(current) && after.isLetterOrNumber()) out += u' ';
-            if (mode == 2 && QStringLiteral("！，。：；？").contains(current) && after == u' ') ++i;
-        }
-    }
-    return out.trimmed();
 }
 
 std::vector<std::vector<OcrLine>> columns(std::vector<OcrLine> lines) {
@@ -154,7 +102,7 @@ void assembleText(OcrResult& result, const OcrOptions& options) {
         }
         bool first = true;
         for (auto& line : col) {
-            const auto printable = punctuation(QString::fromStdString(line.text), options.punctuationMode, options.removeSpaces);
+            const auto printable = ocr_text::formatOcrText(QString::fromStdString(line.text), options.punctuationMode, options.removeSpaces).trimmed();
             if (printable.isEmpty()) continue;
             line.text = printable.toStdString();
             if (first || !options.mergeParagraphs ||

@@ -153,6 +153,12 @@ if(TARGET pixelpin_core_annotations)
     set_tests_properties(UiAnnotationPreviewSuite PROPERTIES LABELS "ui;core;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
 
+add_executable(test_ui_ocr_text_compatibility test_ui_ocr_text_compatibility.cpp)
+set_target_properties(test_ui_ocr_text_compatibility PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_ocr_text_compatibility PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiOcrTextCompatibilitySuite COMMAND test_ui_ocr_text_compatibility)
+set_tests_properties(UiOcrTextCompatibilitySuite PROPERTIES LABELS "ui;m3" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_annotation_gestures test_ui_annotation_gestures.cpp)
 set_target_properties(test_ui_annotation_gestures PROPERTIES AUTOMOC ON)
 target_link_libraries(test_ui_annotation_gestures PRIVATE pixelpin_ui_overlay Qt6::Test)

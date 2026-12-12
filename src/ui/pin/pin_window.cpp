@@ -187,7 +187,7 @@ bool PinWindow::runSilentOcr(bool restart) {
     contracts::OcrOptions opts;
     opts.language = settings_.ocr_language;
     opts.applicationLanguage = ocrApplicationLanguage(settings_.app_language);
-    opts.removeSpaces = settings_.ocr_remove_spaces;
+    opts.punctuationMode = -1;
     opts.detectQrCodes = settings_.capture_qrcode_detect > 0;
     auto input = bufferFromQImage(transformedImage_);
     if (ocr_.worker) {

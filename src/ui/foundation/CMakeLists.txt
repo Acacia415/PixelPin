@@ -31,6 +31,7 @@ target_include_directories(pixelpin_ui_foundation PUBLIC
 
 target_link_libraries(pixelpin_ui_foundation PUBLIC
     pixelpin_contracts
+    pixelpin_ocr_text
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets

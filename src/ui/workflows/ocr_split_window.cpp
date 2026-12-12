@@ -26,6 +26,7 @@
 
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
+#include "common/ocr_text_format.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
 
 namespace pixelpin::ui {
@@ -53,6 +54,7 @@ OcrSplitWindow::OcrSplitWindow(
       settings_(settings),
       worker_(worker),
       layoutMode_(std::clamp(settings.ocr_layout, 0, 2)),
+      punctuationMode_(std::clamp(settings.ocr_punctuation, 0, 2)),
       removeSpaces_(settings.ocr_remove_spaces) {
     setObjectName(QStringLiteral("ocrSplitWindow"));
     setWindowTitle(QStringLiteral("PixelPin 文字识别"));
@@ -243,8 +245,10 @@ OcrSplitWindow::OcrSplitWindow(
     connect(imagePane_, &OcrImagePane::selectionChanged, this, &OcrSplitWindow::onImageSelectionChanged);
     connect(imagePane_, &OcrImagePane::positionClicked, this, [this](int cellIdx) {
         if (cellIdx >= 0 && static_cast<std::size_t>(cellIdx) < cellToEditorOffset_.size()) {
+            const auto offset = cellToEditorOffset_[static_cast<std::size_t>(cellIdx)];
+            if (offset < 0) return;
             QTextCursor c = editor_->textCursor();
-            c.setPosition(cellToEditorOffset_[static_cast<std::size_t>(cellIdx)]);
+            c.setPosition(offset);
             editor_->setTextCursor(c);
             editor_->setFocus();
         }
@@ -269,13 +273,12 @@ void OcrSplitWindow::rebuildFormattedDocument() {
     syncingLink_ = true;
     const auto& cells = imagePane_->textLayer().cells();
     editorOffsetToCell_.clear();
-    cellToEditorOffset_.assign(cells.size(), 0);
+    cellToEditorOffset_.assign(cells.size(), -1);
     linkedEditorSpan_ = {-1, -1};
 
     QString built;
     built.reserve(static_cast<int>(cells.size()) + 16);
     for (std::size_t i = 0; i < cells.size(); ++i) {
-        cellToEditorOffset_[i] = built.size();
         built.append(cells[i].ch);
         editorOffsetToCell_.push_back(static_cast<int>(i));
         if (cells[i].lineEnd && i + 1 < cells.size()) {
@@ -300,6 +303,13 @@ void OcrSplitWindow::rebuildFormattedDocument() {
             }
         }
     }
+    if (cells.empty() && currentResult_.ok) built = QString::fromStdString(currentResult_.fullText);
+    built = ocr_text::formatOcrText(std::move(built), punctuationMode_, removeSpaces_, &editorOffsetToCell_);
+    for (std::size_t offset = 0; offset < editorOffsetToCell_.size(); ++offset) {
+        const auto cell = editorOffsetToCell_[offset];
+        if (cell >= 0 && cellToEditorOffset_[static_cast<std::size_t>(cell)] < 0)
+            cellToEditorOffset_[static_cast<std::size_t>(cell)] = static_cast<int>(offset);
+    }
     editor_->setPlainText(built);
     syncingLink_ = false;
     if (!findBar_->isHidden() && !findInput_->text().isEmpty()) {
@@ -320,7 +330,7 @@ void OcrSplitWindow::setParagraphLayoutMode(int mode) {
 void OcrSplitWindow::setRemoveSpaces(bool removeSpaces) {
     if (removeSpaces_ == removeSpaces) return;
     removeSpaces_ = removeSpaces;
-    runRecognition();
+    if (currentResult_.ok) rebuildFormattedDocument();
 }
 
 void OcrSplitWindow::setShowOriginalPane(bool visible) {

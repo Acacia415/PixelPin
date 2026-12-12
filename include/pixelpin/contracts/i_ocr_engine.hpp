@@ -44,7 +44,7 @@ struct OcrOptions {
     bool mergeParagraphs = true;
     bool detectQrCodes = true;
     bool removeSpaces = false;
-    int punctuationMode = 0;
+    int punctuationMode = 0;  // -1 preserves punctuation for later formatting against source geometry.
     std::string applicationLanguage{};
 };
 

@@ -12,13 +12,15 @@
 
 #include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
+#include "common/ocr_text_format.hpp"
 #include "ui/pin/pin_live_window_mirror.hpp"
 
 namespace pixelpin::ui {
 
 bool PinWindow::copySelectedTextToClipboard() {
     if (!ocrLayer_.hasSelection()) return false;
-    const QString txt = ocrLayer_.selectedText(false);
+    const auto txt = ocr_text::formatOcrClipboardText(ocrLayer_.selectedText(false), settings_.ocr_layout,
+                                            settings_.ocr_punctuation, settings_.ocr_remove_spaces);
     if (txt.isEmpty()) return false;
     if ((settings_.ocr_confirmation & 2) && isSignalConnected(QMetaMethod::fromSignal(&PinWindow::ocrConfirmationRequested))) {
         emit ocrConfirmationRequested(2, txt);
@@ -40,7 +42,8 @@ bool PinWindow::copyAllTextToClipboard() {
             runSilentOcr();
         }
     }
-    const QString txt = ocrLayer_.fullText(settings_.ocr_layout == 1);
+    const auto txt = ocr_text::formatOcrClipboardText(ocrLayer_.fullText(false), settings_.ocr_layout,
+                                            settings_.ocr_punctuation, settings_.ocr_remove_spaces);
     if (txt.isEmpty()) return false;
     if ((settings_.ocr_confirmation & 4) && isSignalConnected(QMetaMethod::fromSignal(&PinWindow::ocrConfirmationRequested))) {
         emit ocrConfirmationRequested(4, {});

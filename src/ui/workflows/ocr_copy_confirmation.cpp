@@ -1,5 +1,7 @@
 #include "ui/workflows/ocr_split_window.hpp"
 
+#include <algorithm>
+
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
@@ -49,14 +51,27 @@ void writeCloseSource(const contracts::ISettingsStore* store, bool checked) {
 
 }  // namespace
 
-void OcrSplitWindow::configureCopyConfirmation(int flag, const QString& initialText, contracts::ISettingsStore* store) {
-    confirmationFlag_ = flag;
-    confirmationStore_ = store;
+void OcrSplitWindow::loadWindowPreferences(contracts::ISettingsStore* store) {
     const auto options = readOptions(optionPath(store, "ocr_window.json"));
+    const int layout = std::clamp(options.value("layout").toInt(settings_.ocr_layout), 0, 2);
+    const int punctuation = std::clamp(options.value("punctuation").toInt(settings_.ocr_punctuation), 0, 2);
+    const bool changed = layout != layoutMode_ || punctuation != punctuationMode_;
+    layoutMode_ = layout;
+    punctuationMode_ = punctuation;
+    layoutCombo_->setCurrentIndex(layoutMode_);
     copyOnClose_ = options.value(QStringLiteral("copy_on_close")).toBool(false);
     closeAfterAll_ = options.value(QStringLiteral("close_after_all")).toBool(true);
     closeAfterSelection_ = options.value(QStringLiteral("close_after_selection")).toBool(false);
     setTopmostWindow(options.value(QStringLiteral("topmost")).toBool(true));
+    showOriginalCheck_->setChecked(options.value(QStringLiteral("show_original")).toBool(true));
+    if (changed && currentResult_.ok) rebuildFormattedDocument();
+}
+
+void OcrSplitWindow::configureCopyConfirmation(int flag, const QString& initialText, contracts::ISettingsStore* store) {
+    confirmationFlag_ = flag;
+    confirmationStore_ = store;
+    loadWindowPreferences(store);
+    const auto options = readOptions(optionPath(store, "ocr_window.json"));
 
     const bool selectedOnly = flag == 2;
     closeSourceCheck_->setVisible(flag == 4);

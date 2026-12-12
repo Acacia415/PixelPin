@@ -1,4 +1,5 @@
 #include "ui/workflows/ocr_split_window.hpp"
+#include "common/ocr_text_format.hpp"
 
 #include <algorithm>
 
@@ -168,9 +169,12 @@ void OcrSplitWindow::onImageSelectionChanged() {
     if (syncingLink_) return;
     syncingLink_ = true;
     const auto [lo, hi] = imagePane_->textLayer().normalizedSelectionRange();
-    if (lo >= 0 && hi >= lo && static_cast<std::size_t>(hi) < cellToEditorOffset_.size()) {
-        linkedEditorSpan_ = {cellToEditorOffset_[static_cast<std::size_t>(lo)],
-                             cellToEditorOffset_[static_cast<std::size_t>(hi)] + 1};
+    const auto selectedCell = [lo, hi](int cell) { return lo >= 0 && lo <= cell && cell <= hi; };
+    const auto first = std::ranges::find_if(editorOffsetToCell_, selectedCell);
+    if (first != editorOffsetToCell_.end()) {
+        const auto last = std::find_if(editorOffsetToCell_.rbegin(), editorOffsetToCell_.rend(), selectedCell);
+        linkedEditorSpan_ = {static_cast<int>(first - editorOffsetToCell_.begin()),
+                             static_cast<int>(last.base() - editorOffsetToCell_.begin())};
         copyButton_->setText(QStringLiteral("复制所选"));
     } else {
         linkedEditorSpan_ = {-1, -1};
@@ -291,7 +295,10 @@ void OcrSplitWindow::showReferenceBanner(const QString& payload, bool isQrCode) 
 }
 
 QString OcrSplitWindow::copyActiveText() {
-    QString out = sourcePane_->isHidden() ? QString{} : imagePane_->selectedText();
+    QString out;
+    if (!sourcePane_->isHidden() && imagePane_->textLayer().hasSelection()) {
+        out = ocr_text::formatOcrClipboardText(imagePane_->selectedText(), layoutMode_, punctuationMode_, removeSpaces_);
+    }
     if (out.isEmpty() && editor_->textCursor().hasSelection()) {
         out = editor_->textCursor().selectedText().replace(QChar::ParagraphSeparator, QLatin1Char('\n'));
     }

@@ -11,7 +11,7 @@ add_library(pixelpin_core_ocr STATIC
     third_party/quirc/decode.c
     third_party/quirc/version_db.c
 )
-target_link_libraries(pixelpin_core_ocr PUBLIC pixelpin_contracts PRIVATE pixelpin_core_config Qt6::Gui)
+target_link_libraries(pixelpin_core_ocr PUBLIC pixelpin_contracts PRIVATE pixelpin_core_config pixelpin_ocr_text Qt6::Gui)
 if(WIN32)
     target_link_libraries(pixelpin_core_ocr PRIVATE runtimeobject)
 endif()

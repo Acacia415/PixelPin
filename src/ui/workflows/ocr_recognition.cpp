@@ -50,7 +50,7 @@ bool OcrSplitWindow::runRecognition() {
     opts.language = languageCombo_ ? languageCombo_->currentData().toString().toStdString() : settings_.ocr_language;
     opts.applicationLanguage = ocrApplicationLanguage(settings_.app_language);
     opts.mergeParagraphs = (layoutMode_ != 2);
-    opts.removeSpaces = removeSpaces_;
+    opts.punctuationMode = -1;
     opts.detectQrCodes = (settings_.capture_qrcode_detect > 0);
     if (worker_) {
         if (request_) request_->request_stop();
@@ -71,7 +71,7 @@ void OcrSplitWindow::applyOcrResult(const contracts::OcrResult& result) {
     currentResult_ = result;
     imagePane_->setOcrResult(result);
     rebuildFormattedDocument();
-    rightStack_->setCurrentIndex((result.ok && !imagePane_->textLayer().cells().empty()) ? 0 : 1);
+    rightStack_->setCurrentIndex((result.ok && !editor_->toPlainText().isEmpty()) ? 0 : 1);
     statusLabel_->setText(result.ok
                               ? QStringLiteral("%1 行 · %2 ms").arg(result.lines.size()).arg(result.elapsedMs)
                               : QString::fromStdString(result.errorMessage));
