@@ -177,7 +177,8 @@ private:
     PinOcrTextLayer ocrLayer_;
     PinMarkupBridge* markup_ = nullptr;
     PinToastBadge* toast_ = nullptr;
-    QLabel* lockTip_ = nullptr;
+    QWidget* lockTip_ = nullptr;
+    QLabel* lockTipText_ = nullptr;
     QTimer lockTipTimer_;
     QPointer<PinPenetrationBar> penetrationBar_;
     QPointer<OverlaySaveDialog> saveDialog_;

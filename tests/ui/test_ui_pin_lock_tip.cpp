@@ -33,13 +33,16 @@ private slots:
         const QPoint origin = pin.contentRect().center();
 
         pin.setLocked(true);
-        auto* tip = pin.findChild<QLabel*>(QStringLiteral("pinLockTip"));
+        auto* tip = pin.findChild<QWidget*>(QStringLiteral("pinLockTip"));
         QVERIFY(tip && tip->isVisible());
-        QCOMPARE(tip->text(), QStringLiteral("已锁定，右键点击解锁"));
+        const auto* text = tip->findChild<QLabel*>();
+        QVERIFY(text);
+        QCOMPARE(text->text(), QStringLiteral("已锁定，右键点击解锁"));
         QVERIFY(tip->isWindow());
         QVERIFY(tip->windowFlags().testFlag(Qt::WindowTransparentForInput));
         QVERIFY(tip->windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus));
         QCOMPARE(tip->pos().y(), pin.globalContentRect().top() + 10);
+        QCOMPARE(tip->grab().toImage().pixelColor(20, 2).alpha(), 218);
         tip->hide();
 
         sendMouse(pin, QEvent::MouseButtonPress, origin, Qt::LeftButton, Qt::LeftButton);
@@ -72,7 +75,7 @@ private slots:
         config.pin_show_lock_tips = true;
         pin.applySettings(config);
         pin.setLocked(false);
-        QCOMPARE(tip->text(), QStringLiteral("已解锁"));
+        QCOMPARE(text->text(), QStringLiteral("已解锁"));
         QVERIFY(tip->isVisible());
         pin.hide();
         QVERIFY(!tip->isVisible());

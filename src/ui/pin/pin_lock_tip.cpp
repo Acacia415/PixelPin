@@ -1,5 +1,6 @@
 #include "ui/pin/pin_window.hpp"
 
+#include <QHBoxLayout>
 #include <QLabel>
 
 namespace pixelpin::ui {
@@ -7,20 +8,24 @@ namespace pixelpin::ui {
 void PinWindow::showLockTip() {
     if (!settings_.pin_show_lock_tips || !isVisible() || closed_) return;
     if (!lockTip_) {
-        lockTip_ = new QLabel(this, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
+        lockTip_ = new QWidget(this, Qt::ToolTip | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint |
             Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus);
         lockTip_->setObjectName(QStringLiteral("pinLockTip"));
         lockTip_->setAttribute(Qt::WA_TranslucentBackground);
         lockTip_->setAttribute(Qt::WA_ShowWithoutActivating);
         lockTip_->setAttribute(Qt::WA_TransparentForMouseEvents);
-        lockTip_->setAlignment(Qt::AlignCenter);
-        lockTip_->setStyleSheet(QStringLiteral(
+        auto* layout = new QHBoxLayout(lockTip_);
+        layout->setContentsMargins(0, 0, 0, 0);
+        lockTipText_ = new QLabel(lockTip_);
+        lockTipText_->setAlignment(Qt::AlignCenter);
+        lockTipText_->setStyleSheet(QStringLiteral(
             "QLabel {background: rgba(32, 34, 38, 218); color: #ffffff;"
             "border-radius: 6px; padding: 5px 12px; font-size: 12px;}"));
+        layout->addWidget(lockTipText_);
         lockTipTimer_.setSingleShot(true);
-        connect(&lockTipTimer_, &QTimer::timeout, lockTip_, &QLabel::hide);
+        connect(&lockTipTimer_, &QTimer::timeout, lockTip_, &QWidget::hide);
     }
-    lockTip_->setText(viewport_.locked ? QStringLiteral("已锁定，右键点击解锁") : QStringLiteral("已解锁"));
+    lockTipText_->setText(viewport_.locked ? QStringLiteral("已锁定，右键点击解锁") : QStringLiteral("已解锁"));
     lockTip_->adjustSize();
     syncLockTip();
     lockTip_->show();
