@@ -140,6 +140,11 @@ SettingsDialogShell::~SettingsDialogShell() {
 }
 
 void SettingsDialogShell::done(int result) {
+    // Escape and the window close button can reach done() before the editor
+    // loses focus. Finish the edit before committing the staged profile.
+    auto* editor = focusWidget();
+    if (editor && editor->hasFocus() && (qobject_cast<QLineEdit*>(editor) || qobject_cast<QAbstractSpinBox*>(editor)))
+        editor->clearFocus();
     if (!applyPendingSaveEdits()) return;
     const auto saved = settingsStore_->commit();
     if (!saved.ok) {
