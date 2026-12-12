@@ -41,5 +41,5 @@ target_link_libraries(pixelpin_ui_foundation PUBLIC
 )
 
 if(WIN32)
-    target_link_libraries(pixelpin_ui_foundation PRIVATE advapi32 dwmapi user32 ole32 shell32 uuid comdlg32 winmm)
+    target_link_libraries(pixelpin_ui_foundation PRIVATE advapi32 dwmapi user32 ole32 shell32 uuid comdlg32 winmm runtimeobject)
 endif()

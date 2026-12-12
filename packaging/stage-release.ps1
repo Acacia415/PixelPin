@@ -10,6 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $repoRoot 'scripts\project-environment.ps1')
+$qtRoot = Get-PixelPinQtRoot $repoRoot
 
 $leaf = Split-Path -Leaf $repoRoot
 $agentTag = if ($leaf -match 'codex$') { 'codex' } elseif ($leaf -match 'agy$') { 'agy' } else { 'shared' }
@@ -45,12 +46,13 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -A
     }
 
     # Minimal Qt6 runtime deployment via windeployqt (stripping translations, software OpenGL, D3D compiler, and QML bloat)
-    $windeployqt = Join-Path $repoRoot 'runtime\qt6\bin\windeployqt.exe'
-    if (Test-Path $windeployqt) {
-        & $windeployqt --no-translations --no-opengl-sw --no-system-d3d-compiler --no-compiler-runtime $stagedExe
-        if ($LASTEXITCODE -ne 0) {
-            throw "windeployqt failed with exit code $LASTEXITCODE"
-        }
+    $windeployqt = Join-Path $qtRoot 'bin\windeployqt.exe'
+    if (!(Test-Path -LiteralPath $windeployqt -PathType Leaf)) {
+        throw "Qt deployment tool is missing at $windeployqt"
+    }
+    & $windeployqt --no-translations --no-opengl-sw --no-system-d3d-compiler --no-compiler-runtime $stagedExe
+    if ($LASTEXITCODE -ne 0) {
+        throw "windeployqt failed with exit code $LASTEXITCODE"
     }
 
     # Copy minimal LLVM-MinGW C++20 UCRT runtime DLLs
@@ -70,7 +72,7 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -A
 
     # Ensure SQLite driver is present for PinArchiveStore while pruning unused SQL plugins
     $sqlDstDir = Join-Path $OutDir 'sqldrivers'
-    $sqliteSrc = Join-Path $repoRoot 'runtime\qt6\plugins\sqldrivers\qsqlite.dll'
+    $sqliteSrc = Join-Path $qtRoot 'plugins\sqldrivers\qsqlite.dll'
     if (Test-Path $sqliteSrc) {
         New-Item -ItemType Directory -Force -Path $sqlDstDir | Out-Null
         Copy-Item -LiteralPath $sqliteSrc -Destination (Join-Path $sqlDstDir 'qsqlite.dll') -Force

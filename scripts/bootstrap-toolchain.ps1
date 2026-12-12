@@ -17,8 +17,9 @@ function Get-SystemProxyExtra {
     return @{}
 }
 
-function Invoke-CachedDownload([string]$Url, [string]$DestFile) {
-    if ((-not $Force) -and (Test-Path -LiteralPath $DestFile) -and ((Get-Item -LiteralPath $DestFile).Length -gt 1024)) {
+function Invoke-CachedDownload([string]$Url, [string]$DestFile, [string]$ExpectedSha256 = '') {
+    if ((-not $Force) -and (Test-Path -LiteralPath $DestFile) -and ((Get-Item -LiteralPath $DestFile).Length -gt 1024) -and
+        (!$ExpectedSha256 -or (Get-FileHash -LiteralPath $DestFile -Algorithm SHA256).Hash -eq $ExpectedSha256)) {
         Write-Host "[cache] Reusing $(Split-Path -Leaf $DestFile)"
         return
     }
@@ -29,6 +30,9 @@ function Invoke-CachedDownload([string]$Url, [string]$DestFile) {
     & curl.exe @curlArgs
     if ($LASTEXITCODE -ne 0) {
         throw "Download failed ($LASTEXITCODE): $Url"
+    }
+    if ($ExpectedSha256 -and (Get-FileHash -LiteralPath $tmpFile -Algorithm SHA256).Hash -ne $ExpectedSha256) {
+        throw "Download checksum mismatch: $Url"
     }
     Move-Item -LiteralPath $tmpFile -Destination $DestFile -Force
 }
@@ -91,31 +95,52 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'bootstrap' 
         Expand-FlattenedArchive $llvmZip $llvmDir
     }
 
-    # 4. Qt 6.8.3 (win64_llvm_mingw: qtbase + qtsvg + d3dcompiler_47)
-    $qtDir = Join-Path $runtimeRoot 'qt6'
-    if ($Force -or -not (Test-Path -LiteralPath (Join-Path $qtDir 'lib\cmake\Qt6\Qt6Config.cmake'))) {
-        $aqtExe = Join-Path $cacheDir 'aqt_x64-v3.3.0.exe'
-        Invoke-CachedDownload 'https://github.com/miurahr/aqtinstall/releases/download/v3.3.0/aqt_x64.exe' $aqtExe
-        $qtStage = Join-Path $env:TEMP ("qt-stage-" + [guid]::NewGuid().ToString('N'))
-        New-Item -ItemType Directory -Force -Path $qtStage | Out-Null
+    # 4. Match the Qt version of Python PixelPin using the official LLVM-MinGW archives.
+    $qtDir = Get-PixelPinQtRoot $repoRoot
+    $qtConfig = Join-Path $qtDir 'lib\cmake\Qt6\Qt6Config.cmake'
+    if ($Force -or !(Test-Path -LiteralPath $qtConfig)) {
+        $qtRepository = 'https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6120/qt6_6120_llvm_mingw/qt.qt6.6120.win64_llvm_mingw'
+        $qtArchives = [ordered]@{
+            '6.12.0-0-202609280346qtbase-Windows-Windows_11_24H2-Clang-Windows-Windows_11_24H2-X86_64.7z' = '391AA3976B33577F4F953958D58C5112AAD1C2C760039C49DC178CB0BD1A7DB6'
+            '6.12.0-0-202609280346qtsvg-Windows-Windows_11_24H2-Clang-Windows-Windows_11_24H2-X86_64.7z' = 'F1905D2EF9B204BBF265ADCBBB956E5A79A4436822427F6A98F239AB2D0676CE'
+            '6.12.0-0-202609280346d3dcompiler_47-x64.7z' = 'ABFE7C3CF81975FBC6F82766491D37AAD4532F63A94BE804FC12830BAAC5F56A'
+        }
+        $qtStage = Join-Path (Resolve-Path -LiteralPath $env:TEMP).Path ("qt-stage-" + [guid]::NewGuid().ToString('N'))
+        $extractedQt = Join-Path $qtStage 'extracted'
+        $previousQt = Join-Path $qtStage 'previous'
+        New-Item -ItemType Directory -Path $extractedQt -Force | Out-Null
         try {
-            Write-Host "[qt6] Installing Qt 6.8.3 win64_llvm_mingw (qtbase, qtsvg, d3dcompiler_47)..."
-            & $aqtExe install-qt windows desktop 6.8.3 win64_llvm_mingw --outputdir $qtStage --archives qtbase qtsvg d3dcompiler_47
-            if ($LASTEXITCODE -ne 0) {
-                throw "aqt install-qt failed with exit code $LASTEXITCODE"
+            Push-Location $extractedQt
+            try {
+                foreach ($archive in $qtArchives.GetEnumerator()) {
+                    $cachePath = Join-Path $cacheDir $archive.Key
+                    Invoke-CachedDownload "$qtRepository/$($archive.Key)" $cachePath $archive.Value
+                    & (Join-Path $cmakeDir 'bin\cmake.exe') -E tar xf $cachePath
+                    if ($LASTEXITCODE -ne 0) { throw "Qt archive extraction failed: $cachePath" }
+                }
+            } finally {
+                Pop-Location
             }
-            $extractedQt = Get-ChildItem -LiteralPath (Join-Path $qtStage '6.8.3') -Directory | Select-Object -First 1
-            if (-not $extractedQt) {
-                throw "Unable to locate extracted Qt 6.8.3 directory under $qtStage"
+            if (!(Test-Path -LiteralPath (Join-Path $extractedQt 'lib\cmake\Qt6\Qt6Config.cmake'))) {
+                throw "Extracted Qt configuration is missing from $extractedQt"
             }
-            if (Test-Path -LiteralPath $qtDir) {
-                Remove-Item -LiteralPath $qtDir -Recurse -Force
+            [IO.File]::WriteAllText((Join-Path $extractedQt 'bin\qt.conf'), "[Paths]`r`nPrefix = ..`r`n", [Text.UTF8Encoding]::new($false))
+            if ((Test-Path -LiteralPath $qtDir) -and ($Force -or !(Test-Path -LiteralPath $qtConfig))) {
+                [IO.Directory]::Move($qtDir, $previousQt)
             }
-            Move-Item -LiteralPath $extractedQt.FullName -Destination $qtDir
-            $qtConf = "[Paths]`r`nPrefix = ..`r`n"
-            [IO.File]::WriteAllText((Join-Path $qtDir 'bin\qt.conf'), $qtConf, [Text.UTF8Encoding]::new($false))
+            try {
+                [IO.Directory]::Move($extractedQt, $qtDir)
+            } catch {
+                if ((Test-Path -LiteralPath $previousQt) -and !(Test-Path -LiteralPath $qtDir)) {
+                    [IO.Directory]::Move($previousQt, $qtDir)
+                    throw
+                }
+                if ($Force -or !(Test-Path -LiteralPath $qtConfig) -or (Test-Path -LiteralPath $previousQt)) {
+                    throw
+                }
+            }
         } finally {
-            if (Test-Path -LiteralPath $qtStage) {
+            if ((Test-Path -LiteralPath $qtDir) -or !(Test-Path -LiteralPath $previousQt)) {
                 Remove-Item -LiteralPath $qtStage -Recurse -Force
             }
         }

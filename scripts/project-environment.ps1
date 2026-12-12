@@ -1,6 +1,10 @@
 # D-drive sandbox environment helper for PixelPin-Native (zero C-drive temp/cache pollution)
 $ErrorActionPreference = 'Stop'
 
+function Get-PixelPinQtRoot([string]$WorkspaceRoot) {
+    Join-Path $WorkspaceRoot 'runtime\qt6-6.12.0'
+}
+
 function Invoke-PixelPinNativeEnvironment {
     param(
         [string]$WorkspaceRoot = (Split-Path -Parent $PSScriptRoot),
@@ -28,7 +32,8 @@ function Invoke-PixelPinNativeEnvironment {
     if ($resolvedRoot.StartsWith('D:\', [StringComparison]::OrdinalIgnoreCase)) {
         $overrides['PIXELPIN_ENFORCE_DRIVE'] = 'D:'
     }
-    $qtPluginsDir = Join-Path $resolvedRoot 'runtime\qt6\plugins'
+    $qtRoot = Get-PixelPinQtRoot $resolvedRoot
+    $qtPluginsDir = Join-Path $qtRoot 'plugins'
     if (Test-Path -LiteralPath $qtPluginsDir) {
         $overrides['QT_PLUGIN_PATH'] = $qtPluginsDir
     }
@@ -41,7 +46,7 @@ function Invoke-PixelPinNativeEnvironment {
         (Join-Path $resolvedRoot 'runtime\cmake\bin'),
         (Join-Path $resolvedRoot 'runtime\ninja'),
         (Join-Path $resolvedRoot 'runtime\llvm-mingw\bin'),
-        (Join-Path $resolvedRoot 'runtime\qt6\bin'),
+        (Join-Path $qtRoot 'bin'),
         (Join-Path $resolvedRoot 'runtime\onnxruntime\lib'),
         (Join-Path $resolvedRoot 'runtime\opencv\x64\bin')
     ) | Where-Object { Test-Path -LiteralPath $_ }

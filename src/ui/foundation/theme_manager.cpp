@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <iterator>
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -12,9 +13,15 @@
 #include <QPainter>
 #include <QPalette>
 #include <QPen>
+#include <QScopeGuard>
+#include <QStyleHints>
 
 #ifdef _WIN32
 #include <windows.h>
+#include <roapi.h>
+#include <windows.ui.viewmanagement.h>
+#include <winstring.h>
+#include <wrl/client.h>
 #endif
 
 static void initFoundationQrcAtRoot() {
@@ -28,6 +35,33 @@ static void initFoundationQrcAtRoot() {
 namespace pixelpin::ui {
 
 namespace {
+
+#ifdef _WIN32
+QColor windowsControlAccent(Qt::ColorScheme scheme) {
+    using namespace ABI::Windows::UI::ViewManagement;
+    using Microsoft::WRL::ComPtr;
+
+    const HRESULT apartment = RoInitialize(RO_INIT_SINGLETHREADED);
+    if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) return {};
+    const auto releaseApartment = qScopeGuard([apartment] {
+        if (SUCCEEDED(apartment)) RoUninitialize();
+    });
+
+    constexpr wchar_t className[] = L"Windows.UI.ViewManagement.UISettings";
+    HSTRING_HEADER header{};
+    HSTRING name = nullptr;
+    if (FAILED(WindowsCreateStringReference(className, UINT32(std::size(className) - 1), &header, &name))) return {};
+    ComPtr<IInspectable> instance;
+    if (FAILED(RoActivateInstance(name, instance.GetAddressOf()))) return {};
+    ComPtr<IUISettings3> settings;
+    if (FAILED(instance.As(&settings))) return {};
+
+    const auto role = scheme == Qt::ColorScheme::Dark ? UIColorType_AccentLight2 : UIColorType_AccentDark1;
+    ABI::Windows::UI::Color accent{};
+    if (FAILED(settings->GetColorValue(role, &accent))) return {};
+    return QColor(accent.R, accent.G, accent.B, accent.A);
+}
+#endif
 
 QString blendWithBase(const QColor& color, int br, int bg, int bb, double alphaRatio) {
     const int r = std::clamp(static_cast<int>(std::lround(br * (1.0 - alphaRatio) + color.red() * alphaRatio)), 0, 255);
@@ -209,6 +243,12 @@ void applyTheme(QApplication& app, const contracts::SettingsData& settings) {
     palette.setColor(QPalette::Button, QColor(isDark ? QStringLiteral("#2d2e32") : QStringLiteral("#ffffff")));
     palette.setColor(QPalette::ButtonText, QColor(isDark ? QStringLiteral("#e8eaed") : QStringLiteral("#202020")));
     palette.setColor(QPalette::Highlight, accentColor);
+#ifdef _WIN32
+    if (app.platformName() == QStringLiteral("windows")) {
+        const auto controlAccent = windowsControlAccent(app.styleHints()->colorScheme());
+        if (controlAccent.isValid()) palette.setColor(QPalette::Accent, controlAccent);
+    }
+#endif
     palette.setColor(QPalette::HighlightedText, QColor(QStringLiteral("#ffffff")));
     palette.setColor(QPalette::PlaceholderText, QColor(isDark ? QStringLiteral("#9aa0a6") : QStringLiteral("#888888")));
     const QColor disFg(isDark ? QStringLiteral("#757980") : QStringLiteral("#999999"));

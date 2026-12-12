@@ -9,6 +9,7 @@
 #include <QEvent>
 #include <QScreen>
 #include <QStringList>
+#include <QWindow>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -41,6 +42,11 @@ void PinWindow::updateStateTooltip() {
 void applyPinTopmost(QWidget& window, bool topmost) {
 #ifdef _WIN32
     if (QApplication::platformName() == QStringLiteral("windows") && window.internalWinId()) {
+        // Synchronize the platform flags while retaining the QWidget's native window.
+        if (auto* nativeWindow = window.windowHandle();
+            nativeWindow && nativeWindow->flags().testFlag(Qt::WindowStaysOnTopHint) != topmost) {
+            nativeWindow->setFlag(Qt::WindowStaysOnTopHint, topmost);
+        }
         const auto hwnd = reinterpret_cast<HWND>(window.internalWinId());
         const bool current = (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0;
         if (current != topmost) {
@@ -58,16 +64,22 @@ void applyPinTopmost(QWidget& window, bool topmost) {
 
 void PinWindow::syncWindowChrome() {
     if (closed_) return;
+#ifdef _WIN32
+    const bool windowsGui = QApplication::platformName() == QStringLiteral("windows");
+    const auto previousNative = windowsGui ? reinterpret_cast<HWND>(internalWinId()) : nullptr;
+    constexpr LONG_PTR taskbarMask = WS_EX_APPWINDOW | WS_EX_TOOLWINDOW;
+    const LONG_PTR previousTaskbar = previousNative ? GetWindowLongPtrW(previousNative, GWL_EXSTYLE) & taskbarMask : 0;
+#endif
     applyPinTopmost(*this, viewport_.topmost);
 #ifdef _WIN32
-    if (QApplication::platformName() != QStringLiteral("windows") || !internalWinId()) return;
+    if (!windowsGui || !internalWinId()) return;
     const auto native = reinterpret_cast<HWND>(internalWinId());
     const LONG_PTR current = GetWindowLongPtrW(native, GWL_EXSTYLE);
     const bool showInTaskbar = !viewport_.topmost && settings_.pin_show_taskbar_when_unpinned;
     const LONG_PTR desired = showInTaskbar ? ((current & ~LONG_PTR(WS_EX_TOOLWINDOW)) | WS_EX_APPWINDOW)
                                           : ((current & ~LONG_PTR(WS_EX_APPWINDOW)) | WS_EX_TOOLWINDOW);
-    if (desired == current) return;
-    SetWindowLongPtrW(native, GWL_EXSTYLE, desired);
+    if (desired == current && (desired & taskbarMask) == previousTaskbar) return;
+    if (desired != current) SetWindowLongPtrW(native, GWL_EXSTYLE, desired);
     if (!isVisible()) return;
 
     static constexpr CLSID clsidTaskbarList{0x56FDF344, 0xFD6D, 0x11D0, {0x95, 0x8A, 0x00, 0x60, 0x97, 0xC9, 0xA0, 0x90}};
