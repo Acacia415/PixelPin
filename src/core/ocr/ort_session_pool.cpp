@@ -17,6 +17,7 @@
 #include <QFileInfo>
 #include <QLibrary>
 #include <QStringList>
+#include <QTimer>
 
 #include "../config/settings_internal.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
@@ -213,7 +214,7 @@ private:
             try {
                 const auto models = acquire(recognitionWeights);
                 if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
-                return recognizeLines(image, *models, stop);
+                return models->linesFor(image, stop);
             } catch (const std::exception&) {
                 localError = std::current_exception();
             }
@@ -228,13 +229,31 @@ private:
         throw std::runtime_error("The installed offline models and Windows OCR do not support language: " + std::string(language));
     }
 
+    static std::shared_ptr<const Models> bundledModels() {
+        // OCR, translation and the toolbox use the same pinned networks. Keep no global owner.
+        static std::mutex mutex;
+        static std::weak_ptr<const Models> shared;
+        const std::scoped_lock lock(mutex);
+#ifdef PIXELPIN_WITH_ORT
+        if (auto existing = shared.lock()) {
+            const auto policy = config::resolveStoragePolicy();
+            const auto root = modelRoot();
+            for (const auto& file : files) checkedWeights(policy, root, file);
+            return existing;
+        }
+#endif
+        auto loaded = std::make_shared<Models>();
+        shared = loaded;
+        return loaded;
+    }
+
     std::shared_ptr<const Models> acquire(const config::Path& recognitionWeights) {
         const QFileInfo info(config::fileName(recognitionWeights));
         const auto mtime = info.lastModified();
         const auto size = info.size();
         const std::scoped_lock lock(mutex_);
         if (!models_ || recognitionWeights != cachedWeights_ || mtime != cachedMtime_ || size != cachedBytes_) {
-            models_ = std::make_shared<Models>(recognitionWeights);
+            models_ = recognitionWeights.empty() ? bundledModels() : std::make_shared<Models>(recognitionWeights);
             cachedWeights_ = recognitionWeights;
             cachedMtime_ = mtime;
             cachedBytes_ = size;
@@ -257,6 +276,14 @@ struct Models::State {
     std::vector<Network> networks;
 #endif
     std::vector<std::string> alphabet;
+    struct LastImage {
+        std::mutex mutex;
+        QSize size;
+        QByteArray digest;
+        std::vector<OcrLine> lines;
+        uint64_t revision = 0;
+    };
+    std::shared_ptr<LastImage> recent = std::make_shared<LastImage>();
 };
 
 Models::Models(const std::filesystem::path& recognitionWeights) {
@@ -298,6 +325,45 @@ Models::Models(const std::filesystem::path& recognitionWeights) {
 }
 
 Models::~Models() = default;
+
+std::vector<OcrLine> Models::linesFor(const ImageBuffer& image, std::stop_token stop) const {
+    // A pin and the text window can submit the same pixels back to back. Reuse only
+    // raw detections from this model instance. Formatting and QR scans stay per request.
+    auto* app = QCoreApplication::instance();
+    if (!app || QCoreApplication::closingDown()) return recognizeLines(image, *this, stop);
+    const QSize size(image.width(), image.height());
+    QCryptographicHash hash(QCryptographicHash::Sha256);
+    for (int y = 0; y < image.height(); ++y) {
+        if (stop.stop_requested()) return {};
+        hash.addData(QByteArrayView(image.rowPtr(y), image.width() * 4));
+    }
+    const auto digest = hash.result();
+    const auto& recent = state_->recent;
+    {
+        const std::scoped_lock lock(recent->mutex);
+        if (recent->size == size && recent->digest == digest) return recent->lines;
+    }
+    auto lines = recognizeLines(image, *this, stop);
+    if (stop.stop_requested() || QCoreApplication::closingDown()) return lines;
+    uint64_t revision;
+    {
+        const std::scoped_lock lock(recent->mutex);
+        recent->lines = lines;
+        recent->digest = digest;
+        recent->size = size;
+        revision = ++recent->revision;
+    }
+    QTimer::singleShot(std::chrono::seconds(3), app, [weak = std::weak_ptr(recent), revision] {
+        if (const auto entry = weak.lock()) {
+            const std::scoped_lock lock(entry->mutex);
+            if (entry->revision == revision) {
+                entry->digest.clear();
+                entry->lines.clear();
+            }
+        }
+    });
+    return lines;
+}
 
 FloatTensor Models::run(Model model, std::span<float> input, int height, int width, std::stop_token stop) const {
 #ifdef PIXELPIN_WITH_ORT

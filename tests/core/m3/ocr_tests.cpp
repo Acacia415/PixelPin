@@ -111,6 +111,20 @@ TEST(OcrTest, RecognizesTextAndMappedWordGeometryWithPinnedModels) {
     std::erase(expectedBoxes, ' ');
     EXPECT_EQ(boxText, expectedBoxes);
     EXPECT_GT(result.lines[0].confidence, 0.5f);
+    ImageBuffer padded(image.width(), image.height(), image.width() * 4 + 16);
+    for (int y = 0; y < image.height(); ++y)
+        std::memcpy(padded.rowPtr(y), buffer.rowPtr(y), image.width() * 4);
+    const auto compact = engine->recognize(padded, {.language = "en-US", .detectQrCodes = false, .removeSpaces = true});
+    ASSERT_TRUE(compact.ok) << compact.errorMessage;
+    auto expectedCompact = result.fullText;
+    std::erase(expectedCompact, ' ');
+    EXPECT_EQ(compact.fullText, expectedCompact);
+    const auto unchanged = engine->recognize(buffer, {.language = "en-US", .detectQrCodes = false});
+    EXPECT_EQ(unchanged.fullText, result.fullText);
+    padded.fillRgba(255, 255, 255, 255);
+    const auto blank = engine->recognize(padded, {.language = "en-US", .detectQrCodes = false});
+    ASSERT_TRUE(blank.ok) << blank.errorMessage;
+    EXPECT_TRUE(blank.lines.empty());
     engine->releaseIdleResources();
     const auto restarted = engine->recognize(buffer, {.language = "en-US", .detectQrCodes = false});
     EXPECT_EQ(restarted.fullText, result.fullText) << restarted.errorMessage;
