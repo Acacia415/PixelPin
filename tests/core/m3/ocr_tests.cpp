@@ -120,6 +120,19 @@ TEST(OcrTest, RecognizesTextAndMappedWordGeometryWithPinnedModels) {
         chinese.bytesPerLine()), {.language = "zh-Hans-CN", .detectQrCodes = false});
     EXPECT_TRUE(han.ok) << han.errorMessage;
     EXPECT_EQ(han.fullText, "\u50cf\u7d20\u622a\u56fe");
+    const auto vertical = chinese.transformed(QTransform().rotate(90)).convertToFormat(QImage::Format_RGBA8888);
+    const auto verticalResult = engine->recognize(ImageBuffer::fromRaw(vertical.constBits(), vertical.width(),
+        vertical.height(), vertical.bytesPerLine()), {.language = "zh-Hans-CN", .detectQrCodes = false});
+    ASSERT_TRUE(verticalResult.ok) << verticalResult.errorMessage;
+    EXPECT_EQ(verticalResult.fullText, han.fullText);
+    ASSERT_EQ(verticalResult.lines.size(), 1u);
+    const auto& verticalLine = verticalResult.lines.front();
+    ASSERT_EQ(verticalLine.words.size(), 4u);
+    EXPECT_LT(verticalLine.words.front().bounds.y, verticalLine.words.back().bounds.y);
+    for (const auto& word : verticalLine.words) {
+        EXPECT_TRUE(word.bounds.isValid());
+        EXPECT_TRUE(verticalLine.bounds.intersection(word.bounds).has_value());
+    }
     const auto rotated = image.transformed(QTransform().rotate(180)).convertToFormat(QImage::Format_RGBA8888);
     const auto turned = engine->recognize(ImageBuffer::fromRaw(rotated.constBits(), rotated.width(), rotated.height(),
         rotated.bytesPerLine()), {.language = "en-US", .detectQrCodes = false});

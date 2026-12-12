@@ -1,6 +1,7 @@
 #include "ocr_internal.hpp"
 
 #include <limits>
+#include <numbers>
 #include <stdexcept>
 
 #include <QPainter>
@@ -9,6 +10,7 @@
 #include <QtMath>
 
 #ifdef PIXELPIN_WITH_OPENCV_OCR
+#include <opencv2/geometry/2d.hpp>
 #include <opencv2/imgproc.hpp>
 #endif
 
@@ -142,7 +144,7 @@ std::vector<Token> decodeCtc(const FloatTensor& tensor, const std::vector<std::s
 }
 
 void appendCharacters(OcrLine& line, std::span<const Token> tokens, const Quad& quad,
-                      double usableSteps, QSize cropSize, QSize size) {
+                      double usableSteps, QSize cropSize, QSize size, bool vertical = false) {
     struct Character {
         const Token* token;
         QChar firstChar;
@@ -193,17 +195,45 @@ void appendCharacters(OcrLine& line, std::span<const Token> tokens, const Quad& 
     }
     const double width = std::max(1, int(length(quad[0], quad[1])));
     const double height = std::max(1, int(length(quad[0], quad[3])));
+#ifdef PIXELPIN_WITH_OPENCV_OCR
+    // Fit the transform in coordinates relative to the detected region, as RapidOCR does.
+    const double x = std::min({quad[0].x(), quad[1].x(), quad[2].x(), quad[3].x()});
+    const double y = std::min({quad[0].y(), quad[1].y(), quad[2].y(), quad[3].y()});
+    std::array<cv::Point2f, 4> source;
+    for (std::size_t i = 0; i < source.size(); ++i)
+        source[i] = {float(quad[i].x() - x), float(quad[i].y() - y)};
+    const std::array<cv::Point2f, 4> target{{{0, 0}, {float(width), 0},
+                                            {float(width), float(height)}, {0, float(height)}}};
+    cv::Matx33d inverse;
+    if (!cv::invert(cv::getPerspectiveTransform(source.data(), target.data()), inverse)) return;
+    const auto project = [&](QPointF point) -> QPointF {
+        const auto mapped = inverse * cv::Vec3d(point.x(), point.y(), 1);
+        return {mapped[0] / mapped[2] + x, mapped[1] / mapped[2] + y};
+    };
+#else
     QTransform mapping;
     if (!QTransform::quadToQuad(QPolygonF{{0, 0}, {width, 0}, {width, height}, {0, height}},
                                 QPolygonF{quad[0], quad[1], quad[2], quad[3]}, mapping)) return;
+    const auto project = [&](QPointF point) { return mapping.map(point); };
+#endif
     for (const auto& character : characters) {
         const double l = character.left, r = character.right;
-        const auto coords = mapping.map(QPolygonF{{l, 0}, {r, 0}, {r, double(cropSize.height())},
-                                                  {l, double(cropSize.height())}});
+        const double bottom = cropSize.height();
+        std::array<QPointF, 4> corners{{{l, 0}, {r, 0}, {r, bottom}, {l, bottom}}};
+        for (auto& corner : corners) {
+            if (vertical) {
+                const double angle = -std::numbers::pi / 2;
+                corner = {corner.x() * std::cos(angle) + corner.y() * std::sin(angle) + width,
+                          corner.y() * std::cos(angle) - corner.x() * std::sin(angle)};
+            }
+            corner = project(corner);
+        }
+        if (std::ranges::any_of(corners, [](QPointF p) { return !qIsFinite(p.x()) || !qIsFinite(p.y()); }))
+            continue;
         std::array<PixelPoint, 4> polygon{};
         for (std::size_t i = 0; i < polygon.size(); ++i)
-            polygon[i] = {std::clamp(int(coords[i].x()), 0, size.width()),
-                          std::clamp(int(coords[i].y()), 0, size.height())};
+            polygon[i] = {int(std::clamp(corners[i].x(), 0.0, double(size.width()))),
+                          int(std::clamp(corners[i].y(), 0.0, double(size.height())))};
         const auto bounds = boundsFor(polygon, size.width(), size.height());
         line.words.push_back({std::string(character.token->text), bounds, polygon, character.token->confidence});
     }
@@ -214,14 +244,16 @@ std::optional<OcrLine> recognizeRegion(const QImage& source, Quad quad, double m
     const auto lineQuad = quad;
     auto crop = flattenRegion(source, quad);
     if (crop.isNull()) return {};
-    if (crop.height() >= crop.width() * 1.5) {
+    const bool vertical = crop.height() >= crop.width() * 1.5;
+    if (vertical) {
         crop = crop.transformed(QTransform().rotate(-90));
         std::rotate(quad.begin(), quad.begin() + 1, quad.end());
     }
     const int orientationWidth = std::clamp(qCeil(48.0 * crop.width() / crop.height()), 1, 192);
     auto orientationInput = toChw(crop, orientationWidth, 192, 48, stop);
     const auto orientation = models.run(Model::Orientation, orientationInput, 48, 192, stop);
-    if (orientation.values.size() == 2 && orientation.values[1] >= 0.90f) {
+    const bool upsideDown = orientation.values.size() == 2 && orientation.values[1] >= 0.90f;
+    if (upsideDown) {
         crop = crop.transformed(QTransform().rotate(180));
         std::rotate(quad.begin(), quad.begin() + 2, quad.end());
     }
@@ -243,7 +275,12 @@ std::optional<OcrLine> recognizeRegion(const QImage& source, Quad quad, double m
     line.polygon = toPixels(lineQuad);
     line.bounds = boundsFor(line.polygon, source.width(), source.height());
     const auto steps = double(predictions.shape[1]) * ratio / maxRatio;
+#ifdef PIXELPIN_WITH_OPENCV_OCR
+    appendCharacters(line, tokens, upsideDown ? quad : lineQuad, steps, crop.size(),
+                     source.size(), vertical && !upsideDown);
+#else
     appendCharacters(line, tokens, quad, steps, crop.size(), source.size());
+#endif
     return line;
 }
 
