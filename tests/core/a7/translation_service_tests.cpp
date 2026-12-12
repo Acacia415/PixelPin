@@ -172,6 +172,20 @@ TEST(TranslationServiceTest, VisionUsesBoundedJpegAndPrecomputedGeometry) {
     EXPECT_EQ(thumbnail.size(), QSize(640, 960));
 }
 
+TEST(TranslationServiceTest, ConnectivityReportsTheTranslatedSampleWithoutReflectedCredentials) {
+    LocalHttpServer server([](QTcpSocket& socket, const TestRequest&) {
+        LocalHttpServer::send(socket, LocalHttpServer::reply(QStringLiteral("[\"你好，PixelPin！test-token\"]")));
+    });
+    auto request = aiRequest(server);
+    request.apiKey = "test-token";
+    const auto report = createTranslatorService()->verifyConnectivity(request);
+    ASSERT_TRUE(report.ok) << report.message;
+    EXPECT_EQ(report.httpStatus, 200);
+    EXPECT_EQ(report.message, "你好，PixelPin！[已隐藏]");
+    ASSERT_EQ(server.requests.size(), 1u);
+    EXPECT_EQ(sources(server.requests.front()), (QJsonArray{"Hello, PixelPin!"}));
+}
+
 TEST(TranslationServiceTest, ConnectivityUsesSampleAndReportsStatusWithoutReflectedSecrets) {
     LocalHttpServer server([](QTcpSocket& socket, const TestRequest&) {
         LocalHttpServer::send(socket, R"({"error":{"message":"test-token and screenshot were echoed"}})", 429);

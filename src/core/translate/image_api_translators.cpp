@@ -4,6 +4,7 @@
 #include <QCryptographicHash>
 #include <QGuiApplication>
 #include <QImage>
+#include <QImageReader>
 #include <QImageWriter>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -44,20 +45,42 @@ QByteArray jpeg(const QImage& image, int quality) {
     return bytes;
 }
 
-QImage scaledPicture(const QImage& image, QSize size, bool baidu) {
-    const auto content = size;
-    if (baidu) {
-        size = QSize(std::max({30, content.width(), (content.height() + 2) / 3}),
-                     std::max({30, content.height(), (content.width() + 2) / 3}));
-    }
-    QImage canvas(size, QImage::Format_RGB32);
+QSize canvasSize(QSize content, bool baidu) {
+    if (!baidu) return content;
+    return {std::max({30, content.width(), (content.height() + 2) / 3}),
+            std::max({30, content.height(), (content.width() + 2) / 3})};
+}
+
+QImage paddedPicture(const QImage& image, bool baidu) {
+    QImage canvas(canvasSize(image.size(), baidu), QImage::Format_RGB32);
     if (canvas.isNull()) throw ServiceError("Cannot allocate the translation image");
     canvas.fill(Qt::white);
     QPainter painter(&canvas);
-    painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    painter.drawImage(QRect(QPoint(0, 0), content), image);
+    painter.drawImage(image.rect(), image, image.rect());
     painter.end();
     return canvas;
+}
+
+std::shared_ptr<const ImageBuffer> mappedPicture(QByteArray encoded, const PictureUpload& upload, bool baidu) {
+    if (encoded.isEmpty() || upload.content.isEmpty() || upload.original.isEmpty()) return {};
+    if (encoded.startsWith("data:image/jpeg;base64,") || encoded.startsWith("data:image/png;base64,"))
+        encoded.remove(0, encoded.indexOf(',') + 1);
+    auto decoded = QByteArray::fromBase64Encoding(std::move(encoded), QByteArray::AbortOnBase64DecodingErrors);
+    if (!decoded || decoded.decoded.isEmpty()) return {};
+    QBuffer bytes(&decoded.decoded);
+    if (!bytes.open(QIODevice::ReadOnly)) return {};
+    QImageReader reader(&bytes);
+    const QSize expected = canvasSize(upload.content, baidu);
+    if (reader.size() != expected) return {};
+    auto image = reader.read();
+    if (image.isNull() || image.size() != expected) return {};
+    if (image.size() != upload.content) image = image.copy(QRect(QPoint(), upload.content));
+    if (image.size() != upload.original)
+        image = image.scaled(upload.original, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    image.convertTo(QImage::Format_RGBA8888);
+    if (image.isNull()) return {};
+    return std::make_shared<ImageBuffer>(ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(),
+                                                             static_cast<int>(image.bytesPerLine())));
 }
 
 PixelRect mappedBounds(const QJsonValue& value, const PictureUpload& upload) {
@@ -73,6 +96,8 @@ PixelRect mappedBounds(const QJsonValue& value, const PictureUpload& upload) {
         const auto part = parts.at(i);
         numbers[i] = part.isString() ? part.toString().toDouble(&ok) : part.toDouble(NAN);
         if (!ok || !std::isfinite(numbers[i]) || std::abs(numbers[i]) > 1000000) return {};
+        // Python rounds each component to the nearest even integer before clipping.
+        numbers[i] = std::nearbyint(numbers[i]);
     }
     if (numbers[2] <= 0 || numbers[3] <= 0) return {};
     const auto w = double(upload.content.width()), h = double(upload.content.height());
@@ -90,15 +115,40 @@ QString firstText(const QJsonObject& object, const char* first, const char* seco
 }
 
 std::string cloudError(const QString& code, bool baidu) {
-    const std::string label = baidu ? "Baidu picture translation" : "Youdao picture translation";
-    if (code == (baidu ? "54001" : "202")) return label + " rejected the signature";
-    if (code == (baidu ? "52003" : "108")) return label + " rejected the application ID";
-    if (code == (baidu ? "54003" : "411")) return label + " rate limit reached";
-    if (code == (baidu ? "58002" : "110")) return label + " is unavailable for this application";
-    if (code == (baidu ? "54004" : "401")) return label + " quota or balance is insufficient";
+    const std::string label = baidu ? "百度图片翻译接口返回错误：" : "有道图片翻译接口返回错误：";
+    using Message = std::pair<const char*, const char*>;
+    static constexpr Message baiduMessages[] = {
+        {"52001", "请求超时，请稍后重试"},
+        {"52002", "百度翻译系统内部错误，请重试"},
+        {"52003", "百度翻译 APP ID 未授权或填写有误，请核对控制台信息"},
+        {"54000", "必填参数为空"},
+        {"54001", "百度翻译签名校验失败，请检查密钥 (Secret Key) 是否填写正确"},
+        {"54003", "访问频率受限，请降低调用频率或在百度翻译控制台升级为高级版"},
+        {"54004", "百度翻译账户余额或当月免费字符额度不足"},
+        {"58000", "客户端 IP 非法：请在百度翻译开放平台后台清空「服务器地址」IP 白名单"},
+        {"58001", "百度翻译不支持当前目标语言方向"},
+        {"58002", "图片翻译服务不可用，请在百度翻译开放平台确认已开通"},
+        {"90107", "百度翻译实名认证尚未通过或未生效"},
+    };
+    static constexpr Message youdaoMessages[] = {
+        {"101", "缺少必填参数"},
+        {"102", "不支持的语言类型"},
+        {"103", "提交的图片过大"},
+        {"108", "有道智云应用 ID (APP ID) 无效，请核对设置"},
+        {"110", "当前应用未绑定有道图片翻译服务实例"},
+        {"111", "开发者账号无效"},
+        {"113", "待翻译内容不能为空"},
+        {"202", "有道签名校验失败，请检查应用密钥 (Secret Key) 是否填写正确"},
+        {"206", "时间戳无效，请检查系统时间"},
+        {"401", "有道智云账户已经欠费或额度不足"},
+        {"411", "有道接口访问频率受限，请稍后重试"},
+    };
+    const std::span<const Message> messages = baidu ? std::span(baiduMessages) : std::span(youdaoMessages);
+    for (const auto& [key, reason] : messages)
+        if (code == QLatin1StringView(key)) return label + reason;
     if (code.size() <= 8 && std::all_of(code.begin(), code.end(), [](QChar ch) { return ch >= u'0' && ch <= u'9'; }))
-        return label + " failed with code " + code.toStdString();
-    return label + " returned an invalid error code";
+        return label + "错误码 " + code.toStdString();
+    return label + "服务错误";
 }
 
 }  // namespace
@@ -110,15 +160,25 @@ PictureUpload preparePicture(const ImageBuffer& image, TranslateProviderKind pro
     const QSize original(image.width(), image.height());
     const QImage rgba(image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
     const auto longest = std::max(original.width(), original.height());
-    const auto factor = std::min(1.0, double(vision ? visionLongEdge : 4096) / longest);
-    QSize size(std::max(1, static_cast<int>(original.width() * factor)),
-               std::max(1, static_cast<int>(original.height() * factor)));
+    QImage source = rgba;
+    if (vision) {
+        checkStop(stop);
+        if (longest > visionLongEdge)
+            source = source.scaled(visionLongEdge, visionLongEdge, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        return {jpeg(source, visionQuality), original, source.size()};
+    }
+    if (longest > 4096) {
+        const auto edge = [longest](int value) { return std::max(1, int(qint64(value) * 4096 / longest)); };
+        source = rgba.scaled(edge(rgba.width()), edge(rgba.height()), Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+    }
     for (;;) {
         checkStop(stop);
-        auto encoded = jpeg(scaledPicture(rgba, size, baidu), vision ? visionQuality : 80);
-        if (vision || encoded.size() <= 3000000) return {std::move(encoded), original, size};
+        const auto size = source.size();
+        auto encoded = jpeg(paddedPicture(source, baidu), 80);
+        if (encoded.size() <= 3000000) return {std::move(encoded), original, size};
         if (size.width() == 1 && size.height() == 1) throw ServiceError("Translation image exceeds the upload limit");
-        size = QSize(std::max(1, size.width() * 3 / 4), std::max(1, size.height() * 3 / 4));
+        source = source.scaled(std::max(1, size.width() * 3 / 4), std::max(1, size.height() * 3 / 4),
+                               Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
     }
 }
 
@@ -126,7 +186,9 @@ Post pictureRequest(const TranslateRequest& request, const PictureUpload& upload
                     QByteArray salt, QByteArray timestamp) {
     const auto key = QByteArray::fromStdString(request.appIdOrKey).trimmed();
     const auto secret = QByteArray::fromStdString(request.appSecret).trimmed();
-    if (key.isEmpty() || secret.isEmpty()) throw ServiceError("Picture translation requires an application ID and secret");
+    if (key.isEmpty() || secret.isEmpty())
+        throw ServiceError(request.provider == TranslateProviderKind::BaiduImage
+            ? "百度图片翻译需要配置已开通图片翻译的 APP ID 与密钥" : "有道图片翻译需要配置已开通图片翻译的 APP ID 与密钥");
     if (upload.jpeg.isEmpty()) throw ServiceError("Picture translation requires a JPEG upload");
     auto source = QString::fromStdString(request.sourceLang).trimmed();
     if (source.isEmpty()) source = QStringLiteral("auto");
@@ -155,47 +217,49 @@ Post pictureRequest(const TranslateRequest& request, const PictureUpload& upload
             body, "application/x-www-form-urlencoded; charset=utf-8", {}, false};
 }
 
-TranslationOutcome parsePicture(const Response& response, TranslateProviderKind provider, const PictureUpload& upload,
-                                bool verifying) {
-    if (response.status < 200 || response.status >= 300)
-        throw ServiceError("Picture translation request failed (HTTP " + std::to_string(response.status) + ")", response.status);
-    const auto document = QJsonDocument::fromJson(response.body);
-    if (!document.isObject()) throw ServiceError("Picture translation response is invalid", response.status);
-    auto object = document.object();
+TranslationOutcome parsePicture(const Response& response, TranslateProviderKind provider, const PictureUpload& upload) {
     const bool baidu = provider == TranslateProviderKind::BaiduImage;
+    const std::string label = baidu ? "百度图片翻译" : "有道图片翻译";
+    if (response.status < 200 || response.status >= 300)
+        throw ServiceError(label + "请求失败 (HTTP " + std::to_string(response.status) + ")", response.status);
+    const auto document = QJsonDocument::fromJson(response.body);
+    if (document.isNull()) throw ServiceError(label + "返回了无法读取的响应", response.status);
+    if (!document.isObject()) throw ServiceError(label + "返回了无效的图片结果", response.status);
+    auto object = document.object();
     const auto status = object.value(baidu ? "error_code" : "errorCode");
     const auto code = status.toVariant().toString().trimmed();
     if (!code.isEmpty() && code != "0" && !(baidu && code == "52000"))
         throw ServiceError(cloudError(code, baidu), response.status);
     if (baidu && object.contains("data")) {
         const auto data = object.value("data");
-        object = data.isObject() ? data.toObject() : QJsonDocument::fromJson(data.toString().toUtf8()).object();
+        const auto nested = data.isObject() ? QJsonDocument(data.toObject()) : QJsonDocument::fromJson(data.toString().toUtf8());
+        if (!nested.isObject()) throw ServiceError(label + "返回了无效的图片结果", response.status);
+        object = nested.object();
     }
 
-    auto entries = object.value(baidu ? "content" : "resRegions").toArray();
-    if (entries.isEmpty() && baidu) entries = object.value("resRegions").toArray();
+    auto entries = object.value(baidu ? "content" : "resRegions");
+    if (baidu && (entries.isUndefined() || entries.isNull() || (entries.isArray() && entries.toArray().isEmpty())))
+        entries = object.value("resRegions");
+    if (!entries.isUndefined() && !entries.isNull() && !entries.isArray())
+        throw ServiceError(label + "返回了无效的译文区域", response.status);
     TranslationOutcome outcome;
-    for (const auto value : entries) {
+    for (const auto value : entries.toArray()) {
         const auto entry = value.toObject();
-        auto translated = firstText(entry, "tranContent", "dst");
-        if (translated.isEmpty()) continue;
+        const auto translated = firstText(entry, "tranContent", "dst");
         const auto source = firstText(entry, "context", "src");
-        auto bounds = mappedBounds(entry.value("boundingBox"), upload);
-        if (!bounds.isValid()) bounds = mappedBounds(entry.value("rect"), upload);
-        if (!outcome.fullTranslatedText.empty()) outcome.fullTranslatedText += '\n';
-        outcome.fullTranslatedText += translated.toStdString();
+        if (source.isEmpty() && translated.isEmpty()) continue;
+        const auto box = entry.value("boundingBox");
+        const auto bounds = mappedBounds(box.isUndefined() || box.isNull() || (box.isString() && box.toString().isEmpty())
+                                         ? entry.value("rect") : box, upload);
+        if (!translated.isEmpty()) {
+            if (!outcome.fullTranslatedText.empty()) outcome.fullTranslatedText += '\n';
+            outcome.fullTranslatedText += translated.toStdString();
+        }
         outcome.blocks.push_back({outcome.blocks.size(), bounds, source.toStdString(), translated.toStdString(), true});
     }
-    auto render = object.value("pasteImg").toString().toLatin1();
-    if (render.startsWith("data:image/") && render.contains(',')) render = render.mid(render.indexOf(',') + 1);
-    if (outcome.blocks.empty() && !render.isEmpty()) {
-        if (verifying && !QImage::fromData(QByteArray::fromBase64(render, QByteArray::AbortOnBase64DecodingErrors)).isNull()) {
-            outcome.fullTranslatedText = "Picture translation service returned a rendered image";
-            return outcome;
-        }
-        throw ServiceError("Picture translation returned an image without translated text regions", response.status);
-    }
-    if (outcome.blocks.empty()) throw ServiceError("Picture translation returned no translated text", response.status);
+    outcome.renderedImage = mappedPicture(object.value("pasteImg").toString().toLatin1(), upload, baidu);
+    if (!outcome.renderedImage && outcome.fullTranslatedText.empty())
+        throw ServiceError(label + "未返回可用的译图或译文", response.status);
     return outcome;
 }
 
