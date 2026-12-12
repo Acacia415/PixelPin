@@ -19,6 +19,7 @@ LongShotGuideOverlay::LongShotGuideOverlay(const QRect& targetLogicalRect, const
 
 void LongShotGuideOverlay::paintEvent(QPaintEvent*) {
     QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(QPen(accent_, 2.0, Qt::DashLine));
     painter.setBrush(Qt::NoBrush);
     painter.drawRect(QRectF(rect()).adjusted(2, 2, -2, -2));
@@ -27,7 +28,6 @@ void LongShotGuideOverlay::paintEvent(QPaintEvent*) {
 LongShotThumbnailWidget::LongShotThumbnailWidget(QWidget* owner)
     : QWidget(owner, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus) {
     setObjectName(QStringLiteral("longShotThumbnailWidget"));
-    setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
     setFixedSize(180, 320);
 }
@@ -69,8 +69,9 @@ void LongShotThumbnailWidget::paintEvent(QPaintEvent*) {
     }
     auto imageSize = preview_.size().scaled(inside.size(), Qt::KeepAspectRatio);
     imageSize = imageSize.expandedTo({1, 1});
-    QRect bounds(QPoint(), imageSize);
-    bounds.moveCenter(inside.center());
+    const QRect bounds(inside.x() + (inside.width() - imageSize.width()) / 2,
+                       inside.y() + (inside.height() - imageSize.height()) / 2,
+                       imageSize.width(), imageSize.height());
     painter.drawImage(bounds, preview_);
     const QColor shade(0, 0, 0, 140);
     if (crops_.first > 0.0) painter.fillRect(slice(bounds, 0.0, crops_.first), shade);

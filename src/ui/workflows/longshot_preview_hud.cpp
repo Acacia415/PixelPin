@@ -19,7 +19,6 @@
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
 #include "ui/foundation/capture_window_geometry.hpp"
-#include "ui/toolbar/vector_icon_atlas.hpp"
 
 namespace pixelpin::ui {
 namespace {
@@ -133,11 +132,7 @@ void LongShotPreviewHud::switchDirection(int index) {
 void LongShotPreviewHud::setCapturing(bool active) {
     if (active && active_ && !finishing_) sampleTimer_.start();
     else sampleTimer_.stop();
-    const auto glyph = isCapturing() ? QStringLiteral("stop") : QStringLiteral("play");
-    const auto name = isCapturing() ? QStringLiteral("停止") : QStringLiteral("开始");
-    startStopButton_->setIcon(QIcon(renderCaptureActionPixmap(glyph, 18)));
-    startStopButton_->setToolTip(name);
-    startStopButton_->setAccessibleName(name);
+    updateStartStopButton();
     guideOverlay_->setActiveScrolling(isCapturing() && autoScrolling_);
 }
 
@@ -208,7 +203,7 @@ void LongShotPreviewHud::applyStitchUpdate(const StitchUpdate& update) {
     const bool mismatch = update.status == StitchStatus::OverlapMismatchWarning;
     const bool limit = update.status == StitchStatus::ReachedLimit;
     if (mismatch)
-        mismatchLabel_->setText(QStringLiteral("拼接失配，可能滚动太快或画面已变化。请缓慢滚回上一次匹配的位置，再继续截图。"));
+        mismatchLabel_->setText(QStringLiteral("滚动太快或画面已变化。请缓慢滚回上一次匹配的位置，再继续截图。"));
     else if (limit)
         mismatchLabel_->setText(QStringLiteral("已达到长截图最大尺寸"));
     mismatchLabel_->setVisible(mismatch || limit);

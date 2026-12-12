@@ -141,6 +141,7 @@ private slots:
     void testLongShotPreviewHudGuideThumbnailManualUndoAndMismatchBanner() {
         pixelpin::fakes::FakeLongShotStitcher fakeStitcher;
         pixelpin::contracts::SettingsData cfg{};
+        cfg.long_shot_init_action = 0;
         int seedCounter = 15;
 
         pixelpin::ui::LongShotPreviewHud hud({80, 60, 220, 120}, cfg, &fakeStitcher, nullptr);
@@ -171,8 +172,8 @@ private slots:
 
         // Undo last frame via button and via Ctrl+Z shortcut
         hud.undoFrameButton()->click();
-        QCOMPARE(hud.frameCount(), 2);
-        QTRY_COMPARE(hud.totalHeightPx(), 180);
+        QTRY_COMPARE(hud.frameCount(), 2);
+        QCOMPARE(hud.totalHeightPx(), 180);
 
         QKeyEvent ctrlZ(QEvent::KeyPress, Qt::Key_Z, Qt::ControlModifier);
         QCoreApplication::sendEvent(&hud, &ctrlZ);
@@ -190,7 +191,8 @@ private slots:
         hud.applyStitchUpdate(mismatchUpd);
 
         QVERIFY(!hud.mismatchBanner()->isHidden());
-        QVERIFY(hud.mismatchLabel()->text().contains(QStringLiteral("失配")));
+        QCOMPARE(hud.mismatchLabel()->text(),
+                 QStringLiteral("滚动太快或画面已变化。请缓慢滚回上一次匹配的位置，再继续截图。"));
         QVERIFY(hud.thumbnailWidget()->hasMismatchWarning());
 
         // Subsequent successful manual capture clears mismatch warning banner

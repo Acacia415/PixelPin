@@ -19,11 +19,26 @@
 
 #include "ui/foundation/capture_window_geometry.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
+#include "ui/foundation/settings_check_box.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
 namespace pixelpin::ui {
 
 namespace {
+
+void setLongShotButtonIcon(QPushButton& button, const QString& glyph, const QString& name) {
+    QPixmap icon(20, 20);
+    icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.translate(1.5, 1);
+    paintCaptureActionVectorIcon(painter, glyph, QColor(QStringLiteral("#242424")), true);
+    painter.end();
+    button.setIcon(QIcon(icon));
+    button.setIconSize(icon.size());
+    button.setToolTip(name);
+    button.setAccessibleName(name);
+}
 
 class DirectionCombo final : public QComboBox {
 public:
@@ -61,11 +76,10 @@ QRect placeWindow(const QSize& size, const QRect& region, const QRect& space,
 
 void LongShotPreviewHud::buildLayout() {
     setStyleSheet(QStringLiteral(
-        "QWidget#longShotPreviewHud { color:#202020; font-size:12px; }"
+        "QWidget { color:#202020; font-size:12px; }"
         "QPushButton { padding:4px 8px; border:1px solid #d4d8dd; border-radius:4px; background:#f8f9fa; }"
-        "QPushButton:hover { background:#eaf2ff; }"
         "QPushButton:checked { background:#e6f0ff; border-color:#3388ff; color:#1d4ed8; }"
-        "QPushButton:disabled { background:#f0f1f3; }"));
+        "QPushButton#longShotStartStop { color:rgb(244, 67, 54); font-weight:600; }"));
     auto* root = new QVBoxLayout(this);
     root->setContentsMargins(8, 6, 8, 6);
     auto* row = new QHBoxLayout;
@@ -83,12 +97,9 @@ void LongShotPreviewHud::buildLayout() {
     connect(directionCombo_, &QComboBox::currentIndexChanged, this, &LongShotPreviewHud::switchDirection);
 
     const auto button = [this, row](const char* glyph, const char* name, const QString& tip) {
-        auto* control = new QPushButton(QIcon(renderCaptureActionPixmap(QString::fromLatin1(glyph), 20)), {}, this);
+        auto* control = new QPushButton(this);
         control->setObjectName(QString::fromLatin1(name));
-        control->setToolTip(tip);
-        control->setAccessibleName(tip);
-        control->setIconSize(QSize(20, 20));
-        control->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+        setLongShotButtonIcon(*control, QString::fromLatin1(glyph), tip);
         row->addWidget(control);
         return control;
     };
@@ -132,8 +143,10 @@ void LongShotPreviewHud::buildLayout() {
     cropPanel_->setObjectName(QStringLiteral("longShotCropPanel"));
     cropPanel_->setFixedWidth(260);
     cropPanel_->setStyleSheet(QStringLiteral(
-        "QWidget#longShotCropPanel { background:#ffffff; border:1px solid #d4d8dd; border-radius:6px; }"
-        "QLabel, QCheckBox { color:#202020; font-size:12px; }"));
+        "QWidget { background:#ffffff; color:#202020; border:1px solid #d4d8dd; border-radius:6px; }"
+        "QWidget#longShotCropPanel { border:none; }"
+        "QLabel { border:none; font-size:12px; }"
+        "QCheckBox { font-size:14px; }"));
     auto* cropLayout = new QVBoxLayout(cropPanel_);
     cropLayout->setContentsMargins(12, 10, 12, 10);
     cropLayout->setSpacing(8);
@@ -154,11 +167,17 @@ void LongShotPreviewHud::buildLayout() {
     };
     cropStartSlider_ = cropSlider("longShotCropStart", QStringLiteral("起始裁剪"));
     cropEndSlider_ = cropSlider("longShotCropEnd", QStringLiteral("结束裁剪"));
-    auto* autoCrop = new QCheckBox(QStringLiteral("滚动方向改变时自动裁剪"), cropPanel_);
+    auto* autoCrop = new SettingsCheckBox(QStringLiteral("滚动方向改变时自动裁剪"), cropPanel_);
     autoCrop->setObjectName(QStringLiteral("longShotAutoCrop"));
     autoCrop->setChecked(settings_.long_shot_auto_crop);
     cropLayout->addWidget(autoCrop);
     connect(autoCrop, &QCheckBox::toggled, this, &LongShotPreviewHud::setAutoCrop);
+}
+
+void LongShotPreviewHud::updateStartStopButton() {
+    setLongShotButtonIcon(*startStopButton_,
+        isCapturing() ? QStringLiteral("stop") : QStringLiteral("play"),
+        isCapturing() ? QStringLiteral("停止") : QStringLiteral("开始"));
 }
 
 void LongShotPreviewHud::positionWindows() {

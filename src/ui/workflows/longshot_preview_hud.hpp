@@ -117,6 +117,7 @@ private:
     void syncCropSliders();
     void refreshThumbnail();
     void updateTerminalButtons();
+    void updateStartStopButton();
     void switchDirection(int index);
     void setCapturing(bool active);
     void setAutoCrop(bool enabled);
