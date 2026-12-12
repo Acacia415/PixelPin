@@ -90,7 +90,7 @@ public:
     [[nodiscard]] QStackedWidget* pagesStack() const noexcept { return pages_; }
     [[nodiscard]] QPushButton* restoreDefaultsButton() const noexcept { return restoreBtn_; }
     [[nodiscard]] QPushButton* probeConnectivityButton() const noexcept { return probeConnectivityBtn_; }
-    [[nodiscard]] QLabel* connectivityStatusLabel() const noexcept { return connectivityStatusLbl_; }
+    [[nodiscard]] QLabel* connectivityStatusLabel() const noexcept { return status_; }
     [[nodiscard]] QPushButton* restartAdminButton() const noexcept { return restartAdminBtn_; }
     [[nodiscard]] QPushButton* checkUpdateButton() const noexcept { return checkUpdateBtn_; }
     [[nodiscard]] QLabel* updateStatusLabel() const noexcept { return updateStatusLbl_; }
@@ -182,7 +182,6 @@ private:
     QStackedWidget* pages_ = nullptr;
     QPushButton* restoreBtn_ = nullptr;
     QPushButton* probeConnectivityBtn_ = nullptr;
-    QLabel* connectivityStatusLbl_ = nullptr;
     QPushButton* restartAdminBtn_ = nullptr;
     QPushButton* checkUpdateBtn_ = nullptr;
     QLabel* updateStatusLbl_ = nullptr;
