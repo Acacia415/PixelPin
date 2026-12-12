@@ -17,6 +17,7 @@ namespace {
 QString inPlaceTranslationError(const contracts::TranslationOutcome& result, const QImage& source) {
     if (!result.ok) return result.errorMessage.empty() ? QStringLiteral("翻译失败，已保留原图")
                                                        : QString::fromStdString(result.errorMessage);
+    if (ui::hasRenderedTranslation(source.size(), result)) return {};
     const contracts::PixelRect pixels{0, 0, source.width(), source.height()};
     bool hasText = false;
     for (const auto& block : result.blocks) {
@@ -78,7 +79,7 @@ bool AppController::openTranslation(const contracts::ImageBuffer& image, const c
                 showTrayMessage(error, QSystemTrayIcon::Warning);
                 return;
             }
-            pin->setDisplayImage(ui::renderInPlaceTranslatedImage(source, result.blocks));
+            pin->setDisplayImage(ui::renderTranslationOverlay(source, result));
             pin->saveOpenArchive();
         },
         [timer, partial](const contracts::TranslatedBlock& block) {

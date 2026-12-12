@@ -29,12 +29,98 @@ Window* firstTopLevelWindow() {
     return nullptr;
 }
 
+class PictureTranslator final : public contracts::ITranslatorService {
+public:
+    contracts::TranslationOutcome translate(const contracts::TranslateRequest& request, StreamCallback stream,
+                                            std::stop_token) override {
+        auto image = std::make_shared<contracts::ImageBuffer>(request.image.width(), request.image.height());
+        image->fillRgba(171, 205, 239);
+        contracts::TranslationOutcome result;
+        result.renderedImage = std::move(image);
+        if (request.provider == contracts::TranslateProviderKind::BaiduImage) {
+            result.blocks.push_back({0, {0, 0, 100, 40}, "Menu", "菜单", true});
+            result.fullTranslatedText = "菜单";
+            if (stream) stream(result.blocks.front());
+        }
+        return result;
+    }
+    contracts::ConnectivityReport verifyConnectivity(const contracts::TranslateRequest&, std::stop_token) override {
+        return {};
+    }
+    void clearCache() override {}
+};
+
 }  // namespace
 
 class AppTranslationCompatibilityTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void cloudPicturePreservesTheSourceAndSupportsImageOnlyReplies_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<bool>("windowMode");
+        QTest::newRow("baidu-pin") << QStringLiteral("baidu") << false;
+        QTest::newRow("baidu-window") << QStringLiteral("baidu") << true;
+        QTest::newRow("youdao-image-only-pin") << QStringLiteral("youdao") << false;
+        QTest::newRow("youdao-image-only-window") << QStringLiteral("youdao") << true;
+    }
+
+    void cloudPicturePreservesTheSourceAndSupportsImageOnlyReplies() {
+        QFETCH(QString, provider);
+        QFETCH(bool, windowMode);
+        auto services = app::ServiceRegistry::createDefault(true);
+        services.translator = std::make_unique<PictureTranslator>();
+        app::AppController controller(std::move(services));
+        auto settings = controller.currentSettings();
+        settings.translate_mode = windowMode ? 1 : 2;
+        settings.translate_provider = provider.toStdString();
+        settings.translate_display_mode = "overlay";
+        settings.pin_export_original = false;
+        controller.applyUpdatedSettings(settings);
+
+        auto* capture = controller.startCaptureSession(QStringLiteral("translate"), false);
+        QVERIFY(capture);
+        capture->setSelection(contracts::PixelRect{50, 45, 240, 160});
+        const auto source = capture->cleanSelectionImage().copy();
+        QVERIFY(!source.isNull());
+        const QColor expected("#abcdef");
+        if (windowMode) {
+            QTRY_VERIFY(firstTopLevelWindow<ui::TranslationWindow>());
+            auto* window = firstTopLevelWindow<ui::TranslationWindow>();
+            auto* preview = window->findChild<QLabel*>(QStringLiteral("translationImage"));
+            QVERIFY(preview);
+            QTRY_COMPARE(preview->pixmap().toImage().pixelColor(0, 0), expected);
+            QComboBox* mode = nullptr;
+            for (auto* combo : window->findChildren<QComboBox*>()) {
+                if (combo->findData(QStringLiteral("bilingual")) >= 0) mode = combo;
+            }
+            QVERIFY(mode);
+            mode->setCurrentIndex(mode->findData(QStringLiteral("bilingual")));
+            auto* text = window->findChild<QTextBrowser*>(QStringLiteral("bilingualTranslation"));
+            QVERIFY(text);
+            if (provider == QStringLiteral("baidu")) {
+                QVERIFY(text->toPlainText().contains(QStringLiteral("菜单")));
+                QVERIFY(text->toPlainText().contains(QStringLiteral("Menu")));
+            } else {
+                QVERIFY(text->toPlainText().isEmpty());
+            }
+            mode->setCurrentIndex(mode->findData(QStringLiteral("overlay")));
+            QAbstractButton* pinButton = nullptr;
+            for (auto* button : window->findChildren<QAbstractButton*>()) {
+                if (button->accessibleName() == QStringLiteral("转为桌面贴图")) pinButton = button;
+            }
+            QVERIFY(pinButton && pinButton->isEnabled());
+            pinButton->click();
+        }
+        QTRY_COMPARE(controller.openPinCount(), std::size_t(1));
+        auto* pin = firstTopLevelWindow<ui::PinWindow>();
+        QVERIFY(pin);
+        QTRY_COMPARE(pin->exportImage(false).pixelColor(0, 0), expected);
+        QCOMPARE(pin->exportImage(false).pixelColor(239, 159), expected);
+        QCOMPARE(pin->exportImage(false).size(), source.size());
+        if (!windowMode) QCOMPARE(pin->exportImage(true).convertToFormat(QImage::Format_RGBA8888), source);
+    }
+
     void captureToolbarUsesTheLegacyTextWindowAndDisplayOptions() {
         app::AppController controller(app::ServiceRegistry::createDefault(true));
         controller.setInteractiveUiEnabled(true);
@@ -105,7 +191,7 @@ private slots:
                     started.release();
                     while (!stop.stop_requested() && !finish.tryAcquire(1, 10)) {}
                 }
-                return {true, 200, 5, {}};
+                return {true, 200, 5, "你好，PixelPin！"};
             }
             void clearCache() override {}
         };
@@ -133,6 +219,7 @@ private slots:
         youdao->setText(QStringLiteral("test-youdao-id"));
         QTest::keyClick(youdao, Qt::Key_Return);
         QVERIFY(dialog->probeTranslationConnectivity().ok);
+        QCOMPARE(dialog->connectivityStatusLabel()->text(), QStringLiteral("连接成功 · 5 ms · 你好，PixelPin！"));
         QCOMPARE(probe->lastRequest.provider, contracts::TranslateProviderKind::YoudaoImage);
         QCOMPARE(probe->lastRequest.appIdOrKey, std::string("test-youdao-id"));
         QCOMPARE(probe->lastRequest.appSecret, std::string("test-youdao-secret"));
@@ -149,6 +236,7 @@ private slots:
         QVERIFY(button);
         button->click();
         QVERIFY(!button->isEnabled());
+        QCOMPARE(dialog->connectivityStatusLabel()->text(), QStringLiteral("正在发送固定测试文本…"));
         QVERIFY(probe->started.tryAcquire(1, 2000));
         settings.translate_provider = "youdao";
         dialog->applyExternalSettings(settings);
