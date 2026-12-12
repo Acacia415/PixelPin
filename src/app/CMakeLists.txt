@@ -14,6 +14,7 @@ add_library(pixelpin_app_shell STATIC
     local_crash_diagnostics.hpp
     local_crash_diagnostics.cpp
     app_capture_and_pin.cpp
+    autocad_capture_focus.cpp
     app_input_compatibility.cpp
     app_clipboard_images.cpp
     app_focused_paste.cpp

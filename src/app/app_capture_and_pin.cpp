@@ -1,4 +1,5 @@
 #include "app_controller.hpp"
+#include "autocad_capture_focus.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/screenshot_sound.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
@@ -134,6 +135,7 @@ ui::CaptureSession* AppController::createCaptureSession(const QString& presetAct
                 }
             });
 
+    const AutoCadCaptureFocus cadFocus(showOverlays && interactiveUi_ ? gesture : nullptr);
     const bool started = activeCapture_->start();
     const auto& frames = activeCapture_->snapshot().frames;
     if (!started || (requireDxgi && std::any_of(frames.begin(), frames.end(), [](const auto& frame) {

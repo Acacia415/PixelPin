@@ -1,6 +1,7 @@
 #include <QtTest>
 
 #include "app_controller.hpp"
+#include "autocad_capture_focus.hpp"
 #include "pixelpin/fakes/fake_capture_backend.hpp"
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/overlay/capture_session.hpp"
@@ -39,6 +40,24 @@ class AppCaptureCompatibilityTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void drawingFocusOnlyForWinDragStartingInAutoCadViewport() {
+        using app::AutoCadCaptureFocus;
+        using contracts::MouseGesturePhase;
+        contracts::MouseGestureEvent gesture;
+        gesture.chordMask = 0x10000080;
+        QVERIFY(AutoCadCaptureFocus::matches(&gesture, u"ACAD.exe", u"Afx:123:28", u"MDIClient"));
+        QVERIFY(AutoCadCaptureFocus::matches(&gesture, u"acadlt.exe", u"Afx:123:28", u"MDIClient"));
+        QVERIFY(!AutoCadCaptureFocus::matches(nullptr, u"acad.exe", u"Afx:123:28", u"MDIClient"));
+        QVERIFY(!AutoCadCaptureFocus::matches(&gesture, u"other.exe", u"Afx:123:28", u"MDIClient"));
+        QVERIFY(!AutoCadCaptureFocus::matches(&gesture, u"acad.exe", u"Edit", u"MDIClient"));
+        QVERIFY(!AutoCadCaptureFocus::matches(&gesture, u"acad.exe", u"Afx:123:28", u"Toolbar"));
+        gesture.phase = MouseGesturePhase::Dragging;
+        QVERIFY(!AutoCadCaptureFocus::matches(&gesture, u"acad.exe", u"Afx:123:28", u"MDIClient"));
+        gesture.phase = MouseGesturePhase::Started;
+        gesture.chordMask = 0x02000080;
+        QVERIFY(!AutoCadCaptureFocus::matches(&gesture, u"acad.exe", u"Afx:123:28", u"MDIClient"));
+    }
+
     void explicitLegacyDxcamRejectsFallbackOnlyInAutoMode() {
         auto services = app::ServiceRegistry::createDefault(true);
         services.capture = std::make_unique<MixedBackend>();
