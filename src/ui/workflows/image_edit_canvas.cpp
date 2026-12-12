@@ -152,12 +152,14 @@ void StripEditCanvas::repositionCropButton() {
 
 void StripEditCanvas::paintEvent(QPaintEvent* /*event*/) {
     QPainter p(this);
-    p.fillRect(rect(), QColor(QStringLiteral("#eef2f6")));
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    p.fillRect(rect(), QColor(QStringLiteral("#f2f3f5")));
     const QRectF dst = imageTargetRect();
-    p.setRenderHint(QPainter::SmoothPixmapTransform, zoom_ < 2.0);
+    p.setPen(QPen(QColor(QStringLiteral("#dcdfe6")), 1.0));
+    p.setBrush(Qt::white);
+    p.drawRect(dst.adjusted(-0.5, -0.5, 0.5, 0.5));
     p.drawImage(dst, image_);
-    p.setPen(QPen(QColor(148, 163, 184, 180), 1.0));
-    p.drawRect(dst);
 
     if (selectionImgRect_.has_value()) {
         const QRectF bandWidget(
@@ -167,6 +169,7 @@ void StripEditCanvas::paintEvent(QPaintEvent* /*event*/) {
             selectionImgRect_->height() * zoom_);
         p.fillRect(bandWidget, QColor(239, 68, 68, 72));
         p.setPen(QPen(QColor(QStringLiteral("#ef4444")), 1.6, Qt::DashLine));
+        p.setBrush(Qt::NoBrush);
         p.drawRect(bandWidget);
     }
 }

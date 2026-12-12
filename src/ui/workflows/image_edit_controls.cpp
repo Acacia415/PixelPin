@@ -17,6 +17,12 @@
 namespace pixelpin::ui {
 namespace {
 
+void nameEditorDialog(GlassDialog& dialog, const QString& name) {
+    dialog.setObjectName(name);
+    // Retarget the glass stylesheet's dialog-scoped spin box selectors.
+    dialog.setStyleSheet(dialog.styleSheet().replace(QStringLiteral("#glassDialog"), u'#' + name));
+}
+
 QDialogButtonBox* acceptCancel(QDialog* dialog) {
     auto* box = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, dialog);
     QObject::connect(box, &QDialogButtonBox::accepted, dialog, &QDialog::accept);
@@ -37,7 +43,7 @@ QString describeSize(qint64 width, qint64 height, qint64 pixels) {
 ImageEditResizeDialog::ImageEditResizeDialog(QSize original, const contracts::SettingsData& settings, QWidget* parent)
     : GlassDialog(parent, QString::fromStdString(settings.glass_effect), {}, false),
       state_(original, true), maxPixels_(settings.max_capture_pixels) {
-    setObjectName(QStringLiteral("imageEditResizeDialog"));
+    nameEditorDialog(*this, QStringLiteral("imageEditResizeDialog"));
     setWindowTitle(QStringLiteral("调整图像尺寸"));
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     auto* layout = new QFormLayout(this);
@@ -84,7 +90,7 @@ void ImageEditResizeDialog::refresh() {
 ImageEditPaddingDialog::ImageEditPaddingDialog(QSize original, const contracts::SettingsData& settings, QWidget* parent)
     : GlassDialog(parent, QString::fromStdString(settings.glass_effect), {}, false), original_(original),
       colorDialogStyle_(settings.color_dialog_style), maxPixels_(settings.max_capture_pixels) {
-    setObjectName(QStringLiteral("imageEditPaddingDialog"));
+    nameEditorDialog(*this, QStringLiteral("imageEditPaddingDialog"));
     setWindowTitle(QStringLiteral("图像扩边"));
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     auto* layout = new QFormLayout(this);
@@ -122,6 +128,7 @@ void ImageEditPaddingDialog::chooseColor() {
         dialog.setWindowTitle(QStringLiteral("边框颜色"));
         dialog.setOptions(QColorDialog::ShowAlphaChannel | QColorDialog::DontUseNativeDialog);
         dialog.setWindowFlag(Qt::WindowStaysOnTopHint, true);
+        dialog.setWindowModality(Qt::WindowModal);
         if (dialog.exec() == QDialog::Accepted && dialog.selectedColor().isValid()) color_ = dialog.selectedColor();
     } else {
         ModernColorPickerDialog dialog(color_, this, glassEffect());

@@ -38,45 +38,46 @@ protected:
 };
 
 QIcon toolIcon(const QString& kind) {
-    if (kind == QStringLiteral("undo") || kind == QStringLiteral("redo") || kind == QStringLiteral("pin"))
-        return QIcon(renderCaptureActionPixmap(kind, 18));
-    QPixmap pixmap(18, 18);
+    QPixmap pixmap(20, 20);
     pixmap.fill(Qt::transparent);
     QPainter p(&pixmap);
     p.setRenderHint(QPainter::Antialiasing);
-    p.setPen(QPen(QColor(QStringLiteral("#343941")), 1.45, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.translate(1.5, 1);
+    const QColor foreground(QStringLiteral("#242424"));
+    p.setPen(QPen(foreground, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
     p.setBrush(Qt::NoBrush);
-    if (kind == QStringLiteral("crop_horizontal") || kind == QStringLiteral("crop_vertical")) {
-        if (kind == QStringLiteral("crop_vertical")) {
-            p.translate(18, 0);
-            p.rotate(90);
-        }
-        p.drawRoundedRect(QRectF(2.5, 3.0, 13.0, 12.0), 1.5, 1.5);
-        p.drawLine(QPointF(3, 7), QPointF(15, 7));
-        p.drawLine(QPointF(3, 11), QPointF(15, 11));
+    const bool strip = kind == QStringLiteral("crop_horizontal") || kind == QStringLiteral("crop_vertical");
+    const bool flip = kind == QStringLiteral("flip_horizontal") || kind == QStringLiteral("flip_vertical");
+    if (kind == QStringLiteral("crop_horizontal") || kind == QStringLiteral("flip_vertical")) {
+        p.translate(9, 9);
+        p.rotate(90);
+        p.translate(-9, -9);
+    }
+    if (strip) {
+        p.drawRect(QRectF(2.5, 3.5, 13, 11));
+        for (const qreal x : {6.5, 11.5}) p.drawLine(QPointF(x, 4), QPointF(x, 14));
+    } else if (flip) {
+        p.drawLine(QPointF(9, 2), QPointF(9, 16));
+        p.drawPolygon(QPolygonF{{3, 5}, {3, 13}, {6, 9}});
+        p.drawPolygon(QPolygonF{{15, 5}, {15, 13}, {12, 9}});
     } else if (kind == QStringLiteral("rotate_cw") || kind == QStringLiteral("rotate_ccw") || kind == QStringLiteral("reset")) {
-        if (kind != QStringLiteral("rotate_cw")) {
+        if (kind == QStringLiteral("rotate_ccw")) {
             p.translate(18, 0);
             p.scale(-1, 1);
         }
-        p.drawArc(QRectF(3.2, 3.5, 11.6, 11.6), 30 * 16, 290 * 16);
-        p.drawPolyline(QPolygonF{QPointF(14.5, 3.1), QPointF(14.8, 7.0), QPointF(10.8, 7.0)});
-    } else if (kind == QStringLiteral("flip_horizontal") || kind == QStringLiteral("flip_vertical")) {
-        if (kind == QStringLiteral("flip_vertical")) {
-            p.translate(18, 0);
-            p.rotate(90);
-        }
-        p.drawLine(QPointF(9, 2.5), QPointF(9, 15.5));
-        p.drawPolygon(QPolygonF{QPointF(2.8, 13.5), QPointF(6.5, 5), QPointF(6.5, 13.5)});
-        p.drawPolygon(QPolygonF{QPointF(15.2, 13.5), QPointF(11.5, 5), QPointF(11.5, 13.5)});
+        p.drawArc(QRectF(3.5, 3.5, 11, 11), 5 * 16, 300 * 16);
+        p.drawPolyline(QPolygonF{{14.5, 10}, {14.5, 5}, {10, 5}});
     } else if (kind == QStringLiteral("resize")) {
-        p.drawRect(QRectF(3, 3, 12, 12));
-        p.drawLine(QPointF(5, 13), QPointF(13, 5));
-        p.drawPolyline(QPolygonF{QPointF(9.5, 5), QPointF(13, 5), QPointF(13, 8.5)});
+        p.drawPolyline(QPolygonF{{3, 8}, {3, 3}, {8, 3}});
+        p.drawPolyline(QPolygonF{{10, 15}, {15, 15}, {15, 10}});
+        p.drawLine(QPointF(3, 3), QPointF(15, 15));
     } else if (kind == QStringLiteral("padding")) {
-        p.drawRect(QRectF(2.8, 2.8, 12.4, 12.4));
-        p.drawRect(QRectF(5.5, 5.5, 7, 7));
+        p.drawRect(QRectF(2.5, 2.5, 13, 13));
+        p.drawRect(QRectF(6.5, 6.5, 5, 5));
+    } else {
+        paintCaptureActionVectorIcon(p, kind, foreground, true);
     }
+    p.end();
     return QIcon(pixmap);
 }
 
@@ -85,8 +86,7 @@ QPushButton* iconTool(const QString& kind, const QString& caption, QWidget* pare
     button->setToolTip(caption);
     button->setAccessibleName(caption);
     button->setAutoDefault(false);
-    button->setFixedSize(30, 28);
-    button->setIconSize(QSize(17, 17));
+    button->setIconSize(QSize(20, 20));
     return button;
 }
 
@@ -113,6 +113,8 @@ void ImageEditWindow::buildEditorLayout(const QImage& initial) {
     titleRow->addSpacing(12);
     hStripBtn_ = iconTool(QStringLiteral("crop_horizontal"), QStringLiteral("横向条带裁切"), titleBar);
     vStripBtn_ = iconTool(QStringLiteral("crop_vertical"), QStringLiteral("纵向条带裁切"), titleBar);
+    hStripBtn_->setToolTip(QStringLiteral("拖拽框选一段水平区域，抽掉中间横条并上下无缝拼合"));
+    vStripBtn_->setToolTip(QStringLiteral("拖拽框选一段垂直区域，抽掉中间纵条并左右无缝拼合"));
     hStripBtn_->setCheckable(true);
     vStripBtn_->setCheckable(true);
     hStripBtn_->setChecked(true);
@@ -124,6 +126,8 @@ void ImageEditWindow::buildEditorLayout(const QImage& initial) {
     titleRow->addWidget(vStripBtn_);
     undoButton_ = iconTool(QStringLiteral("undo"), QStringLiteral("撤销"), titleBar);
     redoButton_ = iconTool(QStringLiteral("redo"), QStringLiteral("重做"), titleBar);
+    undoButton_->setToolTip(QStringLiteral("撤销上一次图像编辑 (Ctrl+Z)"));
+    redoButton_->setToolTip(QStringLiteral("重做图像编辑 (Ctrl+Y)"));
     resetButton_ = iconTool(QStringLiteral("reset"), QStringLiteral("还原原图"), titleBar);
     connect(undoButton_, &QPushButton::clicked, this, &ImageEditWindow::undo);
     connect(redoButton_, &QPushButton::clicked, this, &ImageEditWindow::redo);

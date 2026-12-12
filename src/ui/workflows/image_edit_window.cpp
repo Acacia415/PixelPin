@@ -46,7 +46,7 @@ ImageEditWindow::ImageEditWindow(
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setMinimumSize(680, 440);
     resize(920, 620);
-    setStyleSheet(buildAppStylesheet(QString::fromStdString(settings_.theme_font), QColor(QString::fromStdString(settings_.theme_color)), false));
+    setStyleSheet(buildGlassStylesheet(QColor(QLatin1StringView(kDefaultThemeColorHex)), false, QStringLiteral("liquid")));
 
     originalImage_ = imageFromEditBuffer(initialBuffer);
     history_.push_back(originalImage_);
