@@ -161,6 +161,28 @@ TEST(CaptureTest, HdrFloatWhitePointAndNonfinitePixels) {
     EXPECT_EQ(channels[2], 0);
 }
 
+TEST(CaptureTest, MatchesScRgbHighlightRolloffAndTiesToEvenAtByteBoundaries) {
+    Display display;
+    display.setAdvancedColor(true, 3000);
+    const HdrPixelTransform standard(display, HdrToneMapFilter::SdrWhiteClamp);
+    const HdrPixelTransform aces(display, HdrToneMapFilter::AcesFilmic);
+    using Rgb = std::array<uint8_t, 3>;
+    const auto convert = [](const HdrPixelTransform& transform, std::array<uint16_t, 3> half) {
+        Rgb rgb{};
+        transform.scRgb(half.data(), rgb.data());
+        return rgb;
+    };
+    // Fixed float16 bit patterns and RGB bytes from the Python scRGB converter.
+    EXPECT_EQ(convert(standard, {18014, 17506, 18405}), (Rgb{232, 196, 255}));
+    EXPECT_EQ(convert(standard, {0x7c00, 0x4400, 0x3c00}), (Rgb{0, 0, 0}));
+    EXPECT_EQ(convert(standard, {0x7e00, 0x4400, 0x3c00}), (Rgb{0, 255, 156}));
+    EXPECT_EQ(convert(aces, {19068, 0x3800, 0x3400}), (Rgb{252, 136, 88}));
+    display.setAdvancedColor(true, 2700);
+    display.setDxgiColor(true, 1500);
+    const HdrPixelTransform highPeak(display, HdrToneMapFilter::SdrWhiteClamp);
+    EXPECT_EQ(convert(highPeak, {17757, 0x3800, 0x3400}), (Rgb{255, 105, 75}));
+}
+
 TEST(CaptureTest, ExtendedFormatsRoundTripPaddedRgbaIncludingTransparency) {
     ImageBuffer input(45, 27, 208);
     input.fillRgba(24, 98, 213, 137);
