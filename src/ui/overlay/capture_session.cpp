@@ -29,6 +29,8 @@ CaptureSession::CaptureSession(
     connect(&hoverTransition_, &HoverTransitionController::changed, this, [this]() {
         refreshAllOverlays(false);
     });
+    hoverProbeTimer_.setInterval(35);
+    connect(&hoverProbeTimer_, &QTimer::timeout, this, &CaptureSession::pollHoverElement);
     connect(&canvasBridge_, &OverlayCanvasBridge::canvasChanged, this, [this]() {
         syncAllToolbars();
         refreshAllOverlays(true);
@@ -82,9 +84,7 @@ bool CaptureSession::start() {
         displayList_.push_back(frame.display);
         windows_.push_back(std::make_unique<OverlayScreenWidget>(this, frame));
     }
-    cursor_ = {
-        snapshot_.frames.front().display.physical.x + snapshot_.frames.front().display.physical.width / 2,
-        snapshot_.frames.front().display.physical.y + snapshot_.frames.front().display.physical.height / 2};
+    cursor_ = initialCursorPoint();
     toolbarAnchorPoint_ = cursor_;
     active_ = true;
     syncAllToolbars();
@@ -125,6 +125,7 @@ void CaptureSession::disposeSession() {
     dragging_ = externalDragRelease_ = false;
     closeConfirmCooldown_.invalidate();
     if (const auto dialog = std::exchange(closeConfirmDialog_, {})) dialog->reject();
+    hoverProbeTimer_.stop();
     hoverTransition_.stop(true);
     hoverRawRect_.reset();
     canvasBridge_.cancelInlineTextEditor();
@@ -184,6 +185,7 @@ void CaptureSession::setSelection(const std::optional<contracts::PixelRect>& rec
         : std::nullopt;
     if (selection_ == fitted) return;
     const bool cleared = !fitted.has_value();
+    hoverProbeTimer_.stop();
     if (cleared) polygonClip_ = {};
     selection_ = fitted;
     translateLayer_.clear();
@@ -257,6 +259,7 @@ SelectionHandle CaptureSession::selectionHandleAt(contracts::PixelPoint point) c
 
 void CaptureSession::beginDrag(contracts::PixelPoint point, bool manual, bool externalRelease) {
     if (!active_ || isModalOpen() || externalDragRelease_) return;
+    hoverProbeTimer_.stop();
     shiftTapArmed_ = spaceDown_ = spacePanned_ = false;
     cursor_ = dragStart_ = lastDragPoint_ = point;
 

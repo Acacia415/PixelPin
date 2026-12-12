@@ -8,12 +8,85 @@
 #include "pixelpin/fakes/fake_element_detector.hpp"
 #include "ui/overlay/capture_session.hpp"
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 using namespace pixelpin;
+
+namespace {
+
+class RefiningDetector final : public contracts::IElementDetector {
+public:
+    const contracts::ElementHit window{{80, 60, 280, 150}, "Window", "", "", 1, 0};
+    const contracts::ElementHit control{{110, 80, 80, 40}, "Control", "", "", 1, 1};
+    bool controlReady = false;
+
+    void warmUpSnapshot(contracts::ElementDetectionLevel) override {}
+    void clearSnapshot() override {}
+    contracts::ElementHitStack probeAt(contracts::PixelPoint point, contracts::ElementDetectionLevel level,
+                                        std::stop_token) const override {
+        if (!window.bounds.contains(point) || level == contracts::ElementDetectionLevel::Disabled) return {};
+        if (controlReady && control.bounds.contains(point) &&
+            level == contracts::ElementDetectionLevel::UiAutomationSubControls) return {{control, window}};
+        return {{window}};
+    }
+};
+
+}  // namespace
 
 class CaptureHoverTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void startsAtThePhysicalCursorWithoutWaitingForMouseMovement() {
+#ifdef _WIN32
+        if (QGuiApplication::platformName() != QStringLiteral("windows")) QSKIP("Windows platform required");
+        POINT before{};
+        QVERIFY(GetPhysicalCursorPos(&before));
+        fakes::FakeCaptureBackend capture;
+        capture.setDisplays({{"Fixture", "High DPI fixture",
+            {before.x - 17, before.y - 22, 320, 240}, {before.x - 17, before.y - 22, 160, 120},
+            2.0, true, false, 80.0f}});
+        fakes::FakeElementDetector detector;
+        const contracts::ElementHit target{{before.x - 10, before.y - 10, 20, 20}, "Under cursor", "", "", 1, 0};
+        detector.setPresetHierarchy({target});
+        ui::CaptureSession session(capture, {}, &detector);
+        QVERIFY(session.start());
+        POINT after{};
+        QVERIFY(GetPhysicalCursorPos(&after));
+        if (before.x != after.x || before.y != after.y) QSKIP("Mouse moved during capture startup");
+        QCOMPARE(session.cursorPosition(), (contracts::PixelPoint{before.x, before.y}));
+        QCOMPARE(session.displaySelection().value(), target.bounds);
+#else
+        QSKIP("Windows platform required");
+#endif
+    }
+
+    void deferredControlRefinesPreselectionWithoutMovingTheMouse() {
+        constexpr contracts::PixelPoint cursor{120, 90};
+        fakes::FakeCaptureBackend capture;
+        RefiningDetector detector;
+        contracts::SettingsData config{};
+        config.capture_switch_animation = false;
+        ui::CaptureSession session(capture, config, &detector);
+        QVERIFY(session.start());
+        session.moveCursor(cursor);
+        QCOMPARE(session.displaySelection().value(), detector.window.bounds);
+        detector.controlReady = true;
+        QTRY_COMPARE(session.displaySelection(), std::optional(detector.control.bounds));
+
+        detector.controlReady = false;
+        session.moveCursor(cursor);
+        QCOMPARE(session.displaySelection().value(), detector.window.bounds);
+        session.beginDrag(cursor);
+        detector.controlReady = true;
+        QTest::qWait(90);
+        QCOMPARE(session.displaySelection().value(), detector.window.bounds);
+        session.endDrag(cursor);
+        QCOMPARE(session.selection().value(), detector.window.bounds);
+    }
+
     void captureUsesTheDeliveredFrame_data() {
         QTest::addColumn<int>("input");
         QTest::newRow("select") << 0;

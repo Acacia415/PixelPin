@@ -24,6 +24,7 @@ bool CaptureSession::handleWheel(contracts::PixelPoint point, int delta) {
         if (settings_.element_detection < 2 || !(settings_.capture_wheel_functions & 1) || hoverStack_.empty()) {
             return false;
         }
+        hoverProbeTimer_.stop();
         cursor_ = point;
         if (delta > 0 && hoverStack_.activeIndex + 1 < hoverStack_.hierarchy.size()) {
             ++hoverStack_.activeIndex;

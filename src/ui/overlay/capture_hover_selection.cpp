@@ -1,8 +1,29 @@
 #include "ui/overlay/capture_session.hpp"
 
+#include <algorithm>
+#include <utility>
+
 #include <QGuiApplication>
 
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
 namespace pixelpin::ui {
+
+contracts::PixelPoint CaptureSession::initialCursorPoint() const noexcept {
+#ifdef _WIN32
+    POINT cursor{};
+    if (QGuiApplication::platformName() == QStringLiteral("windows") && GetPhysicalCursorPos(&cursor)) {
+        const contracts::PixelPoint position{cursor.x, cursor.y};
+        if (std::ranges::any_of(displayList_, [position](const auto& display) {
+                return display.physical.contains(position);
+            })) return position;
+    }
+#endif
+    const auto& bounds = displayList_.front().physical;
+    return {bounds.x + bounds.width / 2, bounds.y + bounds.height / 2};
+}
 
 std::optional<contracts::PixelRect> CaptureSession::displaySelection() const {
     return selection_ ? selection_ : hoverTransition_.pixelRect();
@@ -27,6 +48,7 @@ double CaptureSession::selectionFrameDpr(const QRectF& frame, double fallback) c
 bool CaptureSession::confirmHoverSelection() {
     selection_ = hoverTransition_.freeze();
     if (!selection_) return false;
+    hoverProbeTimer_.stop();
     hoverRawRect_.reset();
     hoverClickPending_ = false;
     return true;
@@ -34,11 +56,31 @@ bool CaptureSession::confirmHoverSelection() {
 
 void CaptureSession::probeHoverElement(contracts::PixelPoint point) {
     if (!detector_ || selection_ || dragging_) return;
+    hoverProbeTimer_.stop();
     const auto level = (settings_.element_detection >= 2)
         ? contracts::ElementDetectionLevel::UiAutomationSubControls
         : contracts::ElementDetectionLevel::TopLevelWindowsOnly;
     hoverStack_ = detector_->probeAt(point, level);
     updateHoverFrame();
+    if (level == contracts::ElementDetectionLevel::UiAutomationSubControls &&
+        hoverStack_.hierarchy.size() == 1 && hoverStack_.active()->depth == 0) {
+        hoverProbeStarted_.start();
+        hoverProbeTimer_.start();
+    }
+}
+
+void CaptureSession::pollHoverElement() {
+    if (!active_ || selection_ || dragging_ || polygonMode_ || isModalOpen() ||
+        hoverProbeStarted_.hasExpired(350)) {
+        hoverProbeTimer_.stop();
+        return;
+    }
+    auto stack = detector_->probeAt(cursor_, contracts::ElementDetectionLevel::UiAutomationSubControls);
+    if (stack.hierarchy.size() == 1 && stack.active()->depth == 0) return;
+    hoverProbeTimer_.stop();
+    hoverStack_ = std::move(stack);
+    updateHoverFrame();
+    if (hoverStack_.empty()) refreshAllOverlays(false);
 }
 
 void CaptureSession::updateHoverFrame() {

@@ -38,6 +38,7 @@ QPainterPath roundedPath(const std::vector<QPointF>& points, qreal radius) {
 bool CaptureSession::setPolygonMode(bool enabled) {
     if (!active_ || selection_ || dragging_ || isModalOpen() || polygonMode_ == enabled) return false;
     polygonMode_ = enabled;
+    hoverProbeTimer_.stop();
     polygonVertices_.clear();
     hoverRawRect_.reset();
     hoverTransition_.stop(true);

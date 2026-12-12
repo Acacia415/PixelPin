@@ -11,6 +11,7 @@
 #include <QPainterPath>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 #include "pixelpin/contracts/geometry.hpp"
 #include "pixelpin/contracts/i_capture_backend.hpp"
 #include "pixelpin/contracts/i_element_detector.hpp"
@@ -137,7 +138,9 @@ signals:
 private:
     [[nodiscard]] std::optional<double> effectiveAspectRatio() const noexcept;
     [[nodiscard]] const contracts::ScreenFrame* cursorScreenFrame() const noexcept;
+    [[nodiscard]] contracts::PixelPoint initialCursorPoint() const noexcept;
     void probeHoverElement(contracts::PixelPoint point);
+    void pollHoverElement();
     void updateHoverFrame();
     bool confirmHoverSelection();
     void syncAllToolbars();
@@ -169,6 +172,8 @@ private:
     MeasurementOptions measurementOptions_;
     MagnifierOptions magnifierOptions_;
     HoverTransitionController hoverTransition_;
+    QTimer hoverProbeTimer_;
+    QElapsedTimer hoverProbeStarted_;
     QPointer<SelectionCoordinateDialog> coordinateEditor_;
     QPointer<ToolbarCustomizerDialog> customizerDialog_;
     QPointer<OverlaySaveDialog> saveDialog_;

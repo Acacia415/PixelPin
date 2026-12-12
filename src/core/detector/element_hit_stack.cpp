@@ -35,9 +35,6 @@ struct Request {
     uint64_t generation;
     Window window;
     PixelPoint point;
-    ElementHitStack result;
-    bool done = false;
-    bool obsolete = false;
 };
 
 class ElementDetector final : public IElementDetector {
@@ -58,7 +55,7 @@ public:
 
     ElementHitStack probeAt(PixelPoint point, ElementDetectionLevel level, std::stop_token stop) const override {
         if (level == ElementDetectionLevel::Disabled || stop.stop_requested()) return {};
-        std::unique_lock lock(mutex_);
+        const std::scoped_lock lock(mutex_);
         if (!hasSnapshot_) {
             windows_ = listWindows();
             hasSnapshot_ = true;
@@ -73,29 +70,24 @@ public:
 
         const auto id = window.hit.nativeWindowId;
         const auto now = Clock::now();
-        if (cacheId_ == id && now < cacheExpiry_) {
-            if (cacheSlow_ || point == cachePoint_) return cache_;
-            if (cache_.hierarchy.size() > 1 && cache_.active()->bounds.contains(point)) return cache_;
+        if (cacheId_ == id && now < cacheExpiry_ &&
+            (cacheSlow_ || point == cachePoint_ ||
+             (cache_.hierarchy.size() > 1 && cache_.active()->bounds.contains(point)))) {
+            pending_.reset();
+            return cache_;
         }
         startWorker();
-        auto request = active_;
-        if (!request || request->generation != generation_ || request->window.hit.nativeWindowId != id ||
-            request->point != point) {
-            if (pending_ && pending_->generation == generation_ && pending_->point == point &&
-                pending_->window.hit.nativeWindowId == id) {
-                request = pending_;
-            } else {
-                if (pending_) pending_->obsolete = true;
-                request = std::make_shared<Request>(Request{generation_, window, point, {}});
-                pending_ = request;
-                signal_.notify_all();
-            }
+        const auto matches = [&](const std::shared_ptr<Request>& request) {
+            return request && request->generation == generation_ && request->point == point &&
+                   request->window.hit.nativeWindowId == id;
+        };
+        if (matches(active_)) {
+            pending_.reset();
+        } else if (!matches(pending_)) {
+            pending_ = std::make_shared<Request>(Request{generation_, window, point});
+            signal_.notify_one();
         }
-        signal_.wait_until(lock, stop, now + 45ms, [&] {
-            return request->done || request->obsolete || request->generation != generation_;
-        });
-        if (stop.stop_requested() || request->generation != generation_) return {};
-        return request->done ? request->result : fallback;
+        return fallback;
     }
 
 private:
@@ -128,15 +120,12 @@ private:
             lock.lock();
             active_.reset();
             if (request->generation == generation_ && !stop.stop_requested()) {
-                request->result = stack;
-                request->done = true;
                 cacheSlow_ = stack.hierarchy.size() <= 1 && finished - started > 120ms;
                 cacheId_ = request->window.hit.nativeWindowId;
                 cachePoint_ = request->point;
                 cacheExpiry_ = finished + (cacheSlow_ ? 1000ms : 250ms);
                 cache_ = std::move(stack);
             }
-            signal_.notify_all();
         }
     }
 
