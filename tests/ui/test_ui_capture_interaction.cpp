@@ -441,6 +441,8 @@ private slots:
         session.moveCursor({-160, 75});
         QVERIFY(!primary->isVisible());
         QVERIFY(secondary->isVisible());
+        session.setSelection(session.snapshot().virtualBounds);
+        QVERIFY(!secondary->isVisible());
     }
 };
 

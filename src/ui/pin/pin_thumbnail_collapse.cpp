@@ -46,8 +46,8 @@ PinThumbnailCollapseResult computePinThumbnailCollapse(
     const double cropY = std::clamp(srcCenterY - cropH * 0.5, 0.0, std::max(0.0, imgH - cropH));
     out.sourceCropRect = QRectF(cropX, cropY, std::max(1.0, cropW), std::max(1.0, cropH));
 
-    const int winX = static_cast<int>(std::lround(anchor.x() - out.logicalContentSize.width() * 0.5 - shadowMargin));
-    const int winY = static_cast<int>(std::lround(anchor.y() - out.logicalContentSize.height() * 0.5 - shadowMargin));
+    const int winX = static_cast<int>(std::nearbyint(anchor.x() - out.logicalContentSize.width() * 0.5)) - shadowMargin;
+    const int winY = static_cast<int>(std::nearbyint(anchor.y() - out.logicalContentSize.height() * 0.5)) - shadowMargin;
     out.windowPos = QPoint(winX, winY);
     return out;
 }
@@ -59,13 +59,12 @@ QPoint computePinRestoreFromThumbnailPos(
     const QRectF& thumbnailGlobalContentRect,
     const QRectF& sourceCropRect,
     int shadowMargin) noexcept {
-    const double safeDpr = std::max(0.5, dpr);
-    const double safeZoom = std::max(0.05, restoredZoom);
+    const double safeDpr = std::max(0.1, dpr);
     const int imgW = std::max(1, sourceImageSize.width());
     const int imgH = std::max(1, sourceImageSize.height());
 
-    const double fullLogicalW = std::max(1.0, imgW * safeZoom / safeDpr);
-    const double fullLogicalH = std::max(1.0, imgH * safeZoom / safeDpr);
+    const double fullLogicalW = std::max(1.0, std::nearbyint(imgW * restoredZoom / safeDpr));
+    const double fullLogicalH = std::max(1.0, std::nearbyint(imgH * restoredZoom / safeDpr));
 
     const QPointF cropCenter = sourceCropRect.isEmpty()
         ? QPointF(imgW * 0.5, imgH * 0.5)
@@ -74,8 +73,8 @@ QPoint computePinRestoreFromThumbnailPos(
     const double relY = std::clamp(cropCenter.y() / imgH, 0.0, 1.0);
 
     const QPointF thumbCenter = thumbnailGlobalContentRect.center();
-    const int winX = static_cast<int>(std::lround(thumbCenter.x() - relX * fullLogicalW - shadowMargin));
-    const int winY = static_cast<int>(std::lround(thumbCenter.y() - relY * fullLogicalH - shadowMargin));
+    const int winX = static_cast<int>(std::nearbyint(thumbCenter.x() - relX * fullLogicalW)) - shadowMargin;
+    const int winY = static_cast<int>(std::nearbyint(thumbCenter.y() - relY * fullLogicalH)) - shadowMargin;
     return QPoint(winX, winY);
 }
 
@@ -108,8 +107,8 @@ PinThumbnailCollapseResult scalePinThumbnail(
         const double y = std::clamp(crop.top() + ry * (crop.height() - h), 0.0, imgH - h);
         return {newZoom, QRectF(x, y, w, h), localContent.size().toSize(), windowPos};
     }
-    const QSize size(std::max(1, qRound(crop.width() * zoom / dpr)),
-                     std::max(1, qRound(crop.height() * zoom / dpr)));
+    const QSize size(int(std::max(1.0, std::nearbyint(crop.width() * zoom / dpr))),
+                     int(std::max(1.0, std::nearbyint(crop.height() * zoom / dpr))));
     const QPointF newAnchor = localContent.topLeft() + QPointF(rx * size.width(), ry * size.height());
     return {zoom, crop, size, (QPointF(windowPos) + anchor - newAnchor).toPoint()};
 }
@@ -169,8 +168,8 @@ void PinWindow::setThumbnailCollapsed(bool collapsed, std::optional<QPointF> anc
         const QPoint savedPos = thumbnail_.savedNormalPos;
         thumbnail_.collapsed = false;
         viewport_.zoom = restoredZoom;
-        const int cw = std::max(1, static_cast<int>(std::lround(transformedImage_.width() * restoredZoom / dpr_)));
-        const int ch = std::max(1, static_cast<int>(std::lround(transformedImage_.height() * restoredZoom / dpr_)));
+        const int cw = int(std::max(1.0, std::nearbyint(transformedImage_.width() * restoredZoom / dpr_)));
+        const int ch = int(std::max(1.0, std::nearbyint(transformedImage_.height() * restoredZoom / dpr_)));
         resize(cw + kShadowMargin * 2, ch + kShadowMargin * 2);
         move(wasMoved ? computePinRestoreFromThumbnailPos(
                  transformedImage_.size(), dpr_, restoredZoom, thumbGlobal, crop, kShadowMargin)

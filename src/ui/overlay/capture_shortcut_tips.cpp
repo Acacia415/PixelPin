@@ -95,11 +95,18 @@ void CaptureShortcutTips::hidePanel() {
 void CaptureShortcutTips::sync(const OverlayScreenWidget& overlay) {
     const auto* session = overlay.session();
     if (!session || !session->isActive() || session->isModalOpen() || session->canvasBridge().hasInlineTextEditor() ||
-        !session->settings().capture_shortcut_tips ||
-        !overlay.displayGeometry().physical.contains(session->cursorPosition())) {
+        !session->settings().capture_shortcut_tips) {
         hidePanel();
         return;
     }
+
+    const auto cursorPosition = session->cursorPosition();
+    const auto& windows = session->screenWindows();
+    const auto owner = std::ranges::find_if(windows, [cursorPosition](const auto& window) {
+        return window->displayGeometry().physical.contains(cursorPosition);
+    });
+    const auto* tipsOwner = owner != windows.end() ? owner->get() : windows.empty() ? nullptr : windows.front().get();
+    if (tipsOwner != &overlay) { hidePanel(); return; }
 
     auto rows = rowsFor(overlay);
     const bool changed = rows_ != rows;
@@ -120,17 +127,20 @@ void CaptureShortcutTips::sync(const OverlayScreenWidget& overlay) {
     const int bottom = overlay.height() - cornerMargin - panel.height();
     if (right < cornerMargin || bottom < cornerMargin) { hidePanel(); return; }
 
-    const auto local = overlay.displayGeometry().physicalToLocal(session->cursorPosition());
-    const QPoint cursor(qRound(local.x), qRound(local.y));
+    const auto local = overlay.displayGeometry().physicalToLocal(cursorPosition);
+    const QPoint cursor(int(std::nearbyint(local.x)), int(std::nearbyint(local.y)));
     QRect obstacles[3]{};
     if (const auto selection = session->selection()) {
         if (const auto clip = selection->intersection(overlay.displayGeometry().physical)) {
             const auto visible = overlay.displayGeometry().localRect(*clip);
-            obstacles[0] = QRectF(visible.x, visible.y, visible.width, visible.height).toAlignedRect();
+            obstacles[0] = QRect(int(std::nearbyint(visible.x)), int(std::nearbyint(visible.y)),
+                                 std::max(1, int(std::nearbyint(visible.width))),
+                                 std::max(1, int(std::nearbyint(visible.height))));
         }
         obstacles[1] = overlay.currentInfoPillRect().toAlignedRect();
     }
-    if (overlay.toolbar()->isVisible()) obstacles[2] = overlay.toolbar()->geometry();
+    if ((session->selection() || session->isDragging()) && overlay.toolbar()->isVisible())
+        obstacles[2] = overlay.toolbar()->geometry();
     const std::array corners{QPoint(cornerMargin, bottom), QPoint(cornerMargin, cornerMargin),
                              QPoint(right, cornerMargin), QPoint(right, bottom)};
     QRect next;

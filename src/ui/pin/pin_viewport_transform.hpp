@@ -24,11 +24,10 @@ struct PinViewportState {
     int rotationDeg = 0;  // 0, 90, 180, 270
     bool flipHorizontal = false;
     bool flipVertical = false;
-    double borderRadius = 6.0;
+    double borderRadius = 0.0;
     bool topmost = true;
     bool locked = false;
     bool clickThrough = false;
-    double shadowEntrance = 1.0;
 };
 
 [[nodiscard]] QImage applyViewportImageTransform(

@@ -124,7 +124,10 @@ void PinWindow::syncAuxiliaryBars() {
 
 void PinWindow::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
-    if (viewport_.shadowEntrance < 1.0) shadowTimer_.start();
+    if (shadowFrame_ < 0) {
+        shadowFrame_ = 0;
+        shadowTimer_.start();
+    }
     syncWindowChrome();
     syncAuxiliaryBars();
 }
@@ -139,6 +142,7 @@ void PinWindow::hideEvent(QHideEvent* event) {
 
 void PinWindow::changeEvent(QEvent* event) {
     QWidget::changeEvent(event);
+    if (event->type() == QEvent::ActivationChange || event->type() == QEvent::PaletteChange) update();
     if (event->type() == QEvent::WindowStateChange) syncAuxiliaryBars();
     if (event->type() == QEvent::ActivationChange && isActiveWindow()) {
         const auto mods = settings_.pin_mouse_multi_select & 0xFFFF0000;

@@ -59,16 +59,15 @@ QRect computeZoomedPinGeometry(
     const double safeDpr = std::max(0.1, dpr);
     const int oldContentW = std::max(1, currentFrame.width() - margin * 2);
     const int oldContentH = std::max(1, currentFrame.height() - margin * 2);
-    const int newContentW = std::max(1, static_cast<int>(std::lround(transformedImageSize.width() * newZoom / safeDpr)));
-    const int newContentH = std::max(1, static_cast<int>(std::lround(transformedImageSize.height() * newZoom / safeDpr)));
+    const int newContentW = std::max(1, static_cast<int>(std::nearbyint(transformedImageSize.width() * newZoom / safeDpr)));
+    const int newContentH = std::max(1, static_cast<int>(std::nearbyint(transformedImageSize.height() * newZoom / safeDpr)));
 
     const double rx = std::clamp((anchorLocal.x() - margin) / static_cast<double>(oldContentW), 0.0, 1.0);
     const double ry = std::clamp((anchorLocal.y() - margin) / static_cast<double>(oldContentH), 0.0, 1.0);
 
     const QPointF anchorGlobal(currentFrame.left() + anchorLocal.x(), currentFrame.top() + anchorLocal.y());
-    const int newX = static_cast<int>(std::lround(anchorGlobal.x() - margin - rx * newContentW));
-    const int newY = static_cast<int>(std::lround(anchorGlobal.y() - margin - ry * newContentH));
-    return QRect(newX, newY, newContentW + margin * 2, newContentH + margin * 2);
+    const auto newPos = (anchorGlobal - QPointF(margin + rx * newContentW, margin + ry * newContentH)).toPoint();
+    return QRect(newPos, QSize(newContentW + margin * 2, newContentH + margin * 2));
 }
 
 QPoint placePinAuxiliaryBar(
@@ -287,7 +286,7 @@ void PinWindow::resetViewportTransform() {
 }
 
 void PinWindow::setBorderRadius(double radiusPx) {
-    viewport_.borderRadius = std::clamp(radiusPx, 0.0, 32.0);
+    viewport_.borderRadius = std::isfinite(radiusPx) ? std::max(0.0, radiusPx) : 0.0;
     update();
     emit stateChanged();
 }

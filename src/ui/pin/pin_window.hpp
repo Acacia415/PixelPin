@@ -17,6 +17,7 @@
 #include "ui/pin/pin_mouse_actions.hpp"
 #include "ui/pin/pin_ocr_text_layer.hpp"
 #include "ui/pin/pin_ocr_session.hpp"
+#include "ui/pin/pin_shadow.hpp"
 #include "ui/pin/pin_thumbnail_collapse.hpp"
 #include "ui/pin/pin_viewport_transform.hpp"
 class QLabel;
@@ -29,7 +30,7 @@ class OverlaySaveDialog;
 class PinWindow final : public QWidget {
     Q_OBJECT
 public:
-    static constexpr int kShadowMargin = 14;
+    static constexpr int kShadowMargin = kPinShadowMargin;
     explicit PinWindow(const QImage& image, const contracts::SettingsData& settings = {},
                        std::optional<contracts::PixelRect> originRect = std::nullopt, QWidget* parent = nullptr,
                        std::span<const contracts::DisplayGeometry> displays = {});
@@ -192,6 +193,7 @@ private:
     std::shared_ptr<const contracts::IImageCodec> imageCodec_;
     QString archiveId_, groupId_ = QStringLiteral("default"), pinTitle_;
     QTimer shadowTimer_;
+    int shadowFrame_ = -1;
     double dpr_ = 1.0;
     std::optional<int> opacityBeforePenetration_;
     bool recordHistoryOnClose_ = true, closed_ = false, userHidden_ = false, archiveDirty_ = true;

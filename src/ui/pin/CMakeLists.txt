@@ -20,6 +20,7 @@ add_library(pixelpin_ui_pin STATIC
     pin_frame_resize.cpp
     pin_placement.cpp
     pin_paint.cpp
+    pin_shadow.cpp
     pin_title_bar.hpp
     pin_title_bar.cpp
     pin_window_chrome.cpp

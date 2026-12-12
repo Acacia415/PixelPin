@@ -13,6 +13,40 @@ class PinArchiveUiTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void preservesThumbnailAnchorsAtHalfPixels() {
+        using namespace pixelpin::ui;
+        const auto collapsed = computePinThumbnailCollapse(QSize(200, 120), 1, 1, QRectF(34.5, 36.5, 100, 80));
+        QCOMPARE(collapsed.windowPos, QPoint(40, 32));
+
+        const auto scaled = scalePinThumbnail(QRectF(50, 40, 50, 52), QRectF(14, 14, 50, 52),
+            QPoint(100, 120), QPointF(64, 66), QSize(200, 120), 1.25, 1, false);
+        QCOMPARE(scaled.logicalContentSize, QSize(62, 65));
+        QCOMPARE(scaled.windowPos, QPoint(88, 107));
+
+        QCOMPARE(computePinRestoreFromThumbnailPos(QSize(125, 100), 1, 0.5,
+            QRectF(31, 41, 60, 60), QRectF(53.25, 40, 60, 60)), QPoint(6, 22));
+        QCOMPARE(computeZoomedPinGeometry(QRect(100, 120, 155, 130), QPointF(15, 15), 1, 0.5,
+            QSize(125, 100), 1, 15), QRect(100, 120, 92, 80));
+    }
+
+    void shadowLeavesTheOriginalPixelsAndTransparentAreasIntact() {
+        SettingsData settings;
+        QImage image(80, 54, QImage::Format_ARGB32);
+        image.fill(QColor("#579acf"));
+        image.setPixelColor(30, 20, Qt::transparent);
+        PinWindow pin(image, settings);
+        QCOMPARE(pin.contentRect(), QRect(15, 15, 80, 54));
+        const auto withShadow = pin.grab().toImage();
+        QVERIFY(withShadow.pixelColor(14, 40).alpha() > 0);
+        QCOMPARE(withShadow.pixelColor(15, 15), QColor("#579acf"));
+        QCOMPARE(withShadow.pixelColor(45, 35).alpha(), 0);
+        QCOMPARE(pin.exportImage(true), image);
+
+        settings.pin_show_shadow = false;
+        pin.applySettings(settings);
+        QCOMPARE(pin.grab().toImage().pixelColor(14, 40).alpha(), 0);
+    }
+
     void clickThroughKeepsTheOriginalOpacityInTheArchive() {
         SettingsData settings;
         settings.pin_through_opacity = 50;
@@ -53,7 +87,7 @@ private slots:
         settings.pin_ensure_displayed = false;
         const auto restored = PinWindow::fromArchiveItem(original, settings);
         QCOMPARE(restored->pos(), QPoint(30, 40));
-        QCOMPARE(restored->size(), QSize(58, 47) + QSize(28, 28));
+        QCOMPARE(restored->size(), QSize(58, 47) + QSize(30, 30));
         QVERIFY(restored->isThumbnailCollapsed());
         QVERIFY(restored->viewportState().locked);
         QVERIFY(!restored->isTextSelectable());

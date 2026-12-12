@@ -78,8 +78,6 @@ void PinWindow::initCommon() {
 
     viewport_.opacityPercent = std::clamp(settings_.pin_default_opacity, 10, 100);
     viewport_.topmost = settings_.pin_default_topmost;
-    viewport_.borderRadius = 6.0;
-    viewport_.shadowEntrance = 0.25;
     ocr_.selectable = settings_.pin_default_text_selectable;
     setWindowOpacity(viewport_.opacityPercent / 100.0);
     if (!viewport_.topmost) setWindowFlag(Qt::WindowStaysOnTopHint, false);
@@ -89,10 +87,9 @@ void PinWindow::initCommon() {
     toast_ = new PinToastBadge(this);
     connect(this, &PinWindow::stateChanged, this, &PinWindow::updateStateTooltip);
 
-    shadowTimer_.setInterval(16);
+    shadowTimer_.setInterval(kPinShadowFrameIntervalMs);
     connect(&shadowTimer_, &QTimer::timeout, this, [this]() {
-        viewport_.shadowEntrance = std::min(1.0, viewport_.shadowEntrance + 0.25);
-        if (viewport_.shadowEntrance >= 1.0) shadowTimer_.stop();
+        if (++shadowFrame_ >= kPinShadowEntranceFrames) shadowTimer_.stop();
         update();
     });
 
@@ -301,6 +298,7 @@ void PinWindow::saveOpenArchive() {
 }
 
 void PinWindow::closeEvent(QCloseEvent* event) {
+    shadowTimer_.stop();
     ocr_.cancel();
     if (liveMirror_) {
         liveMirror_->stop();

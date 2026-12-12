@@ -12,29 +12,23 @@ namespace pixelpin::ui {
 
 void PinWindow::paintEvent(QPaintEvent* /*event*/) {
     QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setRenderHint(QPainter::SmoothPixmapTransform, viewport_.zoom < 2.0);
     const QRectF cr(contentRect());
-    const double rad = thumbnail_.collapsed ? 10.0 : viewport_.borderRadius;
-
-    if (settings_.pin_show_shadow) {
-        QColor shadowBase(0, 0, 0, static_cast<int>(38 * viewport_.shadowEntrance));
-        if (viewport_.clickThrough) {
-            QColor tc(QString::fromStdString(settings_.pin_through_shadow_color));
-            if (tc.isValid()) { shadowBase = tc; shadowBase.setAlpha(46); }
-        }
-        for (int i = 4; i >= 1; --i) {
-            const qreal sp = i * 2.4 * viewport_.shadowEntrance;
-            QColor lc = shadowBase; lc.setAlpha(shadowBase.alpha() / i);
-            p.setPen(Qt::NoPen); p.setBrush(lc);
-            p.drawRoundedRect(cr.adjusted(-sp, -sp + 1.5, sp, sp + 2.5), rad + sp * 0.5, rad + sp * 0.5);
-        }
+    QColor shadow = thumbnail_.collapsed ? QColor(150, 150, 150) : QColor(100, 100, 100);
+    if (viewport_.clickThrough) {
+        shadow = QColor(QString::fromStdString(settings_.pin_through_shadow_color));
+    } else if (isActiveWindow()) {
+        shadow = viewport_.locked
+            ? QColor(QString::fromStdString(settings_.pin_lock_color)) : palette().color(QPalette::Highlight);
     }
+    paintPinOuterShadow(p, size(), dpr_, pinEntranceShadowColor(shadow, settings_.pin_show_shadow, shadowFrame_),
+                        viewport_.borderRadius);
 
-    QPainterPath clip;
-    clip.addRoundedRect(cr, rad, rad);
     p.save();
-    p.setClipPath(clip);
+    if (viewport_.borderRadius > 0.0) {
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setClipPath(pinOutline(cr, viewport_.borderRadius));
+    }
+    p.setRenderHint(QPainter::SmoothPixmapTransform, viewport_.zoom != 1.0);
     if (liveMirror_ && liveMirror_->hasNativeSource()) {
         const auto source = liveMirror_->sourceState();
         if (source != PinSourceState::Active) {
@@ -69,6 +63,7 @@ void PinWindow::paintEvent(QPaintEvent* /*event*/) {
         p.drawText(banner.adjusted(8.0, 0.0, -8.0, 0.0), Qt::AlignVCenter | Qt::AlignLeft, cap);
     }
     if (mouse_.roiSelection && mouse_.moved) {
+        p.setRenderHint(QPainter::Antialiasing);
         const QRectF roi = mouse_.roiSelection->normalized().intersected(cr);
         const QColor accent = palette().color(QPalette::Highlight);
         QColor fill = accent;
@@ -79,6 +74,7 @@ void PinWindow::paintEvent(QPaintEvent* /*event*/) {
         p.drawRect(roi);
     }
     if (PinMultiSelection::instance().contains(*this)) {
+        p.setRenderHint(QPainter::Antialiasing);
         const qreal span = std::min({28.0, std::max(6.0, cr.width() * 0.4), std::max(6.0, cr.height() * 0.4)});
         const QColor accent(QString::fromStdString(settings_.theme_color));
         p.setPen(Qt::NoPen);
@@ -86,20 +82,6 @@ void PinWindow::paintEvent(QPaintEvent* /*event*/) {
         p.drawPolygon(QPolygonF{cr.topRight(), cr.topRight() - QPointF(span, 0), cr.topRight() + QPointF(0, span)});
     }
     p.restore();
-
-    QColor borderCol(15, 23, 42, 50);
-    qreal borderW = 1.0;
-    if (viewport_.locked) {
-        QColor lc(QString::fromStdString(settings_.pin_lock_color));
-        borderCol = lc.isValid() ? lc : QColor(255, 152, 0);
-        borderW = 1.8;
-    } else if (thumbnail_.collapsed) {
-        borderCol = QColor(22, 119, 255, 175);
-        borderW = 1.6;
-    }
-    p.setPen(QPen(borderCol, borderW));
-    p.setBrush(Qt::NoBrush);
-    p.drawRoundedRect(cr, rad, rad);
 }
 
 }  // namespace pixelpin::ui
