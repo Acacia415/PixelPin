@@ -81,6 +81,7 @@ std::unique_ptr<PinWindow> PinWindow::fromArchiveItem(const contracts::PinArchiv
     if (settings.pin_ensure_displayed) win->ensureDisplayed();
     win->userHidden_ = item.hidden;
     win->archiveDirty_ = item.closedAtEpochNs.has_value();
+    win->updateStateTooltip();
     return win;
 }
 

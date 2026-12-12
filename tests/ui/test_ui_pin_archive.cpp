@@ -35,6 +35,10 @@ private slots:
         QVERIFY(restored->isThumbnailCollapsed());
         QVERIFY(restored->viewportState().locked);
         QVERIFY(!restored->isTextSelectable());
+        QVERIFY(restored->toolTip().startsWith(QStringLiteral("缩放 50% · 透明度 100% · 缩略图 / 已锁定\n")));
+        restored->setTranslationStatus(QStringLiteral("正在识别并翻译…"));
+        QVERIFY(restored->toolTip().startsWith(QStringLiteral("正在识别并翻译…\n缩放 50%")));
+        restored->setTranslationStatus({});
         QCOMPARE(restored->exportImage(true).pixelColor(0, 0), QColor(210, 30, 51));
         QCOMPARE(restored->exportImage().pixelColor(0, 0), QColor(30, 57, 192));
 
@@ -46,6 +50,7 @@ private slots:
         restored->setThumbnailCollapsed(false);
         QCOMPARE(restored->zoom(), 0.75);
         QVERIFY(!restored->isThumbnailCollapsed());
+        QVERIFY(restored->toolTip().startsWith(QStringLiteral("缩放 75% · 透明度 100% · 已锁定\n")));
     }
 
     void transformedNativeSnapshotRoundTripsWithoutRepeatingItsTransforms() {

@@ -104,7 +104,7 @@ public:
     [[nodiscard]] QPointF mapSourceToLocal(const QPointF& sourcePos) const noexcept;
     [[nodiscard]] const QImage& transformedImage() const noexcept { return transformedImage_; }
     void setDisplayImage(const QImage& image);
-    void setTranslationStatus(const QString& text) { setToolTip(text); }
+    void setTranslationStatus(const QString& text);
     [[nodiscard]] QImage exportImage(bool forceOriginal = false) const;
     [[nodiscard]] contracts::ImageBuffer exportImageBuffer(bool forceOriginal = false) const;
     bool copyImageToClipboard();
@@ -154,6 +154,7 @@ private:
     void positionAtStart(std::optional<contracts::PixelRect> origin, std::span<const contracts::DisplayGeometry> displays);
     void rebuildTransformedImage();
     void syncAuxiliaryBars();
+    void updateStateTooltip();
     void showLockTip();
     void syncLockTip();
     void syncWindowChrome();
@@ -177,6 +178,7 @@ private:
     PinOcrTextLayer ocrLayer_;
     PinMarkupBridge* markup_ = nullptr;
     PinToastBadge* toast_ = nullptr;
+    QString translationStatus_;
     QWidget* lockTip_ = nullptr;
     QLabel* lockTipText_ = nullptr;
     QTimer lockTipTimer_;

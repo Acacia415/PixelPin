@@ -328,6 +328,7 @@ bool PinWindow::replaceFromMime(const QMimeData* mime) {
     markup_->setAnnotationsHidden(false);
     baseImage_ = image;
     displayImage_ = {};
+    translationStatus_.clear();
     rebuildTransformedImage();
     ocr_.cancel();
     ocrLayer_.clear();

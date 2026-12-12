@@ -3,10 +3,13 @@
 #include "ui/pin/pin_multi_selection.hpp"
 #include "ui/pin/pin_title_bar.hpp"
 
+#include <cmath>
+
 #include <QApplication>
 #include <QDialog>
 #include <QEvent>
 #include <QScreen>
+#include <QStringList>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -14,6 +17,27 @@
 #endif
 
 namespace pixelpin::ui {
+
+void PinWindow::setTranslationStatus(const QString& text) {
+    translationStatus_ = text;
+    updateStateTooltip();
+}
+
+void PinWindow::updateStateTooltip() {
+    QStringList states;
+    if (thumbnail_.collapsed) states.append(QStringLiteral("缩略图"));
+    if (viewport_.locked) states.append(QStringLiteral("已锁定"));
+    if (viewport_.clickThrough) states.append(QStringLiteral("鼠标穿透"));
+    QString text;
+    if (!translationStatus_.isEmpty()) text = translationStatus_ + u'\n';
+    text += QStringLiteral("缩放 %1% · 透明度 %2%")
+        .arg(QString::number(std::nearbyint(viewport_.zoom * 100.0), 'f', 0)).arg(viewport_.opacityPercent);
+    if (!states.isEmpty()) text += QStringLiteral(" · ") + states.join(QStringLiteral(" / "));
+    text += QStringLiteral(
+        "\n边框拖拽等比缩放 · 滚轮缩放 · Ctrl+滚轮透明度"
+        "\n双击关闭 · Shift+双击缩略图 · Ctrl+L 锁定 · Ctrl+T 鼠标穿透");
+    setToolTip(text);
+}
 
 void applyPinTopmost(QWidget& window, bool topmost) {
 #ifdef _WIN32

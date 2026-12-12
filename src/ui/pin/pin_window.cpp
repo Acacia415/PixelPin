@@ -87,6 +87,7 @@ void PinWindow::initCommon() {
     markup_ = new PinMarkupBridge(this, settings_, nullptr);
     connect(markup_, &PinMarkupBridge::markupChanged, this, [this]() { update(); });
     toast_ = new PinToastBadge(this);
+    connect(this, &PinWindow::stateChanged, this, &PinWindow::updateStateTooltip);
 
     shadowTimer_.setInterval(16);
     connect(&shadowTimer_, &QTimer::timeout, this, [this]() {
@@ -96,6 +97,7 @@ void PinWindow::initCommon() {
     });
 
     rebuildTransformedImage();
+    updateStateTooltip();
 }
 
 void PinWindow::applySettings(const contracts::SettingsData& settings) {
