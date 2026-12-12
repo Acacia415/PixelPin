@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 #include <QGuiApplication>
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/overlay/capture_history.hpp"
@@ -122,6 +123,8 @@ void CaptureSession::disposeSession() {
     if (!active_ && windows_.empty()) return;
     active_ = false;
     dragging_ = false;
+    closeConfirmCooldown_.invalidate();
+    if (const auto dialog = std::exchange(closeConfirmDialog_, {})) dialog->reject();
     hoverTransition_.stop(true);
     canvasBridge_.cancelInlineTextEditor();
     if (coordinateEditor_) { coordinateEditor_->reject(); coordinateEditor_->deleteLater(); coordinateEditor_.clear(); }
@@ -398,6 +401,7 @@ void CaptureSession::refreshAllOverlays(bool syncMagnifiers) {
     for (auto& win : windows_) {
         win->syncToolbarPlacement();
         if (syncMagnifiers) win->syncMagnifierPlacement();
+        else win->syncShortcutTipsPlacement();
         win->update();
     }
 }

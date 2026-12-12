@@ -1,5 +1,6 @@
 #include "app_controller.hpp"
 #include "ui/foundation/screenshot_sound.hpp"
+#include "ui/settings/settings_dialog_shell.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -72,6 +73,10 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
                 }
                 if (act != QStringLiteral("save")) dispatchSelectionAction(sel, img, act);
             });
+    connect(activeCapture_.get(), &ui::CaptureSession::confirmCloseChanged, this, [this](bool saved) {
+        if (!saved) showTrayMessage(QStringLiteral("关闭确认选项本次已应用，但未能保存"), QSystemTrayIcon::Warning);
+        else if (settingsDialog_) settingsDialog_->applyExternalSettings(currentSettings());
+    });
     connect(activeCapture_.get(), &ui::CaptureSession::cancelled, this, [this]() {
         if (desktopEntry_) desktopEntry_->setCaptureActive(false);
     });

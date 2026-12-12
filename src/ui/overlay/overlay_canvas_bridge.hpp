@@ -84,6 +84,7 @@ public:
         bool shiftPressed);
 
     bool handleRightClick(const contracts::PixelRect& selection);
+    bool cancelPointerInteraction();
     bool prepareForDoubleClickCommit();
     bool commitInlineTextEditor(const contracts::PixelRect& selection);
     void cancelInlineTextEditor();

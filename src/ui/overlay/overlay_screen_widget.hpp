@@ -17,6 +17,7 @@ namespace pixelpin::ui {
 
 class CaptureMainToolbar;
 class CaptureSession;
+class CaptureShortcutTips;
 
 class OverlayScreenWidget final : public QWidget {
     Q_OBJECT
@@ -39,6 +40,7 @@ public:
     [[nodiscard]] bool isCursorOverOverlayUi(const QPointF& localPoint) const;
     void syncToolbarPlacement();
     void syncMagnifierPlacement();
+    void syncShortcutTipsPlacement();
     void ensureMagnifierHighestZOrder();
     void updateInfoOptionsHover(const QPointF& localPoint);
     void registerOverlayHudChild(QWidget* childHud);
@@ -78,6 +80,7 @@ private:
     InformationOptionsPanel* infoOptions_ = nullptr;
     CaptureMainToolbar* toolbar_ = nullptr;
     MagnifierHud* magnifier_ = nullptr;
+    CaptureShortcutTips* shortcutTips_ = nullptr;
 };
 
 }  // namespace pixelpin::ui

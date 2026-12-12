@@ -4,6 +4,7 @@
 #include <optional>
 #include <vector>
 #include <QColor>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QObject>
 #include <QPoint>
@@ -40,6 +41,7 @@ public:
                       contracts::IOcrEngine* ocrEngine = nullptr);
     void bindArchiveStore(contracts::IPinArchiveStore* store);
     void recordCaptureHistory(contracts::PixelRect selection) const;
+    [[nodiscard]] bool hasCaptureAreaHistory() const noexcept;
     bool startInPlaceTranslation();
     bool start();
     void showOverlays();
@@ -48,7 +50,7 @@ public:
     [[nodiscard]] bool isActive() const noexcept { return active_; }
     [[nodiscard]] bool isDragging() const noexcept { return dragging_; }
     [[nodiscard]] bool isModalOpen() const noexcept {
-        return !coordinateEditor_.isNull() || !customizerDialog_.isNull() || !saveDialog_.isNull();
+        return closeConfirmDialog_ || coordinateEditor_ || customizerDialog_ || saveDialog_;
     }
     [[nodiscard]] bool toolbarHidden() const noexcept { return toolbarHidden_; }
     [[nodiscard]] bool showCaptureMask() const noexcept { return showCaptureMask_; }
@@ -126,6 +128,7 @@ signals:
     void colorCopied(const QString& formattedColor);
     void qrCodeCopied(const QString& payload);
     void functionButtonsChanged(const QString& serialized);
+    void confirmCloseChanged(bool saved);
     void imageSaved(const QString& filePath);
 private:
     [[nodiscard]] std::optional<double> effectiveAspectRatio() const noexcept;
@@ -134,6 +137,7 @@ private:
     void syncAllToolbars();
     void refreshAllOverlays(bool syncMagnifiers = true);
     void disposeSession();
+    void requestCloseByKey();
     [[nodiscard]] contracts::ImageBuffer applyPolygonMask(contracts::ImageBuffer image) const;
     bool handlePolygonKey(int key);
     void ensureAutomaticWatermark();
@@ -162,6 +166,8 @@ private:
     QPointer<SelectionCoordinateDialog> coordinateEditor_;
     QPointer<ToolbarCustomizerDialog> customizerDialog_;
     QPointer<OverlaySaveDialog> saveDialog_;
+    QPointer<QDialog> closeConfirmDialog_;
+    QElapsedTimer closeConfirmCooldown_;
     SaveFilenameContext saveFilenameContext_;
     OverlayScreenWidget* manualToolbarOwner_ = nullptr;
     std::optional<QPoint> manualToolbarPos_;

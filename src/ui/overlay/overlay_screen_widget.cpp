@@ -9,6 +9,7 @@
 
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/overlay/capture_session.hpp"
+#include "ui/overlay/capture_shortcut_tips.hpp"
 #include "ui/overlay/overlay_frame_painter.hpp"
 #include "ui/overlay/selection_rect_controller.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
@@ -70,6 +71,7 @@ OverlayScreenWidget::OverlayScreenWidget(CaptureSession* session, const contract
         if (session_) session_->resetToolbarPosition();
     });
 
+    shortcutTips_ = new CaptureShortcutTips(this);
     magnifier_ = new MagnifierHud(this);
     ensureMagnifierHighestZOrder();
 }
@@ -201,6 +203,7 @@ bool OverlayScreenWidget::shouldShowMagnifier() const {
 }
 
 void OverlayScreenWidget::syncMagnifierPlacement() {
+    syncShortcutTipsPlacement();
     if (!shouldShowMagnifier()) {
         magnifierRect_ = QRectF();
         if (magnifier_->isVisible()) magnifier_->hide();

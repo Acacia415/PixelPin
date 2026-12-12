@@ -65,6 +65,11 @@ void CaptureSession::loadCaptureHistory() {
     state.screenshots = state.store->listScreenshots(settings_.capture_history_screenshots_limit);
 }
 
+bool CaptureSession::hasCaptureAreaHistory() const noexcept {
+    return settings_.capture_history_areas_limit > 0 &&
+           (lastSelection_.has_value() || (history_ && !history_->areas.empty()));
+}
+
 void CaptureSession::recordCaptureHistory(contracts::PixelRect selection) const {
     if (!history_ || snapshot_.frames.empty()) return;
     const auto& state = *history_;

@@ -31,14 +31,17 @@ bool OverlayCanvasBridge::handleRightClick(const contracts::PixelRect& /*selecti
         emit canvasChanged();
         return true;
     }
-    if (dragging_) {
-        dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
-        draftPoints_.clear();
-        draftPreview_.reset();
-        emit canvasChanged();
-        return true;
-    }
-    return false;
+    return cancelPointerInteraction();
+}
+
+bool OverlayCanvasBridge::cancelPointerInteraction() {
+    if (!dragging_) return false;
+    dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
+    activeEditId_.reset();
+    draftPoints_.clear();
+    draftPreview_.reset();
+    emit canvasChanged();
+    return true;
 }
 
 bool OverlayCanvasBridge::prepareForDoubleClickCommit() {

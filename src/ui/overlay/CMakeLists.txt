@@ -29,8 +29,10 @@ add_library(pixelpin_ui_overlay STATIC
     overlay_screen_widget.hpp
     overlay_screen_widget.cpp
     overlay_screen_input.cpp
+    capture_shortcut_tips.cpp
     capture_session.hpp
     capture_session.cpp
+    capture_close_confirmation.cpp
     capture_polygon.cpp
     capture_history.cpp
     capture_qr_layer.cpp

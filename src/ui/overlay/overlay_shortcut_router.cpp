@@ -147,13 +147,13 @@ bool CaptureSession::copyMagnifierColorToClipboard() {
 }
 
 bool CaptureSession::handleKeyPress(QKeyEvent* event) {
-    if (!active_ || !event) return false;
+    if (!active_ || !event || isModalOpen()) return false;
     syncKeyboardModifiers(event->modifiers());
     if (canvasBridge_.hasInlineTextEditor() && canvasBridge_.handleKeyPress(event, selection_)) return true;
     const auto id = matchBuiltinKey(*event, contracts::ShortcutCapture, settingsStore_, settings_.shortcuts_mix_keypad);
 
     if (id == "capture.close") {
-        if (!handlePolygonKey(Qt::Key_Escape)) cancel();
+        if (!canvasBridge_.cancelPointerInteraction() && !handlePolygonKey(Qt::Key_Escape)) requestCloseByKey();
         return true;
     }
     if (id == "capture.polygon") return handlePolygonKey(Qt::Key_G);
@@ -225,7 +225,7 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
 }
 
 bool CaptureSession::handleKeyRelease(QKeyEvent* event) {
-    if (!active_ || !event) return false;
+    if (!active_ || !event || isModalOpen()) return false;
     syncKeyboardModifiers(event->modifiers());
     if (spaceDown_ && !event->isAutoRepeat() && matchBuiltinKey(*event, contracts::ShortcutCapture, settingsStore_,
             settings_.shortcuts_mix_keypad) == "capture.toggle_toolbar") {
