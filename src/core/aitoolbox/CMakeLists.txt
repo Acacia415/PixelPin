@@ -1,5 +1,6 @@
 add_library(pixelpin_core_aitoolbox STATIC
     ai_toolbox_service.cpp
+    ai_toolbox_vision.cpp
     table_structure_parser.cpp
     document_markdown_builder.cpp
     formula_recognition.cpp

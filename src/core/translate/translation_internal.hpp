@@ -71,11 +71,12 @@ struct TextRow {
 };
 using Rows = std::vector<TextRow>;
 using RowUpdate = std::function<void(std::size_t, const TextRow&)>;
+using ContentUpdate = std::function<void(QStringView)>;
 
 ChatConfig chatConfig(const TranslateRequest& request);
 QString completeChat(HttpClient& client, ChatConfig& config, const QJsonArray& messages, bool freeVision,
                      std::chrono::milliseconds timeout, std::stop_token stop, int& httpStatus,
-                     const RowUpdate& onRow = {});
+                     const RowUpdate& onRow = {}, const ContentUpdate& onContent = {});
 Rows translateChat(HttpClient& client, ChatConfig& config, const QJsonArray& messages, bool freeVision,
                    std::span<const OcrParagraph> sources, std::chrono::milliseconds timeout, std::stop_token stop,
                    int& httpStatus, const RowUpdate& onRow);

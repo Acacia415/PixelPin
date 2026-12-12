@@ -88,7 +88,8 @@ Rows parseChatRows(const QString& content, bool vision, std::size_t expected) {
     return rows;
 }
 
-SseResponse::SseResponse(bool vision, const RowUpdate& onRow) : onRow_(onRow), vision_(vision) {}
+SseResponse::SseResponse(bool vision, const RowUpdate& onRow, const ContentUpdate& onContent)
+    : onRow_(onRow), onContent_(onContent), vision_(vision) {}
 
 void SseResponse::feed(QByteArrayView chunk) {
     qsizetype cursor = 0;
@@ -139,6 +140,7 @@ void SseResponse::dispatch() {
     const auto fragment = assistantContent(choice.value("delta").toObject().value("content"));
     if (fragment.isEmpty()) return;
     content_ += fragment;
+    if (onContent_) onContent_(content_);
     updateRows();
 }
 

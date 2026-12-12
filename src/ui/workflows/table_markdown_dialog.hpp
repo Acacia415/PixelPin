@@ -23,6 +23,8 @@ class QStackedWidget;
 class QTableWidget;
 class QTextBrowser;
 
+namespace pixelpin::contracts { struct AiRecognitionPreview; }
+
 namespace pixelpin::ui {
 
 class OcrImagePane;
@@ -118,6 +120,7 @@ private:
     QWidget* buildRecognitionStatus();
     void stopRecognition();
     void setRecognitionStatus(const QString& title, const QString& detail, bool working);
+    void showRecognitionPreview(const contracts::AiRecognitionPreview& preview);
     [[nodiscard]] bool checkAllowedExportPath(const QString& outputPath);
     bool writeTextExport(const QString& outputPath, const QByteArray& bytes, const QString& failure);
     void populateTableUi(const contracts::TableRecognitionResult& res);
@@ -138,6 +141,7 @@ private:
     OcrImagePane* imagePane_ = nullptr;
     QWidget* sourcePane_ = nullptr;
     QLabel* titleLabel_ = nullptr;
+    QLabel* engineBadge_ = nullptr;
     QWidget* documentToolbar_ = nullptr;
     QWidget* documentModeButtons_ = nullptr;
     QStackedWidget* resultStack_ = nullptr;
@@ -147,6 +151,7 @@ private:
     QLabel* statusTitle_ = nullptr;
     QLabel* statusDetail_ = nullptr;
     QProgressBar* progress_ = nullptr;
+    QPlainTextEdit* recognitionPreview_ = nullptr;
     QPushButton* cancelRecognition_ = nullptr;
     QPushButton* retryRecognition_ = nullptr;
     QTableWidget* tableGrid_ = nullptr;

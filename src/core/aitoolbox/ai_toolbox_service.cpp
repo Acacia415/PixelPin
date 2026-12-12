@@ -1,12 +1,10 @@
 #include "toolbox_internal.hpp"
-#include "../translate/translation_internal.hpp"
+#include "ai_toolbox_vision.hpp"
 
-#include <QCoreApplication>
+#include <chrono>
+
 #include <QDir>
 #include <QFileInfo>
-#include <QJsonArray>
-#include <QJsonDocument>
-#include <QRegularExpression>
 
 #include "common/formula_latex.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
@@ -14,53 +12,9 @@
 namespace pixelpin::core::toolbox {
 namespace {
 
-using namespace std::chrono_literals;
-
 SettingsData settingsSnapshot() {
     const auto settings = createSettingsStore();
     return settings->load().ok ? settings->current() : settings->defaults();
-}
-
-ProxyConfig recognitionProxy(const std::string& raw) {
-    const auto object = QJsonDocument::fromJson(QByteArray::fromStdString(raw)).object();
-    switch (object.value("type").toInt()) {
-    case 1: return {ProxyMode::Socks5, raw};
-    case 2: return {ProxyMode::Direct, {}};
-    case 3: return {ProxyMode::Http, raw};
-    default: return {};
-    }
-}
-
-QString vision(const ImageBuffer& image, const SettingsData& settings, const QString& prompt, std::stop_token stop) {
-    const auto local = settings.translate_provider == "local";
-    if (!settings.ai_use_vision || (!local && settings.translate_provider != "ai") || stop.stop_requested()) return {};
-    try {
-        TranslateRequest request;
-        request.provider = local ? TranslateProviderKind::LocalOllama : TranslateProviderKind::OpenAiCompatible;
-        request.apiBaseUrl = local ? "http://127.0.0.1:11434/v1" : settings.ai_api_base_url;
-        request.modelName = local ? settings.local_model : settings.ai_model;
-        if (!local) request.apiKey = settings.ai_api_key;
-        auto config = translation::chatConfig(request);
-        const auto jpg = translation::preparePicture(image, request.provider, true, stop, 1280, 80).jpeg;
-        const auto url = QString::fromLatin1("data:image/jpeg;base64," + jpg.toBase64());
-        const QJsonArray content{QJsonObject{{"type", "text"}, {"text", prompt}},
-            QJsonObject{{"type", "image_url"}, {"image_url", QJsonObject{{"url", url}, {"detail", "low"}}}}};
-        const QJsonArray messages{QJsonObject{{"role", "user"}, {"content", content}}};
-        translation::HttpClient client(recognitionProxy(settings.network_proxy));
-        int status = 0;
-        auto text = translation::completeChat(client, config, messages, false, 25s, stop, status).trimmed();
-        static const QRegularExpression thinking(QStringLiteral(R"(<think\b[^>]*>[\s\S]*?</think>)"),
-                                                  QRegularExpression::CaseInsensitiveOption);
-        text.remove(thinking);
-        text = text.trimmed();
-        if (text.startsWith("```") && text.endsWith("```")) {
-            const auto line = text.indexOf(u'\n');
-            if (line >= 0) text = text.sliced(line + 1, text.size() - line - 4).trimmed();
-        }
-        return text;
-    } catch (const translation::ServiceError&) {
-        return {};
-    }
 }
 
 bool usable(const ImageBuffer& image, std::stop_token stop) {
@@ -72,54 +26,43 @@ std::string missing(std::stop_token stop, std::string error) {
     return stop.stop_requested() ? "Recognition cancelled" : std::move(error);
 }
 
-class AiToolbox final : public IAiToolboxService {
+class AiToolbox final : public IAiToolboxService, public IAiToolboxProgress {
 public:
     explicit AiToolbox(std::unique_ptr<IOcrEngine> ocr) : ocr_(std::move(ocr)) {}
 
     TableRecognitionResult recognizeTable(const ImageBuffer& image, std::stop_token stop) override {
-        if (!usable(image, stop)) return {false, missing(stop, "Invalid table image"), 0, 0, {}, {}};
-        const auto settings = settingsSnapshot();
-        const auto response = vision(image, settings, QStringLiteral("Extract the table as a JSON array of rows, "
-            "each an array of strings. Include blank cells. Output only the JSON."), stop);
-        if (!response.isEmpty() && !stop.stop_requested()) {
-            auto table = parseVisionTable(response);
-            if (table.ok) return table;
-        }
-        const auto text = read(image, settings.ocr_language, stop);
-        if (!text.ok) return {false, missing(stop, text.errorMessage), 0, 0, {}, {}};
-        return recognizeGrid(image, text, stop);
+        return std::get<TableRecognitionResult>(recognizeWithProgress(AiRecognitionTask::Table, image, {}, stop).result);
     }
 
     DocumentRecognitionResult recognizeDocument(const ImageBuffer& image, std::stop_token stop) override {
-        if (!usable(image, stop)) return {false, missing(stop, "Invalid document image"), {}, {}};
-        const auto settings = settingsSnapshot();
-        auto markdown = vision(image, settings, QStringLiteral("Transcribe this document as clean Markdown. Preserve "
-            "headings, paragraphs, lists and tables. Output only the Markdown."), stop);
-        if (markdown.isEmpty() && !stop.stop_requested()) {
-            const auto text = read(image, settings.ocr_language, stop);
-            if (!text.ok) return {false, missing(stop, text.errorMessage), {}, {}};
-            markdown = documentMarkdown(text, stop);
-        }
-        if (markdown.isEmpty() || stop.stop_requested()) return {false, missing(stop, "No document text found"), {}, {}};
-        const auto latex = documentLatex(markdown);
-        if (stop.stop_requested()) return {false, "Recognition cancelled", {}, {}};
-        return {true, {}, markdown.toStdString(), latex.toStdString()};
+        return std::get<DocumentRecognitionResult>(recognizeWithProgress(AiRecognitionTask::Document, image, {}, stop).result);
     }
 
     FormulaRecognitionResult recognizeFormula(const ImageBuffer& image, std::stop_token stop) override {
-        if (!usable(image, stop)) return {false, missing(stop, "Invalid formula image"), {}, {}, {}};
-        const auto settings = settingsSnapshot();
-        auto tex = vision(image, settings, QStringLiteral("Transcribe the mathematical formula in this image. "
-            "Return only the LaTeX expression, without dollar delimiters or explanation."), stop);
-        if (tex.isEmpty() && !stop.stop_requested()) {
-            const auto text = read(image, "auto", stop);
-            if (!text.ok) return {false, missing(stop, text.errorMessage), {}, {}, {}};
-            tex = inferLatex(image, text, stop);
+        return std::get<FormulaRecognitionResult>(recognizeWithProgress(AiRecognitionTask::Formula, image, {}, stop).result);
+    }
+
+    AiRecognitionOutcome recognizeWithProgress(AiRecognitionTask task, const ImageBuffer& image,
+                                                 const PreviewCallback& onPreview, std::stop_token stop) override {
+        const auto started = std::chrono::steady_clock::now();
+        AiRecognitionOutcome outcome;
+        const auto settings = usable(image, stop) ? settingsSnapshot() : SettingsData{};
+        bool usedVision = false;
+        switch (task) {
+        case AiRecognitionTask::Table:
+            outcome.result = recognizeTable(image, settings, onPreview, stop, usedVision);
+            break;
+        case AiRecognitionTask::Document:
+            outcome.result = recognizeDocument(image, settings, onPreview, stop, usedVision);
+            break;
+        case AiRecognitionTask::Formula:
+            outcome.result = recognizeFormula(image, settings, onPreview, stop, usedVision);
+            break;
         }
-        if (stop.stop_requested()) return {false, "Recognition cancelled", {}, {}, {}};
-        auto result = formula::formatLatex(tex);
-        if (stop.stop_requested()) return {false, "Recognition cancelled", {}, {}, {}};
-        return result;
+        outcome.engineLabel = usedVision ? (settings.translate_provider == "local" ? "本地 Ollama AI" : "自有 AI 接口") : "本地 OCR";
+        outcome.elapsedMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        return outcome;
     }
 
     bool exportTableXlsx(const TableRecognitionResult& table, const std::filesystem::path& path) const override {
@@ -134,6 +77,61 @@ public:
     }
 
 private:
+    TableRecognitionResult recognizeTable(const ImageBuffer& image, const SettingsData& settings,
+                                           const PreviewCallback& onPreview, std::stop_token stop, bool& usedVision) {
+        if (!usable(image, stop)) return {false, missing(stop, "Invalid table image"), 0, 0, {}, {}};
+        const auto response = recognizeVision(image, settings, AiRecognitionTask::Table, onPreview, stop);
+        if (!response.isEmpty() && !stop.stop_requested()) {
+            auto table = parseVisionTable(response);
+            if (table.ok) {
+                usedVision = true;
+                return table;
+            }
+        }
+        if (onPreview && !stop.stop_requested()) onPreview({});
+        const auto text = read(image, settings.ocr_language, stop);
+        if (!text.ok) return {false, missing(stop, text.errorMessage), 0, 0, {}, {}};
+        return recognizeGrid(image, text, stop);
+    }
+
+    DocumentRecognitionResult recognizeDocument(const ImageBuffer& image, const SettingsData& settings,
+                                                 const PreviewCallback& onPreview, std::stop_token stop, bool& usedVision) {
+        if (!usable(image, stop)) return {false, missing(stop, "Invalid document image"), {}, {}};
+        auto markdown = recognizeVision(image, settings, AiRecognitionTask::Document, onPreview, stop);
+        usedVision = !markdown.isEmpty();
+        if (!usedVision && !stop.stop_requested()) {
+            if (onPreview) onPreview({});
+            const auto text = read(image, settings.ocr_language, stop);
+            if (!text.ok) return {false, missing(stop, text.errorMessage), {}, {}};
+            markdown = documentMarkdown(text, stop);
+        }
+        if (markdown.isEmpty() || stop.stop_requested()) return {false, missing(stop, "No document text found"), {}, {}};
+        const auto latex = documentLatex(markdown);
+        if (stop.stop_requested()) return {false, "Recognition cancelled", {}, {}};
+        return {true, {}, markdown.toStdString(), latex.toStdString()};
+    }
+
+    FormulaRecognitionResult recognizeFormula(const ImageBuffer& image, const SettingsData& settings,
+                                               const PreviewCallback& onPreview, std::stop_token stop, bool& usedVision) {
+        if (!usable(image, stop)) return {false, missing(stop, "Invalid formula image"), {}, {}, {}};
+        auto tex = recognizeVision(image, settings, AiRecognitionTask::Formula, onPreview, stop);
+        if (!tex.isEmpty() && !stop.stop_requested()) {
+            auto formula = formula::formatLatex(tex);
+            if (formula.ok && !stop.stop_requested()) {
+                usedVision = true;
+                return formula;
+            }
+        }
+        if (onPreview && !stop.stop_requested()) onPreview({});
+        const auto text = read(image, "auto", stop);
+        if (!text.ok) return {false, missing(stop, text.errorMessage), {}, {}, {}};
+        tex = inferLatex(image, text, stop);
+        if (stop.stop_requested()) return {false, "Recognition cancelled", {}, {}, {}};
+        auto result = formula::formatLatex(tex);
+        if (stop.stop_requested()) return {false, "Recognition cancelled", {}, {}, {}};
+        return result;
+    }
+
     OcrResult read(const ImageBuffer& image, const std::string& language, std::stop_token stop) {
         if (stop.stop_requested()) {
             OcrResult result;

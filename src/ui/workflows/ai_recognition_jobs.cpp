@@ -7,26 +7,34 @@
 #include <QCloseEvent>
 #include <QFutureWatcher>
 #include <QLabel>
+#include <QPlainTextEdit>
 #include <QProgressBar>
 #include <QPromise>
 #include <QPushButton>
 #include <QStackedWidget>
+#include <QTextCursor>
 #include <QThreadPool>
 #include <QVBoxLayout>
+
+#include "pixelpin/contracts/i_ai_toolbox_progress.hpp"
 
 namespace pixelpin::ui {
 namespace {
 
-using Outcome = std::variant<contracts::TableRecognitionResult, contracts::DocumentRecognitionResult,
-                             contracts::FormulaRecognitionResult, QString>;
+using Event = std::variant<contracts::AiRecognitionPreview, contracts::AiRecognitionOutcome, QString>;
 
-Outcome recognize(contracts::IAiToolboxService& service, AiRecognitionMode mode,
-                  const contracts::ImageBuffer& image, std::stop_token stop) {
+Event recognize(contracts::IAiToolboxService& service, AiRecognitionMode mode,
+                const contracts::ImageBuffer& image, const contracts::IAiToolboxProgress::PreviewCallback& onPreview,
+                std::stop_token stop) {
     try {
+        if (auto* progressive = dynamic_cast<contracts::IAiToolboxProgress*>(&service)) {
+            return progressive->recognizeWithProgress(static_cast<contracts::AiRecognitionTask>(mode),
+                                                       image, onPreview, stop);
+        }
         switch (mode) {
-        case AiRecognitionMode::Table: return service.recognizeTable(image, stop);
-        case AiRecognitionMode::Document: return service.recognizeDocument(image, stop);
-        case AiRecognitionMode::Formula: return service.recognizeFormula(image, stop);
+        case AiRecognitionMode::Table: return contracts::AiRecognitionOutcome{service.recognizeTable(image, stop), {}, 0};
+        case AiRecognitionMode::Document: return contracts::AiRecognitionOutcome{service.recognizeDocument(image, stop), {}, 0};
+        case AiRecognitionMode::Formula: return contracts::AiRecognitionOutcome{service.recognizeFormula(image, stop), {}, 0};
         }
     } catch (...) {
         return QStringLiteral("识别过程发生错误。");
@@ -62,6 +70,13 @@ QWidget* TableMarkdownDialog::buildRecognitionStatus() {
     progress_->setFixedHeight(3);
     layout->addWidget(progress_);
 
+    recognitionPreview_ = new QPlainTextEdit(statusPage_);
+    recognitionPreview_->setObjectName(QStringLiteral("aiRecognitionStreamPreview"));
+    recognitionPreview_->setReadOnly(true);
+    recognitionPreview_->setUndoRedoEnabled(false);
+    recognitionPreview_->setAccessibleName(QStringLiteral("正在接收的识别内容"));
+    layout->addWidget(recognitionPreview_, 4);
+
     cancelRecognition_ = new QPushButton(QStringLiteral("取消识别"), statusPage_);
     cancelRecognition_->setObjectName(QStringLiteral("cancelAiRecognition"));
     connect(cancelRecognition_, &QPushButton::clicked, this, [this] {
@@ -84,13 +99,30 @@ void TableMarkdownDialog::setRecognitionStatus(const QString& title, const QStri
     statusTitle_->setText(title);
     statusDetail_->setText(detail);
     progress_->setVisible(working);
+    recognitionPreview_->hide();
+    recognitionPreview_->clear();
     cancelRecognition_->setVisible(working);
     retryRecognition_->setVisible(!working);
     resultStack_->setCurrentWidget(statusPage_);
 }
 
+void TableMarkdownDialog::showRecognitionPreview(const contracts::AiRecognitionPreview& preview) {
+    const QString text = QString::fromStdString(preview.text);
+    recognitionPreview_->setPlainText(text);
+    recognitionPreview_->setVisible(!text.isEmpty());
+    if (text.isEmpty()) {
+        statusDetail_->setText(QStringLiteral("正在本地提取结构与内容…"));
+        statusLabel_->setText(QStringLiteral("识别中..."));
+        return;
+    }
+    recognitionPreview_->moveCursor(QTextCursor::End);
+    statusDetail_->setText(QStringLiteral("正在接收识别内容…"));
+    statusLabel_->setText(QStringLiteral("已接收 %1 字 · 预览 %2 行").arg(preview.characters).arg(preview.lines));
+}
+
 bool TableMarkdownDialog::runRecognition() {
     stopRecognition();
+    engineBadge_->clear();
     if (sourceBuffer_->empty()) {
         statusLabel_->setText(QStringLiteral("识别失败"));
         setRecognitionStatus(QStringLiteral("识别未完成"), QStringLiteral("无法识别此图像。"), false);
@@ -103,33 +135,47 @@ bool TableMarkdownDialog::runRecognition() {
         : QStringLiteral("正在本地提取结构与内容…"), true);
 
     request_ = std::make_shared<std::stop_source>();
-    auto* watcher = new QFutureWatcher<Outcome>(this);
-    connect(watcher, &QFutureWatcher<Outcome>::finished, this, [this, watcher, request = request_] {
+    auto* watcher = new QFutureWatcher<Event>(this);
+    connect(watcher, &QFutureWatcher<Event>::resultReadyAt, this, [this, watcher, request = request_](int index) {
+        if (request != request_ || request->stop_requested()) return;
+        const auto event = watcher->resultAt(index);
+        if (const auto* preview = std::get_if<contracts::AiRecognitionPreview>(&event)) showRecognitionPreview(*preview);
+    });
+    connect(watcher, &QFutureWatcher<Event>::finished, this, [this, watcher, request = request_] {
         watcher->deleteLater();
         if (request != request_ || request->stop_requested()) return;
         request_.reset();
-        auto outcome = watcher->result();
+        auto event = watcher->resultAt(watcher->future().resultCount() - 1);
         std::optional<QString> error;
-        if (const auto* message = std::get_if<QString>(&outcome)) {
+        if (auto* outcome = std::get_if<contracts::AiRecognitionOutcome>(&event)) {
+            auto& recognition = outcome->result;
+            if (auto* table = std::get_if<contracts::TableRecognitionResult>(&recognition)) {
+                if (table->ok) {
+                    tableResult_ = std::move(*table);
+                    populateTableUi(tableResult_);
+                } else error = QString::fromStdString(table->error);
+            } else if (auto* document = std::get_if<contracts::DocumentRecognitionResult>(&recognition)) {
+                if (document->ok) {
+                    docResult_ = std::move(*document);
+                    populateDocumentUi(docResult_);
+                } else error = QString::fromStdString(document->error);
+            } else if (auto* formula = std::get_if<contracts::FormulaRecognitionResult>(&recognition)) {
+                if (formula->ok) {
+                    formulaResult_ = std::move(*formula);
+                    populateFormulaUi(formulaResult_);
+                } else error = QString::fromStdString(formula->error);
+            }
+            if (!error && !outcome->engineLabel.empty()) {
+                engineBadge_->setText(QStringLiteral("%1 · %2 ms")
+                    .arg(QString::fromStdString(outcome->engineLabel)).arg(outcome->elapsedMs));
+            }
+        } else if (const auto* message = std::get_if<QString>(&event)) {
             error = *message;
-        } else if (auto* table = std::get_if<contracts::TableRecognitionResult>(&outcome)) {
-            if (table->ok) {
-                tableResult_ = std::move(*table);
-                populateTableUi(tableResult_);
-            } else error = QString::fromStdString(table->error);
-        } else if (auto* document = std::get_if<contracts::DocumentRecognitionResult>(&outcome)) {
-            if (document->ok) {
-                docResult_ = std::move(*document);
-                populateDocumentUi(docResult_);
-            } else error = QString::fromStdString(document->error);
-        } else if (auto* formula = std::get_if<contracts::FormulaRecognitionResult>(&outcome)) {
-            if (formula->ok) {
-                formulaResult_ = std::move(*formula);
-                populateFormulaUi(formulaResult_);
-            } else error = QString::fromStdString(formula->error);
-        }
+        } else error = QStringLiteral("无法识别此图像。");
         if (!error) {
             progress_->hide();
+            recognitionPreview_->hide();
+            recognitionPreview_->clear();
             setResultActionsEnabled(true);
             resultStack_->setCurrentWidget(modeStack_);
         } else {
@@ -139,13 +185,18 @@ bool TableMarkdownDialog::runRecognition() {
         }
     });
 
-    QPromise<Outcome> promise;
+    QPromise<Event> promise;
     watcher->setFuture(promise.future());
     QThreadPool::globalInstance()->start([promise = std::move(promise), service = aiService_,
                                           image = sourceBuffer_, mode = mode_, request = request_]() mutable {
         promise.start();
         const auto stop = request->get_token();
-        if (!stop.stop_requested()) promise.addResult(recognize(*service, mode, *image, stop));
+        if (!stop.stop_requested()) {
+            const auto update = [&](contracts::AiRecognitionPreview preview) {
+                if (!stop.stop_requested()) promise.addResult(std::move(preview));
+            };
+            promise.addResult(recognize(*service, mode, *image, update, stop));
+        }
         promise.finish();
     });
     return true;

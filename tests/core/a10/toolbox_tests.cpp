@@ -6,11 +6,13 @@
 #include <QRegularExpression>
 #include <QSvgRenderer>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QXmlStreamReader>
 
 #include "common/formula_latex.hpp"
 #include "toolbox_internal.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
+#include "pixelpin/contracts/i_ai_toolbox_progress.hpp"
 #include "../a7/local_http_server.hpp"
 
 namespace pixelpin::core::toolbox {
@@ -264,6 +266,53 @@ TEST_F(ToolboxTest, EnabledVisionReusesChatTransportAndFallsBackToOcr) {
     ASSERT_TRUE(fallback.ok) << fallback.error;
     EXPECT_EQ(fallback.cells.front().text, "Local");
     EXPECT_EQ(ocr->calls, 1);
+}
+
+TEST_F(ToolboxTest, VisionPublishesCompleteRowsBeforeFinishingAndHidesThinking) {
+    bool finalSent = false;
+    LocalHttpServer server([&](QTcpSocket& socket, const TestRequest&) {
+        const auto initial = LocalHttpServer::sse(QStringLiteral("<think>hidden deliberation")) +
+            LocalHttpServer::sse(QStringLiteral("</think>[[\"Name\",\"Value\"],"));
+        const auto final = LocalHttpServer::sse(QStringLiteral("[\"PixelPin\",\"2026\"]]")) + "data: [DONE]\r\n\r\n";
+        LocalHttpServer::headers(socket, 200, "text/event-stream", initial.size() + final.size());
+        socket.write(initial);
+        socket.flush();
+        QTimer::singleShot(220, &socket, [&, final] {
+            finalSent = true;
+            socket.write(final);
+            socket.flush();
+        });
+    });
+    const auto settings = createSettingsStore();
+    auto config = settings->defaults();
+    config.translate_provider = "ai";
+    config.ai_api_base_url = server.url();
+    config.ai_api_key = "fixture";
+    config.ai_model = "fixture-vision";
+    config.ai_use_vision = true;
+    ASSERT_TRUE(settings->save(config).ok);
+
+    auto provider = std::make_unique<FixtureOcr>(OcrResult{});
+    const auto* ocr = provider.get();
+    const auto service = makeToolbox(std::move(provider));
+    auto* streaming = dynamic_cast<IAiToolboxProgress*>(service.get());
+    ASSERT_NE(streaming, nullptr);
+    bool previewBeforeFinish = false;
+    const auto result = streaming->recognizeWithProgress(AiRecognitionTask::Table, blank(), [&](AiRecognitionPreview update) {
+        EXPECT_EQ(update.text.find("hidden deliberation"), std::string::npos);
+        if (finalSent || update.text.empty()) return;
+        EXPECT_EQ(update.lines, 1);
+        EXPECT_NE(update.text.find("| Name | Value |"), std::string::npos);
+        EXPECT_EQ(update.text.find("PixelPin"), std::string::npos);
+        previewBeforeFinish = true;
+    }, {});
+    const auto& table = std::get<TableRecognitionResult>(result.result);
+    ASSERT_TRUE(table.ok) << table.error;
+    EXPECT_TRUE(previewBeforeFinish);
+    EXPECT_EQ(table.rows, 2);
+    EXPECT_EQ(table.cells.at(2).text, "PixelPin");
+    EXPECT_EQ(ocr->calls, 0);
+    EXPECT_FALSE(result.engineLabel.empty());
 }
 
 }  // namespace

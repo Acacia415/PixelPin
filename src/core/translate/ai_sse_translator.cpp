@@ -174,7 +174,8 @@ QJsonArray chatMessages(const TranslateRequest& request, const QString& sourceLa
 }
 
 QString completeChat(HttpClient& client, ChatConfig& config, const QJsonArray& messages, bool freeVision,
-                     std::chrono::milliseconds timeout, std::stop_token stop, int& httpStatus, const RowUpdate& onRow) {
+                     std::chrono::milliseconds timeout, std::stop_token stop, int& httpStatus,
+                     const RowUpdate& onRow, const ContentUpdate& onContent) {
     for (;;) {
         checkStop(stop);
         auto payload = config.options;
@@ -183,7 +184,7 @@ QString completeChat(HttpClient& client, ChatConfig& config, const QJsonArray& m
         Post request{config.endpoint, QJsonDocument(payload).toJson(QJsonDocument::Compact),
                      "application/json; charset=utf-8", {}, payload.value("stream").toBool()};
         if (!config.key.isEmpty()) request.authorization = "Bearer " + config.key;
-        SseResponse streamed(freeVision, onRow);
+        SseResponse streamed(freeVision, onRow, onContent);
         Response received;
         try {
             received = client.post(request, timeout, 8 * 1024 * 1024, stop,

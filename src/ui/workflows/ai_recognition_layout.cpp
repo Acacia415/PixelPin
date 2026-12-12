@@ -133,6 +133,9 @@ void TableMarkdownDialog::buildRecognitionLayout() {
     root->addWidget(splitter, 1);
     auto* gripRow = new QHBoxLayout();
     gripRow->setContentsMargins(12, 2, 4, 4);
+    engineBadge_ = new QLabel(this);
+    engineBadge_->setStyleSheet(QStringLiteral("font-size:11px;color:#86909c;"));
+    gripRow->addWidget(engineBadge_);
     gripRow->addStretch();
     gripRow->addWidget(new QSizeGrip(this));
     root->addLayout(gripRow);

@@ -15,6 +15,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "pixelpin/contracts/i_ai_toolbox_progress.hpp"
 #include "pixelpin/fakes/fake_ai_toolbox.hpp"
 #include "ui/workflows/table_markdown_dialog.hpp"
 
@@ -24,7 +25,7 @@ using namespace std::chrono_literals;
 using namespace pixelpin::contracts;
 using namespace pixelpin::ui;
 
-class ScriptedRecognition final : public IAiToolboxService {
+class ScriptedRecognition final : public IAiToolboxService, public IAiToolboxProgress {
 public:
     TableRecognitionResult recognizeTable(const ImageBuffer& image, std::stop_token stop) override {
         const int call = ++calls;
@@ -46,6 +47,20 @@ public:
 
     FormulaRecognitionResult recognizeFormula(const ImageBuffer& image, std::stop_token stop) override {
         return fallback.recognizeFormula(image, stop);
+    }
+
+    AiRecognitionOutcome recognizeWithProgress(AiRecognitionTask task, const ImageBuffer& image,
+                                                 const PreviewCallback& onPreview, std::stop_token stop) override {
+        switch (task) {
+        case AiRecognitionTask::Table:
+            onPreview({"incomplete preview", 18, 1});
+            return {recognizeTable(image, stop), "Fixture OCR", 1};
+        case AiRecognitionTask::Document:
+            return {recognizeDocument(image, stop), "Fixture OCR", 1};
+        case AiRecognitionTask::Formula:
+            return {recognizeFormula(image, stop), "Fixture OCR", 1};
+        }
+        return {};
     }
 
     bool exportTableXlsx(const TableRecognitionResult& table, const std::filesystem::path& path) const override {
@@ -74,14 +89,20 @@ private slots:
         dialog.show();
         auto* cancel = dialog.findChild<QPushButton*>(QStringLiteral("cancelAiRecognition"));
         auto* retry = dialog.findChild<QPushButton*>(QStringLiteral("retryAiRecognition"));
-        QVERIFY(cancel && retry);
+        auto* preview = dialog.findChild<QPlainTextEdit*>(QStringLiteral("aiRecognitionStreamPreview"));
+        QVERIFY(cancel && retry && preview);
         QVERIFY(cancel->isVisible());
         QVERIFY(!retry->isVisible());
         QTRY_COMPARE(service->calls.load(), 1);
+        QTRY_VERIFY(preview->isVisible());
+        QCOMPARE(preview->toPlainText(), QStringLiteral("incomplete preview"));
+        QCOMPARE(dialog.tableWidget()->rowCount(), 0);
 
         cancel->click();
         QCOMPARE(dialog.statusLabel()->text(), QStringLiteral("已取消"));
         QVERIFY(retry->isVisible());
+        QVERIFY(!preview->isVisible());
+        QVERIFY(preview->toPlainText().isEmpty());
         QTRY_VERIFY(service->cancelled.load());
         QCOMPARE(dialog.tableWidget()->rowCount(), 0);
 
