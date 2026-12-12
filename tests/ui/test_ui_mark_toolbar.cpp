@@ -225,10 +225,11 @@ private slots:
         QVERIFY(!settings.findChild<MarkToolbarOptionsDialog*>());
     }
 
-    void captureFunctionsEditorInSettingsIsModelessAndPersistsImmediately() {
+    void captureFunctionsEditorAppliesLiveAndPersistsOnSettingsClose() {
         SettingsData fields;
         pixelpin::fakes::FakeSettingsStore store;
         SettingsDialogShell settings(fields, &store);
+        settings.show();
         auto* opener = qobject_cast<QPushButton*>(settings.findFieldWidget("capture_function_buttons"));
         QVERIFY(opener);
         opener->click();
@@ -248,11 +249,17 @@ private slots:
         QCOMPARE(store.saveCount(), 0);
 
         QVERIFY(editor->setActionVisibility(QStringLiteral("translate"), 2));
-        QCOMPARE(store.saveCount(), 1);
-        QCOMPARE(store.current().capture_function_buttons, editor->serializedValue().toStdString());
+        const auto edited = editor->serializedValue().toStdString();
+        QVERIFY(edited != fields.capture_function_buttons);
+        QCOMPARE(store.current().capture_function_buttons, edited);
+        QCOMPARE(store.saveCount(), 0);
         editor->doneButton()->click();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!settings.findChild<ToolbarCustomizerDialog*>());
+        QCOMPARE(store.saveCount(), 0);
+        QVERIFY(settings.close());
+        QCOMPARE(store.saveCount(), 1);
+        QCOMPARE(store.current().capture_function_buttons, edited);
     }
 };
 
