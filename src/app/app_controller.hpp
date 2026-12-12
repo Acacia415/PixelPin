@@ -61,6 +61,7 @@ public:
     [[nodiscard]] bool isInteractiveUiEnabled() const noexcept { return interactiveUi_; }
 
     void handleCliArguments(const QStringList& arguments);
+    void requestQuit();
     void applyUpdatedSettings(const contracts::SettingsData& updated, bool persistToStore = true);
 
     ui::CaptureSession* triggerCapture(const QString& presetAction = {}, bool polygon = false);
@@ -173,6 +174,7 @@ private:
                          int milliseconds = 3500);
     void trackManagedWindow(QWidget* window);
     void closeAllManagedWindows();
+    void finishQuit();
 
     ServiceRegistry services_;
     QThreadPool captureSavePool_;
@@ -218,6 +220,7 @@ private:
     int captureTriggerCount_ = 0;
     int pinTriggerCount_ = 0;
     bool interactiveUi_ = false;
+    bool exitPending_ = false;
     bool startupPinsRestored_ = false;
     bool syncSystemPreferencesEnabled_ = false;
     bool automaticReleaseChecks_ = false;

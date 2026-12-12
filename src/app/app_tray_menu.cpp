@@ -145,10 +145,7 @@ void AppController::buildTrayMenu() {
     addItem(tray, text.configuration, [this] { openSettingsCenter(); });
     addItem(tray, text.showToolbar, [this] { restoreDesktopToolbar(); });
     tray.addSeparator();
-    addItem(tray, text.quit, [this] {
-        emit quitRequested();
-        QApplication::quit();
-    });
+    addItem(tray, text.quit, [this] { requestQuit(); });
 }
 
 void AppController::updateTrayTooltip() {

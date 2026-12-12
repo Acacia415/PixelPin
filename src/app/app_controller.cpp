@@ -164,6 +164,7 @@ void AppController::handleTrayActivation(QSystemTrayIcon::ActivationReason reaso
 }
 
 void AppController::dispatchTrayAction(int action) {
+    if (exitPending_) return;
     switch (static_cast<TrayAction>(action)) {
     case TrayAction::Capture: triggerCapture(); break;
     case TrayAction::Pin: triggerPinAction(); break;
@@ -239,6 +240,7 @@ void AppController::handleDesktopActionKey(const QString& key) {
 }
 
 void AppController::handleCliArguments(const QStringList& arguments) {
+    if (exitPending_) return;
     if (arguments.isEmpty()) {
         openSettingsCenter(0);
         return;

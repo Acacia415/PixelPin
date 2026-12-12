@@ -26,6 +26,7 @@ std::optional<QString> globalMouseAction(contracts::GlobalActionId action) {
 }  // namespace
 
 void AppController::handleGlobalMouseGesture(const contracts::MouseGestureEvent& event) {
+    if (exitPending_) return;
     using contracts::MouseGesturePhase;
     if (event.phase == MouseGesturePhase::Started) {
         if (currentSettings().shortcuts_disabled || !activeRecorder_.isNull() || !activeLongShot_.isNull() ||

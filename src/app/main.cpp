@@ -62,13 +62,17 @@ int runPixelPin(QApplication& app, pixelpin::app::LocalCrashDiagnostics& diagnos
 
     const auto storage = services.settings ? services.settings->storagePolicy() : pixelpin::contracts::StoragePolicyInfo{};
     pixelpin::app::SingleInstanceIpc ipc(pixelpin::app::singleInstanceKey(storage));
-    if (!ipc.acquirePrimary()) {
+    const bool takingOver = args.contains(QStringLiteral("--wait-for-primary-release"))
+        && services.systemIntegration && services.systemIntegration->isRunningAsAdmin();
+    if (!ipc.acquirePrimary(takingOver ? 30000 : 50)) {
         if (healthLaunch) return 4;
+        if (takingOver) return 1;
         (void)ipc.sendArgumentsToPrimary(args.mid(1));
         return 0;
     }
 
     pixelpin::app::AppController controller(std::move(services));
+    QObject::connect(&controller, &pixelpin::app::AppController::quitRequested, &app, [] { QApplication::quit(); });
     diagnostics.configure(controller.services().settings.get(), controller.currentSettings().upload_crash_information);
     QObject::connect(&controller, &pixelpin::app::AppController::applicationSettingsChanged, &controller,
         [&](const pixelpin::contracts::SettingsData& settings) {
@@ -80,6 +84,11 @@ int runPixelPin(QApplication& app, pixelpin::app::LocalCrashDiagnostics& diagnos
         const auto& registry = controller.services();
         if (!trayReady || !registry.allInitialized() || registry.anyFakeBound() ||
             !registry.updater->rollbackPendingTransactionIfBroken()) return 4;
+    }
+    if (takingOver) {
+        auto elevated = controller.currentSettings();
+        elevated.run_as_admin = true;
+        controller.applyUpdatedSettings(elevated);
     }
     controller.handleCliArguments(args.mid(1));
 

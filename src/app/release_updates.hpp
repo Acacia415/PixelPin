@@ -32,6 +32,7 @@ public:
     void configure(int mode, int channel, bool allowAutomatic);
     void checkManually();
     void checkAutomatically();
+    void shutdown();
 
 signals:
     void statusChanged(const QString& message, bool success);

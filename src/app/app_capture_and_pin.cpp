@@ -36,7 +36,7 @@ QImage toQImageCopy(const contracts::ImageBuffer& buffer) {
 }  // namespace
 
 ui::CaptureSession* AppController::triggerCapture(const QString& presetAction, bool polygon) {
-    if (activeCapture_ && activeCapture_->isActive()) return nullptr;
+    if (exitPending_ || (activeCapture_ && activeCapture_->isActive())) return nullptr;
     ++captureTriggerCount_;
     emit captureRequested();
     if (!interactiveUi_) return nullptr;
@@ -49,7 +49,7 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
 
 ui::CaptureSession* AppController::createCaptureSession(const QString& presetAction, bool showOverlays, bool polygon,
                                                        const contracts::MouseGestureEvent* gesture) {
-    if (!services_.capture || (activeCapture_ && activeCapture_->isActive())) return nullptr;
+    if (exitPending_ || !services_.capture || (activeCapture_ && activeCapture_->isActive())) return nullptr;
     activeCapture_.reset();
     updateCaptureSaveContext();
     const auto cfg = currentSettings();
@@ -139,6 +139,7 @@ ui::CaptureSession* AppController::createCaptureSession(const QString& presetAct
 }
 
 ui::PinWindow* AppController::triggerPinAction() {
+    if (exitPending_) return nullptr;
     ++pinTriggerCount_;
     emit pinRequested();
     if (!interactiveUi_) return nullptr;

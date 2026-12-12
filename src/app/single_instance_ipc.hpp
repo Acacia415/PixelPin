@@ -21,7 +21,7 @@ public:
     explicit SingleInstanceIpc(const QString& instanceKey, QObject* parent = nullptr);
     ~SingleInstanceIpc() override;
 
-    [[nodiscard]] bool acquirePrimary();
+    [[nodiscard]] bool acquirePrimary(int timeoutMs = 50);
     [[nodiscard]] bool sendArgumentsToPrimary(const QStringList& arguments, int timeoutMs = 1500) const;
     [[nodiscard]] QString lockFilePath() const;
 

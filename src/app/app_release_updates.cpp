@@ -24,7 +24,7 @@ void AppController::setupReleaseUpdates(bool allowAutomatic) {
             version.isEmpty() ? QStringLiteral("2.0.0") : version, installed,
             [this] {
                 return (!activeCapture_ || !activeCapture_->isActive())
-                    && activeRecorder_.isNull() && activeLongShot_.isNull() && !QCoreApplication::closingDown();
+                    && activeRecorder_.isNull() && activeLongShot_.isNull() && !exitPending_;
             },
             [this, installation](const QString& installer, const contracts::ReleaseInfo& release) {
 #ifdef _WIN32
@@ -36,8 +36,7 @@ void AppController::setupReleaseUpdates(bool allowAutomatic) {
                          QDir::toNativeSeparators(installer), QDir::toNativeSeparators(installation));
                 setup.setNativeArguments(args);
                 if (!setup.startDetached()) return false;
-                emit quitRequested();
-                QApplication::quit();
+                requestQuit();
                 return true;
 #else
                 Q_UNUSED(installer);

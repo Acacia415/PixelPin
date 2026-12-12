@@ -33,9 +33,15 @@ ReleaseUpdates::ReleaseUpdates(contracts::IUpdateCoordinator& coordinator, const
 }
 
 ReleaseUpdates::~ReleaseUpdates() {
-    cancelOperation();
+    shutdown();
     pool_.clear();
     pool_.waitForDone();
+}
+
+void ReleaseUpdates::shutdown() {
+    periodic_.stop();
+    automaticAllowed_ = false;
+    cancelOperation();
 }
 
 void ReleaseUpdates::configure(int mode, int channel, bool allowAutomatic) {

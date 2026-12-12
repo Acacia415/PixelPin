@@ -2,6 +2,7 @@
 #include "release_updates.hpp"
 
 #include <algorithm>
+#include <array>
 #include <span>
 #include <string>
 #include <utility>
@@ -52,6 +53,7 @@ int automaticSaveFlags(const QString& action) {
 bool AppController::dispatchSelectionAction(
     const contracts::PixelRect& selection, const contracts::ImageBuffer& image, const QString& action,
     int additionalAutoSaveFlags) {
+    if (exitPending_) return false;
     const auto cfg = currentSettings();
     const auto reduced = action == QStringLiteral("copy")
         ? scaleCopyForDisplay(image, selection, cfg.capture_zoom_out_on_copy) : contracts::ImageBuffer{};
@@ -361,11 +363,10 @@ ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage, bool
                 });
         connect(settingsDialog_.get(), &ui::SettingsDialogShell::restartAsAdminRequested, this,
                 [this]() {
-                    if (services_.systemIntegration) {
-                        const std::string arg = "--tray";
-                        (void)services_.systemIntegration->requestRestartAsAdmin(
-                            std::span<const std::string>(&arg, 1));
-                    }
+                    if (exitPending_ || !services_.systemIntegration) return;
+                    const std::array<std::string, 3> arguments{"--tray", "--wait-for-primary-release", "--settings"};
+                    if (services_.systemIntegration->requestRestartAsAdmin(arguments)) requestQuit();
+                    else showTrayMessage(QStringLiteral("已取消或未能以管理员身份启动。"), QSystemTrayIcon::Warning);
                 });
     } else {
         settingsDialog_->applyExternalSettings(currentSettings());
@@ -386,6 +387,29 @@ void AppController::trackManagedWindow(QWidget* window) {
                        [](const QPointer<QWidget>& w) { return w.isNull(); }),
         managedWindows_.end());
     managedWindows_.emplace_back(window);
+}
+
+void AppController::requestQuit() {
+    if (exitPending_) return;
+    exitPending_ = true;
+    delayedCaptureTimer_.stop();
+    trayClickTimer_.stop();
+    if (trayIcon_) trayIcon_->hide();
+    invalidateClipboardIntent();
+    if (services_.globalInput) {
+        services_.globalInput->setGlobalShortcutsEnabled(false);
+        services_.globalInput->unregisterAllHotkeys();
+    }
+    QTimer::singleShot(0, this, [this] {
+        if (releaseUpdates_) releaseUpdates_->shutdown();
+        closeAllManagedWindows();
+        finishQuit();
+    });
+}
+
+void AppController::finishQuit() {
+    if (captureSavePool_.waitForDone(0)) emit quitRequested();
+    else QTimer::singleShot(50, this, &AppController::finishQuit);
 }
 
 void AppController::closeAllManagedWindows() {

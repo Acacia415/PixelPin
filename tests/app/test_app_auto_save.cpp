@@ -15,6 +15,7 @@
 #include <QScreen>
 #include <QWindow>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -76,6 +77,58 @@ class AutoSaveTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void quitWaitsForTheQueuedCaptureFile() {
+        using namespace pixelpin::contracts;
+        class PausedCodec final : public IImageCodec {
+        public:
+            explicit PausedCodec(std::shared_ptr<const IImageCodec> codec) : codec_(std::move(codec)) {}
+            mutable QSemaphore started, continueEncoding;
+            std::vector<uint8_t> encode(const ImageBuffer& image, EncodedImageFormat format, int quality,
+                                        bool writeExif) const override {
+                started.release();
+                if (!continueEncoding.tryAcquire(1, 3000)) return {};
+                return codec_->encode(image, format, quality, writeExif);
+            }
+            std::optional<ImageBuffer> decode(std::span<const uint8_t> bytes) const override {
+                return codec_->decode(bytes);
+            }
+        private:
+            std::shared_ptr<const IImageCodec> codec_;
+        };
+        const QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
+        const auto restore = qScopeGuard([oldRoot] {
+            if (oldRoot.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", oldRoot);
+        });
+        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        auto services = ServiceRegistry::createDefault(false);
+        QVERIFY(services.imageCodec);
+        auto pending = std::make_shared<PausedCodec>(services.imageCodec);
+        services.imageCodec = pending;
+        AppController controller(std::move(services));
+        const auto unblock = qScopeGuard([pending] { pending->continueEncoding.release(); });
+        auto settings = controller.currentSettings();
+        settings.capture_directory = dir.path().toStdString();
+        settings.save_quick_template = "before-quit.png";
+        controller.applyUpdatedSettings(settings);
+
+        ImageBuffer image(32, 24);
+        image.fillRgba(29, 78, 154);
+        QSignalSpy quit(&controller, &AppController::quitRequested);
+        QVERIFY(controller.dispatchSelectionAction({}, image, QStringLiteral("quick_save")));
+        QVERIFY(pending->started.tryAcquire(1, 2000));
+        controller.requestQuit();
+        QCoreApplication::processEvents();
+        QVERIFY(quit.isEmpty());
+        QVERIFY(!controller.triggerCapture());
+        QVERIFY(!controller.dispatchSelectionAction({}, image, QStringLiteral("quick_save")));
+        pending->continueEncoding.release();
+        QTRY_COMPARE(quit.count(), 1);
+        QVERIFY(QFileInfo::exists(dir.filePath(QStringLiteral("before-quit.png"))));
+    }
+
     void translatingAnEditedImageKeepsOriginalPixelsInThePin() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("translated-pin-XXXXXX")));
         QVERIFY(dir.isValid());

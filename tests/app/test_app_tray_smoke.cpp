@@ -4,6 +4,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocale>
+#include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
@@ -11,6 +12,7 @@
 
 #include "app_controller.hpp"
 #include "pixelpin/fakes/fake_global_input.hpp"
+#include "pixelpin/fakes/fake_system_and_archive.hpp"
 #include "service_registry.hpp"
 #include "single_instance_ipc.hpp"
 #include "ui/overlay/capture_session.hpp"
@@ -257,6 +259,20 @@ private slots:
         };
         useFixture(false);
         useFixture(true);
+    }
+
+    void testAdministratorRestartReleasesTheOriginalInstance() {
+        auto services = pixelpin::app::ServiceRegistry::createDefault(true);
+        auto* system = dynamic_cast<pixelpin::fakes::FakeSystemIntegration*>(services.systemIntegration.get());
+        QVERIFY(system);
+        pixelpin::app::AppController controller(std::move(services));
+        auto* configuration = controller.openSettingsCenter(0, false);
+        QVERIFY(configuration && configuration->restartAdminButton());
+        QSignalSpy quit(&controller, &pixelpin::app::AppController::quitRequested);
+        configuration->restartAdminButton()->click();
+        QVERIFY(system->restartRequested());
+        QTRY_COMPARE(quit.count(), 1);
+        QVERIFY(!controller.settingsDialog());
     }
 
     void testGlobalMouseDragUsesOneCaptureAndConfiguredMask() {

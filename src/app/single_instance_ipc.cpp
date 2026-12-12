@@ -53,8 +53,8 @@ SingleInstanceIpc::~SingleInstanceIpc() {
     }
 }
 
-bool SingleInstanceIpc::acquirePrimary() {
-    if (!lockFile_->tryLock(50)) {
+bool SingleInstanceIpc::acquirePrimary(int timeoutMs) {
+    if (!lockFile_->tryLock(timeoutMs)) {
         return false;
     }
     QLocalServer::removeServer(serverName_);
