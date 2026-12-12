@@ -1,6 +1,7 @@
 if(WIN32)
     add_library(pixelpin_core_recorder STATIC
         recorder_controller.cpp
+        recording_spool.cpp
         mf_mp4_encoder.cpp
         wasapi_audio_mixer.cpp
         gif_webp_encoder.cpp

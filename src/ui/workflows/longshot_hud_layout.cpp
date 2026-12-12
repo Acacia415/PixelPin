@@ -17,10 +17,7 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
-#ifdef _WIN32
-#include <windows.h>
-#endif
-
+#include "ui/foundation/capture_window_geometry.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
@@ -58,17 +55,6 @@ QRect placeWindow(const QSize& size, const QRect& region, const QRect& space,
         }
     }
     return result;
-}
-
-void excludeFromCapture(QWidget* window) {
-#ifdef _WIN32
-    if (QApplication::platformName() == QStringLiteral("windows") &&
-        !qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION")) {
-        SetWindowDisplayAffinity(reinterpret_cast<HWND>(window->winId()), WDA_EXCLUDEFROMCAPTURE);
-    }
-#else
-    Q_UNUSED(window);
-#endif
 }
 
 }  // namespace
@@ -204,7 +190,7 @@ void LongShotPreviewHud::showCropPanel(QSlider* focus) {
         cropPanel_->move(fitToScreen(anchor, cropPanel_->size(), screen->availableGeometry()).topLeft());
     else
         cropPanel_->move(anchor);
-    excludeFromCapture(cropPanel_);
+    setCaptureExcluded(cropPanel_);
     cropPanel_->show();
     if (focus) focus->setFocus();
 }
@@ -230,9 +216,9 @@ void LongShotPreviewHud::paintEvent(QPaintEvent*) {
 
 void LongShotPreviewHud::showSessionWindows() {
     positionWindows();
-    excludeFromCapture(this);
-    excludeFromCapture(thumbnailWidget_);
-    excludeFromCapture(guideOverlay_.get());
+    setCaptureExcluded(this);
+    setCaptureExcluded(thumbnailWidget_);
+    setCaptureExcluded(guideOverlay_.get());
     guideOverlay_->show();
     show();
     thumbnailWidget_->show();

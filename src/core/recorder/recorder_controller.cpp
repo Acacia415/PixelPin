@@ -53,12 +53,14 @@ void validate(RecordConfig& config) {
         throw std::runtime_error("Invalid recording region or FPS");
     if (config.format != RecordingFormat::Mp4H264 && config.format != RecordingFormat::Gif &&
         config.format != RecordingFormat::Webp) throw std::runtime_error("Unsupported recording format");
-    if (config.outputPath.empty() || !config.outputPath.has_filename())
+    if (!config.deferExport && (config.outputPath.empty() || !config.outputPath.has_filename()))
         throw std::runtime_error("A recording output path is required");
-    config.outputPath = std::filesystem::absolute(config.outputPath);
-    const auto settings = createSettingsStore();
-    if (!settings->isStoragePathAllowed(config.outputPath, true))
-        throw std::runtime_error("Recording output is outside the permitted storage drive");
+    if (!config.deferExport) {
+        config.outputPath = std::filesystem::absolute(config.outputPath);
+        const auto settings = createSettingsStore();
+        if (!settings->isStoragePathAllowed(config.outputPath, true))
+            throw std::runtime_error("Recording output is outside the permitted storage drive");
+    }
     config.maxKeyHistory = std::clamp(config.maxKeyHistory, 1, 10);
     config.keyKeepSeconds = std::clamp(config.keyKeepSeconds, 1, 10);
 }
@@ -83,6 +85,8 @@ public:
             active_ = true;
             initialized_ = false;
             stopping_ = false;
+            discarding_ = false;
+            recording_.reset();
             elapsed_ = wallStart_ = segmentStart_ = 0;
             revision_ = 0;
             worker_ = std::thread([this, config = std::move(config), callback = std::move(callback)] {
@@ -161,6 +165,36 @@ public:
         return viewStats();
     }
 
+    void discard() override {
+        {
+            const std::scoped_lock lock(mutex_);
+            discarding_ = true;
+            recording_.reset();
+        }
+        stop();
+        const std::scoped_lock lock(mutex_);
+        recording_.reset();
+        stats_ = {};
+        elapsed_ = 0;
+    }
+
+    RecordExportResult exportRecording(const RecordExportRequest& request, std::stop_token stop,
+                                       ProgressCallback progress) override {
+        std::shared_ptr<RecordingSpool> recording;
+        {
+            const std::scoped_lock lock(mutex_);
+            if (!active_) recording = recording_;
+        }
+        if (stop.stop_requested()) return {.cancelled = true};
+        if (!recording) return {.errorMessage = "No recording is ready for export"};
+        try {
+            return exportSpool(*recording, request, stop, progress);
+        } catch (const std::exception& error) {
+            if (stop.stop_requested()) return {.cancelled = true};
+            return {.errorMessage = error.what()};
+        }
+    }
+
     RecordStats stats() const override {
         const std::scoped_lock lock(mutex_);
         return viewStats();
@@ -202,13 +236,17 @@ private:
     }
 
     RecordStats run(const RecordConfig& config, const StatsCallback& callback) {
-        std::filesystem::create_directories(config.outputPath.parent_path());
+        if (!config.deferExport) std::filesystem::create_directories(config.outputPath.parent_path());
         const ComApartment apartment;
         const bool mp4 = config.format == RecordingFormat::Mp4H264;
         std::optional<MediaFoundation> media;
-        if (mp4 || config.enableCameraPip) media.emplace();
+        if ((mp4 && !config.deferExport) || config.enableCameraPip) media.emplace();
         WasapiMixer audio(mp4 && config.captureSystemAudio, mp4 && config.captureMicrophone);
-        auto encoder = mp4 ? mp4Encoder(config, audio.available()) : animatedEncoder(config);
+        std::shared_ptr<RecordingSpool> recording;
+        std::unique_ptr<Encoder> fileEncoder;
+        if (config.deferExport) recording = createRecordingSpool(config, audio.available());
+        else fileEncoder = mp4 ? mp4Encoder(config, audio.available()) : animatedEncoder(config);
+        auto* encoder = recording ? &spoolEncoder(*recording) : fileEncoder.get();
         MfCamera camera(config.enableCameraPip);
         const auto settings = createSettingsStore();
         const auto loaded = settings->load().ok ? settings->current() : settings->defaults();
@@ -277,6 +315,14 @@ private:
             }
 
             audio.writeUntil(std::min(lastVideoEnd, pos.elapsed - 3 * pollPeriod), *encoder);
+            if (config.deferExport && progress.encodedFrames >= 3600) {
+                const std::scoped_lock lock(mutex_);
+                if (!stopping_) {
+                    elapsed_ = elapsedAt(clockTicks());
+                    stopping_ = true;
+                    ++revision_;
+                }
+            }
             const auto now = position();
             const bool report = transition || now.elapsed >= lastReport + statsPeriod;
             if (report) {
@@ -290,12 +336,13 @@ private:
             pos = position();
         }
 
-        if (pending.empty()) throw std::runtime_error("No screen frames were captured");
         {
             const std::scoped_lock lock(mutex_);
-            stats_.state = RecorderState::Encoding;
+            if (discarding_) return {};
+            if (pending.empty()) throw std::runtime_error("No screen frames were captured");
+            if (!recording) stats_.state = RecorderState::Encoding;
         }
-        notify(callback, stats());
+        if (!recording) notify(callback, stats());
         const auto end = std::max(pos.elapsed, pendingAt + ticksPerSecond / config.fps);
         audio.collect(pos.wallStart, pos.segmentStart, pos.elapsed);
         encoder->video(pending, pendingAt, end - pendingAt);
@@ -305,6 +352,10 @@ private:
         progress.elapsedMs = pos.elapsed / 10'000;
         progress.effectiveFps = double(progress.encodedFrames) * ticksPerSecond / end;
         progress.outputBytes = encoder->bytes();
+        if (recording) {
+            const std::scoped_lock lock(mutex_);
+            if (!discarding_) recording_ = std::move(recording);
+        }
         return progress;
     }
 
@@ -319,6 +370,8 @@ private:
     bool active_ = false;
     bool initialized_ = false;
     bool stopping_ = false;
+    bool discarding_ = false;
+    std::shared_ptr<RecordingSpool> recording_;
     unsigned waiters_ = 0;
     uint64_t revision_ = 0;
 };
@@ -336,11 +389,7 @@ namespace pixelpin::core {
 std::unique_ptr<contracts::IScreenRecorder> createScreenRecorder() {
     auto backend = std::shared_ptr(createCaptureBackend());
     return recorder::makeRecorder([backend = std::move(backend)](const contracts::PixelRect& region) {
-        const auto screen = backend->captureAllDisplays();
-        if (std::none_of(screen.frames.begin(), screen.frames.end(),
-            [&](const auto& frame) { return frame.display.physical.intersection(region).has_value(); }))
-            return contracts::ImageBuffer{};
-        return backend->composeSelection(screen, region);
+        return backend->captureRegion(region);
     });
 }
 

@@ -1,5 +1,6 @@
 #include "ui/foundation/native_save_dialog.hpp"
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#include <commdlg.h>
 #include <shobjidl.h>
 #include <shlobj.h>
 #endif
@@ -110,6 +112,38 @@ QString pickNativeSavePath(QWidget* owner, const QString& suggestedPath, const Q
     Q_UNUSED(owner);
     Q_UNUSED(suggestedPath);
     Q_UNUSED(formats);
+    Q_UNUSED(initialFormat);
+    return {};
+#endif
+}
+
+QString pickNativeRecordingPath(QWidget* owner, const QString& suggestedPath, const QString& initialFormat) {
+#ifdef _WIN32
+    if (!hasNativeSaveDialog()) return {};
+    const QFileInfo destination(suggestedPath);
+    const auto directory = QDir::toNativeSeparators(destination.absolutePath()).toStdWString();
+    const auto name = destination.fileName().toStdWString();
+    const auto format = initialFormat.toStdWString();
+    std::vector<wchar_t> file(32768, L'\0');
+    if (name.size() >= file.size()) return {};
+    std::copy(name.begin(), name.end(), file.begin());
+    constexpr auto filter = L"MP4 (*.mp4)\0*.mp4\0GIF (*.gif)\0*.gif\0WebP (*.webp)\0*.webp\0";
+    OPENFILENAMEW picker{};
+    picker.lStructSize = sizeof(picker);
+    picker.hwndOwner = owner ? reinterpret_cast<HWND>(owner->winId()) : nullptr;
+    picker.lpstrFilter = filter;
+    picker.nFilterIndex = initialFormat == QStringLiteral("gif") ? 2 : initialFormat == QStringLiteral("webp") ? 3 : 1;
+    picker.lpstrFile = file.data();
+    picker.nMaxFile = static_cast<DWORD>(file.size());
+    picker.lpstrInitialDir = directory.c_str();
+    picker.lpstrTitle = L"保存录制";
+    picker.lpstrDefExt = format.c_str();
+    picker.Flags = OFN_EXPLORER | OFN_PATHMUSTEXIST | OFN_OVERWRITEPROMPT | OFN_NOCHANGEDIR |
+                   OFN_DONTADDTORECENT | OFN_NOTESTFILECREATE;
+    return GetSaveFileNameW(&picker) ? QString::fromWCharArray(file.data()) : QString{};
+#else
+    Q_UNUSED(owner);
+    Q_UNUSED(suggestedPath);
     Q_UNUSED(initialFormat);
     return {};
 #endif

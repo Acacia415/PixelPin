@@ -7,14 +7,17 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QDir>
 #include <QPlainTextEdit>
 #include <QTimer>
 
 #include "ui/desktop/fixed_toolbar_widget.hpp"
+#include "ui/foundation/capture_window_geometry.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
 #include "ui/foundation/ocr_worker.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
+#include "ui/overlay/save_export_job.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
@@ -207,20 +210,35 @@ ui::LongShotPreviewHud* AppController::openLongShotHud(const contracts::PixelRec
 }
 
 ui::RecorderHudWindow* AppController::openRecorderHud(const contracts::PixelRect& region) {
-    if (activeRecorder_) {
-        activeRecorder_->cancelRecording();
-        delete activeRecorder_.data();
-    }
+    if (!region.isValid()) return nullptr;
+    if (activeRecorder_) activeRecorder_->cancelRecording();
+    const auto settings = currentSettings();
     auto* hud = new ui::RecorderHudWindow(
-        region, currentSettings(), services_.recorder.get(), services_.settings.get());
-    hud->setAttribute(Qt::WA_DeleteOnClose, true);
+        region, settings, services_.recorder.get(), services_.settings.get());
+    hud->setAttribute(Qt::WA_DeleteOnClose);
+    hud->setSaveFilenameContext(captureSaveContext_);
     activeRecorder_ = hud;
     trackManagedWindow(hud);
-    if (interactiveUi_) {
-        if (hud->regionOverlay()) hud->regionOverlay()->show();
-        hud->show();
-        hud->raise();
-    }
+    if (desktopEntry_ && settings.desktop_hide_screenshot) desktopEntry_->setCaptureActive(true);
+    const auto release = [this, hud] {
+        if (activeRecorder_ == hud) activeRecorder_.clear();
+        if (desktopEntry_) desktopEntry_->setCaptureActive(false);
+    };
+    connect(hud, &ui::RecorderHudWindow::cancelled, this, release);
+    connect(hud, &ui::RecorderHudWindow::recordingFailed, this,
+            [this](const QString& reason) { showTrayMessage(reason, QSystemTrayIcon::Warning); });
+    connect(hud, &ui::RecorderHudWindow::recordingSaved, this,
+            [this, hud, release](const QString& path, const contracts::RecordStats&, bool quick) {
+                if (hud->isSessionClosed()) release();
+                const auto settings = currentSettings();
+                ui::copySavedExportToClipboard(path, settings.save_after_actions);
+                if (!quick || settings.save_quick_notification) {
+                    showTrayMessage(QStringLiteral("录屏已保存：%1").arg(QDir::toNativeSeparators(path)));
+                    quickSaveNotice_ = QuickSaveNotice{path, settings.save_quick_notification_action, {}};
+                    quickSaveNotice_->shown.start();
+                }
+            });
+    if (interactiveUi_) hud->showSession(ui::captureLogicalRect(region, services_.capture.get()));
     return hud;
 }
 

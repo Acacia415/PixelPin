@@ -221,6 +221,29 @@ void paintCaptureActionVectorIcon(
         painter.drawRoundedRect(QRectF(2.0, 4.5, 9.8, 9.0), 1.5, 1.5);
         QPainterPath p(QPointF(11.8, 7.2)); p.lineTo(16.2, 4.8); p.lineTo(16.2, 13.2); p.lineTo(11.8, 10.8); p.closeSubpath();
         painter.drawPath(p);
+    } else if (action == QStringLiteral("record_start")) {
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(QColor(QStringLiteral("#f44336")));
+        painter.drawEllipse(QPointF(9, 9), 6.5, 6.5);
+    } else if (action == QStringLiteral("pause")) {
+        painter.drawLine(QPointF(6, 3), QPointF(6, 15));
+        painter.drawLine(QPointF(12, 3), QPointF(12, 15));
+    } else if (action == QStringLiteral("keyboard")) {
+        painter.drawRoundedRect(QRectF(1.5, 3.5, 15, 11), 2, 2);
+        for (int y : {7, 10})
+            for (int x : {5, 9, 13}) painter.drawPoint(QPointF(x, y));
+        painter.drawLine(QPointF(7, 12), QPointF(11, 12));
+    } else if (action == QStringLiteral("speaker")) {
+        painter.drawPolygon(QPolygonF{{2,6}, {5,6}, {9,3}, {9,15}, {5,12}, {2,12}});
+        painter.drawArc(QRectF(6, 5, 9, 8), -55 * 16, 110 * 16);
+        painter.drawArc(QRectF(4, 2, 13, 14), -55 * 16, 110 * 16);
+    } else if (action == QStringLiteral("mic")) {
+        painter.drawRoundedRect(QRectF(6, 2, 6, 9), 3, 3);
+        painter.drawArc(QRectF(3.5, 4, 11, 10), 180 * 16, 180 * 16);
+        painter.drawLine(QPointF(9, 14), QPointF(9, 17));
+    } else if (action == QStringLiteral("refresh")) {
+        painter.drawArc(QRectF(3, 3, 12, 12), 35 * 16, 290 * 16);
+        painter.drawPolyline(QPolygonF{{11,6}, {15,6}, {15,2}});
     } else if (action == QStringLiteral("camera")) {
         QPainterPath body(QPointF(1.5, 5));
         body.lineTo(5.5, 5); body.lineTo(7, 2.5); body.lineTo(11, 2.5); body.lineTo(12.5, 5);

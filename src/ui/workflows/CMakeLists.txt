@@ -22,6 +22,9 @@ add_library(pixelpin_ui_workflows STATIC
     image_print.cpp
     recorder_hud_window.hpp
     recorder_hud_window.cpp
+    recorder_hud_layout.cpp
+    recorder_output.cpp
+    recorder_region_overlay.cpp
     table_markdown_dialog.hpp
     table_markdown_dialog.cpp
 )

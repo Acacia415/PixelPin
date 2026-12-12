@@ -1,376 +1,257 @@
 #include "ui/workflows/recorder_hud_window.hpp"
 
 #include <algorithm>
-#include <filesystem>
 
+#include <QApplication>
+#include <QCloseEvent>
 #include <QComboBox>
-#include <QDateTime>
-#include <QDir>
-#include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLabel>
-#include <QMetaObject>
-#include <QPainter>
-#include <QPainterPath>
-#include <QPen>
-#include <QPointer>
 #include <QPushButton>
 #include <QThread>
 
-#include "ui/foundation/theme_manager.hpp"
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+#include "pixelpin/fakes/fake_screen_recorder.hpp"
+#include "ui/foundation/capture_window_geometry.hpp"
+#include "ui/foundation/native_save_dialog.hpp"
 
 namespace pixelpin::ui {
 
 namespace {
 
-QString formatDurationMs(int64_t ms) {
-    const int64_t totalSec = std::max<int64_t>(0, ms / 1000);
-    const int64_t mins = totalSec / 60;
-    const int64_t secs = totalSec % 60;
-    return QStringLiteral("%1:%2")
-        .arg(mins, 2, 10, QLatin1Char('0'))
-        .arg(secs, 2, 10, QLatin1Char('0'));
+bool usesEscapePoll() {
+#ifdef _WIN32
+    return QApplication::platformName() == QStringLiteral("windows") &&
+           !qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION");
+#else
+    return false;
+#endif
 }
 
-contracts::RecordingFormat toRecordingFormat(const QString& ext) noexcept {
-    if (ext == QStringLiteral("gif")) return contracts::RecordingFormat::Gif;
-    if (ext == QStringLiteral("webp")) return contracts::RecordingFormat::Webp;
-    return contracts::RecordingFormat::Mp4H264;
+bool escapePressed() {
+#ifdef _WIN32
+    return (GetAsyncKeyState(VK_ESCAPE) & 0x8000) != 0;
+#else
+    return false;
+#endif
 }
+
+bool modifiedEscape() {
+#ifdef _WIN32
+    return (GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_SHIFT) | GetAsyncKeyState(VK_MENU) |
+            GetAsyncKeyState(VK_LWIN) | GetAsyncKeyState(VK_RWIN)) & 0x8000;
+#else
+    return false;
+#endif
+}
+
+using contracts::RecorderState;
 
 }  // namespace
 
-RecorderRegionOverlay::RecorderRegionOverlay(const QRect& targetLogicalRect, QWidget* parent)
-    : QWidget(parent, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint | Qt::WindowTransparentForInput) {
-    setObjectName(QStringLiteral("recorderRegionOverlay"));
-    setAttribute(Qt::WA_TranslucentBackground, true);
-    setAttribute(Qt::WA_TransparentForMouseEvents, true);
-    setTargetLogicalRect(targetLogicalRect);
-}
-
-void RecorderRegionOverlay::setTargetLogicalRect(const QRect& targetLogicalRect) {
-    targetRect_ = targetLogicalRect;
-    constexpr int kPad = 4;
-    setGeometry(targetRect_.adjusted(-kPad, -kPad, kPad, kPad));
-    update();
-}
-
-void RecorderRegionOverlay::setRecorderState(contracts::RecorderState state) {
-    if (state_ != state) {
-        state_ = state;
-        update();
-    }
-}
-
-void RecorderRegionOverlay::setCameraPipVisible(bool visible, bool mirrored) {
-    showCameraPip_ = visible;
-    mirrorCamera_ = mirrored;
-    update();
-}
-
-void RecorderRegionOverlay::paintEvent(QPaintEvent* /*event*/) {
-    QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing, true);
-
-    QColor borderCol(QStringLiteral("#1677ff"));
-    if (state_ == contracts::RecorderState::Recording) borderCol = QColor(QStringLiteral("#ef4444"));
-    else if (state_ == contracts::RecorderState::Paused || state_ == contracts::RecorderState::Countdown) {
-        borderCol = QColor(QStringLiteral("#f59e0b"));
-    }
-
-    p.setPen(QPen(borderCol, 2.0, Qt::DashLine));
-    p.setBrush(Qt::NoBrush);
-    const QRectF inner(2.0, 2.0, std::max(4, width() - 4), std::max(4, height() - 4));
-    p.drawRect(inner);
-
-    if (showCameraPip_ && inner.width() >= 96.0 && inner.height() >= 96.0) {
-        const qreal d = std::clamp(std::min(inner.width(), inner.height()) * 0.24, 48.0, 110.0);
-        const QRectF pipRect(inner.right() - d - 10.0, inner.bottom() - d - 10.0, d, d);
-        QPainterPath circle;
-        circle.addEllipse(pipRect);
-        p.save();
-        p.setClipPath(circle);
-        p.fillRect(pipRect, QColor(15, 23, 42, 210));
-        p.setFont(labelFont(8.5, true));
-        p.setPen(Qt::white);
-        p.drawText(pipRect, Qt::AlignCenter, mirrorCamera_ ? QStringLiteral("CAM\n镜像") : QStringLiteral("CAM"));
-        p.restore();
-        p.setPen(QPen(Qt::white, 2.0));
-        p.drawEllipse(pipRect);
-    }
-}
-
 RecorderHudWindow::RecorderHudWindow(
-    const contracts::PixelRect& captureRegion,
-    const contracts::SettingsData& settings,
-    contracts::IScreenRecorder* recorder,
-    contracts::ISettingsStore* settingsStore,
-    QWidget* parent)
+    const contracts::PixelRect& captureRegion, const contracts::SettingsData& settings,
+    contracts::IScreenRecorder* recorder, contracts::ISettingsStore* settingsStore, QWidget* parent)
     : QWidget(parent, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint),
-      region_(captureRegion.isValid() ? captureRegion : contracts::PixelRect{0, 0, 480, 320}),
-      settings_(settings),
-      settingsStore_(settingsStore) {
+      region_(captureRegion), settings_(settings),
+      fallbackRecorder_(recorder ? nullptr : std::make_unique<fakes::FakeScreenRecorder>()),
+      recorder_(recorder ? recorder : fallbackRecorder_.get()), settingsStore_(settingsStore),
+      savePathPicker_(pickNativeRecordingPath), logicalRegion_(captureLogicalRect(region_, nullptr)) {
     setObjectName(QStringLiteral("recorderHudWindow"));
     setWindowTitle(QStringLiteral("PixelPin 区域录屏"));
-    setAttribute(Qt::WA_TranslucentBackground, true);
+    setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::StrongFocus);
-    setRecorder(recorder);
-
-    regionOverlay_ = std::make_unique<RecorderRegionOverlay>(
-        QRect(region_.x, region_.y, region_.width, region_.height));
-
-    auto* row = new QHBoxLayout(this);
-    row->setContentsMargins(12, 8, 12, 8);
-    row->setSpacing(6);
-
-    formatCombo_ = new QComboBox(this);
-    formatCombo_->addItem(QStringLiteral("MP4"), QStringLiteral("mp4"));
-    formatCombo_->addItem(QStringLiteral("GIF"), QStringLiteral("gif"));
-    formatCombo_->addItem(QStringLiteral("WebP"), QStringLiteral("webp"));
-    const int initFmtIdx = formatCombo_->findData(QString::fromStdString(settings_.record_format).toLower());
-    if (initFmtIdx >= 0) formatCombo_->setCurrentIndex(initFmtIdx);
-    row->addWidget(formatCombo_);
-
-    fpsCombo_ = new QComboBox(this);
-    for (int fps : {15, 24, 30, 60}) fpsCombo_->addItem(QStringLiteral("%1 fps").arg(fps), fps);
-    const int initFpsIdx = fpsCombo_->findData(settings_.record_fps);
-    fpsCombo_->setCurrentIndex(initFpsIdx >= 0 ? initFpsIdx : 1);
-    row->addWidget(fpsCombo_);
-
-    auto makeToggle = [this, row](const QString& text, bool checked) {
-        auto* btn = new QPushButton(text, this);
-        btn->setCheckable(true);
-        btn->setChecked(checked);
-        row->addWidget(btn);
-        return btn;
-    };
-    sysAudioBtn_ = makeToggle(QStringLiteral("内录"), true);
-    micBtn_ = makeToggle(QStringLiteral("麦克风"), false);
-    camPipBtn_ = makeToggle(QStringLiteral("摄像头"), false);
-    keyMouseBtn_ = makeToggle(QStringLiteral("键鼠提示"), settings_.record_show_key_mouse);
-
-    timerLabel_ = new QLabel(QStringLiteral("00:00 · 待命"), this);
-    timerLabel_->setFont(labelFont(9.5, true));
-    timerLabel_->setMinimumWidth(98);
-    timerLabel_->setAlignment(Qt::AlignCenter);
-    row->addWidget(timerLabel_);
-
-    startPauseBtn_ = new QPushButton(QStringLiteral("开始"), this);
-    startPauseBtn_->setObjectName(QStringLiteral("primary"));
-    stopSaveBtn_ = new QPushButton(QStringLiteral("完成"), this);
-    stopSaveBtn_->setEnabled(false);
-    cancelBtn_ = new QPushButton(QStringLiteral("取消"), this);
-    row->addWidget(startPauseBtn_);
-    row->addWidget(stopSaveBtn_);
-    row->addWidget(cancelBtn_);
+    exportPool_.setMaxThreadCount(1);
+    regionOverlay_ = std::make_unique<RecorderRegionOverlay>(logicalRegion_);
+    regionOverlay_->setIdleColor(QColor(QString::fromStdString(settings_.theme_color)));
+    buildLayout();
 
     countdownTimer_.setInterval(1000);
     connect(&countdownTimer_, &QTimer::timeout, this, &RecorderHudWindow::stepCountdownTick);
-
-    connect(camPipBtn_, &QPushButton::toggled, this, [this](bool checked) {
-        if (regionOverlay_) regionOverlay_->setCameraPipVisible(checked, true);
+    escapeTimer_.setInterval(50);
+    connect(&escapeTimer_, &QTimer::timeout, this, [this] {
+        const bool pressed = escapePressed();
+        const bool rising = pressed && !escapeHeld_;
+        escapeHeld_ = pressed;
+        if (rising && !modifiedEscape()) handleEscape();
     });
-    connect(startPauseBtn_, &QPushButton::clicked, this, [this]() {
-        if (state_ == contracts::RecorderState::Idle) beginCountdown(3);
-        else if (state_ == contracts::RecorderState::Recording || state_ == contracts::RecorderState::Paused) {
-            togglePauseResume();
-        }
-    });
-    connect(stopSaveBtn_, &QPushButton::clicked, this, &RecorderHudWindow::stopAndFinalize);
-    connect(cancelBtn_, &QPushButton::clicked, this, &RecorderHudWindow::cancelRecording);
 }
 
 RecorderHudWindow::~RecorderHudWindow() {
-    countdownTimer_.stop();
-    if (regionOverlay_) regionOverlay_->hide();
+    exportStop_.request_stop();
+    if (!closed_) recorder_->discard();
+    exportPool_.waitForDone();
 }
 
-void RecorderHudWindow::setRecorder(contracts::IScreenRecorder* recorder) {
-    if (recorder) {
-        recorder_ = recorder;
-        fallbackRecorder_.reset();
-    } else {
-        if (!fallbackRecorder_) fallbackRecorder_ = std::make_unique<fakes::FakeScreenRecorder>();
-        recorder_ = fallbackRecorder_.get();
-    }
-}
-
-QString RecorderHudWindow::resolvedOutputFilePath() const {
-    if (!explicitOutputPath_.trimmed().isEmpty()) return explicitOutputPath_.trimmed();
-    QString baseDir = QString::fromStdString(settings_.capture_directory).trimmed();
-    if (baseDir.isEmpty()) baseDir = QDir::tempPath();
-    const QString ext = formatCombo_->currentData().toString();
-    const QString stamp = QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"));
-    return QDir(baseDir).filePath(QStringLiteral("PixelPin_Record_%1.%2").arg(stamp, ext));
-}
-
-contracts::RecordConfig RecorderHudWindow::buildRecordConfig(const QString& outPath) const {
+contracts::RecordConfig RecorderHudWindow::buildRecordConfig() const {
     contracts::RecordConfig cfg;
     cfg.region = region_;
-    cfg.outputPath = std::filesystem::path(outPath.toStdWString());
-    cfg.format = toRecordingFormat(formatCombo_->currentData().toString());
+    const auto format = formatCombo_->currentData().toString();
+    cfg.format = format == QStringLiteral("gif") ? contracts::RecordingFormat::Gif
+        : format == QStringLiteral("webp") ? contracts::RecordingFormat::Webp : contracts::RecordingFormat::Mp4H264;
     cfg.fps = fpsCombo_->currentData().toInt();
     cfg.captureSystemAudio = sysAudioBtn_->isChecked();
     cfg.captureMicrophone = micBtn_->isChecked();
     cfg.enableCameraPip = camPipBtn_->isChecked();
-    cfg.mirrorCamera = true;
-    const int32_t pipSide = std::clamp(std::min(region_.width, region_.height) / 4, 48, 120);
-    cfg.cameraPipBounds = {
-        region_.right() - pipSide - 10,
-        region_.bottom() - pipSide - 10,
-        pipSide,
-        pipSide};
+    cfg.mirrorCamera = mirrorCamera_;
+    const int desired = cameraSizeCombo_->currentData().toInt();
+    const int side = std::min(desired, std::max(1, std::min(region_.width, region_.height) - 4));
+    const int inset = std::min(10, (std::min(region_.width, region_.height) - side) / 2);
+    cfg.cameraPipBounds = {region_.right() - side - inset, region_.bottom() - side - inset, side, side};
     cfg.showKeyBubbles = keyMouseBtn_->isChecked();
     cfg.showMouseRipples = keyMouseBtn_->isChecked();
     cfg.smoothMouseTrack = settings_.record_smooth_mouse_track;
     cfg.maxKeyHistory = settings_.record_keyboard_max_history;
     cfg.keyKeepSeconds = settings_.record_keyboard_keep_time;
+    cfg.deferExport = true;
     return cfg;
 }
 
-void RecorderHudWindow::applyStateVisuals(contracts::RecorderState nextState) {
-    state_ = nextState;
-    if (regionOverlay_) regionOverlay_->setRecorderState(state_);
-
-    const bool editableConfig = (state_ == contracts::RecorderState::Idle);
-    formatCombo_->setEnabled(editableConfig);
-    fpsCombo_->setEnabled(editableConfig);
-    stopSaveBtn_->setEnabled(state_ == contracts::RecorderState::Recording || state_ == contracts::RecorderState::Paused);
-
-    if (state_ == contracts::RecorderState::Idle) {
-        startPauseBtn_->setText(QStringLiteral("开始"));
-        startPauseBtn_->setEnabled(true);
-    } else if (state_ == contracts::RecorderState::Countdown) {
-        startPauseBtn_->setText(QStringLiteral("倒计时 %1").arg(countdownRemaining_));
-        startPauseBtn_->setEnabled(false);
-    } else if (state_ == contracts::RecorderState::Recording) {
-        startPauseBtn_->setText(QStringLiteral("暂停"));
-        startPauseBtn_->setEnabled(true);
-    } else if (state_ == contracts::RecorderState::Paused) {
-        startPauseBtn_->setText(QStringLiteral("继续"));
-        startPauseBtn_->setEnabled(true);
-    }
-    update();
-    emit stateChanged(state_);
-}
-
 bool RecorderHudWindow::beginCountdown(int seconds) {
-    if (state_ != contracts::RecorderState::Idle) return false;
-    if (regionOverlay_) regionOverlay_->show();
-    show();
+    if (closed_ || chooserOpen_ || (state_ != RecorderState::Idle && state_ != RecorderState::Error)) return false;
+    if (!isVisible()) showSession();
     if (seconds <= 0) return startRecordingNow();
     countdownRemaining_ = seconds;
-    timerLabel_->setText(QStringLiteral("倒计时 %1s").arg(countdownRemaining_));
-    applyStateVisuals(contracts::RecorderState::Countdown);
+    regionOverlay_->setCountdown(seconds);
+    applyStateVisuals(RecorderState::Countdown);
     countdownTimer_.start();
     return true;
 }
 
 bool RecorderHudWindow::stepCountdownTick() {
-    if (state_ != contracts::RecorderState::Countdown) return false;
+    if (state_ != RecorderState::Countdown) return false;
     --countdownRemaining_;
-    if (countdownRemaining_ > 0) {
-        timerLabel_->setText(QStringLiteral("倒计时 %1s").arg(countdownRemaining_));
-        startPauseBtn_->setText(QStringLiteral("倒计时 %1").arg(countdownRemaining_));
-        return true;
-    }
-    countdownTimer_.stop();
+    regionOverlay_->setCountdown(countdownRemaining_);
+    if (countdownRemaining_ > 0) return true;
     return startRecordingNow();
 }
 
-bool RecorderHudWindow::startRecordingNow() {
+void RecorderHudWindow::cancelCountdown() {
     countdownTimer_.stop();
-    activeOutputPath_ = resolvedOutputFilePath();
-    const contracts::RecordConfig cfg = buildRecordConfig(activeOutputPath_);
-    if (settingsStore_ && !settingsStore_->isStoragePathAllowed(cfg.outputPath, true)) {
-        applyStateVisuals(contracts::RecorderState::Error);
-        const QString err = QStringLiteral("录屏输出路径不在允许的磁盘沙盒范围内");
-        timerLabel_->setText(QStringLiteral("路径受限"));
-        emit recordingFailed(err);
-        return false;
-    }
-    if (regionOverlay_) regionOverlay_->show();
-    show();
+    countdownRemaining_ = 0;
+    regionOverlay_->setCountdown(0);
+    applyStateVisuals(RecorderState::Idle);
+}
 
-    const bool ok = recorder_->start(cfg, [self = QPointer<RecorderHudWindow>(this)](const contracts::RecordStats& st) {
-        if (!self) return;
-        auto apply = [self, st]() {
-            if (!self) return;
-            self->lastStats_ = st;
-            self->timerLabel_->setText(QStringLiteral("%1 · %2 帧")
-                                           .arg(formatDurationMs(st.elapsedMs))
-                                           .arg(st.encodedFrames));
-            emit self->statsUpdated(st);
+bool RecorderHudWindow::startRecordingNow() {
+    if (closed_ || chooserOpen_ || (state_ != RecorderState::Idle && state_ != RecorderState::Countdown &&
+                                   state_ != RecorderState::Error)) return false;
+    countdownTimer_.stop();
+    countdownRemaining_ = 0;
+    regionOverlay_->setCountdown(0);
+    hasRecording_ = false;
+    saveCompleted_ = false;
+    updateStats({});
+    const auto config = buildRecordConfig();
+    if (isVisible()) {
+        setCaptureExcluded(this, settings_.record_toolbar_display_mode == 2 ||
+                                  (settings_.record_toolbar_display_mode == 0 && geometry().intersects(logicalRegion_)));
+    }
+    const auto generation = ++recordingGeneration_;
+    const auto observer = [this, generation](const contracts::RecordStats& stats) {
+        auto apply = [this, generation, stats] {
+            if (closed_ || generation != recordingGeneration_ || state_ == RecorderState::Encoding) return;
+            updateStats(stats);
+            if ((state_ == RecorderState::Recording || state_ == RecorderState::Paused) &&
+                (stats.state == RecorderState::Idle || stats.state == RecorderState::Error)) {
+                stopAndFinalize();
+            }
         };
-        if (QThread::currentThread() == self->thread()) apply();
-        else QMetaObject::invokeMethod(self.data(), std::move(apply), Qt::QueuedConnection);
-    });
-    if (!ok) {
+        if (QThread::currentThread() == thread() && stats.state != RecorderState::Idle &&
+            stats.state != RecorderState::Error) apply();
+        else if (QThread::currentThread() != thread())
+            QMetaObject::invokeMethod(this, std::move(apply), Qt::QueuedConnection);
+    };
+    if (!recorder_->start(config, observer)) {
         lastStats_ = recorder_->stats();
-        applyStateVisuals(contracts::RecorderState::Error);
-        const QString err = lastStats_.errorMessage.empty()
-            ? QStringLiteral("启动录屏引擎失败")
-            : QString::fromStdString(lastStats_.errorMessage);
-        emit recordingFailed(err);
+        applyStateVisuals(RecorderState::Error);
+        emit recordingFailed(lastStats_.errorMessage.empty() ? QStringLiteral("启动录屏引擎失败")
+                                                              : QString::fromStdString(lastStats_.errorMessage));
         return false;
     }
-    applyStateVisuals(contracts::RecorderState::Recording);
+    applyStateVisuals(RecorderState::Recording);
     return true;
 }
 
 bool RecorderHudWindow::togglePauseResume() {
-    if (!recorder_) return false;
-    if (state_ == contracts::RecorderState::Recording) {
-        if (!recorder_->pause()) return false;
-        applyStateVisuals(contracts::RecorderState::Paused);
-        return true;
-    }
-    if (state_ == contracts::RecorderState::Paused) {
-        if (!recorder_->resume()) return false;
-        applyStateVisuals(contracts::RecorderState::Recording);
-        return true;
-    }
-    return false;
-}
-
-bool RecorderHudWindow::stopAndFinalize() {
-    if (!recorder_ || (state_ != contracts::RecorderState::Recording && state_ != contracts::RecorderState::Paused)) {
-        return false;
-    }
-    lastStats_ = recorder_->stop();
-    applyStateVisuals(contracts::RecorderState::Idle);
-    if (regionOverlay_) regionOverlay_->hide();
-    if (settings_.record_exit_after_encode) hide();
-    emit recordingSaved(activeOutputPath_, lastStats_);
+    if (state_ == RecorderState::Recording && recorder_->pause()) applyStateVisuals(RecorderState::Paused);
+    else if (state_ == RecorderState::Paused && recorder_->resume()) applyStateVisuals(RecorderState::Recording);
+    else return false;
+    updateStats(recorder_->stats());
     return true;
 }
 
-void RecorderHudWindow::cancelRecording() {
-    countdownTimer_.stop();
-    if (recorder_ && (state_ == contracts::RecorderState::Recording || state_ == contracts::RecorderState::Paused)) {
-        recorder_->stop();
+bool RecorderHudWindow::stopAndFinalize() {
+    if (state_ != RecorderState::Recording && state_ != RecorderState::Paused) return false;
+    const auto stopped = recorder_->stop();
+    hasRecording_ = stopped.state != RecorderState::Error && stopped.encodedFrames > 0;
+    applyStateVisuals(hasRecording_ ? RecorderState::Idle : RecorderState::Error);
+    updateStats(stopped);
+    if (!hasRecording_) {
+        const auto error = stopped.errorMessage.empty() ? QStringLiteral("尚无已录制的视频帧")
+                                                        : QString::fromStdString(stopped.errorMessage);
+        emit recordingFailed(error);
+        return false;
     }
-    applyStateVisuals(contracts::RecorderState::Idle);
-    if (regionOverlay_) regionOverlay_->hide();
-    hide();
-    emit cancelled();
+    if (!explicitOutputPath_.isEmpty()) return beginExport(explicitOutputPath_, false);
+    if (settings_.save_quick_recording_enabled) return beginExport(resolvedOutputFilePath(), true);
+    exportManual();
+    return true;
 }
 
-void RecorderHudWindow::paintEvent(QPaintEvent* /*event*/) {
-    QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing, true);
-    p.setPen(QPen(QColor(203, 213, 225, 225), 1.0));
-    p.setBrush(QColor(248, 250, 252, 246));
-    p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 10.0, 10.0);
+void RecorderHudWindow::cancelRecording() { close(); }
+
+void RecorderHudWindow::closeEvent(QCloseEvent* event) {
+    if (!closed_) {
+        closed_ = true;
+        exportStop_.request_stop();
+        countdownTimer_.stop();
+        escapeTimer_.stop();
+        regionOverlay_->hide();
+        recorder_->discard();
+        if (!endedByExport_) emit cancelled();
+    }
+    QWidget::closeEvent(event);
+}
+
+void RecorderHudWindow::handleEscape() {
+    if (closed_ || chooserOpen_) return;
+    if (state_ == RecorderState::Countdown) cancelCountdown();
+    else if (state_ == RecorderState::Encoding) cancelExport();
+    else cancelRecording();
 }
 
 void RecorderHudWindow::keyPressEvent(QKeyEvent* event) {
-    if (event->key() == Qt::Key_Escape) {
-        cancelRecording();
+    if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
+        if (!event->isAutoRepeat() && !(usesEscapePoll() && escapeHeld_ && escapePressed())) {
+            if (usesEscapePoll()) escapeHeld_ = escapePressed();
+            handleEscape();
+        }
         event->accept();
         return;
     }
     QWidget::keyPressEvent(event);
+}
+
+void RecorderHudWindow::showSession(const QRect& logicalRegion) {
+    if (closed_) return;
+    if (logicalRegion.isValid()) {
+        logicalRegion_ = logicalRegion;
+        regionOverlay_->setTargetLogicalRect(logicalRegion);
+    }
+    positionControls();
+    setCaptureExcluded(regionOverlay_.get());
+    regionOverlay_->show();
+    show();
+    raise();
+    activateWindow();
+    if (usesEscapePoll()) {
+        escapeHeld_ = escapePressed();
+        escapeTimer_.start();
+    }
 }
 
 }  // namespace pixelpin::ui

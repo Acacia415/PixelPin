@@ -56,7 +56,8 @@ public:
         size_ = static_cast<uint64_t>(output_.pos());
     }
 
-    void finish() override {
+    void finish(std::stop_token stop, const IScreenRecorder::ProgressCallback&) override {
+        if (stop.stop_requested()) return;
         if (!output_.seek(4)) throw std::runtime_error("Could not update WebP file size");
         QByteArray length;
         appendLittle(length, static_cast<uint32_t>(size_ - 8), 4);
@@ -153,7 +154,8 @@ public:
         estimate_ += uint64_t(width_) * height_ * 28 / 100;
     }
 
-    void finish() override {
+    void finish(std::stop_token stop, const IScreenRecorder::ProgressCallback& progress) override {
+        if (stop.stop_requested()) return;
         if (!spool_.seek(0) || !output_.open(QIODevice::WriteOnly)) throw std::runtime_error("Could not open GIF output");
         palette_.build();
         QByteArray header("GIF89a");
@@ -166,6 +168,7 @@ public:
         QDataStream stream(&spool_);
         ImageBuffer frame(width_, height_);
         while (!spool_.atEnd()) {
+            if (stop.stop_requested()) return;
             qint64 delay;
             quint32 size;
             stream >> delay >> size;
@@ -181,7 +184,9 @@ public:
                 writeFrame(image, static_cast<uint32_t>(part));
                 delay -= part;
             }
+            if (progress) progress(static_cast<int>(spool_.pos() * 100 / spool_.size()));
         }
+        if (stop.stop_requested()) return;
         write(output_, QByteArray(1, '\x3b'));
         const auto size = output_.pos();
         commit(output_);

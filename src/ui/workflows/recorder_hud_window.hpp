@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QRect>
 #include <QString>
+#include <QThreadPool>
 #include <QTimer>
 #include <QWidget>
 
@@ -13,10 +14,12 @@
 #include "pixelpin/contracts/i_screen_recorder.hpp"
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
-#include "pixelpin/fakes/fake_screen_recorder.hpp"
+#include "common/save_filename_template.hpp"
 
 class QComboBox;
 class QLabel;
+class QProgressBar;
+class QToolButton;
 class QPushButton;
 
 namespace pixelpin::ui {
@@ -29,6 +32,8 @@ public:
 
     void setTargetLogicalRect(const QRect& targetLogicalRect);
     void setRecorderState(contracts::RecorderState state);
+    void setCountdown(int remaining);
+    void setIdleColor(const QColor& accent);
     void setCameraPipVisible(bool visible, bool mirrored = true);
     [[nodiscard]] bool isCameraPipVisible() const noexcept { return showCameraPip_; }
 
@@ -36,10 +41,11 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
-    QRect targetRect_;
+    QColor accent_ = QColor(QStringLiteral("#3388ff"));
     contracts::RecorderState state_ = contracts::RecorderState::Idle;
     bool showCameraPip_ = false;
-    bool mirrorCamera_ = true;
+    bool mirrorCamera_ = false;
+    int countdown_ = 0;
 };
 
 class RecorderHudWindow final : public QWidget {
@@ -54,7 +60,12 @@ public:
         QWidget* parent = nullptr);
     ~RecorderHudWindow() override;
 
-    void setRecorder(contracts::IScreenRecorder* recorder);
+    using SavePathPicker = std::function<QString(QWidget*, const QString&, const QString&)>;
+
+    void setSavePathPicker(SavePathPicker picker) { savePathPicker_ = std::move(picker); }
+    void setSaveFilenameContext(SaveFilenameContext context) { filenameContext_ = std::move(context); }
+    [[nodiscard]] bool isSessionClosed() const noexcept { return closed_; }
+    void showSession(const QRect& logicalRegion = {});
     void setOutputFilePath(const QString& filePath) { explicitOutputPath_ = filePath; }
     [[nodiscard]] QString resolvedOutputFilePath() const;
 
@@ -64,6 +75,7 @@ public:
     bool togglePauseResume();
     bool stopAndFinalize();
     void cancelRecording();
+    bool exportManual();
 
     [[nodiscard]] contracts::RecorderState recorderState() const noexcept { return state_; }
     [[nodiscard]] int countdownRemaining() const noexcept { return countdownRemaining_; }
@@ -83,21 +95,30 @@ public:
 signals:
     void stateChanged(contracts::RecorderState newState);
     void statsUpdated(const contracts::RecordStats& stats);
-    void recordingSaved(const QString& outputPath, const contracts::RecordStats& finalStats);
+    void recordingSaved(const QString& outputPath, const contracts::RecordStats& finalStats, bool quick);
     void recordingFailed(const QString& reason);
     void cancelled();
 
 protected:
     void paintEvent(QPaintEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
+    void closeEvent(QCloseEvent* event) override;
 
 private:
-    [[nodiscard]] contracts::RecordConfig buildRecordConfig(const QString& outPath) const;
+    [[nodiscard]] contracts::RecordConfig buildRecordConfig() const;
+    void buildLayout();
+    void positionControls();
+    void updateStats(const contracts::RecordStats& stats);
+    bool beginExport(const QString& path, bool quick);
+    void completeExport(const contracts::RecordExportResult& result, bool quick);
+    void handleEscape();
+    void cancelCountdown();
+    void cancelExport();
     void applyStateVisuals(contracts::RecorderState nextState);
 
     contracts::PixelRect region_{};
     contracts::SettingsData settings_{};
-    std::unique_ptr<fakes::FakeScreenRecorder> fallbackRecorder_;
+    std::unique_ptr<contracts::IScreenRecorder> fallbackRecorder_;
     contracts::IScreenRecorder* recorder_ = nullptr;
     contracts::ISettingsStore* settingsStore_ = nullptr;
 
@@ -105,12 +126,27 @@ private:
     contracts::RecorderState state_ = contracts::RecorderState::Idle;
     contracts::RecordStats lastStats_{};
     QString explicitOutputPath_;
-    QString activeOutputPath_;
-    QTimer countdownTimer_;
+    QString savedDirectory_;
+    SaveFilenameContext filenameContext_;
+    SavePathPicker savePathPicker_;
+    QThreadPool exportPool_;
+    std::stop_source exportStop_;
+    QTimer countdownTimer_, escapeTimer_;
+    bool hasRecording_ = false;
+    bool saveCompleted_ = false;
+    bool chooserOpen_ = false;
+    bool closed_ = false;
+    bool endedByExport_ = false;
+    bool escapeHeld_ = false;
+    uint64_t recordingGeneration_ = 0;
     int countdownRemaining_ = 0;
+    int countdownSeconds_ = 0;
+    QRect logicalRegion_;
 
     QComboBox* formatCombo_ = nullptr;
     QComboBox* fpsCombo_ = nullptr;
+    QComboBox* cameraSizeCombo_ = nullptr;
+    bool mirrorCamera_ = false;
     QPushButton* sysAudioBtn_ = nullptr;
     QPushButton* micBtn_ = nullptr;
     QPushButton* camPipBtn_ = nullptr;
@@ -119,6 +155,12 @@ private:
     QPushButton* startPauseBtn_ = nullptr;
     QPushButton* stopSaveBtn_ = nullptr;
     QPushButton* cancelBtn_ = nullptr;
+    QPushButton* pauseBtn_ = nullptr;
+    QPushButton* rerecordBtn_ = nullptr;
+    QPushButton* cancelEncodeBtn_ = nullptr;
+    QLabel* sizeLabel_ = nullptr;
+    QToolButton* optionsBtn_ = nullptr;
+    QProgressBar* encodeProgress_ = nullptr;
 };
 
 }  // namespace pixelpin::ui

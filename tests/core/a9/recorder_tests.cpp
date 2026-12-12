@@ -122,6 +122,58 @@ TEST(RecorderTest, PauseExcludesWallTimeAndCanRestartWithAnotherFormat) {
     EXPECT_TRUE(readFile(config.outputPath).startsWith("GIF89a"));
 }
 
+TEST(RecorderTest, DeferredRecordingCanExportAgainAfterCancellationAndChangeFormat) {
+    const QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    int phase = 0;
+    auto recorder = makeRecorder([&](const PixelRect& region) {
+        return coloredFrame(region.width, region.height, (++phase / 3) % 30);
+    });
+    auto config = recording(temp, RecordingFormat::Mp4H264, QStringLiteral("unused.mp4"));
+    config.deferExport = true;
+    ASSERT_TRUE(recorder->start(config)) << recorder->stats().errorMessage;
+    ASSERT_TRUE(waitForFrames(*recorder, 7));
+    const auto stopped = recorder->stop();
+    ASSERT_EQ(stopped.state, RecorderState::Idle) << stopped.errorMessage;
+    EXPECT_FALSE(std::filesystem::exists(config.outputPath));
+
+    RecordExportRequest request{pathIn(temp, QStringLiteral("record.gif")), RecordingFormat::Gif, true};
+    QFile existing(qtPath(request.outputPath));
+    ASSERT_TRUE(existing.open(QIODevice::WriteOnly));
+    ASSERT_EQ(existing.write("keep", 4), 4);
+    existing.close();
+    std::stop_source cancellation;
+    const auto cancelled = recorder->exportRecording(request, cancellation.get_token(), [&](int percent) {
+        if (percent >= 58) cancellation.request_stop();
+    });
+    ASSERT_TRUE(cancelled.cancelled) << cancelled.errorMessage;
+    EXPECT_TRUE(cancelled.outputPath.empty());
+    EXPECT_EQ(readFile(request.outputPath), "keep");
+
+    request.replaceExisting = false;
+    std::vector<int> percents;
+    const auto gif = recorder->exportRecording(request, {}, [&](int percent) { percents.push_back(percent); });
+    ASSERT_TRUE(gif.errorMessage.empty()) << gif.errorMessage;
+    EXPECT_EQ(gif.outputPath, pathIn(temp, QStringLiteral("record_1.gif")));
+    EXPECT_EQ(readFile(request.outputPath), "keep");
+    EXPECT_TRUE(readFile(gif.outputPath).startsWith("GIF89a"));
+    EXPECT_EQ(gif.outputBytes, std::filesystem::file_size(gif.outputPath));
+    ASSERT_FALSE(percents.empty());
+    EXPECT_TRUE(std::ranges::is_sorted(percents));
+    EXPECT_EQ(percents.back(), 100);
+
+    request = {pathIn(temp, QStringLiteral("same clip.webp")), RecordingFormat::Webp, false};
+    const auto webp = recorder->exportRecording(request);
+    ASSERT_TRUE(webp.errorMessage.empty()) << webp.errorMessage;
+    const auto data = readFile(webp.outputPath);
+    ASSERT_GT(data.size(), 12);
+    EXPECT_EQ(data.mid(8, 4), "WEBP");
+    EXPECT_EQ(webp.outputBytes, std::filesystem::file_size(webp.outputPath));
+
+    recorder->discard();
+    EXPECT_TRUE(recorder->exportRecording(request).outputPath.empty());
+}
+
 TEST(RecorderTest, InvalidBoundsAndFailedCapturePreserveAnExistingOutput) {
     const QTemporaryDir temp;
     ASSERT_TRUE(temp.isValid());
@@ -207,7 +259,7 @@ TEST(RecorderTest, WebpHasBoundedRiffChunksAndPreservesFrameDurations) {
 
 struct PcmProbe : Encoder {
     void video(const ImageBuffer&, Tick, Tick) override {}
-    void finish() override {}
+    void finish(std::stop_token, const IScreenRecorder::ProgressCallback&) override {}
     uint64_t bytes() const override { return pcm.size() * sizeof(int16_t); }
     void audio(std::span<const int16_t> samples, int64_t offset) override {
         EXPECT_EQ(offset * audioChannels, pcm.size());

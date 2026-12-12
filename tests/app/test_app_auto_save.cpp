@@ -1,3 +1,7 @@
+#include <atomic>
+#include <chrono>
+#include <thread>
+
 #include <QClipboard>
 #include <QDateTime>
 #include <QDir>
@@ -19,6 +23,11 @@
 #include "pixelpin/fakes/fake_capture_backend.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
 #include "pixelpin/fakes/fake_translator_service.hpp"
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+#include "ui/foundation/native_save_dialog.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/workflows/longshot_preview_hud.hpp"
 
@@ -287,6 +296,39 @@ private slots:
         const auto stitched = result.first().at(0).value<pixelpin::contracts::ImageBuffer>();
         QCOMPARE(stitched.width(), region.width);
         QVERIFY(std::memcmp(stitched.rowPtr(6), seed.rowPtr(6), region.width * 4) == 0);
+    }
+
+    void windowsRecordingSaveDialogCancelsWithoutWriting() {
+#ifdef _WIN32
+        if (!pixelpin::ui::hasNativeSaveDialog()) QSKIP("Requires the Windows Qt platform");
+        const QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        std::atomic_bool found = false;
+        std::jthread closer([&](std::stop_token stop) {
+            while (!stop.stop_requested() && !found.load()) {
+                EnumWindows([](HWND hwnd, LPARAM data) -> BOOL {
+                    DWORD pid = 0;
+                    GetWindowThreadProcessId(hwnd, &pid);
+                    if (pid != GetCurrentProcessId()) return TRUE;
+                    wchar_t caption[32]{};
+                    if (!GetWindowTextW(hwnd, caption, 32) || std::wstring_view(caption) != L"保存录制") return TRUE;
+                    auto& observed = *reinterpret_cast<std::atomic_bool*>(data);
+                    observed = PostMessageW(hwnd, WM_COMMAND, IDCANCEL, 0) != FALSE;
+                    return FALSE;
+                }, reinterpret_cast<LPARAM>(&found));
+                std::this_thread::sleep_for(std::chrono::milliseconds(30));
+            }
+        });
+        QWidget owner;
+        owner.show();
+        const QString proposal = temp.filePath(QStringLiteral("test.webp"));
+        const auto selected = pixelpin::ui::pickNativeRecordingPath(&owner, proposal, QStringLiteral("webp"));
+        QVERIFY(found.load());
+        QVERIFY(selected.isEmpty());
+        QVERIFY(!QFileInfo::exists(proposal));
+#else
+        QSKIP("Requires the Windows Qt platform");
+#endif
     }
 
     void cleanupUsesRecordedSizeTimeAndDigestAndKeepsModifiedFiles() {

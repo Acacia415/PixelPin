@@ -98,7 +98,7 @@ private slots:
 
         QVERIFY(hud.stepCountdownTick());
         QCOMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Recording);
-        QVERIFY(hud.stopSaveButton()->isEnabled());
+        QVERIFY(hud.findChild<QPushButton*>(QStringLiteral("PixRecordPauseButton"))->isEnabled());
 
         // Pause and Resume
         QVERIFY(hud.togglePauseResume());
@@ -110,11 +110,82 @@ private slots:
         // Finalize recording and verify media file written in D: sandbox temp dir
         QSignalSpy saveSpy(&hud, &pixelpin::ui::RecorderHudWindow::recordingSaved);
         QVERIFY(hud.stopAndFinalize());
+        QTRY_COMPARE(saveSpy.count(), 1);
         QCOMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Idle);
-        QCOMPARE(saveSpy.count(), 1);
         QFileInfo outInfo(outMp4);
         QVERIFY(outInfo.exists());
         QVERIFY(outInfo.size() > 0);
+    }
+
+    void testRecordingEscapeAndManualSaveRetryKeepTheStoppedClip() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        pixelpin::fakes::FakeScreenRecorder recorder;
+        pixelpin::contracts::SettingsData cfg;
+        cfg.capture_directory = temp.path().toStdString();
+        cfg.record_exit_after_encode = false;
+        cfg.save_quick_recording_template = "record_%width%.mp4";
+        pixelpin::ui::RecorderHudWindow hud({50, 40, 320, 220}, cfg, &recorder);
+        using pixelpin::contracts::RecorderState;
+        QSignalSpy cancelled(&hud, &pixelpin::ui::RecorderHudWindow::cancelled);
+        QVERIFY(hud.beginCountdown(3));
+        QTest::keyClick(&hud, Qt::Key_Escape);
+        QCOMPARE(hud.recorderState(), RecorderState::Idle);
+        QCOMPARE(cancelled.count(), 0);
+        QVERIFY(hud.isVisible());
+
+        int attempts = 0;
+        QString suggested;
+        const auto destination = temp.filePath(QStringLiteral("recovered.webp"));
+        hud.setSavePathPicker([&](QWidget*, const QString& path, const QString&) {
+            suggested = path;
+            return ++attempts == 1 ? QString{} : destination;
+        });
+        QVERIFY(hud.beginCountdown(0));
+        QVERIFY(hud.stopAndFinalize());
+        QCOMPARE(attempts, 1);
+        QCOMPARE(QFileInfo(suggested).fileName(), QStringLiteral("record_320.mp4"));
+        QCOMPARE(hud.recorderState(), RecorderState::Idle);
+        QVERIFY(hud.stopSaveButton()->isEnabled());
+        QVERIFY(!QFileInfo::exists(destination));
+
+        QSignalSpy saved(&hud, &pixelpin::ui::RecorderHudWindow::recordingSaved);
+        QVERIFY(hud.exportManual());
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(saved.first().at(0).toString(), destination);
+        QVERIFY(!saved.first().at(2).toBool());
+        QVERIFY(QFileInfo::exists(destination));
+        QVERIFY(hud.isVisible());
+        QTest::keyClick(&hud, Qt::Key_Escape);
+        QCOMPARE(cancelled.count(), 1);
+        QVERIFY(hud.isSessionClosed());
+    }
+
+    void testQuickRecordingResolvesTemplateAndAddsNumericSuffix() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        pixelpin::fakes::FakeScreenRecorder recorder;
+        pixelpin::contracts::SettingsData cfg;
+        cfg.capture_directory = temp.path().toStdString();
+        cfg.save_quick_recording_enabled = true;
+        cfg.save_quick_recording_conflict = 1;
+        cfg.save_quick_recording_template = "video_%height%.gif";
+        const auto original = temp.filePath(QStringLiteral("video_220.webp"));
+        QFile existing(original);
+        QVERIFY(existing.open(QIODevice::WriteOnly));
+        QCOMPARE(existing.write("prior"), 5);
+        existing.close();
+        cfg.record_format = "webp";
+        pixelpin::ui::RecorderHudWindow hud({50, 40, 320, 220}, cfg, &recorder);
+        QVERIFY(hud.beginCountdown(0));
+        QSignalSpy saved(&hud, &pixelpin::ui::RecorderHudWindow::recordingSaved);
+        QVERIFY(hud.stopAndFinalize());
+        QTRY_COMPARE(saved.count(), 1);
+        QCOMPARE(QFileInfo(saved.first().at(0).toString()).fileName(), QStringLiteral("video_220_1.webp"));
+        QVERIFY(saved.first().at(2).toBool());
+        QVERIFY(hud.isSessionClosed());
+        QVERIFY(existing.open(QIODevice::ReadOnly));
+        QCOMPARE(existing.readAll(), QByteArray("prior"));
     }
 
     void testAiToolboxTableXlsxDocumentMarkdownAndFormulaSvgLatex() {

@@ -93,9 +93,11 @@ public:
         requireHr(writer_->WriteSample(audioIndex_, sample.Get()), "Could not encode an AAC sample");
     }
 
-    void finish() override {
+    void finish(std::stop_token stop, const IScreenRecorder::ProgressCallback&) override {
+        if (stop.stop_requested()) return;
         requireHr(writer_->Finalize(), "Could not finalize MP4 output");
         writer_.Reset();
+        if (stop.stop_requested()) return;
         if (!MoveFileExW(workingPath_.toStdWString().c_str(), destination_.c_str(),
                          MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
             requireHr(HRESULT_FROM_WIN32(GetLastError()), "Could not publish MP4 output");

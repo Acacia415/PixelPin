@@ -18,25 +18,13 @@
 
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
+#include "ui/foundation/capture_window_geometry.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
 namespace pixelpin::ui {
 namespace {
 
 using namespace contracts;
-
-QRect logicalRegion(const PixelRect& region, ICaptureBackend* backend) {
-    QRect mapped;
-    if (backend) {
-        for (const auto& display : backend->enumerateDisplays()) {
-            const auto overlap = region.intersection(display.physical);
-            if (!overlap || !display.logical.isValid()) continue;
-            const auto r = display.localRect(*overlap);
-            mapped |= QRectF(display.logical.x + r.x, display.logical.y + r.y, r.width, r.height).toAlignedRect();
-        }
-    }
-    return mapped.isValid() ? mapped : QRect(region.x, region.y, region.width, region.height);
-}
 
 bool shiftHeld() {
 #ifdef _WIN32
@@ -80,7 +68,7 @@ LongShotPreviewHud::LongShotPreviewHud(
     ILongShotStitcher* stitcher, ICaptureBackend* captureBackend, QWidget* parent)
     : QWidget(parent, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint),
       settings_(settings), worker_(std::make_unique<LongShotFrameWorker>(stitcher)), scrollInjector_(injectWheel),
-      logicalRegion_(logicalRegion(captureRegion, captureBackend)) {
+      logicalRegion_(captureLogicalRect(captureRegion, captureBackend)) {
     setObjectName(QStringLiteral("longShotPreviewHud"));
     setWindowTitle(QStringLiteral("PixelPin 滚动长截图"));
     setAttribute(Qt::WA_TranslucentBackground);

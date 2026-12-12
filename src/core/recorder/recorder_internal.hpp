@@ -33,12 +33,18 @@ public:
     virtual ~Encoder() = default;
     virtual void video(const ImageBuffer& frame, Tick start, Tick duration) = 0;
     virtual void audio(std::span<const int16_t>, int64_t) {}
-    virtual void finish() = 0;
+    virtual void finish(std::stop_token stop = {}, const IScreenRecorder::ProgressCallback& progress = {}) = 0;
     virtual uint64_t bytes() const = 0;
 };
 
 std::unique_ptr<Encoder> mp4Encoder(const RecordConfig& config, bool withAudio);
 std::unique_ptr<Encoder> animatedEncoder(const RecordConfig& config);
+
+class RecordingSpool;
+std::shared_ptr<RecordingSpool> createRecordingSpool(const RecordConfig& config, bool withAudio);
+Encoder& spoolEncoder(RecordingSpool& spool);
+RecordExportResult exportSpool(const RecordingSpool& spool, const RecordExportRequest& request,
+                               std::stop_token stop, const IScreenRecorder::ProgressCallback& progress);
 
 struct OverlaySettings {
     bool simplifyMouse = false;
