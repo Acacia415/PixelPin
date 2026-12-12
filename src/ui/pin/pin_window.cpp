@@ -103,7 +103,6 @@ void PinWindow::applySettings(const contracts::SettingsData& settings) {
     settings_ = settings;
     markup_->applySettings(settings);
     syncWindowChrome();
-    if (!settings_.pin_show_lock_tips) toast_->hide();
     if (viewport_.locked) setCursor(settings_.pin_lock_type & 1 ? Qt::ArrowCursor : Qt::OpenHandCursor);
     syncAuxiliaryBars();
     update();
@@ -309,6 +308,7 @@ void PinWindow::closeEvent(QCloseEvent* event) {
     markup_->setToolbarVisible(false);
     if (!closed_) {
         closed_ = true;
+        syncLockTip();
         const int historyLimit = settingsStore_ ? settingsStore_->current().pin_history_limit : settings_.pin_history_limit;
         if (recordHistoryOnClose_ && historyLimit > 0) {
             auto item = toArchiveItem();

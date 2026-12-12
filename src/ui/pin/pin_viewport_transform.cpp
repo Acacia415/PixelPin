@@ -295,9 +295,11 @@ void PinWindow::setBorderRadius(double radiusPx) {
 void PinWindow::setLocked(bool locked) {
     if (viewport_.locked == locked) return;
     viewport_.locked = locked;
-    if (settings_.pin_show_lock_tips) {
-        toast_->showToast(locked ? QStringLiteral("已锁定贴图 (Ctrl+L 解锁)") : QStringLiteral("已解锁贴图"));
-    }
+    mouse_.draggingWindow = false;
+    mouse_.resizeEdges = {};
+    mouse_.lockDragPending = false;
+    setCursor(locked && (settings_.pin_lock_type & 1) ? Qt::ArrowCursor : Qt::OpenHandCursor);
+    showLockTip();
     update();
     emit stateChanged();
 }

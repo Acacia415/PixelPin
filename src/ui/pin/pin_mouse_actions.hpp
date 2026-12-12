@@ -26,6 +26,7 @@ struct PinMouseState {
     int64_t click = 0;
     Qt::MouseButton button = Qt::NoButton;
     bool moved = false;
+    bool lockDragPending = false;
     bool suppressContextMenu = false;
     double savedZoom = 1.0;
     int savedOpacity = 100;

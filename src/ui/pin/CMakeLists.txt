@@ -28,6 +28,7 @@ add_library(pixelpin_ui_pin STATIC
     pin_mime_cards.cpp
     pin_multi_selection.cpp
     pin_close_confirmation.cpp
+    pin_lock_tip.cpp
     pin_drag_shake.cpp
 )
 

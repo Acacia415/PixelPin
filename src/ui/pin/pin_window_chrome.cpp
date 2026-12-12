@@ -81,6 +81,7 @@ void PinWindow::setAlwaysOnTop(bool topmost, bool interactive) {
 void PinWindow::syncAuxiliaryBars() {
     if (auto* bar = findChild<PinTitleBar*>(QStringLiteral("pinTitleBar"), Qt::FindDirectChildrenOnly)) bar->sync();
     if (markup_) markup_->syncToolbarPlacement();
+    syncLockTip();
     if (viewport_.clickThrough && isVisible() && settings_.pin_through_toolbar) {
         if (penetrationBar_.isNull()) penetrationBar_ = new PinPenetrationBar(this);
         penetrationBar_->syncFromPin();
@@ -126,6 +127,11 @@ void PinWindow::moveEvent(QMoveEvent* event) {
     QWidget::moveEvent(event);
     archiveDirty_ = true;
     syncAuxiliaryBars();
+}
+
+void PinWindow::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    syncLockTip();
 }
 
 }  // namespace pixelpin::ui

@@ -80,7 +80,7 @@ void PinWindow::contextMenuEvent(QContextMenuEvent* event) {
 
 void PinWindow::resetMouseView(const QPointF& position) {
     if (viewport_.locked && (settings_.pin_lock_type & 1)) {
-        toast_->showToast(QStringLiteral("贴图已锁定位置"));
+        showLockTip();
         return;
     }
     auto anchor = pinScaleAnchor(settings_.pin_mid_button_scale_mode, QRectF(contentRect()), position);
@@ -108,7 +108,7 @@ bool PinWindow::dispatchMouseClick(int64_t code, QMouseEvent& event) {
     if (code == settings_.pin_mouse_close) requestClose(false, PinCloseSource::Mouse);
     else if (code == settings_.pin_mouse_destroy) requestClose(true, PinCloseSource::Mouse);
     else if (code == settings_.pin_mouse_roi) {
-        if (viewport_.locked && (settings_.pin_lock_type & 1)) toast_->showToast(QStringLiteral("贴图已锁定位置"));
+        if (viewport_.locked && (settings_.pin_lock_type & 1)) showLockTip();
         else setThumbnailCollapsed(!thumbnail_.collapsed, event.globalPosition());
     } else if (code == settings_.pin_mouse_copy) copy();
     else if (code == settings_.pin_mouse_reset) resetMouseView(event.position());
@@ -125,6 +125,10 @@ bool PinWindow::dispatchMouseClick(int64_t code, QMouseEvent& event) {
 }
 
 void PinWindow::wheelEvent(QWheelEvent* event) {
+    if (viewport_.locked && (settings_.pin_lock_type & 1)) {
+        event->accept();
+        return;
+    }
     const auto angle = event->angleDelta();
     const auto pixel = event->pixelDelta();
     const int ticks = std::abs(angle.y()) >= std::abs(angle.x()) ? angle.y() : angle.x();
@@ -152,11 +156,6 @@ void PinWindow::wheelEvent(QWheelEvent* event) {
     }
     const auto anchor = pinScaleAnchor(settings_.pin_wheel_scale_mode, QRectF(contentRect()), event->position());
     if (!anchor) {
-        event->accept();
-        return;
-    }
-    if (viewport_.locked && (settings_.pin_lock_type & 1)) {
-        toast_->showToast(QStringLiteral("贴图已锁定缩放"));
         event->accept();
         return;
     }

@@ -25,6 +25,7 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
     mouse_.button = event->button();
     mouse_.pressGlobal = event->globalPosition();
     mouse_.moved = false;
+    mouse_.lockDragPending = false;
     mouse_.contentDragPending = false;
     mouse_.roiSelection.reset();
     mouse_.resizeEdges = {};
@@ -49,6 +50,7 @@ void PinWindow::mousePressEvent(QMouseEvent* event) {
         return;
     }
     const bool locked = viewport_.locked && (settings_.pin_lock_type & 1);
+    if (locked) mouse_.lockDragPending = event->button() == Qt::LeftButton;
     if (!locked && thumbnail_.collapsed && drag && drag == settings_.pin_move_roi_region) {
         mouse_.panningThumbnailRoi = true;
         mouse_.roiPanLastLocal = local;
@@ -129,6 +131,17 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
             event->accept();
             startContentDrag();
             return;
+        }
+        event->accept();
+        return;
+    }
+    if (viewport_.locked && (settings_.pin_lock_type & 1)) {
+        if (mouse_.lockDragPending && event->buttons().testFlag(Qt::LeftButton)) {
+            const auto delta = event->globalPosition() - mouse_.pressGlobal;
+            if (std::hypot(delta.x(), delta.y()) > 48.0) {
+                mouse_.lockDragPending = false;
+                showLockTip();
+            }
         }
         event->accept();
         return;
@@ -214,6 +227,7 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
 
 void PinWindow::mouseReleaseEvent(QMouseEvent* event) {
     if (event->button() == Qt::LeftButton) {
+        mouse_.lockDragPending = false;
         if (markup_->isDrawing()) {
             if (const auto source = mapLocalToSource(event->position(), true))
                 markup_->endPointerAtSource(*source, transformedImage_.size(), event->modifiers().testFlag(Qt::ShiftModifier));
@@ -266,6 +280,7 @@ void PinWindow::mouseDoubleClickEvent(QMouseEvent* event) {
     mouse_.button = Qt::NoButton;
     mouse_.roiSelection.reset();
     mouse_.contentDragPending = false;
+    mouse_.lockDragPending = false;
     mouse_.draggingWindow = mouse_.panningThumbnailRoi = false;
     mouse_.resizeEdges = {};
     if (event->button() == Qt::RightButton) mouse_.suppressContextMenu = true;
@@ -298,7 +313,7 @@ bool PinWindow::replaceFromMime(const QMimeData* mime) {
     const auto cfg = settingsStore_ ? settingsStore_->current() : settings_;
     if (closed_ || viewport_.clickThrough) return false;
     if (viewport_.locked && (cfg.pin_lock_type & 8)) {
-        if (cfg.pin_show_lock_tips) toast_->showToast(QStringLiteral("贴图已锁定，请先按 Ctrl+L 解锁"));
+        if (cfg.pin_show_lock_tips) showLockTip();
         return false;
     }
     const QImage image = resolvePinMime(mime, cfg.pin_supported_types);

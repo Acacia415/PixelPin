@@ -119,7 +119,7 @@ void PinWindow::requestClose(bool destroy, PinCloseSource source) {
     if (closed_) return;
     const auto cfg = settingsStore_ ? settingsStore_->current() : settings_;
     if (viewport_.locked && (source == PinCloseSource::Direct || (cfg.pin_lock_type & lockMask(source)))) {
-        if (cfg.pin_show_lock_tips) toast_->showToast(QStringLiteral("贴图已锁定，请先按 Ctrl+L 解锁"));
+        if (cfg.pin_show_lock_tips) showLockTip();
         return;
     }
 

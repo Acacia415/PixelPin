@@ -19,6 +19,7 @@
 #include "ui/pin/pin_ocr_session.hpp"
 #include "ui/pin/pin_thumbnail_collapse.hpp"
 #include "ui/pin/pin_viewport_transform.hpp"
+class QLabel;
 class QMenu;
 class QMimeData;
 namespace pixelpin::ui {
@@ -135,6 +136,7 @@ protected:
     void hideEvent(QHideEvent* event) override;
     void changeEvent(QEvent* event) override;
     void moveEvent(QMoveEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -152,6 +154,8 @@ private:
     void positionAtStart(std::optional<contracts::PixelRect> origin, std::span<const contracts::DisplayGeometry> displays);
     void rebuildTransformedImage();
     void syncAuxiliaryBars();
+    void showLockTip();
+    void syncLockTip();
     void syncWindowChrome();
     void promptTaskbarIcon();
     void editPinTitle();
@@ -173,6 +177,8 @@ private:
     PinOcrTextLayer ocrLayer_;
     PinMarkupBridge* markup_ = nullptr;
     PinToastBadge* toast_ = nullptr;
+    QLabel* lockTip_ = nullptr;
+    QTimer lockTipTimer_;
     QPointer<PinPenetrationBar> penetrationBar_;
     QPointer<OverlaySaveDialog> saveDialog_;
     SaveFilenameContext saveFilenameContext_;
