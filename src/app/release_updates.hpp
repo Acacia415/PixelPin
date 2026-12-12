@@ -33,12 +33,16 @@ public:
     void checkManually();
     void checkAutomatically();
     void shutdown();
+    [[nodiscard]] bool localUpdateAvailable() const noexcept { return localUpdateAvailable_; }
 
 signals:
     void statusChanged(const QString& message, bool success);
+    void localUpdateAvailabilityChanged(bool available);
 
 private:
     void check(bool automatic);
+    bool checkLocalManifest(bool automatic);
+    void setLocalUpdateAvailable(bool available);
     void download(bool installWhenReady);
     void prompt();
     void launchInstaller();
@@ -71,6 +75,7 @@ private:
     bool checking_ = false;
     bool downloading_ = false;
     bool installingWhenReady_ = false;
+    bool localUpdateAvailable_ = false;
 };
 
 }  // namespace pixelpin::app

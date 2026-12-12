@@ -213,6 +213,7 @@ void SettingsDialogShell::buildSystem() {
     rows->addRow(QStringLiteral("升级配置"), updateRow);
     updateStatusLbl_ = new QLabel(rows);
     updateStatusLbl_->setObjectName(QStringLiteral("updateStatusLabel"));
+    updateStatusLbl_->setTextFormat(Qt::PlainText);
     updateStatusLbl_->setWordWrap(true);
     rows->addRow(updateStatusLbl_);
     updateStatusLbl_->parentWidget()->hide();
@@ -252,6 +253,10 @@ void SettingsDialogShell::showUpdateStatus(const QString& message, bool success)
     updateStatusLbl_->setStyleSheet(success ? QStringLiteral("color:#15803d;font-weight:600;")
                                             : QStringLiteral("color:#dc2626;font-weight:600;"));
     updateStatusLbl_->setText(message);
+}
+
+void SettingsDialogShell::setLocalUpdateAvailable(bool available) {
+    if (checkUpdateBtn_) checkUpdateBtn_->setText(available ? QStringLiteral("发现新版本") : QStringLiteral("检查更新"));
 }
 
 ReleaseUpdateProgressDialog* SettingsDialogShell::openUpdateProgressDialog(const contracts::ReleaseInfo& info) {

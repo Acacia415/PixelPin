@@ -48,6 +48,9 @@ void AppController::setupReleaseUpdates(bool allowAutomatic) {
             if (settingsDialog_) settingsDialog_->showUpdateStatus(text, success);
             else if (!success) showTrayMessage(text, QSystemTrayIcon::Warning);
         });
+        connect(releaseUpdates_.get(), &ReleaseUpdates::localUpdateAvailabilityChanged, this, [this](bool available) {
+            if (settingsDialog_) settingsDialog_->setLocalUpdateAvailable(available);
+        });
         if (settingsDialog_) {
             connect(settingsDialog_.get(), &ui::SettingsDialogShell::releaseCheckRequested,
                     releaseUpdates_.get(), &ReleaseUpdates::checkManually);

@@ -6,6 +6,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QScopeGuard>
@@ -73,6 +74,48 @@ class AppReleaseUpdatesTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void settingsInheritsTheLocalManifestWithoutDownloadingAnInstaller() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto restore = qScopeGuard([previous] {
+            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", previous);
+        });
+        QVERIFY(qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8()));
+        QFile manifest(data.filePath(QStringLiteral("release_manifest.json")));
+        QVERIFY(manifest.open(QIODevice::WriteOnly));
+        QVERIFY(manifest.write(R"({"channels":{"0":"3.1.0","1":"3.2.0-beta.1"}})") > 0);
+        manifest.close();
+
+        auto services = app::ServiceRegistry::createDefault(true);
+        auto backend = std::make_unique<UpdateFixture>();
+        auto* fixture = backend.get();
+        services.updater = std::move(backend);
+        app::AppController controller(std::move(services));
+        QVERIFY(controller.initializeTray(true, false));
+        auto* settings = controller.openSettingsCenter();
+        QVERIFY(settings && settings->checkUpdateButton());
+        settings->checkUpdateButton()->click();
+        QCOMPARE(settings->checkUpdateButton()->text(), QStringLiteral("发现新版本"));
+        auto* status = settings->findChild<QLabel*>(QStringLiteral("updateStatusLabel"));
+        QVERIFY(status);
+        QCOMPARE(status->text(), QStringLiteral("发现新版本 v3.1.0（正式版，纯本地清单检测）"));
+        QCOMPARE(fixture->checks.load(), 0);
+        QCOMPARE(fixture->downloads.load(), 0);
+        QVERIFY(!offerDialog());
+
+        QFile state(data.filePath(QStringLiteral("local_state.json")));
+        QVERIFY(state.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        QVERIFY(state.write(R"({"SkipUpgradeVersion":"3.1.0"})") > 0);
+        state.close();
+        settings->checkUpdateButton()->click();
+        QCOMPARE(settings->checkUpdateButton()->text(), QStringLiteral("检查更新"));
+        QVERIFY(status->text().startsWith(QStringLiteral("当前已是最新版本")));
+        QCOMPARE(fixture->checks.load(), 0);
+        QVERIFY(!offerDialog());
+    }
+
     void configurationButtonOpensTheReleaseOffer() {
         auto services = app::ServiceRegistry::createDefault(true);
         auto backend = std::make_unique<UpdateFixture>();

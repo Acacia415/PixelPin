@@ -296,6 +296,7 @@ ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage, bool
         if (releaseUpdates_) {
             connect(settingsDialog_.get(), &ui::SettingsDialogShell::releaseCheckRequested,
                     releaseUpdates_.get(), &ReleaseUpdates::checkManually);
+            settingsDialog_->setLocalUpdateAvailable(releaseUpdates_->localUpdateAvailable());
         }
         connect(settingsDialog_.get(), &ui::SettingsDialogShell::settingsChanged, this,
                 [this](const contracts::SettingsData& updated) {

@@ -1,10 +1,15 @@
 #include "release_updates.hpp"
 
 #include <algorithm>
+#include <tuple>
 #include <utility>
 
 #include <QAbstractButton>
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMessageBox>
 #include <QProgressDialog>
 #include <QPushButton>
@@ -17,6 +22,15 @@ QString plainVersion(QString version) {
     version = version.trimmed();
     if (version.startsWith(u'v', Qt::CaseInsensitive)) version.remove(0, 1);
     return version;
+}
+
+auto localVersionKey(const QString& version) {
+    const auto text = plainVersion(version);
+    const auto separator = text.indexOf(u'-');
+    const auto suffix = separator < 0 ? QString{} : text.mid(separator + 1);
+    const auto fields = (separator < 0 ? text : text.left(separator)).split(u'.');
+    return std::tuple{fields.value(0).toInt(), fields.value(1).toInt(), fields.value(2).toInt(),
+                      suffix.isEmpty(), suffix};
 }
 
 }  // namespace
@@ -47,7 +61,10 @@ void ReleaseUpdates::shutdown() {
 void ReleaseUpdates::configure(int mode, int channel, bool allowAutomatic) {
     const bool channelChanged = configured_ && channel_ != channel;
     if (channelChanged || (automatic_ && mode == 0)) cancelOperation();
-    if (channelChanged) setSkippedVersion({});
+    if (channelChanged) {
+        setSkippedVersion({});
+        setLocalUpdateAvailable(false);
+    }
     configured_ = true;
     mode_ = mode;
     channel_ = channel;
@@ -67,6 +84,8 @@ void ReleaseUpdates::checkAutomatically() {
 }
 
 void ReleaseUpdates::check(bool automatic) {
+    if (checkLocalManifest(automatic)) return;
+    setLocalUpdateAvailable(false);
     if (checking_ || downloading_) {
         if (!automatic) {
             if (downloading_) showProgress();
@@ -111,6 +130,37 @@ void ReleaseUpdates::check(bool automatic) {
             else prompt();
         }, Qt::QueuedConnection);
     });
+}
+
+bool ReleaseUpdates::checkLocalManifest(bool automatic) {
+    const auto path = settingsStore_.storagePolicy().dataDirectory / "release_manifest.json";
+    if (!settingsStore_.isStoragePathAllowed(path, true)) return false;
+    const QString filePath = QString::fromStdU16String(path.u16string());
+    if (!QFileInfo(filePath).isFile()) return false;
+
+    QFile file(filePath);
+    QString latest;
+    if (file.open(QIODevice::ReadOnly)) {
+        const auto channels = QJsonDocument::fromJson(file.readAll()).object()
+                                  .value(QStringLiteral("channels")).toObject();
+        latest = channels.value(QString::number(channel_)).toString().trimmed();
+    }
+    const bool available = localVersionKey(latest) > localVersionKey(version_) && latest != skippedVersion();
+    cancelOperation();
+    setLocalUpdateAvailable(available);
+    if (!automatic) {
+        const QString channelLabel = channel_ == 1 ? QStringLiteral("测试版")
+            : channel_ == 2 ? QStringLiteral("开发版") : QStringLiteral("正式版");
+        emit statusChanged(available ? QStringLiteral("发现新版本 v%1（%2，纯本地清单检测）").arg(latest, channelLabel)
+                                    : QStringLiteral("当前已是最新版本 v%1（%2）").arg(version_, channelLabel), true);
+    }
+    return true;
+}
+
+void ReleaseUpdates::setLocalUpdateAvailable(bool available) {
+    if (localUpdateAvailable_ == available) return;
+    localUpdateAvailable_ = available;
+    emit localUpdateAvailabilityChanged(available);
 }
 
 void ReleaseUpdates::download(bool installWhenReady) {

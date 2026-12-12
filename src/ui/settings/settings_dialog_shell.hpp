@@ -82,6 +82,7 @@ public:
     contracts::ConnectivityReport probeTranslationConnectivity();
     contracts::ReleaseInfo triggerUpdateCheck(const QString& currentVersion = QStringLiteral("2.0.0"));
     void showUpdateStatus(const QString& message, bool success);
+    void setLocalUpdateAvailable(bool available);
     ReleaseUpdateProgressDialog* openUpdateProgressDialog(const contracts::ReleaseInfo& info);
 
     [[nodiscard]] QListWidget* navigationList() const noexcept { return navigation_; }
