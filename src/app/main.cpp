@@ -71,7 +71,7 @@ int main(int argc, char* argv[]) {
 
     pixelpin::app::AppController controller(std::move(services));
     app.setWindowIcon(controller.appIcon());
-    const bool trayReady = controller.initializeTray(true);
+    const bool trayReady = controller.initializeTray(true, !healthLaunch);
     if (healthLaunch) {
         const auto& registry = controller.services();
         if (!trayReady || !registry.allInitialized() || registry.anyFakeBound() ||

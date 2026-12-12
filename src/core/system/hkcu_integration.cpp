@@ -2,6 +2,7 @@
 
 #include <QCoreApplication>
 #include <QStringList>
+#include <QVariant>
 
 #include <array>
 #include <mutex>
@@ -21,7 +22,6 @@ using Path = std::filesystem::path;
 constexpr wchar_t runKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t runValue[] = L"PixelPin";
 constexpr wchar_t allFilesKey[] = L"Software\\Classes\\*\\shell\\PixelPin";
-constexpr wchar_t shellLabel[] = L"\u4f7f\u7528 PixPin \u8d34\u56fe";
 constexpr std::array extensions{L".jpg", L".jpeg", L".png", L".gif", L".bmp",
                                 L".webp", L".ico", L".tiff", L".tif", L".apng"};
 
@@ -54,8 +54,16 @@ bool setRunEntry(const std::wstring& command) {
     return absentOrSuccess(RegDeleteKeyValueW(HKEY_CURRENT_USER, runKey, runValue));
 }
 
+std::wstring shellLabel() {
+    const auto* app = QCoreApplication::instance();
+    const auto language = app ? app->property("appLanguage").toString() : QString{};
+    if (language.isEmpty() || language == QStringLiteral("zh-Hans-CN")) return L"使用 PixPin 贴图";
+    if (language == QStringLiteral("zh-Hant-TW")) return L"使用 PixPin 貼圖";
+    return L"Pin with PixPin";
+}
+
 bool setShellEntry(const std::wstring& key, const std::wstring& command, const std::wstring& icon,
-                   const std::wstring& label = shellLabel) {
+                   const std::wstring& label) {
     if (command.empty()) return absentOrSuccess(RegDeleteTreeW(HKEY_CURRENT_USER, key.c_str()));
     return writeString(key, nullptr, label) &&
            writeString(key, L"Icon", icon) &&
@@ -67,10 +75,11 @@ bool updateShellEntries(int mode, const std::wstring& command, const std::wstrin
         std::wstring key, command, icon, label;
     };
     std::vector<PreviousEntry> changed;
+    const auto label = shellLabel();
     const auto update = [&](const std::wstring& key, bool enable) {
         changed.push_back({key, queryString(key + L"\\command", nullptr), queryString(key, L"Icon"),
                            queryString(key, nullptr)});
-        return setShellEntry(key, enable ? command : L"", icon);
+        return setShellEntry(key, enable ? command : L"", icon, label);
     };
     bool ok = true;
     if (mode == 2) ok = update(allFilesKey, true);

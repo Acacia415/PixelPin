@@ -3,6 +3,8 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLocale>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 #include <QUuid>
@@ -220,6 +222,41 @@ private slots:
         QCOMPARE(controller.trayMenu()->actions().first()->text(), QStringLiteral("Capture"));
         QCOMPARE(icon->toolTip(), QStringLiteral("PixelPin · Capture & Pin"));
         QVERIFY(findAction(controller.trayMenu(), QStringLiteral("Configuration")));
+    }
+
+    void testStartupSyncsInheritedShellSettingsOutsideInstallerHealthCheck() {
+        using namespace pixelpin;
+        const auto previousLanguage = qApp->property("appLanguage");
+        const QLocale previousLocale;
+        const auto restore = qScopeGuard([previousLanguage, previousLocale] {
+            qApp->setProperty("appLanguage", previousLanguage);
+            QLocale::setDefault(previousLocale);
+        });
+        auto useFixture = [](bool synchronize) {
+            auto services = app::ServiceRegistry::createDefault(true);
+            auto* system = services.systemIntegration.get();
+            auto settings = services.settings->current();
+            settings.app_language = "en-us";
+            settings.run_after_boot = true;
+            settings.explorer_context_menu_mode = 2;
+            QVERIFY(services.settings->save(settings).ok);
+            app::AppController controller(std::move(services));
+            QVERIFY(controller.initializeTray(true, synchronize));
+            QCOMPARE(system->isAutorunEnabled(), synchronize);
+            QCOMPARE(system->explorerContextMenuMode(), synchronize ? 2 : 1);
+            if (!synchronize) return;
+            QCOMPARE(qApp->property("appLanguage").toString(), QStringLiteral("en-US"));
+
+            settings.app_language = "zh-cht";
+            settings.run_after_boot = false;
+            settings.explorer_context_menu_mode = 0;
+            controller.applyUpdatedSettings(settings);
+            QCOMPARE(system->isAutorunEnabled(), false);
+            QCOMPARE(system->explorerContextMenuMode(), 0);
+            QCOMPARE(qApp->property("appLanguage").toString(), QStringLiteral("zh-Hant-TW"));
+        };
+        useFixture(false);
+        useFixture(true);
     }
 
     void testGlobalMouseDragUsesOneCaptureAndConfiguredMask() {

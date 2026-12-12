@@ -62,6 +62,7 @@ public:
     void applyExternalSettings(const contracts::SettingsData& settings);
     void restoreAllDefaults();
     void openDesktopOptions();
+    void setSystemPreferencesManagedExternally(bool managed) noexcept { handlesSystemPreferences_ = !managed; }
 
     void setCurrentPageIndex(int index);
     [[nodiscard]] int currentPageIndex() const noexcept;
@@ -154,6 +155,7 @@ private:
     std::unique_ptr<fakes::FakeUpdateCoordinator> fallbackUpdater_;
     contracts::ISettingsStore* settingsStore_ = nullptr;
     contracts::ITranslatorService* translator_ = nullptr;
+    bool handlesSystemPreferences_ = true;
     TranslationWorker* translationWorker_ = nullptr;
     std::shared_ptr<std::stop_source> translationProbe_;
     contracts::ISystemIntegration* sysIntegration_ = nullptr;

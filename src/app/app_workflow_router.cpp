@@ -349,6 +349,7 @@ ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage, bool
             services_.translator.get(),
             services_.systemIntegration.get(),
             services_.updater.get(), nullptr, services_.ocr.get(), translationWorker_.get());
+        settingsDialog_->setSystemPreferencesManagedExternally(syncSystemPreferencesEnabled_);
         connect(settingsDialog_.get(), &ui::SettingsDialogShell::settingsChanged, this,
                 [this](const contracts::SettingsData& updated) {
                     applyUpdatedSettings(updated, false);

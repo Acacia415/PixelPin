@@ -124,7 +124,7 @@ void AppController::setInteractiveUiEnabled(bool enabled) {
     }
 }
 
-bool AppController::initializeTray(bool showTrayIcon) {
+bool AppController::initializeTray(bool showTrayIcon, bool synchronizeSystem) {
     setInteractiveUiEnabled(showTrayIcon);
     buildTrayMenu();
     trayIcon_ = std::make_unique<QSystemTrayIcon>(trayVisualIcon_.isNull() ? appIcon_ : trayVisualIcon_, this);
@@ -137,6 +137,9 @@ bool AppController::initializeTray(bool showTrayIcon) {
     if (showTrayIcon && currentSettings().tray_icon_mode != "hide" && QSystemTrayIcon::isSystemTrayAvailable()) {
         trayIcon_->show();
     }
+    syncSystemPreferencesEnabled_ = showTrayIcon && synchronizeSystem;
+    if (settingsDialog_) settingsDialog_->setSystemPreferencesManagedExternally(syncSystemPreferencesEnabled_);
+    if (syncSystemPreferencesEnabled_) syncSystemPreferences(currentSettings());
     return trayMenu_ != nullptr && !trayMenu_->actions().isEmpty();
 }
 

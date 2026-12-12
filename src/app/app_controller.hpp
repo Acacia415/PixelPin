@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <QAction>
@@ -52,7 +54,7 @@ public:
     explicit AppController(ServiceRegistry services, QObject* parent = nullptr);
     ~AppController() override;
 
-    bool initializeTray(bool showTrayIcon = true);
+    bool initializeTray(bool showTrayIcon = true, bool synchronizeSystem = true);
     void setInteractiveUiEnabled(bool enabled);
     [[nodiscard]] bool isInteractiveUiEnabled() const noexcept { return interactiveUi_; }
 
@@ -128,6 +130,7 @@ private:
     void buildTrayMenu();
     void updateTrayTooltip();
     void setTrayShortcutPreference(bool disabled, bool fullscreenGame);
+    void syncSystemPreferences(const contracts::SettingsData& settings);
     void advancePinGroup();
     void restoreDesktopToolbar();
     void handleTrayActivation(QSystemTrayIcon::ActivationReason reason);
@@ -211,6 +214,9 @@ private:
     int pinTriggerCount_ = 0;
     bool interactiveUi_ = false;
     bool startupPinsRestored_ = false;
+    bool syncSystemPreferencesEnabled_ = false;
+    std::optional<bool> appliedAutorun_;
+    std::optional<std::pair<int, std::string>> appliedExplorerMenu_;
 };
 
 }  // namespace pixelpin::app

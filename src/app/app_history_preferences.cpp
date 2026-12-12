@@ -16,6 +16,7 @@ void AppController::applyUpdatedSettings(const contracts::SettingsData& updated,
     refreshAppearanceAndIcons();
     bindConfiguredHotkeys();
     const auto effective = services_.settings && persistToStore ? currentSettings() : updated;
+    if (syncSystemPreferencesEnabled_) syncSystemPreferences(effective);
     ignoreCopyMacros_ = effective.ignore_copy_macros;
     applyHistoryLimits(effective);
     if (globalAnnotationSerial_ && !effective.serial_global_counting) ui::resetGlobalAnnotationSerial(services_.settings.get());

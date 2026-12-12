@@ -217,10 +217,11 @@ void SettingsDialogShell::buildSystem() {
     rows = addSectionCard(page, QStringLiteral("共享分析"));
     bindBool(rows, "upload_crash_information", QStringLiteral("在本地记录脱敏崩溃诊断信息（绝不联网上传，不含隐私数据）"), data_.upload_crash_information);
     connect(autorun, &QCheckBox::toggled, this, [this](bool enabled) {
-        if (!loadingUi_ && sysIntegration_) sysIntegration_->setAutorunEnabled(enabled);
+        if (!loadingUi_ && handlesSystemPreferences_ && sysIntegration_) sysIntegration_->setAutorunEnabled(enabled);
     });
     connect(context, &QComboBox::currentIndexChanged, this, [this, context](int index) {
-        if (!loadingUi_ && sysIntegration_ && index >= 0) sysIntegration_->setExplorerContextMenuMode(context->currentData().toInt());
+        if (!loadingUi_ && handlesSystemPreferences_ && sysIntegration_ && index >= 0)
+            sysIntegration_->setExplorerContextMenuMode(context->currentData().toInt());
     });
 }
 
