@@ -1,6 +1,9 @@
 #pragma once
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
+#include <span>
 
 #include "pixelpin/contracts/i_capture_backend.hpp"
 
@@ -39,6 +42,9 @@ constexpr bool shouldUseDxgi(CaptureBackendKind preferred, int windowsBuild, boo
     return windowsBuild >= 20348 || (windowsBuild >= 19041 && advancedColor);
 }
 
+bool applyScreenLayout(std::span<Display> displays, std::span<const DisplayGeometry> screens);
+bool sameLayout(std::span<const Display> before, std::span<const Display> after);
+std::vector<Display> displayLayout();
 std::vector<Display> displayTopology();
 ImageBuffer captureGdi(const Display& display);
 #ifdef _WIN32

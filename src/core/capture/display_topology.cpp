@@ -2,6 +2,7 @@
 
 #include <QGuiApplication>
 #include <QScreen>
+#include <QThread>
 
 #ifdef _WIN32
 #include <dxgi1_6.h>
@@ -13,6 +14,55 @@
 
 namespace pixelpin::core::capture {
 
+bool applyScreenLayout(std::span<Display> displays, std::span<const DisplayGeometry> screens) {
+    if (screens.empty() || screens.size() != displays.size()) return false;
+    std::vector<Display*> matches;
+    for (const auto& screen : screens) {
+        if (!screen.logical.isValid() || !(screen.dpr > 0) || !std::isfinite(screen.dpr)) return false;
+        Display* match = nullptr;
+        const auto name = QString::fromStdString(screen.name);
+        for (auto& display : displays) {
+            if (name.compare(QString::fromStdString(display.geometry.name), Qt::CaseInsensitive) != 0) continue;
+            if (match) return false;
+            match = &display;
+        }
+        if (!match) {
+            // Qt can expose an EDID name. On Windows the screen origin stays in physical pixels.
+            const auto& rect = screen.logical;
+            for (auto& display : displays) {
+                const auto& native = display.geometry.physical;
+                if (native.x != rect.x || native.y != rect.y ||
+                    std::abs(native.width - rect.width * screen.dpr) > 2 ||
+                    std::abs(native.height - rect.height * screen.dpr) > 2) continue;
+                if (match) return false;
+                match = &display;
+            }
+        }
+        if (!match || std::find(matches.begin(), matches.end(), match) != matches.end()) return false;
+        matches.push_back(match);
+    }
+    for (std::size_t i = 0; i < screens.size(); ++i) {
+        matches[i]->geometry.logical = screens[i].logical;
+        matches[i]->geometry.dpr = screens[i].dpr;
+    }
+    return true;
+}
+
+bool sameLayout(std::span<const Display> before, std::span<const Display> after) {
+    if (before.size() != after.size()) return false;
+    return std::all_of(before.begin(), before.end(), [&](const auto& initial) {
+        return std::any_of(after.begin(), after.end(), [&](const auto& current) {
+#ifdef _WIN32
+            if (initial.monitor != current.monitor) return false;
+#endif
+            const auto& a = initial.geometry;
+            const auto& b = current.geometry;
+            return a.name == b.name && a.physical == b.physical && a.logical == b.logical &&
+                   a.dpr == b.dpr && a.isPrimary == b.isPrimary;
+        });
+    });
+}
+
 #ifdef _WIN32
 namespace {
 
@@ -20,7 +70,7 @@ BOOL CALLBACK appendMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM context) {
     auto& displays = *reinterpret_cast<std::vector<Display>*>(context);
     MONITORINFOEXW info{};
     info.cbSize = sizeof(info);
-    if (!GetMonitorInfoW(monitor, &info)) return TRUE;
+    if (!GetMonitorInfoW(monitor, &info)) return FALSE;
     const auto& rect = info.rcMonitor;
     Display display;
     display.monitor = monitor;
@@ -94,13 +144,21 @@ void readDxgiColor(std::vector<Display>& displays) {
 }  // namespace
 #endif
 
-std::vector<Display> displayTopology() {
+std::vector<Display> displayLayout() {
     std::vector<Display> displays;
 #ifdef _WIN32
     const PhysicalDpiContext dpiContext;
-    EnumDisplayMonitors(nullptr, nullptr, appendMonitor, reinterpret_cast<LPARAM>(&displays));
-    readDisplayConfig(displays);
-    readDxgiColor(displays);
+    if (!EnumDisplayMonitors(nullptr, nullptr, appendMonitor, reinterpret_cast<LPARAM>(&displays))) return {};
+    if (QThread::isMainThread() && qobject_cast<QGuiApplication*>(QCoreApplication::instance()) &&
+        QGuiApplication::platformName() == QStringLiteral("windows")) {
+        std::vector<DisplayGeometry> screens;
+        for (const auto* screen : QGuiApplication::screens()) {
+            const auto rect = screen->geometry();
+            screens.push_back({screen->name().toStdString(), {}, {},
+                               {rect.x(), rect.y(), rect.width(), rect.height()}, screen->devicePixelRatio()});
+        }
+        if (!applyScreenLayout(displays, screens)) return {};
+    }
 #else
     if (qobject_cast<QGuiApplication*>(QCoreApplication::instance())) {
         for (const auto* screen : QGuiApplication::screens()) {
@@ -115,6 +173,17 @@ std::vector<Display> displayTopology() {
     }
 #endif
     std::stable_partition(displays.begin(), displays.end(), [](const Display& display) { return display.geometry.isPrimary; });
+    return displays;
+}
+
+std::vector<Display> displayTopology() {
+    auto displays = displayLayout();
+#ifdef _WIN32
+    if (!displays.empty()) {
+        readDisplayConfig(displays);
+        readDxgiColor(displays);
+    }
+#endif
     return displays;
 }
 

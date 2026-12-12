@@ -1,5 +1,8 @@
 #include <gtest/gtest.h>
 
+#include <QGuiApplication>
+#include <QScreen>
+
 #include "../../../src/core/capture/capture_internal.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
 
@@ -64,6 +67,55 @@ TEST(CaptureTest, CrossScreenNegativeCoordinatesPreserveTransparentGaps) {
     EXPECT_EQ(image.rowPtr(2)[3], 0);
     EXPECT_EQ(left.display.localToPhysical({0, 0}), (PixelPoint{-3, 0}));
     EXPECT_DOUBLE_EQ(left.display.physicalToLocal({0, 2}).x, 2.0);
+}
+
+TEST(CaptureTest, QtLayoutUsesNativeDeviceNamesThenUniquePhysicalOrigins) {
+    std::array<Display, 2> displays{};
+    displays[0].geometry = {"DISPLAY1", "primary", {0, 0, 2560, 1440}, {}, 1.0, true};
+    displays[1].geometry = {"DISPLAY2", "portrait", {-1440, -80, 1440, 2560}, {}};
+    const std::array<DisplayGeometry, 2> screens{{
+        {"EDID portrait", {}, {}, {-1440, -80, 960, 1707}, 1.5},
+        {"display1", {}, {}, {0, 0, 2048, 1152}, 1.25}
+    }};
+    ASSERT_TRUE(pixelpin::core::capture::applyScreenLayout(displays, screens));
+    const auto& primary = displays[0].geometry;
+    const auto& portrait = displays[1].geometry;
+    EXPECT_EQ(primary.logical, screens[1].logical);
+    EXPECT_EQ(primary.dpr, 1.25);
+    EXPECT_EQ(primary.label, "primary");
+    EXPECT_EQ(portrait.logical, screens[0].logical);
+    EXPECT_EQ(portrait.dpr, 1.5);
+    EXPECT_EQ(portrait.name, "DISPLAY2");
+    EXPECT_EQ(portrait.localToPhysical({480, 853.5}), (PixelPoint{-720, 1200}));
+    EXPECT_EQ(portrait.localToPhysical({960, 1707}), (PixelPoint{0, 2480}));
+}
+
+TEST(CaptureTest, RejectsAmbiguousDuplicateAndStaleDisplayMappings) {
+    using pixelpin::core::capture::applyScreenLayout;
+    using pixelpin::core::capture::sameLayout;
+    std::array<Display, 2> displays{};
+    displays[0].geometry = {"DISPLAY1", {}, {0, 0, 1920, 1080}, {0, 0, 1920, 1080}};
+    displays[1].geometry = {"DISPLAY2", {}, {1920, 0, 1920, 1080}, {1920, 0, 1920, 1080}};
+    auto changed = displays;
+    std::swap(changed[0], changed[1]);
+    EXPECT_TRUE(sameLayout(displays, changed));
+    changed[0].geometry.dpr = 1.25;
+    EXPECT_FALSE(sameLayout(displays, changed));
+    changed = displays;
+    changed[0].geometry.physical.x = -1920;
+    EXPECT_FALSE(sameLayout(displays, changed));
+    EXPECT_FALSE(sameLayout(displays, std::span(changed).first(1)));
+    std::array screens{displays[0].geometry, displays[0].geometry};
+    EXPECT_FALSE(applyScreenLayout(displays, screens));
+    EXPECT_FALSE(applyScreenLayout(displays, std::span(screens).first(1)));
+    screens[1] = displays[1].geometry;
+    screens[1].name = "EDID";
+    screens[1].logical.width -= 3;
+    EXPECT_FALSE(applyScreenLayout(displays, screens));
+    screens[1].logical.width++;
+    EXPECT_TRUE(applyScreenLayout(displays, screens));
+    displays[0].geometry.physical = displays[1].geometry.physical;
+    EXPECT_FALSE(applyScreenLayout(displays, screens));
 }
 
 TEST(CaptureTest, MalformedFrameCannotReadPastItsImage) {
@@ -189,10 +241,21 @@ TEST(CaptureTest, PngPreservesAlphaAndJpegDecodesOpaque) {
 TEST(CaptureTest, NativeDesktopProbeReportsActualBackend) {
     const auto capture = createCaptureBackend();
     const auto displays = capture->enumerateDisplays();
+    const auto gui = qobject_cast<QGuiApplication*>(QCoreApplication::instance());
+    if (gui && !gui->screens().isEmpty()) {
+        ASSERT_EQ(displays.size(), gui->screens().size());
+        const auto* primary = gui->primaryScreen();
+        ASSERT_TRUE(primary);
+        const auto rect = primary->geometry();
+        EXPECT_EQ(displays.front().logical, (PixelRect{rect.x(), rect.y(), rect.width(), rect.height()}));
+        EXPECT_EQ(displays.front().dpr, primary->devicePixelRatio());
+        std::cout << "primary " << rect.width() << "x" << rect.height() << " DPR " << displays.front().dpr << '\n';
+    }
     if (displays.empty()) GTEST_SKIP() << "Windows session has no attached display";
     EXPECT_TRUE(displays.front().isPrimary);
     const auto snap = capture->captureAllDisplays(CaptureBackendKind::Auto);
     if (snap.empty()) GTEST_SKIP() << "Windows session has no capturable desktop";
+    ASSERT_EQ(snap.frames.size(), displays.size());
     for (const auto& frame : snap.frames) {
         EXPECT_EQ(frame.image.width(), frame.display.physical.width);
         EXPECT_EQ(frame.image.height(), frame.display.physical.height);

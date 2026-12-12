@@ -64,8 +64,11 @@ private:
                 frame.usedBackend = CaptureBackendKind::GdiFallback;
                 frame.wasHdrToneMapped = false;
             }
-            if (!frame.image.empty()) result.frames.push_back(std::move(frame));
+            if (frame.image.empty() || frame.image.width() != frame.display.physical.width ||
+                frame.image.height() != frame.display.physical.height) return {};
+            result.frames.push_back(std::move(frame));
         }
+        if (!region.isValid() && !sameLayout(topology, displayLayout())) return {};
         result.virtualBounds = PixelRect::unionOf(bounds).value_or(PixelRect{});
         result.timestampMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                                  std::chrono::system_clock::now().time_since_epoch()).count();
