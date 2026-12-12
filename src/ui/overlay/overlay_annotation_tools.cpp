@@ -72,6 +72,7 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
     }
     const bool watermarkChanged = style.watermark != uiStyle_.watermark;
     uiStyle_ = style;
+    if (textEditor_) updateInlineTextAppearance();
     const bool watermarkActive = activeSlot_ == QStringLiteral("text") && style.watermarkMode;
     if (watermarkChanged && markingStore_) saveWatermarkPreferences(*markingStore_, style.watermark);
     if (watermarkChanged || watermarkActive) syncWatermarkDocument(watermarkActive);
@@ -80,6 +81,7 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
         if (const auto* existing = engine_->findById(*focusedId_)) {
             contracts::AnnotationPrimitive updated = *existing;
             updated.style = uiStyle_.coreStyle;
+            if (existing->kind == contracts::AnnotationKind::FeatheredText) updated.style.filled = false;
             if (existing->kind == contracts::AnnotationKind::SerialNumber) {
                 updated.style.serialTextSizeLevel = existing->style.serialTextSizeLevel;
                 updated.style.serialArrowSizeLevel = existing->style.serialArrowSizeLevel;

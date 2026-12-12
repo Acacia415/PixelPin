@@ -13,6 +13,7 @@
 #include <QCache>
 #include <QPointer>
 #include <QString>
+#include <QTransform>
 
 #include "pixelpin/contracts/annotation_types.hpp"
 #include "pixelpin/contracts/geometry.hpp"
@@ -98,6 +99,7 @@ public:
     bool prepareForDoubleClickCommit();
     bool commitInlineTextEditor(const contracts::PixelRect& selection);
     void cancelInlineTextEditor();
+    void setPinTextEditorMapping(const QTransform& transform, const QRect& content);
 
     bool undo();
     bool redo();
@@ -137,6 +139,7 @@ private:
                                 const contracts::PixelRect& selection, const QImage& clean) const;
     void openInlineTextEditor(contracts::PixelPoint canvasPt, const contracts::PixelRect& selection,
                               QWidget* overlayHost, std::optional<uint64_t> editing = {});
+    void updateInlineTextAppearance();
     bool canEditAnnotation(const contracts::AnnotationPrimitive& item) const;
     void paintArrowCurveHandle(QPainter& painter, const contracts::PixelRect& selection) const;
     void paintGeometryCornerHandles(QPainter& painter, const contracts::PixelRect& selection, double scale) const;
@@ -193,6 +196,10 @@ private:
     contracts::AnnotationPrimitive editOriginalPrimitive_{};
     QPointer<QPlainTextEdit> textEditor_;
     std::optional<uint64_t> editingTextId_;
+    QTransform pinTextEditorTransform_;
+    QRect pinTextEditorContent_;
+    double textEditorScale_ = 1.0;
+    int textAvailableWidth_ = 0;
     contracts::PixelPoint textCanvasAnchor_{0, 0};
 };
 }  // namespace pixelpin::ui

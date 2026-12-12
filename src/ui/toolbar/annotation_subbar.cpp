@@ -187,11 +187,18 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     btnAutoMosaic_ = new SubPillButton(QStringLiteral("自动"), this);
     btnSpotlight_ = new SubPillButton(QStringLiteral("聚光灯"), this);
     btnMagnify_ = new SubPillButton(QStringLiteral("局部放大"), this);
+    btnTextBold_ = new SubPillButton(QStringLiteral("B"), this);
+    btnTextBold_->setToolTip(QStringLiteral("粗体"));
+    btnTextItalic_ = new SubPillButton(QStringLiteral("I"), this);
+    btnTextItalic_->setToolTip(QStringLiteral("斜体"));
     btnTextOutline_ = new SubPillButton(QStringLiteral("描边"), this);
+    btnTextBackground_ = new SubPillButton(QStringLiteral("底框"), this);
+    btnTextBackground_->setToolTip(QStringLiteral("半透明圆角文字底框"));
     btnClear_ = new SubPillButton(QStringLiteral("清空标注"), this, false);
 
     for (auto* b : {btnRect_, btnEllipse_, btnFill_, btnPencil_, btnMarker_, btnArrow_, btnLine_,
-                    btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_, btnTextOutline_, btnClear_}) {
+                    btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_,
+                    btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, btnClear_}) {
         layout_->addWidget(b);
     }
 
@@ -208,7 +215,7 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
         if (!fonts.contains(fam)) fonts.push_back(fam);
     }
     for (const QString& fam : fonts) comboTextFont_->addItem(fam, fam);
-    layout_->addWidget(comboTextFont_);
+    layout_->insertWidget(layout_->indexOf(btnTextBold_), comboTextFont_);
 
     comboTextSize_ = new QComboBox(this);
     comboTextSize_->setObjectName(QStringLiteral("textAnnotationSizeCombo"));
@@ -217,7 +224,7 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     comboTextSize_->setToolTip(QStringLiteral("文字大小（点击展开选择，画布滚轮亦可微调）"));
     comboTextSize_->setFixedSize(68, 24);
     for (int sz : kTextSizePresets) comboTextSize_->addItem(QString::number(sz), sz);
-    layout_->addWidget(comboTextSize_);
+    layout_->insertWidget(layout_->indexOf(btnTextBold_), comboTextSize_);
 
     constexpr std::array<std::pair<double, const char*>, 3> kDots{{{2.2, "细"}, {3.6, "中"}, {5.2, "粗"}}};
     for (int i = 0; i < 3; ++i) {
@@ -253,6 +260,16 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
 
     connect(btnSpotlight_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.spotlightKind = contracts::AnnotationKind::Spotlight; emitUpdatedStyle(n); });
     connect(btnMagnify_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.spotlightKind = contracts::AnnotationKind::MagnifierLens; emitUpdatedStyle(n); });
+    const auto bindTextToggle = [&](SubPillButton* button, bool contracts::AnnotationStyle::*field) {
+        connect(button, &QAbstractButton::clicked, this, [this, field]() {
+            auto next = style_;
+            next.coreStyle.*field = !(next.coreStyle.*field);
+            emitUpdatedStyle(next);
+        });
+    };
+    bindTextToggle(btnTextBold_, &contracts::AnnotationStyle::textBold);
+    bindTextToggle(btnTextItalic_, &contracts::AnnotationStyle::textItalic);
+    bindTextToggle(btnTextBackground_, &contracts::AnnotationStyle::textBackground);
     connect(btnTextOutline_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.coreStyle.featheredOutline = !n.coreStyle.featheredOutline; emitUpdatedStyle(n); });
     connect(btnClear_, &QAbstractButton::clicked, this, &AnnotationSubBar::clearAnnotationsRequested);
 
@@ -271,7 +288,8 @@ void AnnotationSubBar::setIconScale(double scale) {
     scale_ = std::clamp(scale, 0.7, 1.5);
     setFixedHeight(static_cast<int>(std::lround(36.0 * scale_)));
     for (auto* b : {btnRect_, btnEllipse_, btnFill_, btnPencil_, btnMarker_, btnArrow_, btnLine_,
-                    btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_, btnTextOutline_, btnClear_}) {
+                    btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_,
+                    btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, btnClear_}) {
         b->setIconScale(scale_);
     }
     btnSmartErase_->setIconScale(scale_);
@@ -314,7 +332,10 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     btnMagnify_->setVisible(isSpot); btnMagnify_->setSelectedState(style_.spotlightKind == contracts::AnnotationKind::MagnifierLens);
     const bool plain = isText && !style_.watermarkMode;
     syncWatermarkControls(isText);
+    btnTextBold_->setVisible(plain); btnTextBold_->setSelectedState(style_.coreStyle.textBold);
+    btnTextItalic_->setVisible(plain); btnTextItalic_->setSelectedState(style_.coreStyle.textItalic);
     btnTextOutline_->setVisible(plain); btnTextOutline_->setSelectedState(style_.coreStyle.featheredOutline);
+    btnTextBackground_->setVisible(plain); btnTextBackground_->setSelectedState(style_.coreStyle.textBackground);
     btnClear_->setVisible(isEraser);
     comboTextFont_->setVisible(plain);
     comboTextSize_->setVisible(plain);

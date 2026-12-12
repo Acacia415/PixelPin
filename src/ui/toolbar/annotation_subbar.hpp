@@ -138,7 +138,10 @@ private:
     QSlider* mosaicStrength_ = nullptr;
     SubPillButton* btnSpotlight_ = nullptr;
     SubPillButton* btnMagnify_ = nullptr;
+    SubPillButton* btnTextBold_ = nullptr;
+    SubPillButton* btnTextItalic_ = nullptr;
     SubPillButton* btnTextOutline_ = nullptr;
+    SubPillButton* btnTextBackground_ = nullptr;
     SubPillButton *btnPlainText_ = nullptr, *btnWatermark_ = nullptr, *btnWatermarkText_ = nullptr,
                   *btnWatermarkStyle_ = nullptr, *btnWatermarkOutline_ = nullptr;
     QComboBox* watermarkPosition_ = nullptr;

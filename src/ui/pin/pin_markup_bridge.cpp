@@ -174,6 +174,7 @@ bool PinMarkupBridge::beginPointerAtSource(
     const QPointF& sourcePt, const QSize& sourceSize, bool altDown, bool shiftDown) {
     if (hideAnnotations_ || sourceSize.isEmpty()) return false;
     if (!toolbarOpen_ && !altDown) return false;
+    updateTextEditorMapping();
     return canvas_.beginPointerInteraction(
         toSourcePixel(sourcePt, sourceSize), fullSourceRect(sourceSize), altDown, shiftDown, pin_);
 }
@@ -191,7 +192,27 @@ bool PinMarkupBridge::endPointerAtSource(
 }
 
 bool PinMarkupBridge::handleRightClick(const QSize& sourceSize) {
+    if (canvas_.hasInlineTextEditor()) {
+        canvas_.cancelInlineTextEditor();
+        emit markupChanged();
+        return true;
+    }
     return canvas_.handleRightClick(fullSourceRect(sourceSize));
+}
+
+void PinMarkupBridge::updateTextEditorMapping() {
+    const auto origin = pin_->mapSourceToLocal({});
+    const auto unit = pin_->mapSourceToLocal(QPointF(1, 1)) - origin;
+    canvas_.setPinTextEditorMapping(QTransform(unit.x(), 0, 0, unit.y(), origin.x(), origin.y()), pin_->contentRect());
+}
+
+bool PinMarkupBridge::editTextAtSource(const QPointF& sourcePt, const QSize& sourceSize) {
+    if (hideAnnotations_ || !toolbarOpen_ || sourceSize.isEmpty()) return false;
+    if (canvas_.hasInlineTextEditor()) return true;
+    updateTextEditorMapping();
+    if (!canvas_.editAnnotationTextAt(toSourcePixel(sourcePt, sourceSize), fullSourceRect(sourceSize), pin_)) return false;
+    canvas_.cancelPointerInteraction();
+    return true;
 }
 
 bool PinMarkupBridge::handleWheel(int delta) {

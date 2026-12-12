@@ -269,6 +269,13 @@ void PinWindow::mouseDoubleClickEvent(QMouseEvent* event) {
     mouse_.draggingWindow = mouse_.panningThumbnailRoi = false;
     mouse_.resizeEdges = {};
     if (event->button() == Qt::RightButton) mouse_.suppressContextMenu = true;
+    if (event->button() == Qt::LeftButton && !viewport_.clickThrough) {
+        const auto point = mapLocalToSource(event->position(), false);
+        if (point && markup_->editTextAtSource(*point, transformedImage_.size())) {
+            event->accept();
+            return;
+        }
+    }
     PinMultiSelection::instance().restoreAfterDoubleClick(*this);
     if (dispatchMouseClick(pinClickBinding(event->button(), event->modifiers(), true), *event)) {
         event->accept();

@@ -16,8 +16,10 @@ QRectF vectorPaintBounds(const AnnotationPrimitive& item) {
     const auto pad = penWidth(item) * 2 + 2;
     if (brushKind(item.kind))
         return brushPath(item).boundingRect().adjusted(-pad, -pad, pad, pad);
-    if (item.kind == AnnotationKind::FeatheredText)
-        return textBounds(item).adjusted(-8, -8, 8, 8);
+    if (item.kind == AnnotationKind::FeatheredText) {
+        const auto margin = std::max(8.0, item.style.fontSize * 0.35);
+        return textBounds(item).adjusted(-margin, -margin, margin, margin);
+    }
     if (pathKind(item.kind)) {
         const auto path = linePath(item);
         auto bounds = path.boundingRect().adjusted(-pad, -pad, pad, pad);

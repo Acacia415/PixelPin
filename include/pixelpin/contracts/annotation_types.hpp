@@ -52,6 +52,8 @@ struct AnnotationStyle {
     bool smoothBrush = true;
     bool roundLineCap = true;
     bool roundLineJoin = true;
+    bool textBold = true, textItalic = false, textBackground = false;
+    RgbaColor textBackgroundColor{24, 24, 27, 153};
     bool operator==(const AnnotationStyle&) const = default;
 };
 
@@ -75,6 +77,7 @@ struct AnnotationPrimitive {
     bool visible = true;
     std::vector<PixelRect> mosaicRegions{};
     AnnotationWatermarkPlacement watermark{};
+    int32_t textWrapMode = 4, textWrapWidth = -1;
     bool operator==(const AnnotationPrimitive&) const = default;
 };
 

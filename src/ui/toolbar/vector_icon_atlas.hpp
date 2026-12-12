@@ -39,7 +39,7 @@ struct ToolbarUiStyle {
     contracts::AnnotationKind arrowKind = contracts::AnnotationKind::Arrow;
     contracts::AnnotationKind mosaicKind = contracts::AnnotationKind::Mosaic;
     contracts::AnnotationKind spotlightKind = contracts::AnnotationKind::Spotlight;
-    contracts::AnnotationStyle coreStyle{.strokeWidth = 4};
+    contracts::AnnotationStyle coreStyle{.strokeWidth = 4, .fontSize = 20};
     AutomaticMosaicStyle autoMosaic;
     WatermarkPreferences watermark;
     bool watermarkMode = false;

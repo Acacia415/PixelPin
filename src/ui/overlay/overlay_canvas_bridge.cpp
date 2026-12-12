@@ -125,7 +125,12 @@ bool OverlayCanvasBridge::beginPointerInteraction(
         if (autoMosaic_.toggle(canvasPt, uiStyle_.autoMosaic, *engine_)) emit canvasChanged();
         return true;
     }
-    if (activeSlot_ == QStringLiteral("text") && uiStyle_.watermarkMode) return true;
+    if (activeSlot_ == QStringLiteral("text")) {
+        if (uiStyle_.watermarkMode || editAnnotationTextAt(worldPoint, selection, overlayHost)) return true;
+        focusedId_.reset();
+        openInlineTextEditor(canvasPt, selection, overlayHost);
+        return true;
+    }
 
     focusedId_.reset();
     secondaryEditing_ = continuingExistingStroke_ = false;
@@ -135,11 +140,6 @@ bool OverlayCanvasBridge::beginPointerInteraction(
             engine_->removePrimitive(hit.primitiveId, settings_.serial_auto_update_on_delete);
             emit canvasChanged();
         }
-        return true;
-    }
-
-    if (activeSlot_ == QStringLiteral("text")) {
-        openInlineTextEditor(canvasPt, selection, overlayHost);
         return true;
     }
 

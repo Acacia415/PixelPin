@@ -23,13 +23,23 @@ bool OverlayCanvasBridge::editAnnotationTextAt(PixelPoint world, const PixelRect
         const auto anchor = target->points.empty() ? PixelPoint{target->bounds.x, target->bounds.y} : target->points.front();
         focusedId_ = target->id;
         if (kind == AnnotationKind::FeatheredText) {
-            uiStyle_.coreStyle = target->style;
+            auto& style = uiStyle_.coreStyle;
+            style.strokeColor = target->style.strokeColor;
+            style.fontSize = target->style.fontSize;
+            style.fontFamily = target->style.fontFamily;
+            style.textBold = target->style.textBold;
+            style.textItalic = target->style.textItalic;
+            style.featheredOutline = target->style.featheredOutline;
+            style.outlineColor = target->style.outlineColor;
+            style.textBackground = target->style.textBackground;
+            style.textBackgroundColor = target->style.textBackgroundColor;
             emit styleSyncedFromFocus(uiStyle_);
         }
         openInlineTextEditor(anchor, selection, host, target->id);
         return true;
     };
-    if (!settings_.arrow_disable_double_click_comment && open(AnnotationKind::Arrow, 8)) return true;
+    if (!pinMarkup_ && activeSlot_ != QStringLiteral("text") && !settings_.arrow_disable_double_click_comment &&
+        open(AnnotationKind::Arrow, 8)) return true;
     return open(AnnotationKind::FeatheredText, 4);
 }
 

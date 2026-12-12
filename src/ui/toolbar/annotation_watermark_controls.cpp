@@ -27,7 +27,7 @@ void AnnotationSubBar::buildWatermarkControls() {
                                 QStringLiteral("右上"), QStringLiteral("左上"), QStringLiteral("顶部居中"),
                                 QStringLiteral("底部居中"), QStringLiteral("居中")};
     for (const auto& position : positions) watermarkPosition_->addItem(position);
-    int index = layout_->indexOf(btnTextOutline_);
+    int index = layout_->indexOf(btnTextBold_);
     for (auto* button : {btnPlainText_, btnWatermark_, btnWatermarkText_}) layout_->insertWidget(index++, button);
     layout_->insertWidget(index++, watermarkPosition_);
     layout_->insertWidget(index++, btnWatermarkStyle_);

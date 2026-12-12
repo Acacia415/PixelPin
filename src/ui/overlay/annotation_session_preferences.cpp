@@ -1,6 +1,8 @@
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 #include "ui/overlay/annotation_session_preferences.hpp"
 
+#include <algorithm>
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -51,6 +53,40 @@ bool colorTool(const QString& slot) {
 QColor profileColor(const QJsonValue& raw) {
     const QColor color(raw.toString());
     return color.isValid() ? color : QColor(QStringLiteral("#ef4444"));
+}
+
+void loadTextStyle(const QJsonObject& object, contracts::AnnotationStyle& style) {
+    const auto family = object.value("text_font_family").toString().trimmed();
+    style.fontFamily = family.isEmpty() || family.size() > 128 ? "Microsoft YaHei UI" : family.toStdString();
+    const auto size = object.value("text_custom_size").toInt();
+    style.fontSize = size <= 0 ? 20 : std::clamp(size, 8, 144);
+    style.textBold = object.value("text_bold").toBool(true);
+    style.textItalic = object.value("text_italic").toBool(false);
+    style.featheredOutline = object.value("text_outline").toBool(true);
+    style.textBackground = object.value("text_background").toBool(false);
+    const auto color = [&](const char* key, contracts::RgbaColor fallback) {
+        const QColor value(object.value(key).toString());
+        if (!value.isValid()) return fallback;
+        return contracts::RgbaColor{uint8_t(value.red()), uint8_t(value.green()), uint8_t(value.blue()), uint8_t(value.alpha())};
+    };
+    style.outlineColor = color("text_outline_color", {255, 255, 255, 255});
+    style.textBackgroundColor = color("text_background_color", {24, 24, 27, 153});
+}
+
+QJsonObject textStyle(const contracts::AnnotationStyle& style) {
+    const auto name = [](contracts::RgbaColor color) {
+        return QColor(color.r, color.g, color.b, color.a).name(color.a == 255 ? QColor::HexRgb : QColor::HexArgb);
+    };
+    return {
+        {"text_font_family", QString::fromStdString(style.fontFamily)},
+        {"text_custom_size", style.fontSize},
+        {"text_bold", style.textBold},
+        {"text_italic", style.textItalic},
+        {"text_outline", style.featheredOutline},
+        {"text_outline_color", name(style.outlineColor)},
+        {"text_background", style.textBackground},
+        {"text_background_color", name(style.textBackgroundColor)}
+    };
 }
 
 bool specialTool(const QString& slot, const ToolbarUiStyle& style) {
@@ -127,6 +163,7 @@ void OverlayCanvasBridge::restoreMarkToolbar(bool pin) {
         return;
     }
     const auto profile = readProfile(statePath(markingStore_));
+    loadTextStyle(profile.value("text_style").toObject(), uiStyle_.coreStyle);
     if (settings_.mark_remember_toolbar_selection)
         loadSubtools(profile.value("subtool_selections").toObject(), uiStyle_);
     const auto remembered = profile.value(pin ? "last_pin_tool" : "last_screenshot_tool").toString();
@@ -169,7 +206,9 @@ void OverlayCanvasBridge::saveMarkStyle(const ToolbarUiStyle& before, const Tool
     const auto beforeModes = subtools(before), afterModes = subtools(after);
     const bool modesChanged = settings_.mark_remember_toolbar_selection && beforeModes != afterModes;
     const bool returnedToTool = specialTool(activeSlot_, before) && !specialTool(activeSlot_, after);
-    if (!(colorChanged || modesChanged || returnedToTool)) return;
+    const auto beforeText = textStyle(before.coreStyle), afterText = textStyle(after.coreStyle);
+    const bool textChanged = activeSlot_ == QStringLiteral("text") && !after.watermarkMode && beforeText != afterText;
+    if (!(colorChanged || modesChanged || returnedToTool || textChanged)) return;
     updateProfile(statePath(markingStore_), [&](QJsonObject& profile) {
         if (colorChanged) {
             const auto color = after.qStrokeColor();
@@ -187,6 +226,12 @@ void OverlayCanvasBridge::saveMarkStyle(const ToolbarUiStyle& before, const Tool
             for (auto it = afterModes.begin(); it != afterModes.end(); ++it)
                 if (beforeModes.value(it.key()) != it.value()) modes.insert(it.key(), it.value());
             profile.insert("subtool_selections", modes);
+        }
+        if (textChanged) {
+            auto text = profile.value("text_style").toObject();
+            for (auto it = afterText.begin(); it != afterText.end(); ++it)
+                if (beforeText.value(it.key()) != it.value()) text.insert(it.key(), it.value());
+            profile.insert("text_style", text);
         }
         if (returnedToTool && (!pinMarkup_ || settings_.mark_remember_last_tool_pin))
             profile.insert(pinMarkup_ ? "last_pin_tool" : "last_screenshot_tool", activeSlot_);

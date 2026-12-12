@@ -1,40 +1,13 @@
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 
 #include <algorithm>
-#include <functional>
 
-#include <QFont>
 #include <QKeyEvent>
 #include <QPainter>
-#include <QPlainTextEdit>
-#include <utility>
 
 #include "ui/overlay/overlay_frame_painter.hpp"
-#include "ui/overlay/overlay_screen_widget.hpp"
 
 namespace pixelpin::ui {
-
-namespace {
-
-class AnnotationTextEdit final : public QPlainTextEdit {
-public:
-    AnnotationTextEdit(QWidget* parent, std::function<void(bool)> finish)
-        : QPlainTextEdit(parent), finish_(std::move(finish)) {}
-
-protected:
-    void keyPressEvent(QKeyEvent* event) override {
-        const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
-        if (event->key() == Qt::Key_Escape || (enter && !event->modifiers().testFlag(Qt::ShiftModifier))) {
-            event->accept();
-            finish_(enter);
-        } else QPlainTextEdit::keyPressEvent(event);
-    }
-
-private:
-    std::function<void(bool)> finish_;
-};
-
-}  // namespace
 
 bool OverlayCanvasBridge::handleRightClick(const contracts::PixelRect& /*selection*/) {
     if (dragging_ && uiStyle_.activeKindForSlot(activeSlot_) == contracts::AnnotationKind::Polyline && draftPoints_.size() >= 2) {
@@ -93,88 +66,6 @@ bool OverlayCanvasBridge::prepareForDoubleClickCommit() {
         emit canvasChanged();
     }
     return stripped;
-}
-
-void OverlayCanvasBridge::openInlineTextEditor(
-    contracts::PixelPoint canvasPt, const contracts::PixelRect& selection, QWidget* overlayHost,
-    std::optional<uint64_t> editing) {
-    cancelInlineTextEditor();
-    textCanvasAnchor_ = canvasPt;
-    editingTextId_ = editing;
-    const QPointer<OverlayCanvasBridge> canvas(this);
-    auto* ed = new AnnotationTextEdit(overlayHost, [canvas, selection](bool save) {
-        if (!canvas) return;
-        if (save) canvas->commitInlineTextEditor(selection);
-        else { canvas->cancelInlineTextEditor(); emit canvas->canvasChanged(); }
-    });
-    if (editing)
-        if (const auto* item = engine_->findById(*editing)) ed->setPlainText(QString::fromStdString(item->text));
-    ed->setObjectName(QStringLiteral("inlineAnnotationTextEditor"));
-    QFont f(QString::fromStdString(uiStyle_.coreStyle.fontFamily));
-    f.setPixelSize(std::max(10, uiStyle_.coreStyle.fontSize));
-    ed->setFont(f);
-    ed->setStyleSheet(QStringLiteral(
-        "QPlainTextEdit { background: rgba(255,255,255,215); color: %1; border: 1px dashed #1677ff; border-radius: 4px; padding: 2px; }")
-                          .arg(uiStyle_.qStrokeColor().name()));
-    if (overlayHost) {
-        int lx = selection.x + canvasPt.x;
-        int ly = selection.y + canvasPt.y;
-        if (const auto* screenWin = qobject_cast<const OverlayScreenWidget*>(overlayHost)) {
-            const auto loc = screenWin->displayGeometry().physicalToLocal({lx, ly});
-            lx = static_cast<int>(std::lround(loc.x));
-            ly = static_cast<int>(std::lround(loc.y));
-        }
-        ed->setGeometry(lx, ly, 180, 44);
-        ed->show();
-        ed->setFocus();
-    }
-    textEditor_ = ed;
-    emit canvasChanged();
-}
-
-bool OverlayCanvasBridge::commitInlineTextEditor(const contracts::PixelRect& /*selection*/) {
-    if (textEditor_.isNull()) return false;
-    const QString text = textEditor_->toPlainText().trimmed();
-    QPlainTextEdit* ed = textEditor_.data();
-    textEditor_.clear();
-    ed->hide();
-    ed->deleteLater();
-    if (auto target = std::exchange(editingTextId_, std::nullopt)) {
-        if (const auto* existing = engine_->findById(*target)) {
-            auto updated = *existing;
-            updated.text = text.toStdString();
-            if (text.isEmpty() && updated.kind == contracts::AnnotationKind::FeatheredText) {
-                engine_->removePrimitive(*target);
-                focusedId_.reset();
-            } else {
-                engine_->updatePrimitive(*target, updated);
-            }
-        }
-        emit canvasChanged();
-        return true;
-    }
-    if (text.isEmpty()) { emit canvasChanged(); return false; }
-
-    contracts::AnnotationPrimitive prim;
-    prim.kind = contracts::AnnotationKind::FeatheredText;
-    prim.style = uiStyle_.coreStyle;
-    prim.text = text.toStdString();
-    const int32_t estW = std::max<int32_t>(40, static_cast<int32_t>(text.size()) * uiStyle_.coreStyle.fontSize);
-    const int32_t estH = std::max<int32_t>(24, uiStyle_.coreStyle.fontSize + 10);
-    prim.bounds = contracts::PixelRect{textCanvasAnchor_.x, textCanvasAnchor_.y, estW, estH};
-    focusedId_ = engine_->addPrimitive(prim);
-    emit canvasChanged();
-    return true;
-}
-
-void OverlayCanvasBridge::cancelInlineTextEditor() {
-    editingTextId_.reset();
-    if (!textEditor_.isNull()) {
-        QPlainTextEdit* ed = textEditor_.data();
-        textEditor_.clear();
-        ed->hide();
-        ed->deleteLater();
-    }
 }
 
 bool OverlayCanvasBridge::undo() {

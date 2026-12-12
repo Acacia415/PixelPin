@@ -63,6 +63,7 @@ public:
     void updatePointerAtSource(const QPointF& sourcePt, const QSize& sourceSize, bool shiftDown);
     bool endPointerAtSource(const QPointF& sourcePt, const QSize& sourceSize, bool shiftDown);
     bool handleRightClick(const QSize& sourceSize);
+    bool editTextAtSource(const QPointF& sourcePt, const QSize& sourceSize);
     bool handleWheel(int delta);
     bool handleKeyPress(QKeyEvent* event, const QSize& sourceSize);
 
@@ -79,6 +80,7 @@ signals:
 
 private:
     void ensureToolbarCreated();
+    void updateTextEditorMapping();
 
     PinWindow* pin_ = nullptr;
     contracts::SettingsData settings_{};
