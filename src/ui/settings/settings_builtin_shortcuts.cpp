@@ -56,7 +56,7 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
         auto prefs = settingsStore_->shortcutPreferences();
         prefs.builtinOverrides = settings.isEmpty() ? std::string{} :
             QJsonDocument(settings).toJson(QJsonDocument::Compact).toStdString();
-        const auto result = settingsStore_->save(data_, prefs);
+        const auto result = settingsStore_->stage(data_, prefs);
         refresh();
         if (!result.ok) {
             error->setText(QStringLiteral("无法保存内置快捷键。"));
