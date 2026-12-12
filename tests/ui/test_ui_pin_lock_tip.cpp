@@ -156,10 +156,17 @@ private slots:
         ui::PinWindow pin(source, config);
         pin.bindServices(nullptr, nullptr, nullptr, &store);
         pin.show();
-        const auto promptName = QStringLiteral("pinTaskbarPromptDialog");
+        const auto visiblePrompt = []() -> QDialog* {
+            for (auto* widget : QApplication::topLevelWidgets()) {
+                if (widget->isVisible() && widget->objectName() == QStringLiteral("pinTaskbarPromptDialog")) {
+                    return qobject_cast<QDialog*>(widget);
+                }
+            }
+            return nullptr;
+        };
         QTest::keyClick(&pin, Qt::Key_F7);
         QVERIFY(!pin.isAlwaysOnTop());
-        QVERIFY(!pin.findChild<QDialog*>(promptName));
+        QVERIFY(!visiblePrompt());
         QVERIFY(!pin.findChild<QWidget*>(QStringLiteral("pinLockTip")));
 
         pin.setAlwaysOnTop(true, true);
@@ -171,21 +178,39 @@ private slots:
         QCOMPARE(text->text(), QStringLiteral("窗口置顶"));
 
         pin.setAlwaysOnTop(false, true);
-        auto* first = pin.findChild<QDialog*>(promptName);
-        QVERIFY(first && first->isVisible());
+        QPointer<QDialog> first = visiblePrompt();
+        QVERIFY(first);
+        QVERIFY(!first->parentWidget());
         QVERIFY(tip->isVisible());
         QCOMPARE(text->text(), QStringLiteral("取消窗口置顶"));
         QCOMPARE(tip->pos().y(), pin.globalContentRect().top() + 10);
+        pin.hide();
+        QVERIFY(first->isVisible());
+        pin.show();
         pin.setAlwaysOnTop(true, true);
-        QVERIFY(!first->isVisible());
+        QVERIFY(!first || !first->isVisible());
         pin.setAlwaysOnTop(false, true);
-        const auto dialogs = pin.findChildren<QDialog*>(promptName);
-        QCOMPARE(dialogs.size(), 2);
-        auto* second = dialogs.constLast();
-        QVERIFY(second != first && second->isVisible());
+        QPointer<QDialog> second = visiblePrompt();
+        QVERIFY(second && second != first);
         pin.close();
-        QVERIFY(!second->isVisible());
+        QVERIFY(!visiblePrompt());
         QVERIFY(!tip->isVisible());
+
+        auto otherPin = std::make_unique<ui::PinWindow>(source, config);
+        otherPin->show();
+        otherPin->setAlwaysOnTop(false, true);
+        QPointer<QDialog> third = visiblePrompt();
+        QVERIFY(third);
+        const QSignalSpy finished(third, &QDialog::finished);
+        QTest::keyClick(third, Qt::Key_Enter);
+        QCOMPARE(finished.count(), 1);
+        QCOMPARE(finished.first().at(0).toInt(), int(QDialog::Accepted));
+        otherPin->setAlwaysOnTop(true);
+        otherPin->setAlwaysOnTop(false, true);
+        QPointer<QDialog> pending = visiblePrompt();
+        QVERIFY(pending);
+        otherPin.reset();
+        QVERIFY(pending.isNull());
     }
 
     void textSelectionFeedbackAndCachedResults() {

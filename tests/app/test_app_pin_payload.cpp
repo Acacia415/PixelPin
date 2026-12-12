@@ -235,19 +235,19 @@ private slots:
         QVERIFY(pin);
         QVERIFY(pin->isAlwaysOnTop());
         pin->setAlwaysOnTop(false, true);
-        auto* dialog = pin->findChild<QDialog*>(QStringLiteral("pinTaskbarPromptDialog"));
-        QVERIFY(dialog && dialog->isVisible());
-        dialog->reject();
+        QPointer<QDialog> dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+        QVERIFY(dialog && dialog->objectName() == QStringLiteral("pinTaskbarPromptDialog"));
+        QTest::keyClick(dialog, Qt::Key_Escape);
         QVERIFY(!controller.currentSettings().pin_show_taskbar_when_unpinned);
         QFile state(dir.filePath(QStringLiteral("local_state.json")));
         QVERIFY(state.open(QIODevice::ReadOnly));
         const auto persisted = QJsonDocument::fromJson(state.readAll()).object();
         QVERIFY(persisted.value(QStringLiteral("Pin.TaskbarIcon.DontAskAgain")).toBool());
-        QTRY_VERIFY(!pin->findChild<QDialog*>(QStringLiteral("pinTaskbarPromptDialog")));
+        QTRY_VERIFY(dialog.isNull());
 
         pin->setAlwaysOnTop(true, true);
         pin->setAlwaysOnTop(false, true);
-        QVERIFY(!pin->findChild<QDialog*>(QStringLiteral("pinTaskbarPromptDialog")));
+        QVERIFY(!QApplication::activeModalWidget());
 #ifdef _WIN32
         if (QApplication::platformName() == QStringLiteral("windows")) {
             const HWND hwnd = reinterpret_cast<HWND>(pin->winId());

@@ -11,6 +11,7 @@
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLockFile>
 #include <QPushButton>
@@ -34,6 +35,22 @@ QJsonObject readUiState(const QString& path) {
 
 const auto skipGroupCloseKey = QStringLiteral("multi_select_close_dont_ask");
 const auto skipTaskbarKey = QStringLiteral("Pin.TaskbarIcon.DontAskAgain");
+constexpr auto promptFlags = Qt::Dialog | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint;
+
+class PinTaskbarPrompt final : public QDialog {
+public:
+    PinTaskbarPrompt() : QDialog(nullptr, promptFlags) {}
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override {
+        if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
+            accept();
+            event->accept();
+            return;
+        }
+        QDialog::keyPressEvent(event);
+    }
+};
 
 void savePromptPreference(const contracts::ISettingsStore* settings, const char* fileName, const QString& key) {
     const QString path = uiStatePath(settings, fileName);
@@ -52,7 +69,7 @@ void savePromptPreference(const contracts::ISettingsStore* settings, const char*
 
 QDialog* buildPinPrompt(PinWindow& owner, const QString& text, QCheckBox** dontAsk) {
     const bool closeConfirmation = dontAsk != nullptr;
-    auto* dialog = new QDialog(&owner, Qt::Dialog | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+    QDialog* dialog = closeConfirmation ? new QDialog(&owner, promptFlags) : new PinTaskbarPrompt;
     dialog->setObjectName(closeConfirmation ? QStringLiteral("pinConfirmDialog") : QStringLiteral("pinTaskbarPromptDialog"));
     const auto title = closeConfirmation ? QStringLiteral("关闭确认") : QStringLiteral("任务栏图标显示");
     dialog->setWindowTitle(title);
@@ -76,7 +93,7 @@ QDialog* buildPinPrompt(PinWindow& owner, const QString& text, QCheckBox** dontA
     auto* cross = new QPushButton(QStringLiteral("×"), dialog);
     cross->setObjectName(QStringLiteral("closeEditor"));
     cross->setFixedWidth(24);
-    cross->setAutoDefault(false);
+    if (closeConfirmation) cross->setAutoDefault(false);
     QObject::connect(cross, &QPushButton::clicked, dialog, &QDialog::reject);
     header->addWidget(cross);
     layout->addLayout(header);
@@ -91,7 +108,7 @@ QDialog* buildPinPrompt(PinWindow& owner, const QString& text, QCheckBox** dontA
     footer->addStretch();
     auto* no = new QPushButton(closeConfirmation ? QStringLiteral("否") : QStringLiteral("不显示"), dialog);
     auto* yes = new QPushButton(closeConfirmation ? QStringLiteral("是") : QStringLiteral("显示图标"), dialog);
-    no->setAutoDefault(false);
+    if (closeConfirmation) no->setAutoDefault(false);
     yes->setObjectName(QStringLiteral("applySelection"));
     yes->setDefault(true);
     QObject::connect(no, &QPushButton::clicked, dialog, &QDialog::reject);
@@ -193,9 +210,7 @@ void PinWindow::promptTaskbarIcon() {
         syncWindowChrome();
         emit stateChanged();
     });
-    dialog->show();
-    dialog->raise();
-    dialog->activateWindow();
+    dialog->open();
 }
 
 void PinWindow::dismissTaskbarPrompt() {

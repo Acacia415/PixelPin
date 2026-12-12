@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDateTime>
+#include <QDialog>
 #include <QScreen>
 #include <QWindow>
 
@@ -60,6 +61,7 @@ PinWindow::PinWindow(
     : PinWindow(imageFromBuffer(buffer), settings, originRect, parent) {}
 
 PinWindow::~PinWindow() {
+    delete taskbarPrompt_.data();
     if (!penetrationBar_.isNull()) {
         penetrationBar_->hide();
         penetrationBar_->deleteLater();
