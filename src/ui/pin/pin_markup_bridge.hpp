@@ -80,6 +80,7 @@ signals:
 
 private:
     void ensureToolbarCreated();
+    void destroyToolbar();
     void updateTextEditorMapping();
 
     PinWindow* pin_ = nullptr;

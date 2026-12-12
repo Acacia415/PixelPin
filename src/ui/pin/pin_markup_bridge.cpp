@@ -7,7 +7,7 @@
 #include <QApplication>
 #include <QPainter>
 #include <QScreen>
-#include <QStringList>
+#include <utility>
 #include <QVBoxLayout>
 
 #include "ui/pin/pin_viewport_transform.hpp"
@@ -19,14 +19,6 @@
 namespace pixelpin::ui {
 
 namespace {
-
-QString buildMarkupOnlyFunctionButtonsCsv() {
-    QStringList parts;
-    for (const auto& spec : captureFunctionSpecs()) {
-        parts.push_back(QStringLiteral("%1:2").arg(spec.action));
-    }
-    return parts.join(QLatin1Char(','));
-}
 
 contracts::PixelPoint toSourcePixel(const QPointF& sourcePt, const QSize& sourceSize) noexcept {
     const int maxX = std::max(0, sourceSize.width() - 1);
@@ -43,22 +35,18 @@ contracts::PixelRect fullSourceRect(const QSize& sourceSize) noexcept {
 }  // namespace
 
 PinMarkupFloatingBar::PinMarkupFloatingBar(const contracts::SettingsData& settings, QWidget* parent)
-    : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint) {
+    : QWidget(parent, Qt::Tool | Qt::FramelessWindowHint) {
     setObjectName(QStringLiteral("pinMarkupFloatingBar"));
     setAttribute(Qt::WA_TranslucentBackground, true);
+    setAttribute(Qt::WA_ShowWithoutActivating);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSizeConstraint(QLayout::SetFixedSize);
 
-    toolbar_ = new CaptureMainToolbar(this, settings.toolbar_icon_size);
+    toolbar_ = new CaptureMainToolbar(this, settings.toolbar_icon_size, CaptureMainToolbar::Mode::PinMarkup);
     toolbar_->setGlassEffect(QString::fromStdString(settings.glass_effect));
     toolbar_->setVisibleToolSlots(QString::fromStdString(settings.mark_toolbar_buttons));
-    toolbar_->setFunctionButtonsConfig(buildMarkupOnlyFunctionButtonsCsv(), false);
-
-    QImage frostedSeed(640, 120, QImage::Format_RGBA8888);
-    frostedSeed.fill(QColor(246, 249, 253, 255));
-    toolbar_->setBackdropImage(frostedSeed);
     layout->addWidget(toolbar_);
 }
 
@@ -91,10 +79,14 @@ PinMarkupBridge::PinMarkupBridge(
 }
 
 PinMarkupBridge::~PinMarkupBridge() {
-    if (!floatingBar_.isNull()) {
-        floatingBar_->hide();
-        floatingBar_->deleteLater();
-        floatingBar_.clear();
+    destroyToolbar();
+}
+
+void PinMarkupBridge::destroyToolbar() {
+    if (auto bar = std::exchange(floatingBar_, {})) {
+        bar->hide();
+        bar->close();
+        if (bar) bar->deleteLater();
     }
 }
 
@@ -125,6 +117,11 @@ void PinMarkupBridge::ensureToolbarCreated() {
     connect(tb, &CaptureMainToolbar::styleChanged, &canvas_, &OverlayCanvasBridge::setUiStyle);
     connect(tb, &CaptureMainToolbar::undoRequested, &canvas_, &OverlayCanvasBridge::undo);
     connect(tb, &CaptureMainToolbar::clearAnnotationsRequested, &canvas_, &OverlayCanvasBridge::clearAll);
+    connect(tb, &CaptureMainToolbar::actionRequested, this, [this](const QString& action) {
+        if (!pin_) return;
+        if (action == QStringLiteral("save")) pin_->openExportSaveDialog();
+        else if (action == QStringLiteral("done")) pin_->setMarkupToolbarVisible(false);
+    });
     tb->syncAnnotationState(canvas_.activeToolSlot(), canvas_.uiStyle(), canvas_.canUndo());
 }
 
@@ -132,8 +129,10 @@ void PinMarkupBridge::setToolbarVisible(bool visible) {
     if (toolbarOpen_ == visible) return;
     toolbarOpen_ = visible;
     if (!toolbarOpen_) {
+        destroyToolbar();
+        if (pin_) canvas_.commitInlineTextEditor(fullSourceRect(pin_->transformedImage().size()));
+        canvas_.cancelPointerInteraction();
         canvas_.dismissMarkTool();
-        if (!floatingBar_.isNull()) floatingBar_->hide();
     } else {
         hideAnnotations_ = false;
         ensureToolbarCreated();
@@ -153,13 +152,18 @@ void PinMarkupBridge::syncToolbarPlacement() {
     const QRect pinContentGlobal = pin_->globalContentRect();
     QScreen* scr = QApplication::screenAt(pinContentGlobal.center());
     if (!scr) scr = QApplication::primaryScreen();
-    const QRect avail = scr ? scr->availableGeometry() : QRect(0, 0, 1920, 1080);
-    // Place markup bar below pin by default (or above if near bottom)
-    int x = std::clamp(pinContentGlobal.center().x() - floatingBar_->width() / 2,
-                       avail.left(), std::max(avail.left(), avail.right() - floatingBar_->width()));
-    int y = pinContentGlobal.bottom() + 8;
-    if (y + floatingBar_->height() > avail.bottom()) {
-        y = std::max(avail.top(), pinContentGlobal.top() - floatingBar_->height() - 8);
+    const QRect avail = scr ? scr->availableGeometry() : QRect(-10000, -10000, 20000, 20000);
+    constexpr int margin = 4;
+    constexpr int gap = 6;
+    const int width = floatingBar_->width();
+    const int height = floatingBar_->height();
+    const int x = std::max(avail.left() + margin, std::min(pinContentGlobal.right() + 1 - width, avail.right() - width - margin));
+    const int below = pinContentGlobal.bottom() + 1 + gap;
+    const int above = pinContentGlobal.top() - gap - height;
+    int y = below;
+    if (below + height > avail.bottom() - margin) {
+        y = above >= avail.top() + margin ? above
+            : std::max(avail.top() + margin, std::min(below, avail.bottom() - height - margin));
     }
     floatingBar_->move(x, y);
     applyPinTopmost(*floatingBar_, pin_->isAlwaysOnTop());

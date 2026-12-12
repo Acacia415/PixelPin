@@ -121,6 +121,7 @@ TEST_F(SettingsTest, ExportRedactsSecretAndPortableFieldsRoundTrip) {
     auto data = settings_->defaults();
     data.record_fps = 60;
     data.save_quality = 35;
+    data.mark_toolbar_buttons = "mosaic,serial+geometry,eraser+spotlight";
     data.ai_api_key = "test-secret";
     data.network_proxy = R"({"type":3,"host":"example.test","port":8080,"username":"u","password":"proxy-secret"})";
     data.run_after_boot = true;
@@ -141,6 +142,7 @@ TEST_F(SettingsTest, ExportRedactsSecretAndPortableFieldsRoundTrip) {
     ASSERT_TRUE(settings_->importPixconf(path("portable.pixconf")).ok);
     EXPECT_EQ(settings_->current().record_fps, 60);
     EXPECT_EQ(settings_->current().save_quality, 35);
+    EXPECT_EQ(settings_->current().mark_toolbar_buttons, data.mark_toolbar_buttons);
     EXPECT_FALSE(settings_->current().run_after_boot);
     ASSERT_TRUE(settings_->importPixconf(path("local.pixconf"), {.applySystemLocal = true}).ok);
     EXPECT_TRUE(settings_->current().run_after_boot);

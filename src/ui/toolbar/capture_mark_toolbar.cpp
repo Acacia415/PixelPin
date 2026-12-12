@@ -34,7 +34,7 @@ void CaptureMainToolbar::relayoutToolColumns() {
     for (qsizetype index = 0; index < columnHeads_.size(); ++index) {
         auto* button = toolButton(columnHeads_[index]);
         button->setGrouped(toolColumns_[static_cast<std::size_t>(index)].size() > 1);
-        mainRow_->insertWidget(1 + static_cast<int>(index), button);
+        mainRow_->insertWidget(static_cast<int>(index) + (grip_ ? 1 : 0), button);
         button->show();
     }
     divLeft_->setVisible(!toolColumns_.empty());

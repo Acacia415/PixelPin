@@ -12,6 +12,7 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSettings>
 #include <QSpinBox>
 #include <QTemporaryDir>
@@ -26,6 +27,7 @@
 #include "ui/foundation/native_save_dialog.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/pin/pin_window.hpp"
+#include "ui/toolbar/capture_main_toolbar.hpp"
 
 using namespace pixelpin::ui;
 
@@ -205,6 +207,63 @@ private slots:
         dialog->reject();
         QVERIFY(!pin.isVisible());
         QTRY_VERIFY(!dialog);
+    }
+
+    void pinMarkupToolbarHasLegacyPlacementSaveAndDoneActions() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("pin-markup-save-XXXXXX")));
+        QVERIFY(dir.isValid());
+        pixelpin::contracts::SettingsData settings;
+        settings.capture_directory = dir.path().toStdString();
+        QImage source(360, 100, QImage::Format_RGBA8888);
+        source.fill(Qt::red);
+        PinWindow pin(source, settings);
+        const auto available = QApplication::primaryScreen()->availableGeometry();
+        pin.move(available.topLeft() + QPoint(240, 80));
+        pin.show();
+        pin.setMarkupToolbarVisible(true);
+        QPointer<QWidget> bar;
+        for (auto* candidate : QApplication::topLevelWidgets()) {
+            if (candidate->objectName() == QStringLiteral("pinMarkupFloatingBar") && candidate->isVisible()) {
+                bar = candidate;
+                break;
+            }
+        }
+        QVERIFY(bar);
+        QVERIFY(bar->testAttribute(Qt::WA_ShowWithoutActivating));
+        QCOMPARE(bar->size(), QSize(415, 42));
+        auto* tools = bar->findChild<CaptureMainToolbar*>();
+        QVERIFY(tools && !tools->gripWidget());
+        QCOMPARE(bar->geometry().right(), pin.globalContentRect().right());
+        QCOMPARE(bar->y(), pin.globalContentRect().bottom() + 7);
+        tools->toolButton(QStringLiteral("geometry"))->click();
+        QVERIFY(tools->subBar()->isVisible());
+        QCOMPARE(tools->subBar()->colorSwatches().size(), std::size_t(6));
+        QCOMPARE(tools->subBar()->colorSwatches().front()->swatchColor(), QColor(QStringLiteral("#ef4444")));
+        QCOMPARE(tools->subBar()->colorSwatches().back()->swatchColor(), QColor(Qt::white));
+        QCOMPARE(bar->height(), 82);
+
+        pin.move(pin.x(), available.bottom() - pin.height() - 4);
+        QCOMPARE(bar->geometry().bottom(), pin.globalContentRect().top() - 7);
+
+        QPointer<OverlaySaveDialog> dialog;
+        connect(&pin, &PinWindow::saveDialogOpened, &pin, [&dialog](QWidget* widget) {
+            dialog = qobject_cast<OverlaySaveDialog*>(widget);
+        });
+        auto* save = tools->actionButton(QStringLiteral("save"));
+        QVERIFY(save && save->isVisible());
+        save->click();
+        QVERIFY(dialog && dialog->isVisible());
+        QVERIFY(!pin.isVisible() && !bar->isVisible());
+        dialog->reject();
+        QVERIFY(pin.isVisible() && bar->isVisible());
+
+        auto* done = tools->actionButton(QStringLiteral("done"));
+        QVERIFY(done && done->isVisible());
+        done->click();
+        QVERIFY(pin.isVisible());
+        QVERIFY(!pin.isMarkupToolbarVisible());
+        QVERIFY(bar && bar->isHidden());
+        QTRY_VERIFY(!bar);
     }
 
     void editedDimensionsReplaceInFlightEncodingAndDoNotRepeatWorkOnSave() {

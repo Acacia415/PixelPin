@@ -39,7 +39,7 @@ struct ToolbarUiStyle {
     contracts::AnnotationKind arrowKind = contracts::AnnotationKind::Arrow;
     contracts::AnnotationKind mosaicKind = contracts::AnnotationKind::Mosaic;
     contracts::AnnotationKind spotlightKind = contracts::AnnotationKind::MagnifierLens;
-    contracts::AnnotationStyle coreStyle{.strokeWidth = 4, .fontSize = 20, .effectStrength = 14,
+    contracts::AnnotationStyle coreStyle{.strokeColor = {239, 68, 68, 255}, .strokeWidth = 4, .fontSize = 20, .effectStrength = 14,
                                          .lens = {.magnification = 2.0}, .mosaicShape = contracts::MosaicShape::Rectangle};
     AutomaticMosaicStyle autoMosaic;
     WatermarkPreferences watermark;

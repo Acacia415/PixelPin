@@ -18,13 +18,14 @@ namespace pixelpin::ui {
 
 class ToolbarDividerWidget final : public QWidget {
 public:
-    explicit ToolbarDividerWidget(QWidget* parent = nullptr);
+    explicit ToolbarDividerWidget(QWidget* parent = nullptr, int baseHeight = 34);
     void setIconScale(double scale);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
 
 private:
+    int baseHeight_ = 34;
     double scale_ = 1.0;
 };
 
@@ -81,7 +82,8 @@ class AnnotationToolButton final : public QAbstractButton {
     Q_OBJECT
 
 public:
-    AnnotationToolButton(const QString& slot, const QString& label, const QString& hint, bool hasCaret, QWidget* parent);
+    AnnotationToolButton(const QString& slot, const QString& label, const QString& hint, bool hasCaret,
+                         QWidget* parent, bool mainBarStyle = true);
 
     [[nodiscard]] const QString& slotKey() const noexcept { return slot_; }
     [[nodiscard]] bool hasSubmodeCaret() const noexcept { return hasCaret_; }
@@ -105,6 +107,7 @@ private:
     double scale_ = 1.0;
     bool baseCaret_ = true;
     bool hasCaret_ = true;
+    bool mainBarStyle_ = true;
     bool active_ = false;
 };
 

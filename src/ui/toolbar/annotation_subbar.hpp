@@ -17,6 +17,8 @@ class QSlider;
 
 namespace pixelpin::ui {
 
+class ToolbarDividerWidget;
+
 class SubPillButton final : public QAbstractButton {
     Q_OBJECT
 
@@ -62,10 +64,9 @@ class ColorSwatchButton final : public QAbstractButton {
     Q_OBJECT
 
 public:
-    explicit ColorSwatchButton(const QColor& color, QWidget* parent = nullptr, bool isCustomTrigger = false);
+    explicit ColorSwatchButton(const QColor& color, QWidget* parent = nullptr);
 
     [[nodiscard]] QColor swatchColor() const noexcept { return color_; }
-    void setSwatchColor(const QColor& color);
     void setIconScale(double scale);
     void setSelectedState(bool selected);
     [[nodiscard]] bool isSelectedState() const noexcept { return selected_; }
@@ -77,7 +78,6 @@ private:
     QColor color_;
     double scale_ = 1.0;
     bool selected_ = false;
-    bool isCustomTrigger_ = false;
 };
 
 class AnnotationSubBar final : public QWidget {
@@ -97,7 +97,6 @@ public:
     [[nodiscard]] QComboBox* fontFamilyCombo() const noexcept { return comboTextFont_; }
     [[nodiscard]] const std::array<SizeDotButton*, 3>& sizeDotButtons() const noexcept { return sizeDots_; }
     [[nodiscard]] const std::vector<ColorSwatchButton*>& colorSwatches() const noexcept { return swatches_; }
-    [[nodiscard]] ColorSwatchButton* customColorButton() const noexcept { return customSwatch_; }
     [[nodiscard]] SubPillButton* clearButton() const noexcept { return btnClear_; }
 
 signals:
@@ -109,7 +108,6 @@ protected:
 
 private:
     void emitUpdatedStyle(const ToolbarUiStyle& next);
-    void openCustomColorPicker();
     void buildAutomaticMosaicControls();
     void syncAutomaticMosaicControls(bool active);
     void buildEraserControls();
@@ -164,9 +162,10 @@ private:
 
     QComboBox* comboTextFont_ = nullptr;
     QComboBox* comboTextSize_ = nullptr;
+    ToolbarDividerWidget* sizeDivider_ = nullptr;
+    ToolbarDividerWidget* colorDivider_ = nullptr;
     std::array<SizeDotButton*, 3> sizeDots_{nullptr, nullptr, nullptr};
     std::vector<ColorSwatchButton*> swatches_;
-    ColorSwatchButton* customSwatch_ = nullptr;
 };
 
 }  // namespace pixelpin::ui

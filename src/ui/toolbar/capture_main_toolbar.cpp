@@ -17,7 +17,9 @@
 
 namespace pixelpin::ui {
 
-CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel) : QWidget(parent) {
+CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel, Mode mode)
+    : QWidget(parent), mode_(mode) {
+    const bool capture = mode_ == Mode::Capture;
     setObjectName(QStringLiteral("captureToolbar"));
     setFocusPolicy(Qt::NoFocus);
     setCursor(Qt::ArrowCursor);
@@ -32,23 +34,26 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel) : QWi
     mainRow_->setSpacing(0);
     root->addLayout(mainRow_);
 
-    grip_ = new ToolbarGripWidget(this);
-    mainRow_->addWidget(grip_);
+    if (capture) {
+        grip_ = new ToolbarGripWidget(this);
+        mainRow_->addWidget(grip_);
+    }
 
     struct ToolMeta { const char* slot; const char* label; const char* hint; bool caret; };
     constexpr std::array<ToolMeta, 8> kTools{{
         {"geometry", "矩形 / 椭圆", "Shift+1", true},
-        {"pencil", "画笔 / 荧光笔", "Shift+5", true},
-        {"arrow", "箭头 / 直线 / 折线", "Shift+3", true},
-        {"text", "文字 / 水印", "Shift+8", true},
+        {"pencil", "画笔 / 荧光笔", "Shift+5 / Shift+6", true},
+        {"arrow", "箭头 / 直线", "Shift+3 / Shift+2", true},
+        {"text", "文字 / 水印", "Shift+8 / Shift+J", true},
         {"serial", "递增序号", "Shift+4", false},
-        {"mosaic", "马赛克 / 模糊", "Shift+7", true},
+        {"mosaic", "马赛克 / 自动马赛克", "Shift+7 / Shift+S", true},
         {"eraser", "橡皮擦", "Shift+9", true},
         {"spotlight", "聚光灯 / 局部放大", "Shift+0", true},
     }};
     for (const auto& t : kTools) {
         const QString slot = QString::fromLatin1(t.slot);
-        auto* btn = new AnnotationToolButton(slot, QString::fromUtf8(t.label), QString::fromLatin1(t.hint), t.caret, this);
+        auto* btn = new AnnotationToolButton(slot, QString::fromUtf8(t.label), QString::fromLatin1(t.hint),
+                                             t.caret, this, capture);
         connect(btn, &QAbstractButton::clicked, this, [this, slot]() {
             const QString nextSlot = (activeSlot_ == slot) ? QString{} : slot;
             syncAnnotationState(nextSlot, style_, undoButton_->isEnabled());
@@ -62,7 +67,7 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel) : QWi
     divLeft_ = new ToolbarDividerWidget(this);
     mainRow_->addWidget(divLeft_);
 
-    undoButton_ = new CaptureActionButton(QStringLiteral("undo"), QStringLiteral("撤销标注"), QStringLiteral("Ctrl+Z"), this, true);
+    undoButton_ = new CaptureActionButton(QStringLiteral("undo"), QStringLiteral("撤销标注"), QStringLiteral("Ctrl+Z"), this, capture);
     undoButton_->setEnabled(false);
     connect(undoButton_, &QAbstractButton::clicked, this, &CaptureMainToolbar::undoRequested);
     mainRow_->addWidget(undoButton_);
@@ -70,24 +75,35 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel) : QWi
     divRight_ = new ToolbarDividerWidget(this);
     mainRow_->addWidget(divRight_);
 
-    qrCodeButton_ = new CaptureActionButton(QStringLiteral("qrcode"), QStringLiteral("识别二维码"), {}, this, true);
-    qrCodeButton_->hide();
-    connect(qrCodeButton_, &QAbstractButton::clicked, this, [this]() { emit actionRequested(QStringLiteral("qrcode")); });
-    mainRow_->addWidget(qrCodeButton_);
+    if (capture) {
+        qrCodeButton_ = new CaptureActionButton(QStringLiteral("qrcode"), QStringLiteral("识别二维码"), {}, this, true);
+        qrCodeButton_->hide();
+        connect(qrCodeButton_, &QAbstractButton::clicked, this, [this]() { emit actionRequested(QStringLiteral("qrcode")); });
+        mainRow_->addWidget(qrCodeButton_);
 
-    for (const auto& spec : captureFunctionSpecs()) {
-        auto* btn = new CaptureActionButton(spec.action, spec.label, spec.shortcutHint, this, true);
-        btn->setToolTip(btn->toolTip() + QStringLiteral("\n右键自定义截图工具栏"));
-        connect(btn, &QAbstractButton::clicked, this, [this, act = spec.action]() {
-            closeSecondaryBar();
-            emit actionRequested(act);
-        });
-        actionButtons_[spec.action] = btn;
+        for (const auto& spec : captureFunctionSpecs()) {
+            auto* btn = new CaptureActionButton(spec.action, spec.label, spec.shortcutHint, this, true);
+            btn->setToolTip(btn->toolTip() + QStringLiteral("\n右键自定义截图工具栏"));
+            connect(btn, &QAbstractButton::clicked, this, [this, act = spec.action]() {
+                closeSecondaryBar();
+                emit actionRequested(act);
+            });
+            actionButtons_[spec.action] = btn;
+        }
+        moreButton_ = new CaptureActionButton(QStringLiteral("more"), QStringLiteral("更多功能"), QString{}, this, true);
+        moreButton_->setToolTip(QStringLiteral("更多功能\n右键自定义截图工具栏"));
+        connect(moreButton_, &QAbstractButton::clicked, this, &CaptureMainToolbar::toggleSecondaryBar);
+    } else {
+        const std::array actions{
+            CaptureFunctionSpec{QStringLiteral("save"), QStringLiteral("保存图像"), QStringLiteral("Ctrl+S")},
+            CaptureFunctionSpec{QStringLiteral("done"), QStringLiteral("完成"), QStringLiteral("Esc")}};
+        for (const auto& spec : actions) {
+            auto* btn = new CaptureActionButton(spec.action, spec.label, spec.shortcutHint, this, false);
+            connect(btn, &QAbstractButton::clicked, this, [this, act = spec.action] { emit actionRequested(act); });
+            actionButtons_[spec.action] = btn;
+            mainRow_->addWidget(btn);
+        }
     }
-
-    moreButton_ = new CaptureActionButton(QStringLiteral("more"), QStringLiteral("更多功能"), QString{}, this, true);
-    moreButton_->setToolTip(QStringLiteral("更多功能\n右键自定义截图工具栏"));
-    connect(moreButton_, &QAbstractButton::clicked, this, &CaptureMainToolbar::toggleSecondaryBar);
 
     auto* subRow = new QHBoxLayout();
     subRow->setContentsMargins(0, 0, 0, 0);
@@ -110,7 +126,7 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel) : QWi
     subRow->addWidget(secondaryBar_, 0, Qt::AlignRight);
 
     setVisibleToolSlots(QLatin1StringView(kDefaultMarkToolbarButtons));
-    setFunctionButtonsConfig(QLatin1StringView(kDefaultCaptureFunctionButtons), true);
+    if (capture) setFunctionButtonsConfig(QLatin1StringView(kDefaultCaptureFunctionButtons), true);
     setIconSizeLevel(iconSizeLevel);
 }
 
@@ -134,13 +150,13 @@ void CaptureMainToolbar::setIconSizeLevel(int level) {
     const int mx = static_cast<int>(std::lround(6.0 * iconScale_));
     const int my = static_cast<int>(std::lround(4.0 * iconScale_));
     mainRow_->setContentsMargins(mx, my, mx, my);
-    grip_->setIconScale(iconScale_);
+    if (grip_) grip_->setIconScale(iconScale_);
     divLeft_->setIconScale(iconScale_);
     divRight_->setIconScale(iconScale_);
     for (auto& [_, btn] : toolButtons_) btn->setIconScale(iconScale_);
     undoButton_->setIconScale(iconScale_);
-    qrCodeButton_->setIconScale(iconScale_);
-    moreButton_->setIconScale(iconScale_);
+    if (qrCodeButton_) qrCodeButton_->setIconScale(iconScale_);
+    if (moreButton_) moreButton_->setIconScale(iconScale_);
     for (auto& [_, btn] : actionButtons_) btn->setIconScale(iconScale_);
     subBar_->setIconScale(iconScale_);
     secondaryBar_->setIconScale(iconScale_);
@@ -149,6 +165,7 @@ void CaptureMainToolbar::setIconSizeLevel(int level) {
 }
 
 void CaptureMainToolbar::setFunctionButtonsConfig(const QString& functionButtonsCsv, bool displaySecondary) {
+    if (mode_ != Mode::Capture) return;
     functionConfigRaw_ = formatCaptureFunctionButtons(parseCaptureFunctionButtons(functionButtonsCsv));
     displaySecondary_ = displaySecondary;
     const auto part = partitionCaptureFunctionButtons(functionConfigRaw_);
@@ -186,6 +203,7 @@ void CaptureMainToolbar::setFunctionButtonsConfig(const QString& functionButtons
 }
 
 void CaptureMainToolbar::syncQrCodeState(bool visible, bool active) {
+    if (!qrCodeButton_) return;
     qrCodeButton_->setActiveState(active);
     if (visible == !qrCodeButton_->isHidden()) return;
     qrCodeButton_->setVisible(visible);
@@ -220,6 +238,7 @@ void CaptureMainToolbar::syncAnnotationState(const QString& activeSlot, const To
 }
 
 void CaptureMainToolbar::toggleSecondaryBar() {
+    if (!moreButton_) return;
     if (moreButton_->isHidden() || secondaryActions_.isEmpty()) {
         closeSecondaryBar();
         return;
@@ -232,6 +251,7 @@ void CaptureMainToolbar::toggleSecondaryBar() {
 }
 
 void CaptureMainToolbar::closeSecondaryBar() {
+    if (!moreButton_) return;
     if (!secondaryBar_->isHidden() || moreButton_->isActiveState()) {
         secondaryBar_->hide();
         moreButton_->setActiveState(false);
@@ -266,6 +286,10 @@ CaptureActionButton* CaptureMainToolbar::actionButton(const QString& action) con
 void CaptureMainToolbar::paintEvent(QPaintEvent* /*event*/) {
     QPainter painter(this);
     const QRectF bar = mainBarRect();
+    if (mode_ == Mode::PinMarkup) {
+        paintGlass(painter, bar, effect_, 9.0, true, false);
+        return;
+    }
     const QRect srcRect(pos().x(), pos().y(), static_cast<int>(std::lround(bar.width())), static_cast<int>(std::lround(bar.height())));
     paintFrostedOverlayPanel(painter, backdrop_, srcRect, bar, effect_, 9.0, false);
 }
@@ -276,7 +300,7 @@ void CaptureMainToolbar::mouseReleaseEvent(QMouseEvent* event) { containsLocalPo
 void CaptureMainToolbar::mouseDoubleClickEvent(QMouseEvent* event) { containsLocalPoint(event->position()) ? event->accept() : event->ignore(); }
 
 void CaptureMainToolbar::contextMenuEvent(QContextMenuEvent* event) {
-    if (!containsLocalPoint(QPointF(event->pos()))) {
+    if (mode_ != Mode::Capture || !containsLocalPoint(QPointF(event->pos()))) {
         event->ignore();
         return;
     }

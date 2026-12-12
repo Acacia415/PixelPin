@@ -12,8 +12,8 @@
 #include <QSignalBlocker>
 
 #include "ui/foundation/dwm_glass_helper.hpp"
-#include "ui/foundation/modern_color_picker.hpp"
 #include "ui/foundation/theme_manager.hpp"
+#include "ui/toolbar/toolbar_item_widgets.hpp"
 
 namespace pixelpin::ui {
 
@@ -21,8 +21,8 @@ namespace {
 
 constexpr std::array<int, 3> kStrokeWidthPresets{2, 4, 7};
 constexpr std::array<int, 17> kTextSizePresets{12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 42, 48, 56, 64, 72, 96, 120};
-constexpr std::array<const char*, 8> kPresetColors{
-    "#ff3b30", "#ff9500", "#ffcc00", "#34c759", "#1677ff", "#af52de", "#ffffff", "#1f2329"};
+constexpr std::array<const char*, 6> kPresetColors{
+    "#ef4444", "#f59e0b", "#22c55e", "#0ea5e9", "#3b82f6", "#ffffff"};
 
 QString subbarComboStylesheet() {
     ensureFoundationIconsInitialized();
@@ -121,17 +121,13 @@ void SizeDotButton::paintEvent(QPaintEvent* /*event*/) {
     painter.drawEllipse(QPointF(width() * 0.5, height() * 0.5), r, r);
 }
 
-ColorSwatchButton::ColorSwatchButton(const QColor& color, QWidget* parent, bool isCustomTrigger)
-    : QAbstractButton(parent), color_(color), isCustomTrigger_(isCustomTrigger) {
-    setToolTip(isCustomTrigger_ ? QStringLiteral("自定义颜色…") : QStringLiteral("颜色 %1").arg(color_.name()));
+ColorSwatchButton::ColorSwatchButton(const QColor& color, QWidget* parent)
+    : QAbstractButton(parent), color_(color) {
+    setToolTip(QStringLiteral("颜色 %1").arg(color_.name()));
     setAccessibleName(toolTip());
     setFocusPolicy(Qt::NoFocus);
     setCursor(Qt::ArrowCursor);
     setFixedSize(22, 24);
-}
-
-void ColorSwatchButton::setSwatchColor(const QColor& color) {
-    if (color.isValid() && color_ != color) { color_ = color; update(); }
 }
 
 void ColorSwatchButton::setIconScale(double scale) {
@@ -157,11 +153,6 @@ void ColorSwatchButton::paintEvent(QPaintEvent* /*event*/) {
     painter.setPen(QPen(border, 1.0));
     painter.setBrush(color_);
     painter.drawEllipse(c, 6.6 * scale_, 6.6 * scale_);
-    if (isCustomTrigger_) {
-        painter.setPen(QPen(color_.lightnessF() > 0.55f ? Qt::black : Qt::white, 1.2));
-        painter.drawLine(QPointF(c.x() - 2.6, c.y()), QPointF(c.x() + 2.6, c.y()));
-        painter.drawLine(QPointF(c.x(), c.y() - 2.6), QPointF(c.x(), c.y() + 2.6));
-    }
 }
 
 AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
@@ -224,11 +215,13 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     comboTextSize_->setFocusPolicy(Qt::NoFocus);
     comboTextSize_->setStyleSheet(comboQss);
     comboTextSize_->setToolTip(QStringLiteral("文字大小（点击展开选择，画布滚轮亦可微调）"));
-    comboTextSize_->setFixedSize(68, 24);
+    comboTextSize_->setFixedSize(72, 24);
     for (int sz : kTextSizePresets) comboTextSize_->addItem(QString::number(sz), sz);
     layout_->insertWidget(layout_->indexOf(btnTextBold_), comboTextSize_);
 
-    constexpr std::array<std::pair<double, const char*>, 3> kDots{{{2.2, "细"}, {3.6, "中"}, {5.2, "粗"}}};
+    sizeDivider_ = new ToolbarDividerWidget(this, 24);
+    layout_->addWidget(sizeDivider_);
+    constexpr std::array<std::pair<double, const char*>, 3> kDots{{{2.5, "小号尺寸"}, {4.0, "中号尺寸"}, {5.6, "大号尺寸"}}};
     for (int i = 0; i < 3; ++i) {
         sizeDots_[static_cast<std::size_t>(i)] = new SizeDotButton(i, kDots[static_cast<std::size_t>(i)].first, QString::fromUtf8(kDots[static_cast<std::size_t>(i)].second), this);
         layout_->addWidget(sizeDots_[static_cast<std::size_t>(i)]);
@@ -241,16 +234,14 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
         });
     }
 
+    colorDivider_ = new ToolbarDividerWidget(this, 24);
+    layout_->addWidget(colorDivider_);
     for (const char* hex : kPresetColors) {
-        auto* sw = new ColorSwatchButton(QColor(QString::fromLatin1(hex)), this, false);
+        auto* sw = new ColorSwatchButton(QColor(QString::fromLatin1(hex)), this);
         swatches_.push_back(sw);
         layout_->addWidget(sw);
         connect(sw, &QAbstractButton::clicked, this, [this, sw]() { setToolbarColor(sw->swatchColor()); });
     }
-    customSwatch_ = new ColorSwatchButton(QColor(QStringLiteral("#3388ff")), this, true);
-    layout_->addWidget(customSwatch_);
-    connect(customSwatch_, &QAbstractButton::clicked, this, &AnnotationSubBar::openCustomColorPicker);
-
     connect(btnRect_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.geometryKind = contracts::AnnotationKind::Rectangle; emitUpdatedStyle(n); });
     connect(btnEllipse_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.geometryKind = contracts::AnnotationKind::Ellipse; emitUpdatedStyle(n); });
     connect(btnFill_, &QAbstractButton::clicked, this, [this]() { auto n = style_; n.coreStyle.filled = !n.coreStyle.filled; emitUpdatedStyle(n); });
@@ -289,6 +280,9 @@ void AnnotationSubBar::setBackdropImage(const QImage& backdrop) { backdrop_ = ba
 void AnnotationSubBar::setIconScale(double scale) {
     scale_ = std::clamp(scale, 0.7, 1.5);
     setFixedHeight(static_cast<int>(std::lround(36.0 * scale_)));
+    const int marginX = qRound(8.0 * scale_), marginY = qRound(6.0 * scale_);
+    layout_->setContentsMargins(marginX, marginY, marginX, marginY);
+    layout_->setSpacing(std::max(2, qRound(4.0 * scale_)));
     for (auto* b : {btnRect_, btnEllipse_, btnFill_, btnPencil_, btnMarker_, btnArrow_, btnLine_,
                     btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_,
                     btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, eraserBrush_, eraserRect_, btnClear_}) {
@@ -301,9 +295,10 @@ void AnnotationSubBar::setIconScale(double scale) {
         b->setIconScale(scale_);
     for (auto* d : sizeDots_) d->setIconScale(scale_);
     for (auto* sw : swatches_) sw->setIconScale(scale_);
-    customSwatch_->setIconScale(scale_);
+    sizeDivider_->setIconScale(scale_);
+    colorDivider_->setIconScale(scale_);
     comboTextFont_->setFixedSize(static_cast<int>(std::lround(136.0 * scale_)), static_cast<int>(std::lround(24.0 * scale_)));
-    comboTextSize_->setFixedSize(static_cast<int>(std::lround(68.0 * scale_)), static_cast<int>(std::lround(24.0 * scale_)));
+    comboTextSize_->setFixedSize(static_cast<int>(std::lround(72.0 * scale_)), static_cast<int>(std::lround(24.0 * scale_)));
     adjustSize();
     update();
 }
@@ -319,8 +314,8 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     const bool isMosaic = (activeSlot == QStringLiteral("mosaic"));
     const bool isEraser = (activeSlot == QStringLiteral("eraser"));
     const bool isSpot = (activeSlot == QStringLiteral("spotlight"));
-    const bool showSizeDots = isGeom || isPencil || isArrow || (isMosaic && !style_.automaticMosaic && style_.mosaicKind != contracts::AnnotationKind::SmartErase) || (isEraser && !style_.eraserRectangle);
-    const bool showColors = isGeom || isPencil || isArrow || isText || (activeSlot == QStringLiteral("serial"));
+    const bool showSizeDots = !activeSlot.isEmpty() && !isText && !(isMosaic && style_.automaticMosaic);
+    const bool showColors = isGeom || isPencil || isArrow || isText || isSpot || activeSlot == QStringLiteral("serial");
 
     btnRect_->setVisible(isGeom); btnRect_->setSelectedState(style_.geometryKind == contracts::AnnotationKind::Rectangle);
     btnEllipse_->setVisible(isGeom); btnEllipse_->setSelectedState(style_.geometryKind == contracts::AnnotationKind::Ellipse);
@@ -354,22 +349,18 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
         comboTextSize_->setCurrentIndex(sIdx);
     }
 
+    sizeDivider_->setVisible(showSizeDots && (isGeom || isPencil || isArrow || isMosaic || isEraser || isSpot));
     for (int i = 0; i < 3; ++i) {
         sizeDots_[static_cast<std::size_t>(i)]->setVisible(showSizeDots);
         sizeDots_[static_cast<std::size_t>(i)]->setSelectedState(style_.sizeIndex == i);
     }
 
     const QColor activeColor = isText && style_.watermarkMode ? style_.watermark.color : style_.qStrokeColor();
-    bool matchedPreset = false;
+    colorDivider_->setVisible(showColors);
     for (auto* sw : swatches_) {
         sw->setVisible(showColors);
-        const bool match = (sw->swatchColor().rgb() == activeColor.rgb());
-        sw->setSelectedState(match);
-        matchedPreset = matchedPreset || match;
+        sw->setSelectedState(sw->swatchColor().rgb() == activeColor.rgb());
     }
-    customSwatch_->setVisible(showColors);
-    if (!matchedPreset) customSwatch_->setSwatchColor(activeColor);
-    customSwatch_->setSelectedState(!matchedPreset);
 
     layout_->activate();
     adjustSize();
@@ -381,12 +372,6 @@ void AnnotationSubBar::emitUpdatedStyle(const ToolbarUiStyle& next) {
         syncState(activeSlot_, next);
         emit styleChanged(style_);
     }
-}
-
-void AnnotationSubBar::openCustomColorPicker() {
-    const auto color = activeSlot_ == QStringLiteral("text") && style_.watermarkMode ? style_.watermark.color : style_.qStrokeColor();
-    ModernColorPickerDialog dlg(color, window(), effect_);
-    if (dlg.exec() == QDialog::Accepted) setToolbarColor(dlg.selectedColor());
 }
 
 void AnnotationSubBar::paintEvent(QPaintEvent* /*event*/) {
