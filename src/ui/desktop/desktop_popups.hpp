@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include <QPointer>
 #include <QPoint>
 #include <QPropertyAnimation>
 #include <QRect>
@@ -31,6 +32,7 @@ public:
     void setExpansionProgress(qreal progress);
 
     [[nodiscard]] bool isExpanded() const noexcept { return expanded_; }
+    [[nodiscard]] bool isPointerInside() const noexcept { return pointerInside_; }
     [[nodiscard]] const std::vector<DesktopActionButton*>& buttons() const noexcept { return buttons_; }
     [[nodiscard]] DesktopActionButton* moreButton() const noexcept { return moreButton_; }
 
@@ -41,18 +43,22 @@ signals:
     void actionRequested(const QString& key);
     void moreHovered(const QPoint& anchorGlobalPos);
     void moreClicked();
+    void moreLeft();
     void drawerEntered();
     void drawerLeft();
+    void drawerHidden();
     void contextMenuRequested(const QPoint& globalPos);
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
     void enterEvent(QEnterEvent* event) override;
     void leaveEvent(QEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
+    void clearPressedButtons();
     QString effect_ = QStringLiteral("liquid");
     QHBoxLayout* layout_ = nullptr;
     std::vector<DesktopActionButton*> buttons_;
@@ -60,6 +66,7 @@ private:
     QPropertyAnimation* anim_ = nullptr;
     qreal expansion_ = 0.0;
     bool expanded_ = false;
+    bool pointerInside_ = false;
 };
 
 class DesktopMorePanel final : public QWidget {
@@ -72,6 +79,7 @@ public:
     void setGlassEffect(const QString& effect);
     void setHistoryEntryEnabled(bool enabled);
     void setActionKeys(const QStringList& moreKeys);
+    void setOwnerWindow(QWidget* owner) { owner_ = owner; }
     void showAt(const QPoint& anchorGlobalPos, const QRect& workArea, const QRect& avoidGlobalRect = {});
 
     [[nodiscard]] const QStringList& effectiveKeys() const noexcept { return effectiveKeys_; }
@@ -99,7 +107,7 @@ protected:
 private:
     void rebuildLayout();
 
-    QWidget* owner_ = nullptr;
+    QPointer<QWidget> owner_;
     QString effect_;
     QStringList rawKeys_;
     QStringList effectiveKeys_;

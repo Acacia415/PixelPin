@@ -20,12 +20,22 @@ DesktopEntryController::DesktopEntryController(const contracts::SettingsData& in
     ball_ = std::make_unique<FloatingBallWidget>(nullptr, false);
     fixedBar_ = std::make_unique<FixedToolbarWidget>(nullptr);
     morePanel_ = std::make_unique<DesktopMorePanel>(fixedBar_.get(), QString::fromStdString(settings_.glass_effect));
+    auto* drawer = ball_->drawer();
+
+    moreButtonLeaveTimer_.setSingleShot(true);
+    moreButtonLeaveTimer_.setInterval(100);
+    connect(&moreButtonLeaveTimer_, &QTimer::timeout, this, [this] {
+        if (!morePanel_->isPointerInside()) morePanel_->hide();
+    });
 
     ball_->setDockAllowedCallback([this]() {
         return hiddenReasons_.empty() && settings_.desktop_toolbar_mode == 0
             && !ball_->isHovered() && !ball_->isDragging()
             && (!ball_->drawer() || !ball_->drawer()->isVisible())
             && !morePanel_->isVisible() && !activeMenu_ && !closeConfirmation_;
+    });
+    ball_->setDrawerRetentionCallback([this] {
+        return morePanel_->isVisible() || retainsDesktopInteraction();
     });
 
     connect(ball_.get(), &FloatingBallWidget::idleTimeoutTriggered, this, [this]() {
@@ -35,22 +45,53 @@ DesktopEntryController::DesktopEntryController(const contracts::SettingsData& in
             ball_->dockToWorkArea(primary->availableGeometry());
         }
     });
-    connect(ball_.get(), &FloatingBallWidget::actionRequested, this, &DesktopEntryController::actionRequested);
+    connect(ball_.get(), &FloatingBallWidget::actionRequested, this, &DesktopEntryController::activateDesktopAction);
     connect(ball_.get(), &FloatingBallWidget::filesDroppedForPin, this, &DesktopEntryController::filesDroppedForPin);
     connect(ball_.get(), &FloatingBallWidget::imageDroppedForPin, this, &DesktopEntryController::imageDroppedForPin);
-    connect(ball_.get(), &FloatingBallWidget::moreRequested, this, [this](const QPoint& anchor) {
-        const QRect area = QApplication::primaryScreen() ? QApplication::primaryScreen()->availableGeometry() : QRect(0, 0, 1920, 1080);
-        const QRect avoid = ball_->drawer() ? ball_->drawer()->geometry() : ball_->geometry();
-        morePanel_->showAt(anchor, area, avoid);
+    connect(ball_.get(), &FloatingBallWidget::moreRequested, this, [this, drawer](const QPoint& anchor) {
+        showMoreAt(anchor, drawer->geometry(), drawer);
     });
 
-    connect(fixedBar_.get(), &FixedToolbarWidget::actionRequested, this, &DesktopEntryController::actionRequested);
+    connect(fixedBar_.get(), &FixedToolbarWidget::actionRequested, this, &DesktopEntryController::activateDesktopAction);
     connect(fixedBar_.get(), &FixedToolbarWidget::moreRequested, this, [this](const QPoint& anchor, const QRect& avoid) {
-        const QRect area = QApplication::primaryScreen() ? QApplication::primaryScreen()->availableGeometry() : QRect(0, 0, 1920, 1080);
-        morePanel_->showAt(anchor, area, avoid);
+        showMoreAt(anchor, avoid, fixedBar_.get());
     });
-    connect(morePanel_.get(), &DesktopMorePanel::actionRequested, this, &DesktopEntryController::actionRequested);
-    connect(morePanel_.get(), &DesktopMorePanel::adjustRequested, this, &DesktopEntryController::customizationRequested);
+    const auto scheduleMoreClose = [this] { if (morePanel_->isVisible()) moreButtonLeaveTimer_.start(); };
+    connect(drawer, &FloatingBallDrawer::moreLeft, this, scheduleMoreClose);
+    connect(fixedBar_.get(), &FixedToolbarWidget::moreLeft, this, scheduleMoreClose);
+    connect(drawer, &FloatingBallDrawer::moreClicked, morePanel_.get(), &QWidget::hide);
+    connect(fixedBar_.get(), &FixedToolbarWidget::moreClicked, morePanel_.get(), &QWidget::hide);
+    connect(drawer, &FloatingBallDrawer::drawerHidden, this, [this] {
+        ++hoverEpoch_;
+        moreButtonLeaveTimer_.stop();
+        if (settings_.desktop_toolbar_mode == 0) morePanel_->hide();
+    });
+    connect(morePanel_.get(), &DesktopMorePanel::panelEntered, this, [this, drawer] {
+        moreButtonLeaveTimer_.stop();
+        if (settings_.desktop_toolbar_mode == 0 && drawer->isVisible() && ball_->isVisible()) {
+            ball_->cancelDrawerCollapse();
+            ball_->setToolActive(true);
+        }
+    });
+    connect(morePanel_.get(), &DesktopMorePanel::panelLeft, this, [this, drawer] {
+        const auto epoch = hoverEpoch_;
+        QTimer::singleShot(50, this, [this, drawer, epoch] {
+            if (epoch == hoverEpoch_ && settings_.desktop_toolbar_mode == 0 && drawer->isVisible() &&
+                !drawer->isPointerInside() && !morePanel_->isPointerInside() && !retainsDesktopInteraction())
+                ball_->setToolActive(false);
+        });
+    });
+    connect(morePanel_.get(), &DesktopMorePanel::panelClosed, this, [this, drawer] {
+        moreButtonLeaveTimer_.stop();
+        auto* more = settings_.desktop_toolbar_mode == 0 ? drawer->moreButton() : fixedBar_->moreButton();
+        if (more) more->setDown(false);
+        if (settings_.desktop_toolbar_mode == 0) ball_->scheduleDrawerCollapse();
+    });
+    connect(morePanel_.get(), &DesktopMorePanel::actionRequested, this, &DesktopEntryController::activateDesktopAction);
+    connect(morePanel_.get(), &DesktopMorePanel::adjustRequested, this, [this] {
+        if (settings_.desktop_toolbar_mode == 0) ball_->retractDrawer();
+        emit customizationRequested();
+    });
 
     const auto openMenu = [this](const QPoint& point) { showDesktopMenu(point, false); };
     const auto openCloseMenu = [this](const QPoint& point) { showDesktopMenu(point, true); };
@@ -89,6 +130,7 @@ DesktopEntryController::DesktopEntryController(const contracts::SettingsData& in
 
 DesktopEntryController::~DesktopEntryController() {
     envTimer_->stop();
+    moreButtonLeaveTimer_.stop();
     if (morePanel_) morePanel_->hide();
     if (fixedBar_) fixedBar_->hide();
     if (ball_) ball_->hide();
@@ -154,7 +196,31 @@ void DesktopEntryController::evaluateEnvironmentState(bool fullscreenActive, con
 
 void DesktopEntryController::setHistoryEntryEnabled(bool enabled) { morePanel_->setHistoryEntryEnabled(enabled); }
 
+void DesktopEntryController::showMoreAt(const QPoint& anchor, const QRect& avoid, QWidget* owner) {
+    if (!isEffectivelyVisible() || !owner->isVisible()) return;
+    moreButtonLeaveTimer_.stop();
+    const auto* screen = QApplication::screenAt(anchor);
+    if (!screen) screen = owner->screen();
+    const auto area = screen ? screen->availableGeometry() : QRect(0, 0, 1920, 1080);
+    morePanel_->setOwnerWindow(owner);
+    morePanel_->showAt(anchor, area, avoid);
+}
+
+void DesktopEntryController::activateDesktopAction(const QString& key) {
+    morePanel_->hide();
+    if (settings_.desktop_toolbar_mode == 0) ball_->retractDrawer();
+    emit actionRequested(key);
+}
+
+bool DesktopEntryController::retainsDesktopInteraction() const {
+    return activeMenu_ || closeConfirmation_ ||
+        std::ranges::any_of(ball_->drawer()->buttons(), [](const auto* button) { return button->isDown(); });
+}
+
 void DesktopEntryController::syncVisibility() {
+    ++hoverEpoch_;
+    moreButtonLeaveTimer_.stop();
+    ball_->cancelDrawerCollapse();
     morePanel_->hide();
     if (!hiddenReasons_.empty() || settings_.desktop_toolbar_mode == 2) {
         ball_->hide();

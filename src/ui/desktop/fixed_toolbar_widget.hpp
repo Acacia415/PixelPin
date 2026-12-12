@@ -45,6 +45,8 @@ public:
 signals:
     void actionRequested(const QString& key);
     void moreRequested(const QPoint& anchorGlobalPos, const QRect& avoidGlobalRect);
+    void moreLeft();
+    void moreClicked();
     void positionChanged(const QPoint& newPos);
     void contextMenuRequested(const QPoint& globalPos);
     void closeRequested(const QPoint& globalPos);
@@ -117,6 +119,9 @@ private:
     [[nodiscard]] QJsonObject readDesktopState() const;
     bool writeDesktopState(const QString& key, const QJsonValue& value);
     QWidget* activeWindow() const;
+    void showMoreAt(const QPoint& anchor, const QRect& avoid, QWidget* owner);
+    void activateDesktopAction(const QString& key);
+    [[nodiscard]] bool retainsDesktopInteraction() const;
     void showDesktopMenu(const QPoint& globalPos, bool closeMenu);
     void requestPermanentClose();
     const contracts::ISettingsStore* stateStore_;
@@ -128,6 +133,8 @@ private:
     DesktopActionGroups groups_{};
     std::set<QString> hiddenReasons_;
     bool captureActive_ = false;
+    quint64 hoverEpoch_ = 0;
+    QTimer moreButtonLeaveTimer_;
 
     std::unique_ptr<FloatingBallWidget> ball_;
     std::unique_ptr<FixedToolbarWidget> fixedBar_;

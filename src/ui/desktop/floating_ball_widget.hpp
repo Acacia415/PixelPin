@@ -40,6 +40,7 @@ public:
     void setActionKeys(const QStringList& alwaysShowKeys, bool includeMoreButton = true);
     void setToolActive(bool active);
     void setDockAllowedCallback(std::function<bool()> callback) { dockAllowed_ = std::move(callback); }
+    void setDrawerRetentionCallback(std::function<bool()> callback) { retainDrawer_ = std::move(callback); }
 
     [[nodiscard]] bool isCompactGrip() const noexcept { return compact_; }
     [[nodiscard]] bool isHovered() const noexcept { return hovered_; }
@@ -53,6 +54,8 @@ public:
     void resetDocking(bool restorePos = true);
     void expandDrawer();
     void retractDrawer();
+    void scheduleDrawerCollapse();
+    void cancelDrawerCollapse() { if (collapseTimer_) collapseTimer_->stop(); }
 
     [[nodiscard]] static QStringList extractSupportedImageFiles(const QMimeData* mimeData);
 
@@ -82,6 +85,7 @@ protected:
 
 private:
     void updateEdgeMask();
+    void collapseDrawerIfIdle();
     void animateTo(QPropertyAnimation* anim, qreal target);
     QRect currentWorkArea() const;
 
@@ -104,6 +108,7 @@ private:
     QRect dockArea_;
     QPoint restorePos_;
     std::function<bool()> dockAllowed_;
+    std::function<bool()> retainDrawer_;
 
     QPropertyAnimation* posAnim_ = nullptr;
     QPropertyAnimation* opacityAnim_ = nullptr;

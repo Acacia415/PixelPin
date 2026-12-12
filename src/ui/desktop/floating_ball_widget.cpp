@@ -65,25 +65,16 @@ FloatingBallWidget::FloatingBallWidget(QWidget* parent, bool compactGripMode)
         drawer_ = new FloatingBallDrawer();
         collapseTimer_ = new QTimer(this);
         collapseTimer_->setSingleShot(true);
-        collapseTimer_->setInterval(60);
-        connect(collapseTimer_, &QTimer::timeout, this, [this]() {
-            if (!hovered_ && drawer_ && !drawer_->underMouse()) {
-                setToolActive(false);
-                drawer_->retract();
-            }
+        collapseTimer_->setInterval(50);
+        connect(collapseTimer_, &QTimer::timeout, this, &FloatingBallWidget::collapseDrawerIfIdle);
+        connect(drawer_, &FloatingBallDrawer::drawerEntered, this, [this]() { cancelDrawerCollapse(); setToolActive(true); });
+        connect(drawer_, &FloatingBallDrawer::drawerLeft, this, &FloatingBallWidget::collapseDrawerIfIdle);
+        connect(drawer_, &FloatingBallDrawer::drawerHidden, this, [this]() {
+            if (isVisible()) setToolActive(false);
         });
-        connect(drawer_, &FloatingBallDrawer::drawerEntered, this, [this]() { collapseTimer_->stop(); setToolActive(true); });
-        connect(drawer_, &FloatingBallDrawer::drawerLeft, this, [this]() { collapseTimer_->start(); });
         connect(drawer_, &FloatingBallDrawer::actionRequested, this, [this](const QString& key) { retractDrawer(); emit actionRequested(key); });
         connect(drawer_, &FloatingBallDrawer::moreHovered, this, &FloatingBallWidget::moreRequested);
-        connect(drawer_, &FloatingBallDrawer::moreClicked, this, [this]() {
-            if (drawer_ && drawer_->moreButton()) {
-                const QPoint anchor(
-                    drawer_->moreButton()->mapToGlobal(drawer_->moreButton()->rect().center()).x(),
-                    drawer_->geometry().bottom() + 5);
-                emit moreRequested(anchor);
-            }
-        });
+        connect(drawer_, &FloatingBallDrawer::moreClicked, this, &FloatingBallWidget::retractDrawer);
         connect(drawer_, &FloatingBallDrawer::contextMenuRequested, this, &FloatingBallWidget::contextMenuRequested);
     }
 }
@@ -198,9 +189,19 @@ void FloatingBallWidget::expandDrawer() {
 }
 
 void FloatingBallWidget::retractDrawer() {
-    if (collapseTimer_) collapseTimer_->stop();
+    cancelDrawerCollapse();
     if (drawer_) drawer_->retract();
     setToolActive(false);
+}
+
+void FloatingBallWidget::scheduleDrawerCollapse() {
+    if (collapseTimer_ && isVisible()) collapseTimer_->start();
+}
+
+void FloatingBallWidget::collapseDrawerIfIdle() {
+    if (!drawer_ || !drawer_->isExpanded() || hovered_ || dragging_ || drawer_->isPointerInside()) return;
+    if (retainDrawer_ && retainDrawer_()) return;
+    retractDrawer();
 }
 
 QStringList FloatingBallWidget::extractSupportedImageFiles(const QMimeData* mimeData) {
@@ -273,8 +274,8 @@ void FloatingBallWidget::leaveEvent(QEvent* event) {
     if (!compact_ && !toolActive_) {
         animateTo(scaleAnim_, 1.0);
         idleTimer_->start();
-        if (collapseTimer_) collapseTimer_->start();
     }
+    if (!compact_) scheduleDrawerCollapse();
     update();
     QWidget::leaveEvent(event);
 }
@@ -284,6 +285,7 @@ void FloatingBallWidget::moveEvent(QMoveEvent* event) { updateEdgeMask(); QWidge
 void FloatingBallWidget::hideEvent(QHideEvent* event) {
     hasPress_ = dragging_ = hovered_ = toolActive_ = pressClose_ = closeHot_ = false;
     idleTimer_->stop();
+    cancelDrawerCollapse();
     opacityAnim_->stop();
     scaleAnim_->stop();
     if (drawer_) drawer_->hide();

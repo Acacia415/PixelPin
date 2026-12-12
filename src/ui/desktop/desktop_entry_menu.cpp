@@ -56,6 +56,9 @@ void DesktopEntryController::showDesktopMenu(const QPoint& globalPos, bool close
     menu->setObjectName(QStringLiteral("desktopToolsMenu"));
     activeMenu_ = menu;
     connect(menu, &QMenu::aboutToHide, menu, &QObject::deleteLater);
+    connect(menu, &QMenu::aboutToHide, this, [this] {
+        if (settings_.desktop_toolbar_mode == 0) ball_->scheduleDrawerCollapse();
+    });
 
     const auto addModeSwitch = [this](QMenu& target) {
         const int mode = settings_.desktop_toolbar_mode == 0 ? 1 : 0;
@@ -175,6 +178,9 @@ void DesktopEntryController::requestPermanentClose() {
     root->addLayout(buttons);
     connect(keep, &QPushButton::clicked, dialog, &QDialog::reject);
     connect(disable, &QPushButton::clicked, dialog, &QDialog::accept);
+    connect(dialog, &QDialog::finished, this, [this] {
+        if (settings_.desktop_toolbar_mode == 0) ball_->scheduleDrawerCollapse();
+    });
     connect(dialog, &QDialog::accepted, this, [this] {
         if (!restoreTools()) return;
         auto updated = settings_;

@@ -127,9 +127,7 @@ void FixedToolbarWidget::setActionKeys(const QStringList& alwaysShowKeys, bool i
         if (key == QStringLiteral("__more__")) {
             moreButton_ = btn;
             btn->installEventFilter(this);
-            connect(btn, &QToolButton::clicked, this, [this]() {
-                emit moreRequested(mapToGlobal(layout_.moreAnchor()), layout_.body.translated(pos()));
-            });
+            connect(btn, &QToolButton::clicked, this, &FixedToolbarWidget::moreClicked);
         } else {
             connect(btn, &QToolButton::clicked, this, [this, key]() { emit actionRequested(key); });
         }
@@ -210,8 +208,12 @@ void FixedToolbarWidget::mousePressEvent(QMouseEvent* event) {
 }
 
 bool FixedToolbarWidget::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == moreButton_ && moreButton_ && event->type() == QEvent::Enter) {
-        emit moreRequested(mapToGlobal(layout_.moreAnchor()), layout_.body.translated(pos()));
+    if (watched == moreButton_ && moreButton_) {
+        if (event->type() == QEvent::Enter) {
+            emit moreRequested(mapToGlobal(layout_.moreAnchor()), layout_.body.translated(pos()));
+        } else if (event->type() == QEvent::Leave) {
+            emit moreLeft();
+        }
     }
     return QWidget::eventFilter(watched, event);
 }

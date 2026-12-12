@@ -1,8 +1,10 @@
 #include <QApplication>
 #include <QCryptographicHash>
+#include <QCursor>
 #include <QDateTime>
 #include <QDragEnterEvent>
 #include <QDropEvent>
+#include <QEnterEvent>
 #include <QFile>
 #include <QMimeData>
 #include <QJsonArray>
@@ -328,6 +330,74 @@ private slots:
         confirm->accept();
         QCOMPARE(changed.count(), 1);
         QCOMPARE(changed.first().first().value<contracts::SettingsData>().desktop_toolbar_mode, 2);
+    }
+
+    void floatingToolsStayOpenAcrossMoreAndResetWhenCaptureHidesThem() {
+        pixelpin::contracts::SettingsData settings;
+        settings.desktop_toolbar_mode = 0;
+        settings.desktop_hide_screenshot = true;
+        pixelpin::ui::DesktopEntryController controller(settings);
+        auto* ball = controller.floatingBall();
+        auto* drawer = ball->drawer();
+        auto* panel = controller.morePanel();
+        const QRect area = ball->screen()->availableGeometry();
+        const QPoint pointer = QCursor::pos();
+        ball->move(pointer.x() > area.center().x() ? area.left() + 24 : area.right() - 128,
+                   pointer.y() > area.center().y() ? area.top() + 24 : area.bottom() - 128);
+        QApplication::processEvents();
+        const auto enter = [](QWidget* widget) {
+            const auto local = widget->rect().center();
+            const auto global = widget->mapToGlobal(local);
+            QEnterEvent event(local, local, global);
+            QApplication::sendEvent(widget, &event);
+        };
+        const auto leave = [](QWidget* widget) {
+            QEvent event(QEvent::Leave);
+            QApplication::sendEvent(widget, &event);
+        };
+        enter(ball);
+        QVERIFY(drawer->isExpanded());
+        enter(drawer);
+        leave(ball);
+        enter(drawer->moreButton());
+        QVERIFY(panel->isVisible());
+        leave(drawer->moreButton());
+        leave(drawer);
+        enter(panel);
+        QTest::qWait(120);
+        QVERIFY(panel->isVisible());
+        QVERIFY(drawer->isExpanded());
+
+        leave(panel);
+        QTRY_VERIFY(!panel->isVisible());
+        QTRY_VERIFY(!drawer->isExpanded());
+        QTRY_VERIFY(!drawer->isVisible());
+
+        enter(ball);
+        enter(drawer);
+        enter(drawer->moreButton());
+        QVERIFY(panel->isVisible());
+        leave(panel);
+        controller.setCaptureActive(true);
+        QVERIFY(!drawer->isVisible());
+        QVERIFY(!drawer->isExpanded());
+        QCOMPARE(drawer->expansionProgress(), 0.0);
+        QVERIFY(!panel->isVisible());
+        controller.setCaptureActive(false);
+        enter(ball);
+        QVERIFY(drawer->isExpanded());
+        enter(drawer->moreButton());
+        drawer->moreButton()->click();
+        QVERIFY(!panel->isVisible());
+        QVERIFY(!drawer->isExpanded());
+        settings.desktop_toolbar_mode = 1;
+        controller.applySettings(settings);
+        auto* fixed = controller.fixedToolbar();
+        enter(fixed->moreButton());
+        QVERIFY(panel->isVisible());
+        fixed->moreButton()->click();
+        QVERIFY(!panel->isVisible());
+        QVERIFY(fixed->isVisible());
     }
 
     void testFixedToolbarAndMultiReasonAutoHideGuard() {

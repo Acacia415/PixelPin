@@ -63,7 +63,7 @@ FloatingBallDrawer::FloatingBallDrawer(QWidget* parent)
     setAttribute(Qt::WA_ShowWithoutActivating, true);
     setFocusPolicy(Qt::NoFocus);
     layout_ = new QHBoxLayout(this);
-    layout_->setContentsMargins(5, 5, 5, 5);
+    layout_->setContentsMargins(6, 6, 6, 6);
     layout_->setSpacing(2);
 
     anim_ = new QPropertyAnimation(this, "expansionProgress", this);
@@ -86,6 +86,7 @@ void FloatingBallDrawer::setGlassEffect(const QString& effect) {
 void FloatingBallDrawer::setActionKeys(const QStringList& alwaysShowKeys, bool includeMoreButton) {
     for (auto* btn : buttons_) {
         layout_->removeWidget(btn);
+        btn->hide();
         btn->deleteLater();
     }
     buttons_.clear();
@@ -122,8 +123,10 @@ void FloatingBallDrawer::setExpansionProgress(qreal progress) {
 void FloatingBallDrawer::presentAt(const QPoint& globalPos) {
     adjustSize();
     move(globalPos);
+    if (expanded_) return;
     anim_->stop();
     expanded_ = true;
+    clearPressedButtons();
     if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
         setExpansionProgress(1.0);
         show();
@@ -143,15 +146,24 @@ void FloatingBallDrawer::retract() {
         return;
     }
     expanded_ = false;
+    clearPressedButtons();
     anim_->stop();
     if (QGuiApplication::platformName() == QStringLiteral("offscreen")) {
         setExpansionProgress(0.0);
         hide();
         return;
     }
-    anim_->setStartValue(expansion_);
+    anim_->setStartValue(1.0);
     anim_->setEndValue(0.0);
     anim_->start();
+}
+
+void FloatingBallDrawer::clearPressedButtons() {
+    for (auto* button : buttons_) {
+        button->setDown(false);
+        button->setAttribute(Qt::WA_UnderMouse, false);
+        button->update();
+    }
 }
 
 void FloatingBallDrawer::paintEvent(QPaintEvent* /*event*/) {
@@ -160,8 +172,27 @@ void FloatingBallDrawer::paintEvent(QPaintEvent* /*event*/) {
     paintGlass(painter, QRectF(rect()), effect_, 10.0);
 }
 
-void FloatingBallDrawer::enterEvent(QEnterEvent* event) { emit drawerEntered(); QWidget::enterEvent(event); }
-void FloatingBallDrawer::leaveEvent(QEvent* event) { emit drawerLeft(); QWidget::leaveEvent(event); }
+void FloatingBallDrawer::hideEvent(QHideEvent* event) {
+    anim_->stop();
+    expanded_ = false;
+    pointerInside_ = false;
+    clearPressedButtons();
+    setExpansionProgress(0.0);
+    QWidget::hideEvent(event);
+    emit drawerHidden();
+}
+
+void FloatingBallDrawer::enterEvent(QEnterEvent* event) {
+    pointerInside_ = true;
+    emit drawerEntered();
+    QWidget::enterEvent(event);
+}
+
+void FloatingBallDrawer::leaveEvent(QEvent* event) {
+    pointerInside_ = false;
+    emit drawerLeft();
+    QWidget::leaveEvent(event);
+}
 
 void FloatingBallDrawer::contextMenuEvent(QContextMenuEvent* event) {
     emit contextMenuRequested(event->globalPos());
@@ -169,9 +200,13 @@ void FloatingBallDrawer::contextMenuEvent(QContextMenuEvent* event) {
 }
 
 bool FloatingBallDrawer::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == moreButton_ && moreButton_ && event->type() == QEvent::Enter) {
-        const QPoint anchor(moreButton_->mapToGlobal(moreButton_->rect().center()).x(), geometry().bottom() + 5);
-        emit moreHovered(anchor);
+    if (watched == moreButton_ && moreButton_) {
+        if (event->type() == QEvent::Enter) {
+            const QPoint anchor(moreButton_->mapToGlobal(moreButton_->rect().center()).x(), geometry().bottom() + 5);
+            emit moreHovered(anchor);
+        } else if (event->type() == QEvent::Leave) {
+            emit moreLeft();
+        }
     }
     return QWidget::eventFilter(watched, event);
 }
