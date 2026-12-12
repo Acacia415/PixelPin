@@ -6,6 +6,7 @@
 #include <QDialogButtonBox>
 #include <QFormLayout>
 #include <QLabel>
+#include <QLocale>
 #include <QPushButton>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -34,7 +35,8 @@ QString describeSize(qint64 width, qint64 height, qint64 pixels) {
     if (width < 1 || height < 1 || width > 99999 || height > 99999)
         return QStringLiteral("目标宽高必须在 1 至 99999 像素之间");
     if (!validEditedImageSize(width, height, pixels))
-        return QStringLiteral("目标尺寸超过 %1 像素的图像上限").arg(pixels);
+        return QStringLiteral("目标尺寸超过 %1 像素的图像上限")
+            .arg(QLocale(QLocale::English, QLocale::UnitedStates).toString(pixels));
     return QStringLiteral("输出 %1 × %2 px").arg(width).arg(height);
 }
 

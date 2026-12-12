@@ -58,8 +58,8 @@ public:
 private:
     [[nodiscard]] int bound(qint64 value) const noexcept { return static_cast<int>(std::clamp<qint64>(value, 1, maximum())); }
     [[nodiscard]] static int scale(int pixels, int percent) noexcept {
-        return static_cast<int>(std::clamp<qint64>(qRound64(pixels * (percent / 100.0)), 1,
-                                                  std::numeric_limits<int>::max()));
+        const auto rounded = (qint64(pixels) * percent + 50) / 100;
+        return static_cast<int>(std::clamp<qint64>(rounded, 1, std::numeric_limits<int>::max()));
     }
 
     QSize original_;

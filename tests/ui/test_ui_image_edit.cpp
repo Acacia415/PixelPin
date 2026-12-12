@@ -108,6 +108,28 @@ private slots:
         QVERIFY(!editor.isVisible());
     }
 
+    void percentageResizeRoundsHalfPixelsUpLikeTheOriginal() {
+        ImageBuffer source(15, 25);
+        source.fillRgba(11, 77, 163, 255);
+        ImageEditWindow editor(source);
+        editor.show();
+        editor.findChild<QPushButton*>(QStringLiteral("editor_resize"))->click();
+        auto* resize = editor.findChild<QDialog*>(QStringLiteral("imageEditResizeDialog"));
+        QVERIFY(resize);
+        auto* units = resize->findChild<QComboBox*>(QStringLiteral("editorResizeUnits"));
+        auto* width = resize->findChild<QSpinBox*>(QStringLiteral("editorResizeWidth"));
+        auto* height = resize->findChild<QSpinBox*>(QStringLiteral("editorResizeHeight"));
+        QVERIFY(units && width && height);
+        units->setCurrentIndex(1);
+        width->setValue(410);
+        QCOMPARE(height->value(), 410);
+        units->setCurrentIndex(0);
+        QCOMPARE(width->value(), 62);
+        QCOMPARE(height->value(), 103);
+        resize->accept();
+        QCOMPARE(editor.currentImage().size(), QSize(62, 103));
+    }
+
     void alphaPaddingAndDpiAwareStripDeletionPreservePixels() {
         QImage source(32, 24, QImage::Format_RGBA8888);
         source.fill(QColor(95, 138, 181, 122));
