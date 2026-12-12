@@ -8,6 +8,10 @@
 #include <QTransform>
 #include <QtMath>
 
+#ifdef PIXELPIN_WITH_OPENCV_OCR
+#include <opencv2/imgproc.hpp>
+#endif
+
 namespace pixelpin::core::ocr {
 namespace {
 
@@ -28,10 +32,22 @@ QImage withoutAlpha(const QImage& source) {
     return rgb;
 }
 
+QImage resizeRaster(const QImage& source, QSize size) {
+#ifdef PIXELPIN_WITH_OPENCV_OCR
+    const auto rgb = withoutAlpha(source);
+    QImage image(size, QImage::Format_RGB32);
+    if (rgb.isNull() || image.isNull()) return {};
+    const cv::Mat input(rgb.height(), rgb.width(), CV_8UC4, const_cast<uchar*>(rgb.constBits()), rgb.bytesPerLine());
+    cv::Mat output(image.height(), image.width(), CV_8UC4, image.bits(), image.bytesPerLine());
+    cv::resize(input, output, output.size());
+    return image;
+#else
+    return withoutAlpha(source.scaled(size, Qt::IgnoreAspectRatio, Qt::SmoothTransformation));
+#endif
+}
+
 std::vector<float> toChw(const QImage& source, int width, int paddedWidth, int height, std::stop_token stop) {
-    const auto scaled = source.scaled(width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
-    if (scaled.isNull()) throw std::runtime_error("Cannot allocate OCR image");
-    const auto image = withoutAlpha(scaled);
+    const auto image = resizeRaster(source, {width, height});
     if (image.isNull()) throw std::runtime_error("Cannot allocate OCR image");
     const auto plane = static_cast<std::size_t>(paddedWidth) * height;
     std::vector<float> tensor(plane * 3);
@@ -51,24 +67,37 @@ std::vector<float> toChw(const QImage& source, int width, int paddedWidth, int h
 
 double length(QPointF a, QPointF b) { return std::hypot(a.x() - b.x(), a.y() - b.y()); }
 
-QImage flattenRegion(const QImage& source, const Quad& corners) {
+QSize regionSize(const Quad& corners) {
     const double w = std::max(length(corners[0], corners[1]), length(corners[3], corners[2]));
     const double h = std::max(length(corners[0], corners[3]), length(corners[1], corners[2]));
-    if (w < 2 || h < 2) return {};
-    const int width = std::clamp(qRound(w), 2, 2048);
-    const int height = std::clamp(qRound(h), 2, 1024);
+    return {std::clamp(int(w), 2, 2048), std::clamp(int(h), 2, 1024)};
+}
+
+QImage flattenRegion(const QImage& source, const Quad& corners) {
+    const auto size = regionSize(corners);
+    QImage image(size, QImage::Format_RGB32);
+    if (image.isNull()) return {};
     const QPolygonF from{corners[0], corners[1], corners[2], corners[3]};
-    const QPolygonF to{{0, 0}, {qreal(width), 0}, {qreal(width), qreal(height)}, {0, qreal(height)}};
+    const QPolygonF to{{0, 0}, {qreal(size.width()), 0}, {qreal(size.width()), qreal(size.height())},
+                       {0, qreal(size.height())}};
     QTransform mapping;
     if (!QTransform::quadToQuad(from, to, mapping)) return {};
-    QImage image(width, height, QImage::Format_RGB32);
-    if (image.isNull()) return {};
+#ifdef PIXELPIN_WITH_OPENCV_OCR
+    const auto rgb = withoutAlpha(source);
+    if (rgb.isNull()) return {};
+    const cv::Matx33d transform(mapping.m11(), mapping.m21(), mapping.m31(), mapping.m12(), mapping.m22(),
+                               mapping.m32(), mapping.m13(), mapping.m23(), mapping.m33());
+    const cv::Mat input(rgb.height(), rgb.width(), CV_8UC4, const_cast<uchar*>(rgb.constBits()), rgb.bytesPerLine());
+    cv::Mat output(image.height(), image.width(), CV_8UC4, image.bits(), image.bytesPerLine());
+    cv::warpPerspective(input, output, transform, output.size(), cv::INTER_CUBIC, cv::BORDER_REPLICATE);
+#else
     image.fill(Qt::white);
     QPainter painter(&image);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
     painter.setTransform(mapping);
     painter.drawImage(0, 0, source);
     painter.end();
+#endif
     return image;
 }
 
@@ -76,11 +105,6 @@ std::array<PixelPoint, 4> toPixels(const Quad& quad) {
     std::array<PixelPoint, 4> polygon{};
     for (std::size_t i = 0; i < quad.size(); ++i) polygon[i] = {qRound(quad[i].x()), qRound(quad[i].y())};
     return polygon;
-}
-
-Quad slice(const Quad& q, double start, double end) {
-    const auto lerp = [](QPointF a, QPointF b, double t) { return a + (b - a) * t; };
-    return {lerp(q[0], q[1], start), lerp(q[0], q[1], end), lerp(q[3], q[2], end), lerp(q[3], q[2], start)};
 }
 
 bool isCjk(QChar character) {
@@ -117,7 +141,8 @@ std::vector<Token> decodeCtc(const FloatTensor& tensor, const std::vector<std::s
     return tokens;
 }
 
-void appendCharacters(OcrLine& line, std::span<const Token> tokens, const Quad& quad, double usableSteps, QSize size) {
+void appendCharacters(OcrLine& line, std::span<const Token> tokens, const Quad& quad,
+                      double usableSteps, QSize cropSize, QSize size) {
     struct Character {
         const Token* token;
         QChar firstChar;
@@ -150,12 +175,13 @@ void appendCharacters(OcrLine& line, std::span<const Token> tokens, const Quad& 
         }
         first = end;
     }
-    const auto halfWidth = (runs ? meanStep / runs : usableSteps / characters.size()) * 0.5;
+    const auto columnWidth = cropSize.width() / usableSteps;
+    const auto halfWidth = columnWidth * (runs ? meanStep / runs : usableSteps / characters.size()) * 0.5;
     std::erase_if(characters, [](const Character& character) { return character.firstChar.isSpace(); });
     for (auto& character : characters) {
-        const auto center = character.token->first + 0.5;
-        character.left = std::clamp((center - halfWidth) / usableSteps, 0.0, 1.0);
-        character.right = std::clamp((center + halfWidth) / usableSteps, character.left, 1.0);
+        const auto center = (character.token->first + 0.5) * columnWidth;
+        character.left = std::clamp(int(center - halfWidth), 0, cropSize.width());
+        character.right = std::clamp(int(center + halfWidth), int(character.left), cropSize.width());
     }
     for (std::size_t i = 1; i < characters.size(); ++i) {
         auto& previous = characters[i - 1];
@@ -165,16 +191,33 @@ void appendCharacters(OcrLine& line, std::span<const Token> tokens, const Quad& 
             previous.right = current.left = middle;
         }
     }
+    const double width = std::max(1, int(length(quad[0], quad[1])));
+    const double height = std::max(1, int(length(quad[0], quad[3])));
+    QTransform mapping;
+    if (!QTransform::quadToQuad(QPolygonF{{0, 0}, {width, 0}, {width, height}, {0, height}},
+                                QPolygonF{quad[0], quad[1], quad[2], quad[3]}, mapping)) return;
     for (const auto& character : characters) {
-        const auto polygon = toPixels(slice(quad, character.left, character.right));
+        const double l = character.left, r = character.right;
+        const auto coords = mapping.map(QPolygonF{{l, 0}, {r, 0}, {r, double(cropSize.height())},
+                                                  {l, double(cropSize.height())}});
+        std::array<PixelPoint, 4> polygon{};
+        for (std::size_t i = 0; i < polygon.size(); ++i)
+            polygon[i] = {std::clamp(int(coords[i].x()), 0, size.width()),
+                          std::clamp(int(coords[i].y()), 0, size.height())};
         const auto bounds = boundsFor(polygon, size.width(), size.height());
         line.words.push_back({std::string(character.token->text), bounds, polygon, character.token->confidence});
     }
 }
 
-std::optional<OcrLine> recognizeRegion(const QImage& source, Quad quad, const Models& models, std::stop_token stop) {
+std::optional<OcrLine> recognizeRegion(const QImage& source, Quad quad, double maxRatio,
+                                       const Models& models, std::stop_token stop) {
+    const auto lineQuad = quad;
     auto crop = flattenRegion(source, quad);
     if (crop.isNull()) return {};
+    if (crop.height() >= crop.width() * 1.5) {
+        crop = crop.transformed(QTransform().rotate(-90));
+        std::rotate(quad.begin(), quad.begin() + 1, quad.end());
+    }
     const int orientationWidth = std::clamp(qCeil(48.0 * crop.width() / crop.height()), 1, 192);
     auto orientationInput = toChw(crop, orientationWidth, 192, 48, stop);
     const auto orientation = models.run(Model::Orientation, orientationInput, 48, 192, stop);
@@ -182,8 +225,9 @@ std::optional<OcrLine> recognizeRegion(const QImage& source, Quad quad, const Mo
         crop = crop.transformed(QTransform().rotate(180));
         std::rotate(quad.begin(), quad.begin() + 2, quad.end());
     }
-    const int width = std::clamp(qCeil(48.0 * crop.width() / crop.height()), 4, 2048);
-    const int padded = std::max(320, ((width + 7) / 8) * 8);
+    const auto ratio = std::min(double(crop.width()) / crop.height(), maxRatio);
+    const int padded = std::clamp(int(48 * maxRatio), 320, 2048);
+    const int width = std::clamp(qCeil(48 * ratio), 1, padded);
     auto input = toChw(crop, width, padded, 48, stop);
     const auto predictions = models.run(Model::Recognition, input, 48, padded, stop);
     const auto tokens = decodeCtc(predictions, models.symbols(), stop);
@@ -196,43 +240,100 @@ std::optional<OcrLine> recognizeRegion(const QImage& source, Quad quad, const Mo
     }
     line.confidence = confidence / static_cast<float>(tokens.size());
     if (line.confidence < 0.5f) return {};
-    line.polygon = toPixels(quad);
+    line.polygon = toPixels(lineQuad);
     line.bounds = boundsFor(line.polygon, source.width(), source.height());
-    const auto steps = std::max<double>(tokens.back().last + 1, double(predictions.shape[1]) * width / padded);
-    appendCharacters(line, tokens, quad, steps, source.size());
+    const auto steps = double(predictions.shape[1]) * ratio / maxRatio;
+    appendCharacters(line, tokens, quad, steps, crop.size(), source.size());
     return line;
 }
 
 }  // namespace
 
 std::vector<OcrLine> recognizeLines(const ImageBuffer& image, const Models& models, std::stop_token stop) {
-    const QImage rgba(image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
+    const QImage source(image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
+    auto raster = withoutAlpha(source);
+    if (raster.isNull()) throw std::runtime_error("Cannot allocate OCR image");
     constexpr double maxSide = 2000;
-    const double shorter = std::min(rgba.width(), rgba.height());
-    const double longer = std::max(rgba.width(), rgba.height());
-    const auto scale = std::min(std::max(1.0, 736 / shorter), maxSide / longer);
-    const auto width = std::max(32, qRound(rgba.width() * scale / 32) * 32);
-    const auto height = std::max(32, qRound(rgba.height() * scale / 32) * 32);
-    auto input = toChw(rgba, width, width, height, stop);
+    const auto multipleOf32 = [](double side) {
+        return std::max(32, int(std::nearbyint(std::floor(side) / 32)) * 32);
+    };
+    const double inputScale = std::min(1.0, maxSide / std::max(raster.width(), raster.height()));
+    if (inputScale < 1.0) {
+        raster = resizeRaster(raster, {multipleOf32(raster.width() * inputScale),
+                                      multipleOf32(raster.height() * inputScale)});
+        if (raster.isNull()) throw std::runtime_error("Cannot allocate OCR image");
+    }
+    const QSize content = raster.size();
+    int padding = 0;
+    // RapidOCR pads short and very wide inputs with black above and below the image.
+    if (raster.height() <= 30 || raster.width() > 8LL * raster.height()) {
+        const int targetHeight = 2 * std::max(30, raster.width() / 8);
+        padding = std::abs(targetHeight - raster.height()) / 2;
+        QImage padded(raster.width(), raster.height() + 2 * padding, QImage::Format_RGB32);
+        if (padded.isNull()) throw std::runtime_error("Cannot allocate OCR image");
+        padded.fill(Qt::black);
+        {
+            QPainter painter(&padded);
+            painter.drawImage(0, padding, raster);
+        }
+        raster = std::move(padded);
+    }
+    const double shorter = std::min(raster.width(), raster.height());
+    const double longer = std::max(raster.width(), raster.height());
+    // Bound the detector tensor on extreme aspect ratios before allocating it.
+    const auto scale = std::min(std::max(1.0, 736 / shorter), 6000.0 / longer);
+    const auto width = multipleOf32(raster.width() * scale);
+    const auto height = multipleOf32(raster.height() * scale);
+    auto input = toChw(raster, width, width, height, stop);
     const auto detections = models.run(Model::Detection, input, height, width, stop);
     if (detections.shape.size() != 4 || detections.shape[0] != 1 || detections.shape[1] != 1 ||
         detections.shape[2] <= 0 || detections.shape[2] > height || detections.shape[3] <= 0 || detections.shape[3] > width)
         throw std::runtime_error("Unexpected OCR detection output shape");
 
     auto boxes = textRegions(detections.values, static_cast<int>(detections.shape[3]),
-                             static_cast<int>(detections.shape[2]), rgba.size(), stop);
+                             static_cast<int>(detections.shape[2]), raster.size(), stop);
     std::stable_sort(boxes.begin(), boxes.end(), [](const Quad& a, const Quad& b) { return a[0].y() < b[0].y(); });
-    const double rowThreshold = 10.0 * rgba.height() / detections.shape[2];
+    const double rowThreshold = 10.0 * raster.height() / detections.shape[2];
     for (auto first = boxes.begin(); first != boxes.end();) {
         auto end = std::next(first);
         while (end != boxes.end() && (*end)[0].y() - (*std::prev(end))[0].y() < rowThreshold) ++end;
         std::stable_sort(first, end, [](const Quad& a, const Quad& b) { return a[0].x() < b[0].x(); });
         first = end;
     }
+    std::vector<std::pair<double, std::size_t>> order;
+    for (std::size_t i = 0; i < boxes.size(); ++i) {
+        const auto size = regionSize(boxes[i]);
+        const auto ratio = size.height() >= size.width() * 1.5 ? double(size.height()) / size.width()
+                                                               : double(size.width()) / size.height();
+        order.emplace_back(ratio, i);
+    }
+    std::sort(order.begin(), order.end());
+    // Match the recognition width of each group without keeping all rectified crops in memory.
+    std::vector<double> maxRatios(boxes.size());
+    for (std::size_t begin = 0; begin < order.size();) {
+        const auto end = std::min(order.size(), begin + 6);
+        const auto maxRatio = std::clamp(order[end - 1].first, 320.0 / 48, 2048.0 / 48);
+        for (; begin < end; ++begin) maxRatios[order[begin].second] = maxRatio;
+    }
     std::vector<OcrLine> lines;
-    for (const auto& quad : boxes) {
+    const double xScale = double(image.width()) / content.width();
+    const double yScale = double(image.height()) / content.height();
+    const auto restoreCoordinates = [&](auto& item) {
+        for (auto& point : item.polygon) {
+            point.x = std::clamp(qRound(point.x * xScale), 0, image.width());
+            point.y = std::clamp(qRound((point.y - padding) * yScale), 0, image.height());
+        }
+        item.bounds = boundsFor(item.polygon, image.width(), image.height());
+    };
+    for (std::size_t i = 0; i < boxes.size(); ++i) {
         if (stop.stop_requested()) return {};
-        if (auto line = recognizeRegion(rgba, quad, models, stop)) lines.push_back(std::move(*line));
+        if (auto line = recognizeRegion(raster, boxes[i], maxRatios[i], models, stop)) {
+            if (padding || content != source.size()) {
+                restoreCoordinates(*line);
+                for (auto& character : line->words) restoreCoordinates(character);
+            }
+            lines.push_back(std::move(*line));
+        }
     }
     return lines;
 }

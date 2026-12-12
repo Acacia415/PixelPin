@@ -4,6 +4,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QPainter>
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTransform>
@@ -124,6 +125,30 @@ TEST(OcrTest, RecognizesTextAndMappedWordGeometryWithPinnedModels) {
         rotated.bytesPerLine()), {.language = "en-US", .detectQrCodes = false});
     EXPECT_TRUE(turned.ok) << turned.errorMessage;
     EXPECT_EQ(turned.fullText, result.fullText);
+}
+
+TEST(OcrTest, WideScreenshotStripMapsDetectedTextAndCharactersToTheSource) {
+    const auto model = qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx";
+    if (!QFile::exists(model)) GTEST_SKIP() << "Pinned offline model files are unavailable";
+    const QImage fixture("fixtures/english.png");
+    ASSERT_FALSE(fixture.isNull());
+    QImage strip(1500, fixture.height(), QImage::Format_RGBA8888);
+    strip.fill(Qt::white);
+    {
+        QPainter painter(&strip);
+        painter.drawImage(123, 0, fixture);
+    }
+    const auto engine = createOcrEngine();
+    const auto input = ImageBuffer::fromRaw(strip.constBits(), strip.width(), strip.height(), strip.bytesPerLine());
+    const auto result = engine->recognize(input, {.language = "en-US", .detectQrCodes = false});
+    ASSERT_TRUE(result.ok) << result.errorMessage;
+    ASSERT_FALSE(result.lines.empty());
+    const auto& line = result.lines.front();
+    EXPECT_NE(line.text.find("PixelPin"), std::string::npos) << line.text;
+    EXPECT_TRUE(line.bounds.contains({188, 75}));
+    ASSERT_FALSE(line.words.empty());
+    EXPECT_EQ(line.words.front().text, "P");
+    EXPECT_TRUE(line.bounds.contains({line.words.front().bounds.x, line.words.front().bounds.y}));
 }
 
 TEST(OcrTest, DiscoversLocalPacksAndLoadsTheExplicitRecognizer) {
