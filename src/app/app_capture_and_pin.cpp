@@ -96,13 +96,14 @@ ui::CaptureSession* AppController::createCaptureSession(const QString& presetAct
     connect(activeCapture_.get(), &ui::CaptureSession::failed, this, [this](const QString&) {
         if (desktopEntry_) desktopEntry_->setCaptureActive(false);
     });
-    connect(activeCapture_.get(), &ui::CaptureSession::functionButtonsChanged, this,
-            [this](const QString& serialized) {
-                if (!services_.settings) return;
-                auto next = services_.settings->current();
-                next.capture_function_buttons = serialized.toStdString();
-                (void)services_.settings->save(next);
-            });
+    connect(activeCapture_.get(), &ui::CaptureSession::functionButtonsChanged, this, [this](const QString& serialized) {
+        const auto persisted = currentSettings();
+        if (persisted.capture_function_buttons != serialized.toStdString()) {
+            showTrayMessage(QStringLiteral("截图工具栏本次已调整，但未能保存"), QSystemTrayIcon::Warning);
+        } else if (settingsDialog_) {
+            settingsDialog_->applyExternalSettings(persisted);
+        }
+    });
     connect(activeCapture_.get(), &ui::CaptureSession::selectionChanged, this,
             [this, globalMouse, action = presetAction](const std::optional<contracts::PixelRect>& sel) mutable {
                 if (action.isEmpty() || !activeCapture_ || activeCapture_->isDragging()) return;

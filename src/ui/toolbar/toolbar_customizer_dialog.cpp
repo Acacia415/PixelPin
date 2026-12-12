@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <map>
 
+#include <QAbstractItemView>
 #include <QApplication>
 #include <QComboBox>
 #include <QHBoxLayout>
@@ -15,6 +16,7 @@
 #include <QScrollBar>
 #include <QSignalBlocker>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 namespace pixelpin::ui {
 
@@ -41,6 +43,17 @@ protected:
     }
 };
 
+class VisibilityCombo final : public QComboBox {
+public:
+    using QComboBox::QComboBox;
+
+protected:
+    void wheelEvent(QWheelEvent* event) override {
+        if (view()->isVisible()) QComboBox::wheelEvent(event);
+        else event->ignore();
+    }
+};
+
 }  // namespace
 
 CustomizerActionRow::CustomizerActionRow(
@@ -56,7 +69,7 @@ CustomizerActionRow::CustomizerActionRow(
     auto* iconLabel = new QLabel(this);
     iconLabel->setFixedSize(24, 24);
     iconLabel->setAlignment(Qt::AlignCenter);
-    iconLabel->setPixmap(renderCaptureActionPixmap(action_, 20));
+    iconLabel->setPixmap(renderCaptureActionPixmap(action_, 20, false));
     rowLayout->addWidget(iconLabel);
 
     const CaptureFunctionSpec spec = findCaptureFunctionSpec(action_);
@@ -79,17 +92,13 @@ CustomizerActionRow::CustomizerActionRow(
     });
     rowLayout->addWidget(downButton_);
 
-    combo_ = new QComboBox(this);
+    combo_ = new VisibilityCombo(this);
     combo_->setObjectName(QStringLiteral("VisibilityCombo"));
-    // Adaptive width dropdown preventing truncated Chinese labels + solid popup view (white-screen guard)
     combo_->setSizeAdjustPolicy(QComboBox::AdjustToContents);
     combo_->setMaxVisibleItems(3);
     combo_->addItem(QStringLiteral("显示在主工具栏"), 0);
     combo_->addItem(QStringLiteral("放入更多功能"), 1);
     combo_->addItem(QStringLiteral("从工具栏隐藏"), 2);
-    combo_->setStyleSheet(QStringLiteral(
-        "QComboBox { min-width: 118px; }"
-        "QComboBox QAbstractItemView { background: #ffffff; color: #202020; border: 1px solid #dcdfe6; }"));
     connect(combo_, &QComboBox::currentIndexChanged, dialogOwner, [this, dialogOwner](int) {
         dialogOwner->setActionVisibility(action_, combo_->currentData().toInt());
     });
@@ -144,8 +153,8 @@ void CustomizerActionRow::mouseReleaseEvent(QMouseEvent* event) {
 }
 
 ToolbarCustomizerDialog::ToolbarCustomizerDialog(
-    const QString& initialValue, QWidget* parent, const QString& effect, const QColor& accentColor)
-    : GlassDialog(parent, effect, accentColor, false),
+    const QString& initialValue, QWidget* parent, const QString& effect, const QColor& accentColor, bool confirmChanges)
+    : GlassDialog(parent, effect, accentColor),
       entries_(parseCaptureFunctionButtons(initialValue)) {
     setThemedCaption(true);
     setObjectName(QStringLiteral("EditButtonsDialog"));
@@ -157,7 +166,7 @@ ToolbarCustomizerDialog::ToolbarCustomizerDialog(
     root->setContentsMargins(16, 16, 16, 14);
     root->setSpacing(10);
 
-    auto* card = new GlassCard(this, effect, false);
+    auto* card = new GlassCard(this, effect);
     card->setObjectName(QStringLiteral("ActionItemsContainer"));
     auto* cardLayout = new QVBoxLayout(card);
     cardLayout->setContentsMargins(8, 8, 8, 8);
@@ -185,11 +194,18 @@ ToolbarCustomizerDialog::ToolbarCustomizerDialog(
     root->addWidget(tips);
 
     auto* footer = new QHBoxLayout();
+    footer->setContentsMargins(0, 4, 0, 0);
     footer->setSpacing(8);
     footer->addStretch(1);
     restoreButton_ = new QPushButton(QStringLiteral("恢复默认"), this);
     connect(restoreButton_, &QPushButton::clicked, this, &ToolbarCustomizerDialog::restoreDefaults);
     footer->addWidget(restoreButton_);
+    if (confirmChanges) {
+        auto* cancel = new QPushButton(QStringLiteral("取消"), this);
+        cancel->setObjectName(QStringLiteral("cancelCaptureToolbarChanges"));
+        connect(cancel, &QPushButton::clicked, this, &QDialog::reject);
+        footer->addWidget(cancel);
+    }
 
     doneButton_ = new QPushButton(QStringLiteral("完成"), this);
     connect(doneButton_, &QPushButton::clicked, this, &QDialog::accept);

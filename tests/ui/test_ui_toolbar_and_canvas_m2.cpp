@@ -200,6 +200,7 @@ private slots:
         auto* dlg = session.openToolbarCustomizer(primaryOverlay, QStringLiteral("ocr"));
         QVERIFY(dlg != nullptr);
         QVERIFY(session.isModalOpen());
+        QVERIFY(primaryOverlay->toolbar()->isHidden());
 
         // Offscreen render & white-screen protection audit (dialog must not render pure blank white)
         const QImage snap = dlg->grab().toImage();
@@ -216,27 +217,43 @@ private slots:
         // Adaptive dropdown width and three visibility options
         QVERIFY(!dlg->rowWidgets().empty());
         QComboBox* firstCombo = dlg->rowWidgets().front()->visibilityCombo();
-        QVERIFY(firstCombo->minimumWidth() >= 136);
+        QVERIFY(firstCombo->width() >= 136);
         QCOMPARE(firstCombo->count(), 3);
 
-        // Drag-reorder "ocr" to index 0 and promote it to main bar (0), hide "record" (2)
         QSignalSpy cfgSpy(&session, &pixelpin::ui::CaptureSession::functionButtonsChanged);
+        QVERIFY(dlg->dragMoveAction(QStringLiteral("ocr"), 0));
+        QCOMPARE(cfgSpy.count(), 0);
+        QCOMPARE(fakeStore.saveCount(), 0);
+        auto* cancel = dlg->findChild<QPushButton*>(QStringLiteral("cancelCaptureToolbarChanges"));
+        QVERIFY(cancel);
+        cancel->click();
+        QVERIFY(primaryOverlay->toolbar()->isVisible());
+        QVERIFY(!session.isModalOpen());
+
+        dlg = session.openToolbarCustomizer(primaryOverlay, QStringLiteral("ocr"));
+        QVERIFY(dlg);
+        QCOMPARE(dlg->serializedValue(), QLatin1StringView(pixelpin::ui::kDefaultCaptureFunctionButtons));
         QVERIFY(dlg->dragMoveAction(QStringLiteral("ocr"), 0));
         QVERIFY(dlg->setActionVisibility(QStringLiteral("ocr"), 0));
         QVERIFY(dlg->setActionVisibility(QStringLiteral("record"), 2));
-        QVERIFY(cfgSpy.count() >= 3);
-        QVERIFY(fakeStore.saveCount() >= 3);
-
         QCOMPARE(dlg->entries().front().first, QStringLiteral("ocr"));
         QCOMPARE(dlg->entries().front().second, 0);
+        auto otherSettings = fakeStore.current();
+        otherSettings.record_fps = 30;
+        QVERIFY(fakeStore.save(otherSettings).ok);
+        dlg->accept();
+        QCOMPARE(cfgSpy.count(), 1);
+        QCOMPARE(fakeStore.saveCount(), 2);
+        QCOMPARE(fakeStore.current().record_fps, 30);
         QVERIFY(primaryOverlay->toolbar()->actionButton(QStringLiteral("ocr"))->isInMainBar());
         QVERIFY(primaryOverlay->toolbar()->actionButton(QStringLiteral("record"))->isHidden());
 
-        // Restore defaults
+        dlg = session.openToolbarCustomizer(primaryOverlay, {});
+        QVERIFY(dlg);
         dlg->restoreDefaults();
         QCOMPARE(dlg->serializedValue(), QLatin1StringView(pixelpin::ui::kDefaultCaptureFunctionButtons));
-        dlg->accept();
         session.cancel();
+        QCOMPARE(cfgSpy.count(), 1);
     }
 
     void testCanvasPrimitivesUndoRedoAndStrokeEdgeContinuation() {

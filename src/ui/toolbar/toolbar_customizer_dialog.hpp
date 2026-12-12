@@ -61,7 +61,8 @@ public:
         const QString& initialValue = QLatin1StringView(kDefaultCaptureFunctionButtons),
         QWidget* parent = nullptr,
         const QString& effect = QStringLiteral("liquid"),
-        const QColor& accentColor = QColor(QStringLiteral("#ff3388ff")));
+        const QColor& accentColor = QColor(QStringLiteral("#ff3388ff")),
+        bool confirmChanges = false);
 
     [[nodiscard]] QString serializedValue() const;
     [[nodiscard]] const std::vector<std::pair<QString, int>>& entries() const noexcept { return entries_; }

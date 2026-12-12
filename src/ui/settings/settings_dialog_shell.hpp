@@ -39,6 +39,7 @@ namespace pixelpin::ui {
 class MarkToolbarOptionsDialog;
 class SettingsCaption;
 class SettingsRows;
+class ToolbarCustomizerDialog;
 class TranslationWorker;
 
 class SettingsDialogShell final : public GlassDialog {
@@ -183,6 +184,7 @@ private:
     QLabel* updateStatusLbl_ = nullptr;
     QLabel* status_ = nullptr;
     QPointer<MarkToolbarOptionsDialog> activeMarkToolbarDlg_;
+    QPointer<ToolbarCustomizerDialog> activeCaptureToolbarDlg_;
     QPointer<ReleaseUpdateProgressDialog> activeUpdateDlg_;
 };
 

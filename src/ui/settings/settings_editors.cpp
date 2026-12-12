@@ -24,16 +24,27 @@ namespace pixelpin::ui {
 
 void SettingsDialogShell::addCaptureButtonsRow(SettingsRows* rows) {
     auto* button = new QPushButton(QStringLiteral("编辑按钮"));
-    registerBoundWidget("capture_function_buttons", button, []() {});
+    registerBoundWidget("capture_function_buttons", button, [this] {
+        if (activeCaptureToolbarDlg_)
+            activeCaptureToolbarDlg_->setSerializedValue(QString::fromStdString(data_.capture_function_buttons));
+    });
     rows->addRow(QStringLiteral("调整功能按钮"), button);
     connect(button, &QPushButton::clicked, this, [this]() {
-        ToolbarCustomizerDialog dialog(QString::fromStdString(data_.capture_function_buttons), this,
-            QString::fromStdString(data_.glass_effect), QColor(QString::fromStdString(data_.theme_color)));
-        connect(&dialog, &ToolbarCustomizerDialog::buttonsConfigChanged, this, [this](const QString& value) {
-            data_.capture_function_buttons = value.toStdString();
-            notifyFieldMutated();
-        });
-        dialog.exec();
+        if (!activeCaptureToolbarDlg_) {
+            auto* dialog = new ToolbarCustomizerDialog(QString::fromStdString(data_.capture_function_buttons), this,
+                QString::fromStdString(data_.glass_effect), QColor(QString::fromStdString(data_.theme_color)));
+            dialog->setAttribute(Qt::WA_DeleteOnClose);
+            activeCaptureToolbarDlg_ = dialog;
+            connect(dialog, &ToolbarCustomizerDialog::buttonsConfigChanged, this, [this, dialog](const QString& value) {
+                data_.capture_function_buttons = value.toStdString();
+                notifyFieldMutated();
+                dialog->setSerializedValue(QString::fromStdString(data_.capture_function_buttons));
+            });
+        }
+        if (activeCaptureToolbarDlg_->isMinimized()) activeCaptureToolbarDlg_->showNormal();
+        else activeCaptureToolbarDlg_->show();
+        activeCaptureToolbarDlg_->raise();
+        activeCaptureToolbarDlg_->activateWindow();
     });
 }
 

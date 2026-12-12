@@ -3,6 +3,7 @@
 #include <QMimeData>
 #include <QPushButton>
 #include <QSlider>
+#include <QWheelEvent>
 #include <QtTest>
 
 #include "pixelpin/fakes/fake_capture_backend.hpp"
@@ -12,6 +13,7 @@
 #include "ui/settings/settings_dialog_shell.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 #include "ui/toolbar/mark_toolbar_options.hpp"
+#include "ui/toolbar/toolbar_customizer_dialog.hpp"
 
 namespace {
 
@@ -221,6 +223,36 @@ private slots:
         close->click();
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
         QVERIFY(!settings.findChild<MarkToolbarOptionsDialog*>());
+    }
+
+    void captureFunctionsEditorInSettingsIsModelessAndPersistsImmediately() {
+        SettingsData fields;
+        pixelpin::fakes::FakeSettingsStore store;
+        SettingsDialogShell settings(fields, &store);
+        auto* opener = qobject_cast<QPushButton*>(settings.findFieldWidget("capture_function_buttons"));
+        QVERIFY(opener);
+        opener->click();
+        auto* editor = settings.findChild<ToolbarCustomizerDialog*>();
+        QVERIFY(editor && editor->isVisible());
+        QCOMPARE(editor->windowModality(), Qt::NonModal);
+        QVERIFY(!editor->findChild<QPushButton*>(QStringLiteral("cancelCaptureToolbarChanges")));
+        opener->click();
+        QCOMPARE(settings.findChildren<ToolbarCustomizerDialog*>().size(), 1);
+
+        auto* visibility = editor->rowWidgets().front()->visibilityCombo();
+        const int original = visibility->currentIndex();
+        QWheelEvent wheel(QPointF(5, 5), QPointF(5, 5), QPoint(), QPoint(0, -120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(visibility, &wheel);
+        QCOMPARE(visibility->currentIndex(), original);
+        QCOMPARE(store.saveCount(), 0);
+
+        QVERIFY(editor->setActionVisibility(QStringLiteral("translate"), 2));
+        QCOMPARE(store.saveCount(), 1);
+        QCOMPARE(store.current().capture_function_buttons, editor->serializedValue().toStdString());
+        editor->doneButton()->click();
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QVERIFY(!settings.findChild<ToolbarCustomizerDialog*>());
     }
 };
 

@@ -429,6 +429,13 @@ private slots:
         QCOMPARE(committedRect, (pixelpin::contracts::PixelRect{-200, 30, 160, 80}));
         QCOMPARE(committedImg.width(), 160);
         QCOMPARE(committedImg.height(), 80);
+
+        session.showOverlays();
+        session.setSelection(pixelpin::contracts::PixelRect{100, 80, 200, 90});
+        QVERIFY(session.openCoordinateEditor(nullptr));
+        session.cancel();
+        QVERIFY(!session.isActive());
+        QVERIFY(!session.isModalOpen());
     }
 };
 

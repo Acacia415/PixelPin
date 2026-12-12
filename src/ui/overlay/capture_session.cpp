@@ -127,8 +127,11 @@ void CaptureSession::disposeSession() {
     if (const auto dialog = std::exchange(closeConfirmDialog_, {})) dialog->reject();
     hoverTransition_.stop(true);
     canvasBridge_.cancelInlineTextEditor();
-    if (coordinateEditor_) { coordinateEditor_->reject(); coordinateEditor_->deleteLater(); coordinateEditor_.clear(); }
-    if (customizerDialog_) { customizerDialog_->close(); customizerDialog_->deleteLater(); customizerDialog_.clear(); }
+    if (auto dialog = std::exchange(coordinateEditor_, {})) {
+        dialog->reject();
+        if (dialog) dialog->deleteLater();
+    }
+    if (auto dialog = std::exchange(customizerDialog_, {})) dialog->close();
     if (auto dialog = saveDialog_) {
         saveDialog_.clear();
         dialog->reject();

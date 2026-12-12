@@ -53,7 +53,7 @@ public:
     [[nodiscard]] bool isModalOpen() const noexcept {
         return closeConfirmDialog_ || coordinateEditor_ || customizerDialog_ || saveDialog_;
     }
-    [[nodiscard]] bool toolbarHidden() const noexcept { return toolbarHidden_; }
+    [[nodiscard]] bool toolbarHidden() const noexcept { return toolbarHidden_ || !customizerDialog_.isNull(); }
     void setInitialCaptureMask(bool visible) noexcept { showCaptureMask_ = visible; }
     [[nodiscard]] bool showCaptureMask() const noexcept { return showCaptureMask_; }
     [[nodiscard]] bool showAuxiliary() const noexcept { return showAuxiliary_; }

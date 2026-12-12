@@ -334,13 +334,14 @@ void paintCaptureActionVectorIcon(
 }
 
 QPixmap renderCaptureActionPixmap(const QString& action, int size, bool transparent) {
-    const int s = std::max(12, size);
+    const int s = std::max(transparent ? 12 : 16, size);
     QPixmap pix(s, s);
     pix.fill(transparent ? Qt::transparent : Qt::white);
     QPainter p(&pix);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.scale(s / 18.0, s / 18.0);
-    paintCaptureActionVectorIcon(p, action, QColor(QStringLiteral("#242424")), true);
+    if (transparent) p.scale(s / 18.0, s / 18.0);
+    else p.translate(4.5, 4.0);
+    paintCaptureActionVectorIcon(p, action, QColor(QStringLiteral("#242424")), transparent);
     return pix;
 }
 

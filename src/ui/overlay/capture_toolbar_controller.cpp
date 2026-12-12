@@ -4,6 +4,7 @@
 #include <utility>
 
 #include <QPainter>
+#include <QScreen>
 
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
@@ -177,6 +178,8 @@ ToolbarCustomizerDialog* CaptureSession::openToolbarCustomizer(OverlayScreenWidg
     OverlayScreenWidget* host = owner;
     if (!host && selection_.has_value()) host = toolbarOwner(*selection_);
     if (!host && !windows_.empty()) host = windows_.front().get();
+    if (selection_) canvasBridge_.commitInlineTextEditor(*selection_);
+    shiftDown_ = altDown_ = spaceDown_ = shiftTapArmed_ = false;
 
     for (auto& win : windows_) {
         if (auto* tb = win->toolbar()) tb->closeSecondaryBar();
@@ -187,35 +190,49 @@ ToolbarCustomizerDialog* CaptureSession::openToolbarCustomizer(OverlayScreenWidg
         QString::fromStdString(settings_.capture_function_buttons),
         host,
         QString::fromStdString(settings_.glass_effect),
-        accent.isValid() ? accent : QColor(QStringLiteral("#ff3388ff")));
-    if (!focusedAction.isEmpty()) dlg->focusActionRow(focusedAction);
+        accent.isValid() ? accent : QColor(QStringLiteral("#ff3388ff")), true);
+    const auto initial = dlg->serializedValue();
     customizerDialog_ = dlg;
     refreshAllOverlays(true);
 
-    connect(dlg, &ToolbarCustomizerDialog::buttonsConfigChanged, this, [this](const QString& serialized) {
-        settings_.capture_function_buttons = serialized.toStdString();
-        for (auto& win : windows_) {
-            if (auto* tb = win->toolbar()) {
-                tb->setFunctionButtonsConfig(serialized, settings_.capture_display_secondary_buttons);
+    QPointer<QWidget> keyboardOwner;
+    if (auto* grabber = QWidget::keyboardGrabber();
+        std::ranges::any_of(windows_, [grabber](const auto& window) { return window.get() == grabber; })) {
+        keyboardOwner = grabber;
+        grabber->releaseKeyboard();
+    }
+    connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
+    connect(dlg, &QDialog::finished, this, [this, dlg, initial, host, keyboardOwner](int result) {
+        if (customizerDialog_ != dlg || !active_) return;
+        customizerDialog_.clear();
+        const auto serialized = dlg->serializedValue();
+        if (result == QDialog::Accepted && serialized != initial) {
+            settings_.capture_function_buttons = serialized.toStdString();
+            for (auto& win : windows_) {
+                if (auto* tb = win->toolbar())
+                    tb->setFunctionButtonsConfig(serialized, settings_.capture_display_secondary_buttons);
             }
+            if (settingsStore_) {
+                auto latest = settingsStore_->current();
+                latest.capture_function_buttons = settings_.capture_function_buttons;
+                settingsStore_->save(latest);
+            }
+            emit functionButtonsChanged(serialized);
         }
-        if (settingsStore_) settingsStore_->save(settings_);
         refreshAllOverlays(true);
-        emit functionButtonsChanged(serialized);
-    });
-    connect(dlg, &QDialog::finished, this, [this, dlg](int) {
-        if (customizerDialog_ == dlg) {
-            customizerDialog_.clear();
-            if (active_) refreshAllOverlays(true);
+        if (host) {
+            host->activateWindow();
+            host->setFocus();
         }
-        dlg->deleteLater();
+        if (keyboardOwner) keyboardOwner->grabKeyboard();
     });
 
-    if (host) {
-        const QPoint c = host->geometry().center();
+    if (host && host->screen()) {
+        const QPoint c = host->screen()->availableGeometry().center();
         dlg->move(c.x() - dlg->width() / 2, c.y() - dlg->height() / 2);
     }
     dlg->open();
+    if (!focusedAction.isEmpty()) dlg->focusActionRow(focusedAction);
     return dlg;
 }
 
