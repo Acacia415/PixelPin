@@ -32,11 +32,12 @@ SettingsDialogShell::SettingsDialogShell(
     contracts::ISystemIntegration* systemIntegration,
     contracts::IUpdateCoordinator* updateCoordinator,
     QWidget* parent,
-    contracts::IOcrEngine* ocrEngine)
+    contracts::IOcrEngine* ocrEngine,
+    TranslationWorker* translationWorker)
     : GlassDialog(parent, QString::fromStdString(initialSettings.glass_effect),
                   QColor(QString::fromStdString(initialSettings.theme_color)),
                   resolveEffectiveDarkMode(initialSettings.theme_mode)),
-      data_(initialSettings), ocrEngine_(ocrEngine) {
+      data_(initialSettings), translationWorker_(translationWorker), ocrEngine_(ocrEngine) {
     setThemedCaption(true);
     setWindowTitle(QStringLiteral("PixelPin 配置"));
     setWindowFlag(Qt::WindowMinMaxButtonsHint, true);
@@ -124,8 +125,13 @@ SettingsDialogShell::SettingsDialogShell(
     loadingUi_ = false;
 
     connect(navigation_, &QListWidget::currentRowChanged, pages_, &QStackedWidget::setCurrentIndex);
+    connect(this, &QDialog::finished, this, &SettingsDialogShell::cancelConnectivityProbe);
     navigation_->setCurrentRow(0);
     refreshAppearance();
+}
+
+SettingsDialogShell::~SettingsDialogShell() {
+    cancelConnectivityProbe();
 }
 
 void SettingsDialogShell::registerBoundWidget(const char* fieldKey, QWidget* widget, std::function<void()> syncToUi) {

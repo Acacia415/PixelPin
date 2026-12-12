@@ -24,13 +24,18 @@ TranslationWorker::~TranslationWorker() {
     pool_.waitForDone();
 }
 
+std::shared_ptr<std::stop_source> TranslationWorker::beginRequest() {
+    std::erase_if(pending_, [](const auto& job) { return job.expired(); });
+    const auto request = std::make_shared<std::stop_source>();
+    pending_.push_back(request);
+    return request;
+}
+
 std::shared_ptr<std::stop_source> TranslationWorker::submit(
     QObject& recipient, contracts::ImageBuffer image, contracts::SettingsData settings,
     Completion completion, contracts::ITranslatorService::StreamCallback stream) {
     if (image.empty() || !completion) return {};
-    std::erase_if(pending_, [](const auto& job) { return job.expired(); });
-    const auto request = std::make_shared<std::stop_source>();
-    pending_.push_back(request);
+    const auto request = beginRequest();
     const QPointer<QObject> target(&recipient);
     pool_.start([this, request, target, image = std::move(image), settings = std::move(settings),
                  completion = std::move(completion), stream = std::move(stream)]() mutable {
@@ -56,6 +61,30 @@ std::shared_ptr<std::stop_source> TranslationWorker::submit(
             [request, target, outcome = std::move(outcome), completion = std::move(completion)]() mutable {
                 if (target && !request->stop_requested()) completion(std::move(outcome));
             }, Qt::QueuedConnection);
+    });
+    return request;
+}
+
+std::shared_ptr<std::stop_source> TranslationWorker::submitProbe(
+    QObject& recipient, contracts::TranslateRequest config, ProbeCompletion completion) {
+    if (!completion) return {};
+    const auto request = beginRequest();
+    const QPointer<QObject> target(&recipient);
+    pool_.start([this, request, target, config = std::move(config), completion = std::move(completion)]() mutable {
+        if (request->stop_requested()) return;
+        contracts::ConnectivityReport report;
+        try {
+            report = translator_.verifyConnectivity(config, request->get_token());
+        } catch (const std::exception& error) {
+            report.message = std::string(error.what()).substr(0, 600);
+        } catch (...) {
+            report.message = "翻译连通性测试失败";
+        }
+        if (request->stop_requested()) return;
+        QMetaObject::invokeMethod(this, [request, target, report = std::move(report),
+                                       completion = std::move(completion)]() mutable {
+            if (target && !request->stop_requested()) completion(std::move(report));
+        }, Qt::QueuedConnection);
     });
     return request;
 }

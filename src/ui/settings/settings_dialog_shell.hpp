@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <stop_token>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -37,6 +38,7 @@ namespace pixelpin::ui {
 
 class SettingsCaption;
 class SettingsRows;
+class TranslationWorker;
 
 class SettingsDialogShell final : public GlassDialog {
     Q_OBJECT
@@ -52,7 +54,9 @@ public:
         contracts::ISystemIntegration* systemIntegration = nullptr,
         contracts::IUpdateCoordinator* updateCoordinator = nullptr,
         QWidget* parent = nullptr,
-        contracts::IOcrEngine* ocrEngine = nullptr);
+        contracts::IOcrEngine* ocrEngine = nullptr,
+        TranslationWorker* translationWorker = nullptr);
+    ~SettingsDialogShell() override;
 
     [[nodiscard]] const contracts::SettingsData& currentSettings() const noexcept { return data_; }
     void applyExternalSettings(const contracts::SettingsData& settings);
@@ -127,6 +131,9 @@ private:
     void bindMouse(SettingsRows*, const char*, const QString&, int64_t&, const IntChoiceList&, bool);
     void buildSystem();
     void buildTranslation(QVBoxLayout* page);
+    void beginConnectivityProbe();
+    void cancelConnectivityProbe();
+    void showConnectivityResult(const contracts::ConnectivityReport& report);
     void buildAppearance();
     void buildCapture();
     void buildAnnotations();
@@ -147,6 +154,8 @@ private:
     std::unique_ptr<fakes::FakeUpdateCoordinator> fallbackUpdater_;
     contracts::ISettingsStore* settingsStore_ = nullptr;
     contracts::ITranslatorService* translator_ = nullptr;
+    TranslationWorker* translationWorker_ = nullptr;
+    std::shared_ptr<std::stop_source> translationProbe_;
     contracts::ISystemIntegration* sysIntegration_ = nullptr;
     contracts::IUpdateCoordinator* updater_ = nullptr;
     contracts::IOcrEngine* ocrEngine_ = nullptr;

@@ -9,6 +9,7 @@
 #include <QVBoxLayout>
 
 #include "ui/overlay/overlay_translate_layer.hpp"
+#include "ui/workflows/translation_worker.hpp"
 
 namespace pixelpin::ui {
 
@@ -85,7 +86,7 @@ void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
 
     probeConnectivityBtn_ = new QPushButton(QStringLiteral("测试连通性"), translation);
     probeConnectivityBtn_->setObjectName(QStringLiteral("probeConnectivityButton"));
-    connect(probeConnectivityBtn_, &QPushButton::clicked, this, &SettingsDialogShell::probeTranslationConnectivity);
+    connect(probeConnectivityBtn_, &QPushButton::clicked, this, &SettingsDialogShell::beginConnectivityProbe);
     translation->addRow(probeConnectivityBtn_);
     connectivityStatusLbl_ = new QLabel(translation);
     connectivityStatusLbl_->setObjectName(QStringLiteral("connectivityStatusLabel"));
@@ -135,22 +136,55 @@ void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
     });
 }
 
+void SettingsDialogShell::beginConnectivityProbe() {
+    if (translationProbe_) return;
+    if (!translationWorker_) {
+        probeTranslationConnectivity();
+        return;
+    }
+    const auto submitted = data_;
+    probeConnectivityBtn_->setEnabled(false);
+    connectivityStatusLbl_->setStyleSheet({});
+    connectivityStatusLbl_->setText(QStringLiteral("正在发送固定测试内容…"));
+    connectivityStatusLbl_->show();
+    translationProbe_ = translationWorker_->submitProbe(*this, makeTranslateRequest(submitted),
+        [this, submitted](contracts::ConnectivityReport report) {
+            translationProbe_.reset();
+            probeConnectivityBtn_->setEnabled(true);
+            if (data_ != submitted) {
+                connectivityStatusLbl_->setText(QStringLiteral("配置已更改，请重新测试。"));
+            } else {
+                showConnectivityResult(report);
+            }
+        });
+}
+
+void SettingsDialogShell::cancelConnectivityProbe() {
+    if (!translationProbe_) return;
+    translationProbe_->request_stop();
+    translationProbe_.reset();
+    probeConnectivityBtn_->setEnabled(true);
+    connectivityStatusLbl_->hide();
+}
+
 contracts::ConnectivityReport SettingsDialogShell::probeTranslationConnectivity() {
     if (!translator_) return {false, 0, 0, "No translator service"};
-    const contracts::ConnectivityReport rep = translator_->verifyConnectivity(makeTranslateRequest(data_));
-    if (connectivityStatusLbl_) {
-        connectivityStatusLbl_->show();
-        if (rep.ok) {
-            connectivityStatusLbl_->setStyleSheet(QStringLiteral("color: #15803d; font-weight: 600;"));
-            connectivityStatusLbl_->setText(
-                QStringLiteral("连通正常 · HTTP %1 · %2 ms").arg(rep.httpStatus).arg(rep.latencyMs));
-        } else {
-            connectivityStatusLbl_->setStyleSheet(QStringLiteral("color: #dc2626; font-weight: 600;"));
-            connectivityStatusLbl_->setText(
-                QStringLiteral("连通失败 (%1): %2").arg(rep.httpStatus).arg(QString::fromStdString(rep.message)));
-        }
+    const auto report = translator_->verifyConnectivity(makeTranslateRequest(data_));
+    showConnectivityResult(report);
+    return report;
+}
+
+void SettingsDialogShell::showConnectivityResult(const contracts::ConnectivityReport& report) {
+    connectivityStatusLbl_->show();
+    if (report.ok) {
+        connectivityStatusLbl_->setStyleSheet(QStringLiteral("color: #15803d; font-weight: 600;"));
+        connectivityStatusLbl_->setText(
+            QStringLiteral("连通正常 · HTTP %1 · %2 ms").arg(report.httpStatus).arg(report.latencyMs));
+    } else {
+        connectivityStatusLbl_->setStyleSheet(QStringLiteral("color: #dc2626; font-weight: 600;"));
+        connectivityStatusLbl_->setText(QStringLiteral("连通失败 (%1): %2")
+            .arg(report.httpStatus).arg(QString::fromStdString(report.message)));
     }
-    return rep;
 }
 
 }  // namespace pixelpin::ui

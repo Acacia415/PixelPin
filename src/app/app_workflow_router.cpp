@@ -348,7 +348,7 @@ ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage, bool
             services_.settings.get(),
             services_.translator.get(),
             services_.systemIntegration.get(),
-            services_.updater.get(), nullptr, services_.ocr.get());
+            services_.updater.get(), nullptr, services_.ocr.get(), translationWorker_.get());
         connect(settingsDialog_.get(), &ui::SettingsDialogShell::settingsChanged, this,
                 [this](const contracts::SettingsData& updated) {
                     applyUpdatedSettings(updated, false);

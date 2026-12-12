@@ -1,9 +1,13 @@
+#include <atomic>
+
 #include <QAbstractButton>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
+#include <QPushButton>
+#include <QSemaphore>
 #include <QTextBrowser>
 #include <QtTest>
 
@@ -89,11 +93,18 @@ private slots:
         class ProbeTranslator final : public contracts::ITranslatorService {
         public:
             contracts::TranslateRequest lastRequest;
+            std::atomic_bool hold{false};
+            QSemaphore started;
+            QSemaphore finish;
             contracts::TranslationOutcome translate(const contracts::TranslateRequest&, StreamCallback,
                                                     std::stop_token) override { return {}; }
             contracts::ConnectivityReport verifyConnectivity(const contracts::TranslateRequest& request,
-                                                               std::stop_token) override {
+                                                               std::stop_token stop) override {
                 lastRequest = request;
+                if (hold) {
+                    started.release();
+                    while (!stop.stop_requested() && !finish.tryAcquire(1, 10)) {}
+                }
                 return {true, 200, 5, {}};
             }
             void clearCache() override {}
@@ -132,6 +143,25 @@ private slots:
         QCOMPARE(probe->lastRequest.provider, contracts::TranslateProviderKind::BaiduImage);
         QCOMPARE(probe->lastRequest.appIdOrKey, std::string("test-baidu-id"));
         QCOMPARE(probe->lastRequest.appSecret, std::string("test-baidu-secret"));
+
+        probe->hold = true;
+        auto* button = dialog->probeConnectivityButton();
+        QVERIFY(button);
+        button->click();
+        QVERIFY(!button->isEnabled());
+        QVERIFY(probe->started.tryAcquire(1, 2000));
+        settings.translate_provider = "youdao";
+        dialog->applyExternalSettings(settings);
+        probe->finish.release();
+        QTRY_VERIFY(button->isEnabled());
+        QCOMPARE(dialog->connectivityStatusLabel()->text(), QStringLiteral("配置已更改，请重新测试。"));
+
+        dialog->show();
+        button->click();
+        QVERIFY(probe->started.tryAcquire(1, 2000));
+        dialog->close();
+        QTRY_VERIFY(button->isEnabled());
+        QVERIFY(dialog->connectivityStatusLabel()->isHidden());
     }
 
     void screenshotPresetCreatesAnImagePinWithTheOriginalSource() {

@@ -16,6 +16,7 @@ namespace pixelpin::ui {
 class TranslationWorker final : public QObject {
 public:
     using Completion = std::function<void(contracts::TranslationOutcome)>;
+    using ProbeCompletion = std::function<void(contracts::ConnectivityReport)>;
 
     TranslationWorker(contracts::ITranslatorService& translator, contracts::IOcrEngine* ocr);
     ~TranslationWorker() override;
@@ -23,8 +24,11 @@ public:
     std::shared_ptr<std::stop_source> submit(
         QObject& recipient, contracts::ImageBuffer image, contracts::SettingsData settings,
         Completion completion, contracts::ITranslatorService::StreamCallback stream = {});
+    std::shared_ptr<std::stop_source> submitProbe(
+        QObject& recipient, contracts::TranslateRequest request, ProbeCompletion completion);
 
 private:
+    std::shared_ptr<std::stop_source> beginRequest();
     contracts::ITranslatorService& translator_;
     contracts::IOcrEngine* ocr_;
     QThreadPool pool_;
