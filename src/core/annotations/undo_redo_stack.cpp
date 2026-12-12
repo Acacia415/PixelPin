@@ -52,8 +52,12 @@ void History::eraseSerial(Items& items, std::size_t index) {
     commit(items, std::move(edit));
 }
 
+void History::replaceAll(Items& items, Items replacement) {
+    commit(items, {0, items, std::move(replacement)});
+}
+
 void History::clear(Items& items) {
-    commit(items, {0, items, {}});
+    replaceAll(items, {});
 }
 
 bool History::discardLastInsertion(Items& items) {

@@ -58,6 +58,7 @@ public:
     void replace(Items& items, std::size_t index, AnnotationPrimitive item);
     void erase(Items& items, std::size_t index);
     void eraseSerial(Items& items, std::size_t index);
+    void replaceAll(Items& items, Items replacement);
     void clear(Items& items);
     bool discardLastInsertion(Items& items);
     bool canUndo() const noexcept { return cursor_ > 0; }

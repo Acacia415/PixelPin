@@ -62,7 +62,7 @@ bool OverlayCanvasBridge::paintBackdropEffectPreview(
             }
             sample = &backdrop->pixels;
         } else if (!item.style.lens.eraseMarks) {
-            const auto items = engine_->primitives();
+            const auto items = visibleAnnotations();
             const auto until = std::ranges::find(items, item.id, &AnnotationPrimitive::id);
             const auto before = items.first(static_cast<std::size_t>(until - items.begin()));
             if (!before.empty()) {
@@ -71,7 +71,7 @@ bool OverlayCanvasBridge::paintBackdropEffectPreview(
                     cached = lensSamples_.erase(cached);
                 if (cached == lensSamples_.end() || cached->beforeId != item.id) {
                     if (lensSamples_.size() >= 2) lensSamples_.erase(lensSamples_.begin());
-                    lensSamples_.push_back({item.id, {before.begin(), before.end()}, engine_->rasterizeBefore(previewClean_, item.id)});
+                    lensSamples_.push_back({item.id, {before.begin(), before.end()}, engine_->rasterizeItems(previewClean_, before)});
                     cached = std::prev(lensSamples_.end());
                 }
                 sample = &cached->pixels;

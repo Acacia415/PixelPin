@@ -11,6 +11,14 @@ bool OverlayCanvasBridge::usesMosaicBrush() const {
     return activeSlot_ == QStringLiteral("mosaic") && uiStyle_.coreStyle.mosaicShape == contracts::MosaicShape::Brush;
 }
 
+int OverlayCanvasBridge::eraserRadius() const {
+    return std::array{8, 14, 22}[std::clamp(uiStyle_.sizeIndex, 0, 2)];
+}
+
+std::span<const contracts::AnnotationPrimitive> OverlayCanvasBridge::visibleAnnotations() const {
+    return eraserStroke_ ? std::span<const contracts::AnnotationPrimitive>(eraserStroke_->working) : engine_->primitives();
+}
+
 int OverlayCanvasBridge::mosaicBrushWidth() const {
     return std::array{16, 26, 38}[std::clamp(uiStyle_.sizeIndex, 0, 2)];
 }

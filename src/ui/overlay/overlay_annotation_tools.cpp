@@ -12,6 +12,7 @@ void OverlayCanvasBridge::selectMarkTool(const QString& slot, bool persist) {
     if (activeSlot_ == slot) return;
     if (hasInlineTextEditor()) commitInlineTextEditor({});
     focusedId_.reset();
+    eraserStroke_.reset();
     activeEditId_.reset();
     secondaryEditing_ = continuingExistingStroke_ = false;
     activeSlot_ = slot;

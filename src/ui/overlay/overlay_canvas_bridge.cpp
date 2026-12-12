@@ -20,6 +20,7 @@ OverlayCanvasBridge::~OverlayCanvasBridge() { cancelInlineTextEditor(); }
 void OverlayCanvasBridge::setExternalEngine(contracts::IAnnotationEngine* externalEngine) {
     erasePreviews_.clear();
     vectorPreviews_.clear();
+    eraserStroke_.reset();
     lensSamples_.clear();
     mosaicBackdrops_.clear();
     previewClean_ = {};
@@ -47,6 +48,7 @@ void OverlayCanvasBridge::resetForSelection(const std::optional<contracts::Pixel
     autoMosaic_.reset();
     engine_->clear();
     vectorPreviews_.clear();
+    eraserStroke_.reset();
     lensSamples_.clear();
     mosaicBackdrops_.clear();
     previewClean_ = {};
@@ -129,10 +131,12 @@ bool OverlayCanvasBridge::beginPointerInteraction(
     secondaryEditing_ = continuingExistingStroke_ = false;
 
     if (activeSlot_ == QStringLiteral("eraser")) {
-        if (const auto hit = engine_->hitTest(canvasPt, 10); hit.hit()) {
-            engine_->removePrimitive(hit.primitiveId, settings_.serial_auto_update_on_delete);
-            emit canvasChanged();
-        }
+        const auto items = engine_->primitives();
+        eraserStroke_.emplace();
+        eraserStroke_->initial.assign(items.begin(), items.end());
+        eraserStroke_->working = engine_->eraseAt(items, canvasPt, eraserRadius(), settings_.serial_auto_update_on_delete);
+        dragging_ = true;
+        emit canvasChanged();
         return true;
     }
 
@@ -202,6 +206,12 @@ void OverlayCanvasBridge::updatePointerInteraction(
     contracts::PixelPoint worldPoint, const contracts::PixelRect& selection, bool shiftPressed) {
     if (!dragging_ || !selection.isValid()) return;
     const contracts::PixelPoint canvasPt = toCanvasPoint(worldPoint, selection);
+    if (eraserStroke_) {
+        eraserStroke_->working = engine_->eraseAt(eraserStroke_->working, canvasPt, eraserRadius(),
+                                                  settings_.serial_auto_update_on_delete);
+        emit canvasChanged();
+        return;
+    }
     if (std::abs(canvasPt.x - startCanvasPt_.x) > 3 || std::abs(canvasPt.y - startCanvasPt_.y) > 3) {
         lastSingleTapPrimitiveId_.reset();
     }
@@ -276,6 +286,16 @@ bool OverlayCanvasBridge::endPointerInteraction(
     contracts::PixelPoint worldPoint, const contracts::PixelRect& selection, bool shiftPressed) {
     if (!dragging_) return false;
     const contracts::PixelPoint canvasPt = toCanvasPoint(worldPoint, selection);
+
+    if (eraserStroke_) {
+        auto stroke = std::move(*eraserStroke_);
+        eraserStroke_.reset();
+        dragging_ = false;
+        auto cleaned = engine_->eraseAt(stroke.working, canvasPt, eraserRadius(), settings_.serial_auto_update_on_delete);
+        engine_->commitErase(stroke.initial, std::move(cleaned));
+        emit canvasChanged();
+        return true;
+    }
 
     if (draftPreview_ && draftPreview_->kind == contracts::AnnotationKind::SerialNumber) {
         updatePointerInteraction(worldPoint, selection, shiftPressed);

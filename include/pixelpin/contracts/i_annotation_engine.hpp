@@ -27,6 +27,9 @@ public:
     virtual bool updatePrimitive(uint64_t id, const AnnotationPrimitive& updated) = 0;
     virtual bool removePrimitive(uint64_t id, bool renumberSerials = false) = 0;
     virtual void clear() = 0;
+    [[nodiscard]] virtual std::vector<AnnotationPrimitive> eraseAt(
+        std::span<const AnnotationPrimitive> items, PixelPoint point, int32_t radius, bool renumberSerials) const = 0;
+    virtual bool commitErase(std::span<const AnnotationPrimitive> expected, std::vector<AnnotationPrimitive> items) = 0;
 
     // Removes accidental single-click dot created immediately prior to a double-click copy gesture.
     virtual bool discardTransientSinglePointStroke(int32_t maxSpanPx = 3) = 0;
@@ -49,7 +52,7 @@ public:
     // An empty optional leaves canvas-dependent effects and fake rendering to the caller.
     [[nodiscard]] virtual std::optional<AnnotationLayer> rasterizeOverlay(
         const AnnotationPrimitive&, PixelRect) const { return {}; }
-    [[nodiscard]] virtual ImageBuffer rasterizeBefore(const ImageBuffer& base, uint64_t) const { return base; }
+    [[nodiscard]] virtual ImageBuffer rasterizeItems(const ImageBuffer& base, std::span<const AnnotationPrimitive>) const { return base; }
     [[nodiscard]] virtual ImageBuffer prepareMosaicBackdrop(const ImageBuffer&, AnnotationKind, int32_t) const { return {}; }
     [[nodiscard]] virtual std::optional<AnnotationLayer> rasterizeBackdropEffect(
         const AnnotationPrimitive&, const ImageBuffer&, PixelRect) const { return {}; }

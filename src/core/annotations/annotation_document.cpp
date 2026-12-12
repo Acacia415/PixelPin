@@ -1,4 +1,5 @@
 #include "annotation_internal.hpp"
+#include "pixelpin/annotation_eraser.hpp"
 
 #include <limits>
 
@@ -63,6 +64,20 @@ public:
         return true;
     }
 
+    std::vector<AnnotationPrimitive> eraseAt(
+        std::span<const AnnotationPrimitive> items, PixelPoint point, int32_t radius, bool renumberSerials) const override {
+        return eraseAnnotationsAt(items, point, radius, renumberSerials,
+            [](const AnnotationPrimitive& item, PixelPoint position, int tolerance) {
+                return hitPrimitive(item, position, tolerance).hit();
+            });
+    }
+
+    bool commitErase(std::span<const AnnotationPrimitive> expected, std::vector<AnnotationPrimitive> items) override {
+        if (!std::ranges::equal(items_, expected) || items_ == items) return false;
+        history_.replaceAll(items_, std::move(items));
+        return true;
+    }
+
     void clear() override {
         if (!items_.empty()) history_.clear(items_);
     }
@@ -108,9 +123,8 @@ public:
     std::optional<AnnotationLayer> rasterizeOverlay(const AnnotationPrimitive& item, PixelRect viewport) const override {
         return renderOverlay(item, viewport);
     }
-    ImageBuffer rasterizeBefore(const ImageBuffer& base, uint64_t id) const override {
-        const auto until = find(id);
-        return render(std::span(items_.data(), static_cast<std::size_t>(until - items_.begin())), base);
+    ImageBuffer rasterizeItems(const ImageBuffer& base, std::span<const AnnotationPrimitive> items) const override {
+        return render(items, base);
     }
     ImageBuffer prepareMosaicBackdrop(const ImageBuffer& source, AnnotationKind kind, int32_t strength) const override {
         if (source.empty()) return {};

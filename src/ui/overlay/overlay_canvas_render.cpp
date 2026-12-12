@@ -38,6 +38,7 @@ bool OverlayCanvasBridge::cancelPointerInteraction() {
     if (!dragging_) return false;
     dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
     activeEditId_.reset();
+    eraserStroke_.reset();
     draftPoints_.clear();
     draftPreview_.reset();
     emit canvasChanged();
@@ -49,6 +50,7 @@ bool OverlayCanvasBridge::prepareForDoubleClickCommit() {
     if (dragging_) {
         dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
         activeEditId_.reset();
+        eraserStroke_.reset();
         draftPoints_.clear();
         draftPreview_.reset();
     }
@@ -70,18 +72,21 @@ bool OverlayCanvasBridge::prepareForDoubleClickCommit() {
 }
 
 bool OverlayCanvasBridge::undo() {
+    if (eraserStroke_) cancelPointerInteraction();
     const bool ok = engine_->undo();
     if (ok) { focusedId_.reset(); emit canvasChanged(); }
     return ok;
 }
 
 bool OverlayCanvasBridge::redo() {
+    if (eraserStroke_) cancelPointerInteraction();
     const bool ok = engine_->redo();
     if (ok) { focusedId_.reset(); emit canvasChanged(); }
     return ok;
 }
 
 void OverlayCanvasBridge::clearAll() {
+    if (eraserStroke_) cancelPointerInteraction();
     engine_->clear();
     focusedId_.reset();
     emit canvasChanged();
@@ -101,6 +106,8 @@ bool OverlayCanvasBridge::adjustStyleByWheel(int delta) {
     ToolbarUiStyle next = uiStyle_;
     if (activeSlot_ == QStringLiteral("text")) {
         next.coreStyle.fontSize = std::clamp(next.coreStyle.fontSize + step * 2, 8, 144);
+    } else if (activeSlot_ == QStringLiteral("eraser")) {
+        next.sizeIndex = std::clamp(next.sizeIndex + step, 0, 2);
     } else if (activeSlot_ == QStringLiteral("mosaic")) {
         next.sizeIndex = std::clamp(next.sizeIndex + step, 0, 2);
         next.coreStyle.effectStrength = std::array{8, 14, 22}[next.sizeIndex];
@@ -157,7 +164,7 @@ void OverlayCanvasBridge::paintAnnotations(
             !paintSmartErasePreview(worldPainter, item, selection, cleanSelectionImage))
             paintAnnotationPrimitive(worldPainter, item, selection, cleanSelectionImage);
     };
-    for (const auto& item : engine_->primitives()) {
+    for (const auto& item : visibleAnnotations()) {
         if (item.kind == contracts::AnnotationKind::Watermark ||
             (item.kind == contracts::AnnotationKind::FeatheredText && item.id == editingTextId_)) continue;
         paintItem(draftPreview_ && draftPreview_->id == item.id ? *draftPreview_ : item);

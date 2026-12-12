@@ -7,6 +7,7 @@
 #include <span>
 #include <vector>
 
+#include "pixelpin/annotation_eraser.hpp"
 #include "pixelpin/contracts/i_annotation_engine.hpp"
 
 namespace pixelpin::fakes {
@@ -64,6 +65,23 @@ public:
             for (auto& item : items_)
                 if (item.kind == contracts::AnnotationKind::SerialNumber && item.serialNumber > number) --item.serialNumber;
         }
+        return true;
+    }
+
+    std::vector<contracts::AnnotationPrimitive> eraseAt(
+        std::span<const contracts::AnnotationPrimitive> items, contracts::PixelPoint point, int32_t radius,
+        bool renumberSerials) const override {
+        return eraseAnnotationsAt(items, point, radius, renumberSerials,
+            [](const auto& item, auto position, int tolerance) {
+                return containsPaddedAnnotationRegion(item.bounds, position, tolerance);
+            });
+    }
+
+    bool commitErase(std::span<const contracts::AnnotationPrimitive> expected,
+                     std::vector<contracts::AnnotationPrimitive> items) override {
+        if (!std::ranges::equal(items_, expected) || items_ == items) return false;
+        pushUndoSnapshot();
+        items_ = std::move(items);
         return true;
     }
 

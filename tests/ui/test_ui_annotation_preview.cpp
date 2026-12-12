@@ -115,6 +115,55 @@ private slots:
         QVERIFY(anywhere->bounds.width > wordBoundary->bounds.width);
     }
 
+    void brushEraserPreviewsTheStrokeAndUndoesTheWholeEdit() {
+        auto engine = pixelpin::core::createAnnotationEngine();
+        OverlayCanvasBridge canvas(engine.get(), {});
+        const PixelRect area{0, 0, 230, 140};
+        canvas.setActiveToolSlot(QStringLiteral("eraser"));
+        const auto addSerial = [&](int x, int number) {
+            AnnotationPrimitive serial;
+            serial.kind = AnnotationKind::SerialNumber;
+            serial.bounds = {x - 10, 30, 20, 20};
+            serial.points = {{x, 40}};
+            serial.serialNumber = number;
+            return engine->addPrimitive(serial);
+        };
+        const auto first = addSerial(32, 1);
+        const auto second = addSerial(90, 2);
+        const auto third = addSerial(165, 3);
+        AnnotationPrimitive masks;
+        masks.kind = AnnotationKind::Mosaic;
+        masks.bounds = {20, 59, 171, 23};
+        masks.mosaicRegions = {{20, 59, 20, 23}, {175, 62, 16, 20}};
+        const auto group = engine->addPrimitive(masks);
+
+        const auto preview = [&] {
+            QImage image(area.width, area.height, QImage::Format_RGBA8888);
+            image.fill(Qt::white);
+            QPainter painter(&image);
+            canvas.paintAnnotations(painter, area, {});
+            painter.end();
+            return image;
+        };
+        const auto original = preview();
+        QVERIFY(canvas.beginPointerInteraction({32, 40}, area, false, false));
+        QVERIFY(engine->findById(first));
+        QVERIFY(preview() != original);
+        QVERIFY(canvas.cancelPointerInteraction());
+        QCOMPARE(preview(), original);
+
+        QVERIFY(canvas.beginPointerInteraction({32, 40}, area, false, false));
+        canvas.updatePointerInteraction({26, 67}, area, false);
+        QVERIFY(canvas.endPointerInteraction({90, 40}, area, false));
+        QVERIFY(!engine->findById(first) && !engine->findById(second));
+        QCOMPARE(engine->findById(third)->serialNumber, 1);
+        QCOMPARE(engine->findById(group)->mosaicRegions, std::vector<PixelRect>({{175, 62, 16, 20}}));
+        QVERIFY(canvas.undo());
+        QVERIFY(engine->findById(first) && engine->findById(second));
+        QCOMPARE(engine->findById(third)->serialNumber, 3);
+        QCOMPARE(engine->findById(group)->mosaicRegions, masks.mosaicRegions);
+    }
+
     void manualMosaicFillsTheSelectedShapeAndTracksTheBrushStroke() {
         auto engine = pixelpin::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});

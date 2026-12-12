@@ -134,6 +134,8 @@ private:
     static contracts::PixelRect boundsOfPoints(std::span<const contracts::PixelPoint> points) noexcept;
     bool usesMosaicBrush() const;
     int mosaicBrushWidth() const;
+    int eraserRadius() const;
+    std::span<const contracts::AnnotationPrimitive> visibleAnnotations() const;
     [[nodiscard]] contracts::AnnotationPrimitive buildDraftPrimitive(
         contracts::PixelPoint currentCanvasPt, bool shiftPressed) const;
     bool syncWatermarkDocument(bool ensure);
@@ -198,6 +200,10 @@ private:
     bool dragging_ = false;
     bool secondaryEditing_ = false;
     bool continuingExistingStroke_ = false;
+    struct EraserStroke {
+        std::vector<contracts::AnnotationPrimitive> initial, working;
+    };
+    std::optional<EraserStroke> eraserStroke_;
     int32_t takeSerialNumber();
     int pencilWidth() const noexcept;
     void addStrokePoint(contracts::PixelPoint point, const contracts::PixelRect& selection, bool shift);
