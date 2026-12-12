@@ -46,6 +46,7 @@ add_library(pixelpin_ui_overlay STATIC
     capture_shortcut_tips.cpp
     capture_session.hpp
     capture_session.cpp
+    capture_hover_selection.cpp
     capture_close_confirmation.cpp
     capture_polygon.cpp
     capture_history.cpp

@@ -124,7 +124,7 @@ QColor OverlayScreenWidget::selectionBorderColor() const {
 
 QRectF OverlayScreenWidget::currentInfoPillRect() const {
     if (!session_ || !session_->settings().capture_show_info) return {};
-    const auto sel = session_->displayInformationSelection();
+    const auto sel = session_->displaySelection();
     if (!sel.has_value() || session_->informationOwner(*sel) != this) return {};
     const QString text = session_->informationText(*sel);
     return computeSelectionInfoPillGeometry(*sel, frame_.display, size(), text, infoMetrics_);
@@ -269,6 +269,8 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
     const auto sel = session_->displaySelection();
     if (!sel.has_value()) return;
     const int flags = session_->magnifierOptions().content;
+    const auto visual = session_->displaySelectionFrame();
+    const double frameDpr = session_->selectionFrameDpr(visual, frame_.display.dpr);
     const auto polygon = session_->polygonPath();
     if (session_->selection() && (flags & (MagnifierContent::Annotations | MagnifierContent::AnnotationGuides))) {
         painter.save();
@@ -287,7 +289,7 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
     if (!polygon.isEmpty()) {
         if (drawOutline) {
             painter.save();
-            painter.setPen(QPen(selectionBorderColor(), session_->settings().capture_border_width));
+            painter.setPen(QPen(selectionBorderColor(), std::max(1.0, session_->settings().capture_border_width * frameDpr)));
             painter.drawPath(polygon);
             painter.restore();
         }
@@ -296,8 +298,8 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
     const int anchorMode = ((flags & MagnifierContent::SelectionHandles) && session_->selection().has_value())
         ? session_->settings().capture_anchor_display : 0;
     paintSelectionFrame(
-        painter, QRectF(sel->x, sel->y, sel->width, sel->height),
-        session_->settings().capture_border_width, crossDpr_, anchorMode,
+        painter, visual,
+        session_->settings().capture_border_width, frameDpr, anchorMode,
         selectionBorderColor(), session_->selection().has_value(), drawOutline);
 }
 
@@ -316,11 +318,13 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
 
     const auto polygon = session_->polygonPath();
     if (dispSel.has_value()) {
-        const auto localR = frame_.display.localRect(*dispSel);
+        const auto visual = session_->displaySelectionFrame();
+        const double frameDpr = session_->selectionFrameDpr(visual, frame_.display.dpr);
+        const QTransform physicalToLocal = QTransform::fromScale(scaleX, scaleY)
+            .translate(-frame_.display.physical.x, -frame_.display.physical.y);
         painter.save();
-        if (polygon.isEmpty()) painter.setClipRect(QRectF(localR.x, localR.y, localR.width, localR.height));
-        else painter.setClipPath(QTransform::fromScale(scaleX, scaleY).map(
-            polygon.translated(-frame_.display.physical.x, -frame_.display.physical.y)));
+        if (polygon.isEmpty()) painter.setClipRect(physicalToLocal.mapRect(visual));
+        else painter.setClipPath(physicalToLocal.map(polygon));
         painter.drawPixmap(targetRect, brightPixmap_, QRectF(brightPixmap_.rect()));
         painter.scale(scaleX, scaleY);
         painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
@@ -343,7 +347,7 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
             painter.scale(scaleX, scaleY);
             painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
             paintCaptureAuxiliaryGuides(
-                painter, session_->virtualBounds(), session_->cursorPosition(), dispSel,
+                painter, session_->virtualBounds(), session_->cursorPosition(), visual,
                 session_->settings().capture_auxiliary_lines, session_->settings().capture_border_width,
                 selectionBorderColor());
             painter.restore();
@@ -354,11 +358,11 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
         painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
         if (!polygon.isEmpty()) {
             painter.setRenderHint(QPainter::Antialiasing);
-            painter.setPen(QPen(selectionBorderColor(), session_->settings().capture_border_width));
+            painter.setPen(QPen(selectionBorderColor(), std::max(1.0, session_->settings().capture_border_width * frameDpr)));
             painter.drawPath(polygon);
         } else paintSelectionFrame(
-            painter, QRectF(dispSel->x, dispSel->y, dispSel->width, dispSel->height),
-            session_->settings().capture_border_width, crossDpr_,
+            painter, visual,
+            session_->settings().capture_border_width, frameDpr,
             session_->settings().capture_anchor_display, selectionBorderColor(),
             session_->selection().has_value() && !session_->isDragging());
         painter.restore();
@@ -366,9 +370,7 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
         session_->qrLayer().paint(painter, *this);
         infoPillRect_ = currentInfoPillRect();
         if (!infoPillRect_.isEmpty()) {
-            if (const auto infoSel = session_->displayInformationSelection(); infoSel.has_value()) {
-                paintSelectionInfoPill(painter, infoPillRect_, session_->informationText(*infoSel), infoFont_);
-            }
+            paintSelectionInfoPill(painter, infoPillRect_, session_->informationText(*dispSel), infoFont_);
         }
     } else {
         infoPillRect_ = QRectF();
@@ -382,7 +384,7 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
             painter.scale(scaleX, scaleY);
             painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
             paintCaptureAuxiliaryGuides(
-                painter, session_->virtualBounds(), session_->cursorPosition(), std::nullopt,
+                painter, session_->virtualBounds(), session_->cursorPosition(), {},
                 session_->settings().capture_auxiliary_lines, session_->settings().capture_border_width,
                 selectionBorderColor());
             painter.restore();

@@ -167,6 +167,7 @@ SelectionCoordinateDialog* CaptureSession::openCoordinateEditor(OverlayScreenWid
         coordinateEditor_.clear();
         if (!active_) return;
         if (result == QDialog::Accepted) {
+            hoverTransition_.stop(true);
             const auto requested = editor->requestedRect();
             if (selection_ && (requested.width != selection_->width || requested.height != selection_->height))
                 polygonClip_ = {};
@@ -258,7 +259,8 @@ ToolbarCustomizerDialog* CaptureSession::openToolbarCustomizer(OverlayScreenWidg
 }
 
 OverlaySaveDialog* CaptureSession::openSaveDialog(OverlayScreenWidget* owner) {
-    if (!active_ || !selection_.has_value() || isModalOpen()) return nullptr;
+    if (!active_ || dragging_ || isModalOpen()) return nullptr;
+    if (!selection_ && !confirmHoverSelection()) return nullptr;
     ensureAutomaticWatermark();
     canvasBridge_.commitInlineTextEditor(*selection_);
     const contracts::ImageBuffer img = currentAnnotatedSelectionImage();

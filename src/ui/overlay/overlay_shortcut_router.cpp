@@ -32,12 +32,7 @@ bool CaptureSession::handleWheel(contracts::PixelPoint point, int delta) {
         } else {
             return false;
         }
-        if (const auto* hit = hoverStack_.active()) {
-            hoverRawRect_ = hit->bounds.intersection(snapshot_.virtualBounds);
-            if (hoverRawRect_.has_value()) {
-                hoverTransition_.setTarget(*hoverRawRect_, false);
-            }
-        }
+        updateHoverFrame();
         refreshAllOverlays(true);
         return true;
     }
@@ -82,8 +77,7 @@ void CaptureSession::triggerConfiguredClickAction(contracts::PixelPoint point, i
     if (!active_ || isModalOpen() || actionCode == 16) return;
     if (actionCode == 9) { cancel(); return; }
     cursor_ = point;
-    const bool fromHover = !selection_ && hoverRawRect_.has_value();
-    if (fromHover) setSelection(*hoverRawRect_);
+    const bool fromHover = !selection_ && !dragging_ && confirmHoverSelection();
     if (!selection_ || (!fromHover && !selection_->contains(point))) return;
     if (dragging_) endDrag(point);
     if (!selection_) return;

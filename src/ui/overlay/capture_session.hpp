@@ -63,7 +63,8 @@ public:
     [[nodiscard]] contracts::PixelPoint cursorPosition() const noexcept { return cursor_; }
     [[nodiscard]] std::optional<contracts::PixelRect> selection() const noexcept { return selection_; }
     [[nodiscard]] std::optional<contracts::PixelRect> displaySelection() const;
-    [[nodiscard]] std::optional<contracts::PixelRect> displayInformationSelection() const;
+    [[nodiscard]] QRectF displaySelectionFrame() const;
+    [[nodiscard]] double selectionFrameDpr(const QRectF& frame, double fallback) const noexcept;
     [[nodiscard]] std::optional<double> lockedAspectRatio() const noexcept { return lockedAspectRatio_; }
     [[nodiscard]] OverlayCanvasBridge& canvasBridge() noexcept { return canvasBridge_; }
     [[nodiscard]] const OverlayCanvasBridge& canvasBridge() const noexcept { return canvasBridge_; }
@@ -137,6 +138,8 @@ private:
     [[nodiscard]] std::optional<double> effectiveAspectRatio() const noexcept;
     [[nodiscard]] const contracts::ScreenFrame* cursorScreenFrame() const noexcept;
     void probeHoverElement(contracts::PixelPoint point);
+    void updateHoverFrame();
+    bool confirmHoverSelection();
     void syncAllToolbars();
     void refreshAllOverlays(bool syncMagnifiers = true, bool repositionToolbar = true);
     void disposeSession();

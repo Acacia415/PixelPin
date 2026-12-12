@@ -1,6 +1,5 @@
 #pragma once
 
-#include <optional>
 #include <utility>
 #include <vector>
 
@@ -45,7 +44,7 @@ void paintCaptureAuxiliaryGuides(
     QPainter& painter,
     const contracts::PixelRect& bounds,
     contracts::PixelPoint cursor,
-    const std::optional<contracts::PixelRect>& selection,
+    const QRectF& selection,
     int auxiliaryMask,
     qreal borderWidth,
     const QColor& color);

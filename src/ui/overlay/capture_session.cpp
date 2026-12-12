@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <utility>
-#include <QGuiApplication>
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/overlay/capture_history.hpp"
 
@@ -47,6 +46,7 @@ CaptureSession::~CaptureSession() {
 }
 bool CaptureSession::start() {
     disposeSession();
+    selection_.reset();
     polygonMode_ = false;
     toolbarHidden_ = false;
     qrLayer_.reset(settings_.capture_qrcode_detect);
@@ -126,6 +126,7 @@ void CaptureSession::disposeSession() {
     closeConfirmCooldown_.invalidate();
     if (const auto dialog = std::exchange(closeConfirmDialog_, {})) dialog->reject();
     hoverTransition_.stop(true);
+    hoverRawRect_.reset();
     canvasBridge_.cancelInlineTextEditor();
     if (auto dialog = std::exchange(coordinateEditor_, {})) {
         dialog->reject();
@@ -160,30 +161,21 @@ bool CaptureSession::commit(const QString& action) {
 }
 
 bool CaptureSession::completeSelection(const QString& action) {
-    if (!active_) return false;
-    const auto targetSel = selection_.has_value() ? selection_ : displaySelection();
-    if (!targetSel.has_value() || !targetSel->isValid()) return false;
+    if (!active_ || dragging_ || isModalOpen()) return false;
+    if (!selection_ && !confirmHoverSelection()) return false;
+    if (!selection_->isValid()) return false;
     ensureAutomaticWatermark();
-    canvasBridge_.commitInlineTextEditor(*targetSel);
+    canvasBridge_.commitInlineTextEditor(*selection_);
     const auto composed = currentAnnotatedSelectionImage();
     if (composed.empty()) {
         emit failed(QStringLiteral("选区图像合成失败"));
         return false;
     }
-    const contracts::PixelRect finalRect = *targetSel;
+    const contracts::PixelRect finalRect = *selection_;
     lastSelection_ = finalRect;
     disposeSession();
     emit completed(finalRect, composed, action);
     return true;
-}
-
-std::optional<contracts::PixelRect> CaptureSession::displaySelection() const {
-    return selection_.has_value() ? selection_ : hoverTransition_.pixelRect();
-}
-
-std::optional<contracts::PixelRect> CaptureSession::displayInformationSelection() const {
-    if (selection_.has_value()) return selection_;
-    return hoverRawRect_.has_value() ? hoverRawRect_ : hoverTransition_.pixelRect();
 }
 
 void CaptureSession::setSelection(const std::optional<contracts::PixelRect>& rect) {
@@ -196,12 +188,9 @@ void CaptureSession::setSelection(const std::optional<contracts::PixelRect>& rec
     selection_ = fitted;
     translateLayer_.clear();
     cachedCleanRect_.reset();
-    if (cleared) {
-        canvasBridge_.resetForSelection(std::nullopt);
-    } else {
-        hoverRawRect_.reset();
-        hoverTransition_.stop(true);
-    }
+    hoverRawRect_.reset();
+    hoverTransition_.stop(true);
+    if (cleared) canvasBridge_.resetForSelection(std::nullopt);
     refreshAllOverlays(true);
     emit selectionChanged(selection_);
 }
@@ -243,28 +232,6 @@ void CaptureSession::setSpaceDown(bool pressed) {
     }
 }
 
-void CaptureSession::probeHoverElement(contracts::PixelPoint point) {
-    if (!detector_ || selection_.has_value() || dragging_) return;
-    const auto level = (settings_.element_detection >= 2)
-        ? contracts::ElementDetectionLevel::UiAutomationSubControls
-        : contracts::ElementDetectionLevel::TopLevelWindowsOnly;
-    hoverStack_ = detector_->probeAt(point, level);
-    if (const auto* hit = hoverStack_.active()) {
-        const int32_t pad = settings_.capture_detection_padding;
-        const contracts::PixelRect padded{
-            hit->bounds.x - pad, hit->bounds.y - pad,
-            hit->bounds.width + 2 * pad, hit->bounds.height + 2 * pad};
-        if (const auto clipped = padded.intersection(snapshot_.virtualBounds); clipped.has_value()) {
-            hoverRawRect_ = *clipped;
-            const bool anim = settings_.capture_switch_animation && QGuiApplication::platformName() != QStringLiteral("offscreen");
-            hoverTransition_.setTarget(*clipped, anim);
-            return;
-        }
-    }
-    hoverRawRect_.reset();
-    hoverTransition_.stop(true);
-}
-
 void CaptureSession::moveCursor(contracts::PixelPoint point) {
     if (!active_) return;
     cursor_ = point;
@@ -290,13 +257,12 @@ SelectionHandle CaptureSession::selectionHandleAt(contracts::PixelPoint point) c
 
 void CaptureSession::beginDrag(contracts::PixelPoint point, bool manual, bool externalRelease) {
     if (!active_ || isModalOpen() || externalDragRelease_) return;
-    externalDragRelease_ = externalRelease;
     shiftTapArmed_ = spaceDown_ = spacePanned_ = false;
     cursor_ = dragStart_ = lastDragPoint_ = point;
 
     const SelectionHandle hitHandle = manual ? SelectionHandle::None : selectionHandleAt(point);
     if (selection_.has_value() && !manual && hitHandle == SelectionHandle::None && !selection_->contains(point)) {
-        if (!settings_.capture_auto_expand) return;
+        if (!settings_.capture_auto_expand || !polygonClip_.isEmpty()) return;
         const auto expanded = computeOutsideExpandTarget(*selection_, point, snapshot_.virtualBounds);
         if (!expanded.has_value()) return;
         selection_ = originalSelection_ = expanded->first;
@@ -305,6 +271,7 @@ void CaptureSession::beginDrag(contracts::PixelPoint point, bool manual, bool ex
         hoverClickPending_ = false;
         hoverTransition_.stop(true);
         hoverRawRect_.reset();
+        externalDragRelease_ = externalRelease;
         dragging_ = true;
         refreshAllOverlays(true);
         emit selectionChanged(selection_);
@@ -316,10 +283,14 @@ void CaptureSession::beginDrag(contracts::PixelPoint point, bool manual, bool ex
         originalSelection_ = selection_;
         clickCandidate_.reset();
         hoverClickPending_ = false;
+        hoverTransition_.stop(true);
     } else {
         dragHandle_ = SelectionHandle::None;
         originalSelection_ = selection_;
-        clickCandidate_ = (!manual && hoverRawRect_.has_value() && hoverRawRect_->contains(point)) ? hoverRawRect_ : std::nullopt;
+        const auto displayed = hoverTransition_.pixelRect();
+        clickCandidate_ = (!manual && !selection_ && displayed &&
+            (displayed->contains(point) || (hoverRawRect_ && hoverRawRect_->contains(point))))
+            ? displayed : std::nullopt;
         hoverClickPending_ = clickCandidate_.has_value();
         if (!hoverClickPending_) hoverTransition_.stop(true);
         hoverRawRect_.reset();
@@ -328,6 +299,7 @@ void CaptureSession::beginDrag(contracts::PixelPoint point, bool manual, bool ex
             selection_ = computeDragRect(point, point, snapshot_.virtualBounds, effectiveAspectRatio(), altDown_);
         }
     }
+    externalDragRelease_ = externalRelease;
     dragging_ = true;
     refreshAllOverlays(true);
 }
@@ -379,8 +351,7 @@ void CaptureSession::endDrag(contracts::PixelPoint point) {
     const bool smallMotion = !spacePanned_ && staysInHoverPreselection(dragStart_, point);
     updateDrag(point);
     if (dragHandle_ == SelectionHandle::None && smallMotion && clickCandidate_.has_value()) {
-        selection_ = hoverTransition_.freeze().value_or(*clickCandidate_);
-        hoverTransition_.stop(true);
+        if (!confirmHoverSelection()) selection_ = clickCandidate_;
     }
     cachedCleanRect_.reset();
     hoverClickPending_ = spaceDown_ = spacePanned_ = dragging_ = externalDragRelease_ = false;

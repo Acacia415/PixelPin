@@ -37,6 +37,7 @@ private slots:
         pixelpin::fakes::FakeCaptureBackend fakeCapture;
         pixelpin::fakes::FakeElementDetector fakeDetector;
         pixelpin::contracts::SettingsData cfg{};
+        cfg.capture_switch_animation = false;
 
         pixelpin::ui::CaptureSession session(fakeCapture, cfg, &fakeDetector);
         session.showOverlays();

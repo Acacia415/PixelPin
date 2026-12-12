@@ -96,19 +96,19 @@ void paintSelectionFrame(
 
 void paintCaptureAuxiliaryGuides(
     QPainter& painter, const contracts::PixelRect& bounds, contracts::PixelPoint cursor,
-    const std::optional<contracts::PixelRect>& selection, int auxiliaryMask,
+    const QRectF& selection, int auxiliaryMask,
     qreal borderWidth, const QColor& color) {
     if (auxiliaryMask == 0 || !bounds.isValid()) return;
     const qreal bx0 = bounds.x, by0 = bounds.y, bx1 = bounds.right(), by1 = bounds.bottom();
     QPainterPath dashedPath;
-    if (selection.has_value() && selection->isValid() && (auxiliaryMask & (2 | 4 | 16))) {
+    if (selection.isValid() && (auxiliaryMask & (2 | 4 | 16))) {
         const int wInt = std::max(0, static_cast<int>(std::floor(borderWidth + 0.5)));
         const int half = wInt / 2;
         const int offset = ((wInt & 1) == 0) ? -half : -(half + 1);
-        const qreal rx = selection->x + offset;
-        const qreal ry = selection->y + offset;
-        const qreal rw = selection->width + half - offset;
-        const qreal rh = selection->height + half - offset;
+        const qreal rx = selection.x() + offset;
+        const qreal ry = selection.y() + offset;
+        const qreal rw = selection.width() + half - offset;
+        const qreal rh = selection.height() + half - offset;
         if (auxiliaryMask & 4) {
             dashedPath.moveTo(rx, by0); dashedPath.lineTo(rx, by1);
             dashedPath.moveTo(rx + rw, by0); dashedPath.lineTo(rx + rw, by1);
@@ -120,7 +120,7 @@ void paintCaptureAuxiliaryGuides(
             dashedPath.moveTo(bx0, ry + rh * 0.5); dashedPath.lineTo(bx1, ry + rh * 0.5);
         }
         if (auxiliaryMask & 16) {
-            const qreal sx = selection->x, sy = selection->y, sw = selection->width, sh = selection->height;
+            const qreal sx = selection.x(), sy = selection.y(), sw = selection.width(), sh = selection.height();
             for (int k = 1; k <= 2; ++k) {
                 dashedPath.moveTo(sx + sw * k / 3.0, sy); dashedPath.lineTo(sx + sw * k / 3.0, sy + sh);
                 dashedPath.moveTo(sx, sy + sh * k / 3.0); dashedPath.lineTo(sx + sw, sy + sh * k / 3.0);
