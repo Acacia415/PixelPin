@@ -99,8 +99,8 @@ private slots:
         QCOMPARE(combo.accessibleDescription(), QStringLiteral("截图"));
         QCOMPARE(combo.value(), 1);
         combo.showPopup();
-        QCoreApplication::processEvents();
-        QVERIFY(combo.view()->isVisible());
+        // Windows animates the opening popup before showing its list.
+        QTRY_VERIFY(combo.view()->isVisible());
         const auto checks = combo.view()->findChildren<QCheckBox*>();
         QCOMPARE(checks.size(), 4);
         const auto selected = std::find_if(checks.cbegin(), checks.cend(), [](auto* item) {
@@ -111,7 +111,7 @@ private slots:
         QCOMPARE(combo.value(), 3);
         QCOMPARE(combo.accessibleDescription(), QStringLiteral("截图;复制选定文本"));
         QTest::keyClick(combo.view(), Qt::Key_Escape);
-        QVERIFY(!combo.view()->isVisible());
+        QTRY_VERIFY(!combo.view()->isVisible());
     }
 
     void textFontListHasNoBlankRowsAndFitsLongNames() {
@@ -134,7 +134,7 @@ private slots:
         bar.setIconScale(1.0);
         bar.show();
         combo->showPopup();
-        QCoreApplication::processEvents();
+        QTRY_VERIFY(combo->view()->isVisible());
         QCOMPARE(combo->currentText().toStdString(), style.coreStyle.fontFamily);
         QVERIFY(combo->toolTip().contains(combo->currentText()));
         const auto* view = combo->view();
