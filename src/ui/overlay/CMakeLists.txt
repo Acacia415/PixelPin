@@ -7,6 +7,10 @@ add_library(pixelpin_ui_overlay STATIC
     magnifier_hud.cpp
     selection_info_bar.hpp
     selection_info_bar.cpp
+    selection_coordinate_dialog.cpp
+    capture_presets.cpp
+    selection_preset_actions.cpp
+    selection_preset_dialogs.cpp
     overlay_save_dialog.hpp
     overlay_save_dialog.cpp
     overlay_save_layout.cpp

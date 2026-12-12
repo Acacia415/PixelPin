@@ -147,7 +147,7 @@ SelectionCoordinateDialog* CaptureSession::openCoordinateEditor(OverlayScreenWid
     for (auto& win : windows_) win->infoOptionsPanel()->hide();
 
     auto* editor = new SelectionCoordinateDialog(
-        *selection_, snapshot_.virtualBounds, host, lockedAspectRatio_, lastSelection_);
+        *selection_, snapshot_.virtualBounds, host, lockedAspectRatio_, lastSelection_, settingsStore_);
     coordinateEditor_ = editor;
     refreshAllOverlays(true);
 

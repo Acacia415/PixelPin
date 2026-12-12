@@ -4,22 +4,14 @@
 #include <cmath>
 
 #include <QButtonGroup>
-#include <QFrame>
 #include <QHBoxLayout>
-#include <QKeyEvent>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPen>
-#include <QPixmap>
-#include <QPushButton>
 #include <QRadioButton>
 #include <QSignalBlocker>
-#include <QSpinBox>
 #include <QVBoxLayout>
-
-#include "ui/foundation/theme_manager.hpp"
-#include "ui/overlay/selection_rect_controller.hpp"
 
 namespace pixelpin::ui {
 
@@ -84,19 +76,26 @@ void paintSelectionInfoPill(QPainter& painter, const QRectF& pillRect, const QSt
     painter.restore();
 }
 
-ToggleSwitchWidget::ToggleSwitchWidget(const QString& accessibleLabel, bool checked, QWidget* parent)
-    : QAbstractButton(parent) {
+ToggleSwitchWidget::ToggleSwitchWidget(const QString& accessibleLabel, bool checked, QWidget* parent, bool compact)
+    : QAbstractButton(parent), compact_(compact) {
     setCheckable(true);
     setChecked(checked);
     setAccessibleName(accessibleLabel);
     setCursor(Qt::PointingHandCursor);
-    setFixedSize(38, 20);
+    setFixedSize(sizeHint());
 }
 
 void ToggleSwitchWidget::paintEvent(QPaintEvent* /*event*/) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setPen(Qt::NoPen);
+    if (compact_) {
+        p.setBrush(QColor(isChecked() ? QStringLiteral("#3288ff") : QStringLiteral("#dddddd")));
+        p.drawRoundedRect(0, 1, 32, 18, 9, 9);
+        p.setBrush(Qt::white);
+        p.drawEllipse(isChecked() ? 16 : 2, 3, 14, 14);
+        return;
+    }
     p.setBrush(isEnabled() ? (isChecked() ? QColor(QStringLiteral("#3288ff")) : QColor(QStringLiteral("#cccccc")))
                            : QColor(QStringLiteral("#e2e2e2")));
     p.drawRoundedRect(QRectF(rect()), 10.0, 10.0);
@@ -197,199 +196,5 @@ void InformationOptionsPanel::mousePressEvent(QMouseEvent* event) {
 void InformationOptionsPanel::mouseMoveEvent(QMouseEvent* event) { event->accept(); }
 void InformationOptionsPanel::mouseReleaseEvent(QMouseEvent* event) { event->accept(); }
 void InformationOptionsPanel::mouseDoubleClickEvent(QMouseEvent* event) { event->accept(); }
-
-SelectionCoordinateDialog::SelectionCoordinateDialog(
-    const contracts::PixelRect& initialSelection, const contracts::PixelRect& desktopBounds,
-    QWidget* parent, std::optional<double> lockedAspectRatio,
-    std::optional<contracts::PixelRect> lastSelection)
-    : QDialog(parent, Qt::Dialog | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint),
-      original_(initialSelection),
-      bounds_(desktopBounds),
-      lastSelection_(lastSelection) {
-    ensureFoundationIconsInitialized();
-    const bool initialLocked = lockedAspectRatio.has_value() && *lockedAspectRatio > 0.0;
-    ratioW_ = initialLocked ? *lockedAspectRatio : std::max<int32_t>(1, initialSelection.width);
-    ratioH_ = initialLocked ? 1.0 : std::max<int32_t>(1, initialSelection.height);
-
-    setObjectName(QStringLiteral("selectionEditor"));
-    setWindowTitle(QStringLiteral("自定义截图"));
-    setFixedWidth(380);
-    setStyleSheet(QStringLiteral(R"(
-        QDialog#selectionEditor {background:white; border:1px solid #d8d8d8; border-radius:10px;}
-        #selectionEditor QWidget {color:#272727; font-size:13px;}
-        #selectionEditor QSpinBox {background:white; border:1px solid #dedede; border-radius:4px; padding:2px 18px 2px 6px; min-height:20px; color:#333;}
-        #selectionEditor QSpinBox:disabled {color:#aaa; background:#f5f5f5;}
-        #selectionEditor QSpinBox::up-button {subcontrol-origin:border; subcontrol-position:top right; width:16px; border:0;}
-        #selectionEditor QSpinBox::down-button {subcontrol-origin:border; subcontrol-position:bottom right; width:16px; border:0;}
-        #selectionEditor QSpinBox::up-arrow {image:url(":/pixelpin/ui/icons/spin-up.svg"); width:8px; height:5px;}
-        #selectionEditor QSpinBox::down-arrow {image:url(":/pixelpin/ui/icons/spin-down.svg"); width:8px; height:5px;}
-        #selectionEditor QPushButton {background:white; border:1px solid #dcdcdc; border-radius:5px; padding:5px 12px;}
-        #selectionEditor QPushButton#applySelection {background:#3288ff; color:white; border-color:#3288ff;}
-    )"));
-
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(16, 10, 16, 16);
-    root->setSpacing(10);
-
-    auto* titleRow = new QHBoxLayout();
-    titleRow->addSpacing(24);
-    titleRow->addWidget(new QLabel(QStringLiteral("自定义截图"), this), 1, Qt::AlignCenter);
-    auto* closeBtn = new QPushButton(QStringLiteral("×"), this);
-    closeBtn->setFixedWidth(26);
-    connect(closeBtn, &QPushButton::clicked, this, &QDialog::reject);
-    titleRow->addWidget(closeBtn);
-    root->addLayout(titleRow);
-
-    auto addHeading = [&](const QString& title, QWidget* ctrl) {
-        auto* row = new QHBoxLayout();
-        row->addWidget(new QLabel(title, this));
-        row->addStretch();
-        row->addWidget(ctrl);
-        root->addLayout(row);
-    };
-
-    sizeEnabled_ = new ToggleSwitchWidget(QStringLiteral("启用截图尺寸"), true, this);
-    addHeading(QStringLiteral("截图尺寸（像素）"), sizeEnabled_);
-
-    sizeFields_ = new QWidget(this);
-    auto* sizeRow = new QHBoxLayout(sizeFields_);
-    sizeRow->setContentsMargins(0, 0, 0, 0);
-    widthInput_ = makeSpinBox(QStringLiteral("宽度（物理像素）"), 1, std::max(1, bounds_.width), initialSelection.width, sizeFields_);
-    heightInput_ = makeSpinBox(QStringLiteral("高度（物理像素）"), 1, std::max(1, bounds_.height), initialSelection.height, sizeFields_);
-    swapButton_ = new QPushButton(QStringLiteral("⇄"), sizeFields_);
-    swapButton_->setObjectName(QStringLiteral("swapDimensions"));
-    swapButton_->setAccessibleName(QStringLiteral("交换宽高"));
-    swapButton_->setFixedWidth(30);
-    connect(swapButton_, &QPushButton::clicked, this, &SelectionCoordinateDialog::swapDimensions);
-    sizeRow->addWidget(new QLabel(QStringLiteral("宽 × 高"), sizeFields_));
-    sizeRow->addStretch();
-    sizeRow->addWidget(widthInput_);
-    sizeRow->addWidget(swapButton_);
-    sizeRow->addWidget(heightInput_);
-    root->addWidget(sizeFields_);
-
-    lockRatio_ = new ToggleSwitchWidget(QStringLiteral("锁定纵横比"), initialLocked, this);
-    addHeading(QStringLiteral("锁定纵横比"), lockRatio_);
-
-    auto* div = new QFrame(this);
-    div->setFrameShape(QFrame::HLine);
-    root->addWidget(div);
-
-    positionEnabled_ = new ToggleSwitchWidget(QStringLiteral("启用截图位置"), true, this);
-    addHeading(QStringLiteral("截图位置"), positionEnabled_);
-
-    positionFields_ = new QWidget(this);
-    auto* posRow = new QHBoxLayout(positionFields_);
-    posRow->setContentsMargins(0, 0, 0, 0);
-    xInput_ = makeSpinBox(QStringLiteral("左上角 X（物理像素）"), bounds_.x, bounds_.right() - 1, initialSelection.x, positionFields_);
-    yInput_ = makeSpinBox(QStringLiteral("左上角 Y（物理像素）"), bounds_.y, bounds_.bottom() - 1, initialSelection.y, positionFields_);
-    posRow->addWidget(new QLabel(QStringLiteral("左上角坐标 (X, Y)"), positionFields_));
-    posRow->addStretch();
-    posRow->addWidget(xInput_);
-    posRow->addWidget(new QLabel(QStringLiteral(","), positionFields_));
-    posRow->addWidget(yInput_);
-    root->addWidget(positionFields_);
-
-    auto* footer = new QHBoxLayout();
-    lastAreaButton_ = new QPushButton(QStringLiteral("上次截图区域"), this);
-    lastAreaButton_->setEnabled(lastSelection_.has_value());
-    connect(lastAreaButton_, &QPushButton::clicked, this, &SelectionCoordinateDialog::applyLastSelection);
-    footer->addWidget(lastAreaButton_);
-    footer->addStretch();
-    auto* cancelBtn = new QPushButton(QStringLiteral("取消"), this);
-    connect(cancelBtn, &QPushButton::clicked, this, &QDialog::reject);
-    applyButton_ = new QPushButton(QStringLiteral("开始"), this);
-    applyButton_->setObjectName(QStringLiteral("applySelection"));
-    applyButton_->setDefault(true);
-    connect(applyButton_, &QPushButton::clicked, this, &QDialog::accept);
-    footer->addWidget(cancelBtn);
-    footer->addWidget(applyButton_);
-    root->addLayout(footer);
-
-    connect(sizeEnabled_, &ToggleSwitchWidget::toggled, sizeFields_, &QWidget::setEnabled);
-    connect(sizeEnabled_, &ToggleSwitchWidget::toggled, lockRatio_, &QWidget::setEnabled);
-    connect(positionEnabled_, &ToggleSwitchWidget::toggled, positionFields_, &QWidget::setEnabled);
-    connect(lockRatio_, &ToggleSwitchWidget::toggled, this, [this](bool on) {
-        if (on && !updating_) {
-            ratioW_ = std::max(1, widthInput_->value());
-            ratioH_ = std::max(1, heightInput_->value());
-        }
-    });
-    connect(widthInput_, &QSpinBox::valueChanged, this, [this](int val) { adjustLockedRatio(true, val); });
-    connect(heightInput_, &QSpinBox::valueChanged, this, [this](int val) { adjustLockedRatio(false, val); });
-}
-
-QSpinBox* SelectionCoordinateDialog::makeSpinBox(
-    const QString& name, int minVal, int maxVal, int initialVal, QWidget* parent) {
-    auto* spin = new QSpinBox(parent);
-    spin->setAccessibleName(name);
-    spin->setRange(minVal, std::max(minVal, maxVal));
-    spin->setValue(std::clamp(initialVal, minVal, std::max(minVal, maxVal)));
-    spin->setFixedWidth(86);
-    spin->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    spin->setKeyboardTracking(false);
-    return spin;
-}
-
-void SelectionCoordinateDialog::adjustLockedRatio(bool changedWidth, int newValue) {
-    if (updating_ || !lockRatio_->isChecked() || ratioW_ <= 0.0 || ratioH_ <= 0.0) return;
-    const double scale = std::min({
-        newValue / (changedWidth ? ratioW_ : ratioH_),
-        bounds_.width / ratioW_,
-        bounds_.height / ratioH_});
-    updating_ = true;
-    widthInput_->setValue(std::max(1, static_cast<int>(std::lround(ratioW_ * scale))));
-    heightInput_->setValue(std::max(1, static_cast<int>(std::lround(ratioH_ * scale))));
-    updating_ = false;
-}
-
-void SelectionCoordinateDialog::swapDimensions() {
-    const int w = widthInput_->value(), h = heightInput_->value();
-    updating_ = true;
-    widthInput_->setValue(h);
-    heightInput_->setValue(w);
-    ratioW_ = widthInput_->value();
-    ratioH_ = heightInput_->value();
-    updating_ = false;
-}
-
-bool SelectionCoordinateDialog::applyLastSelection() {
-    if (!lastSelection_.has_value()) return false;
-    updating_ = true;
-    sizeEnabled_->setChecked(true);
-    sizeFields_->setEnabled(true);
-    lockRatio_->setEnabled(true);
-    lockRatio_->setChecked(false);
-    positionEnabled_->setChecked(true);
-    positionFields_->setEnabled(true);
-    widthInput_->setValue(std::clamp(lastSelection_->width, 1, std::max(1, bounds_.width)));
-    heightInput_->setValue(std::clamp(lastSelection_->height, 1, std::max(1, bounds_.height)));
-    xInput_->setValue(std::clamp(lastSelection_->x, bounds_.x, bounds_.right() - 1));
-    yInput_->setValue(std::clamp(lastSelection_->y, bounds_.y, bounds_.bottom() - 1));
-    ratioW_ = widthInput_->value();
-    ratioH_ = heightInput_->value();
-    updating_ = false;
-    return true;
-}
-
-contracts::PixelRect SelectionCoordinateDialog::requestedRect() const {
-    for (auto* sp : {widthInput_, heightInput_, xInput_, yInput_}) sp->interpretText();
-    const int32_t w = sizeEnabled_->isChecked() ? widthInput_->value() : original_.width;
-    const int32_t h = sizeEnabled_->isChecked() ? heightInput_->value() : original_.height;
-    const int32_t x = positionEnabled_->isChecked() ? xInput_->value() : original_.x;
-    const int32_t y = positionEnabled_->isChecked() ? yInput_->value() : original_.y;
-    return fitRectToBounds(contracts::PixelRect{x, y, w, h}, bounds_);
-}
-
-std::optional<double> SelectionCoordinateDialog::lockedAspectRatio() const {
-    if (!sizeEnabled_->isChecked() || !lockRatio_->isChecked()) return std::nullopt;
-    const contracts::PixelRect r = requestedRect();
-    return (r.height > 0) ? std::optional<double>(static_cast<double>(r.width) / r.height) : std::nullopt;
-}
-
-void SelectionCoordinateDialog::keyPressEvent(QKeyEvent* event) {
-    if (event->key() == Qt::Key_Escape) { emit cancelCaptureRequested(); event->accept(); return; }
-    QDialog::keyPressEvent(event);
-}
 
 }  // namespace pixelpin::ui

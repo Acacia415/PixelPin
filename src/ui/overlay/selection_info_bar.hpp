@@ -14,7 +14,9 @@
 
 #include "pixelpin/contracts/geometry.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
+#include "ui/overlay/capture_presets.hpp"
 
+class QMenu;
 class QPainter;
 class QPushButton;
 class QRadioButton;
@@ -57,11 +59,15 @@ class ToggleSwitchWidget final : public QAbstractButton {
     Q_OBJECT
 
 public:
-    explicit ToggleSwitchWidget(const QString& accessibleLabel, bool checked = false, QWidget* parent = nullptr);
-    [[nodiscard]] QSize sizeHint() const override { return QSize(38, 20); }
+    explicit ToggleSwitchWidget(const QString& accessibleLabel, bool checked = false, QWidget* parent = nullptr,
+                                bool compact = false);
+    [[nodiscard]] QSize sizeHint() const override { return QSize(compact_ ? 32 : 38, 20); }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+
+private:
+    const bool compact_;
 };
 
 class InformationOptionsPanel final : public QWidget {
@@ -108,7 +114,8 @@ public:
         const contracts::PixelRect& desktopBounds,
         QWidget* parent = nullptr,
         std::optional<double> lockedAspectRatio = std::nullopt,
-        std::optional<contracts::PixelRect> lastSelection = std::nullopt);
+        std::optional<contracts::PixelRect> lastSelection = std::nullopt,
+        const contracts::ISettingsStore* settingsStore = nullptr);
 
     [[nodiscard]] contracts::PixelRect requestedRect() const;
     [[nodiscard]] std::optional<double> lockedAspectRatio() const;
@@ -133,11 +140,18 @@ protected:
 
 private:
     void adjustLockedRatio(bool changedWidth, int newValue);
+    void resetPresetLabel();
+    void openPresetMenu();
+    void applyPreset(const CapturePreset& preset);
+    void promptAddPreset();
+    void openManagePresets();
+    void showPresetNotice(const QString& message);
     static QSpinBox* makeSpinBox(const QString& name, int minVal, int maxVal, int initialVal, QWidget* parent);
 
     contracts::PixelRect original_;
     contracts::PixelRect bounds_;
     std::optional<contracts::PixelRect> lastSelection_;
+    CapturePresetStore presetStore_;
     double ratioW_ = 1.0;
     double ratioH_ = 1.0;
     bool updating_ = false;
@@ -152,7 +166,8 @@ private:
     QSpinBox* xInput_ = nullptr;
     QSpinBox* yInput_ = nullptr;
     QPushButton* swapButton_ = nullptr;
-    QPushButton* lastAreaButton_ = nullptr;
+    QPushButton* presetButton_ = nullptr;
+    QMenu* presetMenu_ = nullptr;
     QPushButton* applyButton_ = nullptr;
 };
 

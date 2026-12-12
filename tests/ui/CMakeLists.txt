@@ -38,6 +38,12 @@ set_tests_properties(UiOverlayM1Suite PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+add_executable(test_ui_capture_presets test_ui_capture_presets.cpp)
+set_target_properties(test_ui_capture_presets PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_capture_presets PRIVATE pixelpin_ui_overlay Qt6::Test)
+add_test(NAME UiCapturePresetsSuite COMMAND test_ui_capture_presets)
+set_tests_properties(UiCapturePresetsSuite PROPERTIES LABELS "ui;m1" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_toolbar_and_canvas_m2
     test_ui_toolbar_and_canvas_m2.cpp
     "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
