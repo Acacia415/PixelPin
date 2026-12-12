@@ -8,15 +8,10 @@
 #include <QFileInfo>
 
 #include "common/formula_latex.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "../config/runtime_settings.hpp"
 
 namespace pixelpin::core::toolbox {
 namespace {
-
-SettingsData settingsSnapshot() {
-    const auto settings = createSettingsStore();
-    return settings->load().ok ? settings->current() : settings->defaults();
-}
 
 bool usable(const ImageBuffer& image, std::stop_token stop) {
     return !stop.stop_requested() && !image.empty() && image.width() >= 2 && image.height() >= 2 &&
@@ -29,7 +24,8 @@ std::string missing(std::stop_token stop, std::string error) {
 
 class AiToolbox final : public IAiToolboxService, public IAiToolboxProgress {
 public:
-    explicit AiToolbox(std::unique_ptr<IOcrEngine> ocr) : ocr_(std::move(ocr)) {}
+    AiToolbox(std::unique_ptr<IOcrEngine> ocr, std::shared_ptr<const ISettingsStore> settings)
+        : ocr_(std::move(ocr)), settings_(std::move(settings)) {}
 
     TableRecognitionResult recognizeTable(const ImageBuffer& image, std::stop_token stop) override {
         return std::get<TableRecognitionResult>(recognizeWithProgress(AiRecognitionTask::Table, image, {}, stop).result);
@@ -47,7 +43,7 @@ public:
                                                  const PreviewCallback& onPreview, std::stop_token stop) override {
         const auto started = std::chrono::steady_clock::now();
         AiRecognitionOutcome outcome;
-        const auto settings = usable(image, stop) ? settingsSnapshot() : SettingsData{};
+        const auto settings = usable(image, stop) ? config::runtimeSettings(settings_) : SettingsData{};
         bool usedVision = false;
         switch (task) {
         case AiRecognitionTask::Table:
@@ -148,6 +144,7 @@ private:
     }
 
     std::unique_ptr<IOcrEngine> ocr_;
+    std::shared_ptr<const ISettingsStore> settings_;
 };
 
 }  // namespace
@@ -214,14 +211,20 @@ QString joinText(QStringView left, QStringView right) {
     return left.toString() + (space ? QStringLiteral(" ") : QString{}) + right.toString();
 }
 
-std::unique_ptr<IAiToolboxService> makeToolbox(std::unique_ptr<IOcrEngine> ocr) {
-    return std::make_unique<AiToolbox>(std::move(ocr));
+std::unique_ptr<IAiToolboxService> makeToolbox(std::unique_ptr<IOcrEngine> ocr,
+                                             std::shared_ptr<const ISettingsStore> settings) {
+    return std::make_unique<AiToolbox>(std::move(ocr), std::move(settings));
 }
 
 }  // namespace pixelpin::core::toolbox
 
 namespace pixelpin::core {
 std::unique_ptr<contracts::IAiToolboxService> createAiToolboxService() {
-    return toolbox::makeToolbox(createOcrEngine());
+    return createAiToolboxService({});
+}
+
+std::unique_ptr<contracts::IAiToolboxService> createAiToolboxService(
+    std::shared_ptr<const contracts::ISettingsStore> settings) {
+    return toolbox::makeToolbox(createOcrEngine(), std::move(settings));
 }
 }  // namespace pixelpin::core

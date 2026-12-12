@@ -7,6 +7,7 @@
 #include "common/xml_text.hpp"
 #include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
 #include "pixelpin/contracts/i_ocr_engine.hpp"
+#include "pixelpin/contracts/i_settings_store.hpp"
 
 namespace pixelpin::core::toolbox {
 
@@ -29,6 +30,7 @@ QString documentLatex(const QString& markdown);
 QString inferLatex(const ImageBuffer& image, const OcrResult& ocr, std::stop_token stop = {});
 bool writeXlsx(const TableRecognitionResult& table, const QString& path);
 bool writeDocument(const DocumentRecognitionResult& doc, DocumentExportFormat format, const QString& path);
-std::unique_ptr<IAiToolboxService> makeToolbox(std::unique_ptr<IOcrEngine> ocr);
+std::unique_ptr<IAiToolboxService> makeToolbox(std::unique_ptr<IOcrEngine> ocr,
+                                             std::shared_ptr<const ISettingsStore> settings = {});
 
 }  // namespace pixelpin::core::toolbox

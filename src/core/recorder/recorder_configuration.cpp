@@ -3,9 +3,14 @@
 
 #include <stdexcept>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "../config/runtime_settings.hpp"
 
 namespace pixelpin::core::recorder {
+
+OverlaySettings recordingOverlaySettings(const std::shared_ptr<const ISettingsStore>& settings) {
+    const auto values = config::runtimeSettings(settings);
+    return {values.record_simplify_mouse_animation, values.record_keyboard_max_continue_char};
+}
 
 QString qtPath(const std::filesystem::path& path) { return QString::fromStdWString(path.native()); }
 
@@ -45,3 +50,19 @@ void validateRecordingConfig(RecordConfig& config) {
 }
 
 }  // namespace pixelpin::core::recorder
+
+namespace pixelpin::core {
+
+std::unique_ptr<contracts::IScreenRecorder> createScreenRecorder() {
+    return createScreenRecorder({});
+}
+
+std::unique_ptr<contracts::IScreenRecorder> createScreenRecorder(
+    std::shared_ptr<const contracts::ISettingsStore> settings) {
+    auto backend = std::shared_ptr(createCaptureBackend());
+    return recorder::makeRecorder([backend = std::move(backend)](const contracts::PixelRect& region) {
+        return backend->captureRegion(region);
+    }, std::move(settings));
+}
+
+}  // namespace pixelpin::core

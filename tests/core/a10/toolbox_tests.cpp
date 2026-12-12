@@ -233,6 +233,31 @@ TEST_F(ToolboxTest, NativeFactoryRecognizesAnImageThroughPinnedOfflineOcr) {
     EXPECT_NE(result.markdown.find("012345"), std::string::npos) << result.markdown;
 }
 
+TEST_F(ToolboxTest, VisionUsesTheCurrentProfileWhileStandaloneServiceReadsTheSavedProfile) {
+    QStringList models;
+    LocalHttpServer server([&](QTcpSocket& socket, const TestRequest& request) {
+        models.append(request.json().value("model").toString());
+        LocalHttpServer::send(socket, LocalHttpServer::reply(QStringLiteral("local fixture")));
+    });
+    auto store = std::shared_ptr(createSettingsStore());
+    auto config = store->defaults();
+    config.translate_provider = "ai";
+    config.ai_api_base_url = server.url();
+    config.ai_api_key = "fixture";
+    config.ai_model = "saved";
+    config.ai_use_vision = true;
+    ASSERT_TRUE(store->save(config).ok);
+    const auto live = createAiToolboxService(store);
+    const auto standalone = createAiToolboxService();
+    config.ai_model = "edited";
+    ASSERT_TRUE(store->stage(config).ok);
+    ASSERT_TRUE(live->recognizeDocument(blank()).ok);
+    ASSERT_TRUE(standalone->recognizeDocument(blank()).ok);
+    ASSERT_TRUE(store->commit().ok);
+    ASSERT_TRUE(standalone->recognizeDocument(blank()).ok);
+    EXPECT_EQ(models, (QStringList{"edited", "saved", "edited"}));
+}
+
 TEST_F(ToolboxTest, EnabledVisionReusesChatTransportAndFallsBackToOcr) {
     int requests = 0;
     LocalHttpServer server([&](QTcpSocket& socket, const TestRequest& req) {

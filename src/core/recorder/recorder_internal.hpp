@@ -8,6 +8,7 @@
 #include <QString>
 
 #include "pixelpin/contracts/i_screen_recorder.hpp"
+#include "pixelpin/contracts/i_settings_store.hpp"
 #include "pixelpin/contracts/image_buffer.hpp"
 
 namespace pixelpin::core::recorder {
@@ -55,6 +56,7 @@ struct OverlaySettings {
 };
 
 using CaptureFrame = std::function<ImageBuffer(const PixelRect&)>;
-std::unique_ptr<IScreenRecorder> makeRecorder(CaptureFrame capture);
+OverlaySettings recordingOverlaySettings(const std::shared_ptr<const ISettingsStore>& settings);
+std::unique_ptr<IScreenRecorder> makeRecorder(CaptureFrame capture, std::shared_ptr<const ISettingsStore> settings = {});
 
 }  // namespace pixelpin::core::recorder

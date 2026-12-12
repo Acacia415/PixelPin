@@ -9,19 +9,16 @@
 #include <QHash>
 #include <QSaveFile>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "../config/runtime_settings.hpp"
 
 namespace pixelpin::core::updates {
 namespace {
 
-ReleaseChannel preferredChannel(bool prereleases) {
+ReleaseChannel preferredChannel(bool prereleases, const std::shared_ptr<const ISettingsStore>& settings) {
     if (!prereleases) return ReleaseChannel::Stable;
-    const auto settings = createSettingsStore();
-    if (settings->load().ok) {
-        switch (settings->current().upgrade_type) {
-        case 1: return ReleaseChannel::Preview;
-        case 2: return ReleaseChannel::Development;
-        }
+    switch (config::runtimeSettings(settings).upgrade_type) {
+    case 1: return ReleaseChannel::Preview;
+    case 2: return ReleaseChannel::Development;
     }
     return ReleaseChannel::All;
 }
@@ -38,13 +35,14 @@ void report(const IUpdateCoordinator::ProgressCallback& callback, const UpdatePr
 
 class UpdateCoordinator final : public IUpdateCoordinator {
 public:
-    UpdateCoordinator(UpdatePaths paths, Fetch fetch) : paths_(std::move(paths)), fetch_(std::move(fetch)) {}
+    UpdateCoordinator(UpdatePaths paths, Fetch fetch, std::shared_ptr<const ISettingsStore> settings)
+        : paths_(std::move(paths)), fetch_(std::move(fetch)), settings_(std::move(settings)) {}
 
     ReleaseInfo checkForUpdates(const std::string& current, bool includePrerelease, std::stop_token stop) override {
         ReleaseInfo unavailable;
         unavailable.currentVersion = current;
         if (stop.stop_requested() || !isVersion(QString::fromStdString(current).trimmed())) return unavailable;
-        const auto channel = preferredChannel(includePrerelease);
+        const auto channel = preferredChannel(includePrerelease, settings_);
         const FetchRequest input{releaseEndpoint(paths_.repository, channel), maximumReleaseBytes, true};
         QByteArray json;
         if (!read(input, stop, [&](QByteArrayView bytes) {
@@ -136,6 +134,7 @@ private:
 
     UpdatePaths paths_;
     Fetch fetch_;
+    std::shared_ptr<const ISettingsStore> settings_;
     std::mutex mutex_;
     QHash<QString, ReleaseInfo> verified_;
 };
@@ -162,8 +161,9 @@ bool permittedPath(const QString& path) {
     return !path.isEmpty() && createSettingsStore()->isStoragePathAllowed(nativePath(path), true);
 }
 
-std::unique_ptr<IUpdateCoordinator> makeCoordinator(UpdatePaths paths, Fetch fetch) {
-    return std::make_unique<UpdateCoordinator>(std::move(paths), std::move(fetch));
+std::unique_ptr<IUpdateCoordinator> makeCoordinator(UpdatePaths paths, Fetch fetch,
+                                                    std::shared_ptr<const ISettingsStore> settings) {
+    return std::make_unique<UpdateCoordinator>(std::move(paths), std::move(fetch), std::move(settings));
 }
 
 }  // namespace pixelpin::core::updates
@@ -171,11 +171,17 @@ std::unique_ptr<IUpdateCoordinator> makeCoordinator(UpdatePaths paths, Fetch fet
 namespace pixelpin::core {
 
 std::unique_ptr<contracts::IUpdateCoordinator> createUpdateCoordinator() {
-    const auto policy = createSettingsStore()->storagePolicy();
+    return createUpdateCoordinator({});
+}
+
+std::unique_ptr<contracts::IUpdateCoordinator> createUpdateCoordinator(
+    std::shared_ptr<const contracts::ISettingsStore> settings) {
+    const auto policy = settings ? settings->storagePolicy() : createSettingsStore()->storagePolicy();
     auto version = QCoreApplication::applicationVersion();
     if (version.isEmpty()) version = QStringLiteral(PIXELPIN_NATIVE_VERSION);
     return updates::makeCoordinator({updates::pathString(policy.dataDirectory), updates::pathString(policy.executableDir),
-                                     std::move(version), QStringLiteral(PIXELPIN_RELEASE_REPOSITORY)});
+                                     std::move(version), QStringLiteral(PIXELPIN_RELEASE_REPOSITORY)},
+                                    {}, std::move(settings));
 }
 
 }  // namespace pixelpin::core

@@ -8,6 +8,7 @@
 #include <QUrl>
 
 #include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
+#include "pixelpin/contracts/i_settings_store.hpp"
 
 namespace pixelpin::core::updates {
 
@@ -50,6 +51,7 @@ bool permittedPath(const QString& path);
 QString stagingDirectory(const UpdatePaths& paths);
 bool stageVerifiedPackage(const UpdatePaths& paths, const QString& source, const ReleaseInfo& verification);
 bool inspectTransaction(const UpdatePaths& paths, bool healthLaunch);
-std::unique_ptr<IUpdateCoordinator> makeCoordinator(UpdatePaths paths, Fetch fetch = {});
+std::unique_ptr<IUpdateCoordinator> makeCoordinator(UpdatePaths paths, Fetch fetch = {},
+                                                    std::shared_ptr<const ISettingsStore> settings = {});
 
 }  // namespace pixelpin::core::updates

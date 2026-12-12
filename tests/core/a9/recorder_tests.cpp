@@ -9,6 +9,7 @@
 #include <QTemporaryDir>
 
 #include "input_cam_compositor.hpp"
+#include "pixelpin/fakes/fake_settings_store.hpp"
 #include "mf_support.hpp"
 #include "recorder_internal.hpp"
 #include "wasapi_audio_mixer.hpp"
@@ -69,6 +70,24 @@ uint32_t little(const QByteArray& bytes, qsizetype pos, int count) {
     uint32_t value = 0;
     for (int i = 0; i < count; ++i) value |= uint32_t(uint8_t(bytes[pos + i])) << (8 * i);
     return value;
+}
+
+TEST(RecorderTest, OverlaySnapshotsLiveSettingsAtTheStartOfEachRecording) {
+    auto store = std::make_shared<fakes::FakeSettingsStore>();
+    auto current = store->defaults();
+    current.record_simplify_mouse_animation = true;
+    current.record_keyboard_max_continue_char = 3;
+    ASSERT_TRUE(store->stage(current).ok);
+    const auto first = recordingOverlaySettings(store);
+    current.record_simplify_mouse_animation = false;
+    current.record_keyboard_max_continue_char = 28;
+    ASSERT_TRUE(store->stage(current).ok);
+    const auto second = recordingOverlaySettings(store);
+    EXPECT_TRUE(first.simplifyMouse);
+    EXPECT_EQ(first.maxContinuedChars, 3);
+    EXPECT_FALSE(second.simplifyMouse);
+    EXPECT_EQ(second.maxContinuedChars, 28);
+    EXPECT_EQ(store->saveCount(), 0);
 }
 
 TEST(RecorderTest, PauseExcludesWallTimeAndCanRestartWithAnotherFormat) {

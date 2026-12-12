@@ -9,8 +9,6 @@
 #include <mutex>
 #include <thread>
 
-#include "pixelpin/contracts/core_factories.hpp"
-
 namespace pixelpin::core::recorder {
 
 namespace {
@@ -35,7 +33,8 @@ void notify(const IScreenRecorder::StatsCallback& callback, const RecordStats& s
 
 class Recorder final : public IScreenRecorder {
 public:
-    explicit Recorder(CaptureFrame capture) : capture_(std::move(capture)) {}
+    Recorder(CaptureFrame capture, std::shared_ptr<const ISettingsStore> settings)
+        : capture_(std::move(capture)), settings_(std::move(settings)) {}
     ~Recorder() override {
         stop();
         if (worker_.joinable()) worker_.join();
@@ -232,10 +231,7 @@ private:
         else fileEncoder = mp4 ? mp4Encoder(config, audio.available()) : animatedEncoder(config);
         auto* encoder = recording ? &spoolEncoder(*recording) : fileEncoder.get();
         MfCamera legacyCamera(!config.deferExport && config.enableCameraPip);
-        const auto settings = createSettingsStore();
-        const auto loaded = settings->load().ok ? settings->current() : settings->defaults();
-        const OverlaySettings overlaySettings{loaded.record_simplify_mouse_animation, loaded.record_keyboard_max_continue_char};
-        InputCamCompositor compositor(config, overlaySettings);
+        InputCamCompositor compositor(config, recordingOverlaySettings(settings_));
         InputPoller input;
         RecordStats progress;
         progress.unavailableAudio = audio.unavailableAudio();
@@ -356,6 +352,7 @@ private:
     }
 
     CaptureFrame capture_;
+    std::shared_ptr<const ISettingsStore> settings_;
     CameraFeed camera_;
     RecordingVisuals visuals_;
     mutable std::mutex mutex_;
@@ -376,19 +373,8 @@ private:
 
 }  // namespace
 
-std::unique_ptr<IScreenRecorder> makeRecorder(CaptureFrame capture) {
-    return std::make_unique<Recorder>(std::move(capture));
+std::unique_ptr<IScreenRecorder> makeRecorder(CaptureFrame capture, std::shared_ptr<const ISettingsStore> settings) {
+    return std::make_unique<Recorder>(std::move(capture), std::move(settings));
 }
 
 }  // namespace pixelpin::core::recorder
-
-namespace pixelpin::core {
-
-std::unique_ptr<contracts::IScreenRecorder> createScreenRecorder() {
-    auto backend = std::shared_ptr(createCaptureBackend());
-    return recorder::makeRecorder([backend = std::move(backend)](const contracts::PixelRect& region) {
-        return backend->captureRegion(region);
-    });
-}
-
-}  // namespace pixelpin::core

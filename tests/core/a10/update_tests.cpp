@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 
 #include "release_internal.hpp"
+#include "pixelpin/fakes/fake_settings_store.hpp"
 
 namespace pixelpin::core::updates {
 namespace {
@@ -103,6 +104,24 @@ TEST_F(ReleaseTest, RestrictsGithubRedirectHostsSchemeAndCredentials) {
     EXPECT_FALSE(trustedUrl(QUrl("https://release-assets.githubusercontent.com.example.org/x"), repository, false));
     EXPECT_FALSE(trustedUrl(QUrl("http://objects.githubusercontent.com/x"), repository, false));
     EXPECT_FALSE(trustedUrl(QUrl("https://account@objects.githubusercontent.com/x"), repository, false));
+}
+
+TEST_F(ReleaseTest, PreviewAndDevelopmentFollowTheLiveChannelWithoutSaving) {
+    const auto store = std::make_shared<fakes::FakeSettingsStore>();
+    const auto releases = QJsonArray{release(QStringLiteral("v2.3.0-dev.1"), "dev", true),
+                                     release(QStringLiteral("v2.2.1-beta.10"), "beta", true)};
+    auto coordinator = makeCoordinator(paths, [&](const FetchRequest& request, std::stop_token stop, const Receive& receive) {
+        EXPECT_TRUE(request.metadata);
+        return feed(QJsonDocument(releases).toJson(QJsonDocument::Compact), receive, stop);
+    }, store);
+    auto settings = store->defaults();
+    settings.upgrade_type = 1;
+    ASSERT_TRUE(store->stage(settings).ok);
+    EXPECT_EQ(coordinator->checkForUpdates("2.0.0", true).latestVersion, "2.2.1-beta.10");
+    settings.upgrade_type = 2;
+    ASSERT_TRUE(store->stage(settings).ok);
+    EXPECT_EQ(coordinator->checkForUpdates("2.0.0", true).latestVersion, "2.3.0-dev.1");
+    EXPECT_EQ(store->saveCount(), 0);
 }
 
 TEST_F(ReleaseTest, AtomicDownloadPreservesExistingFileOnCancellationAndHashMismatch) {
