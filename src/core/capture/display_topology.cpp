@@ -57,15 +57,15 @@ void readDisplayConfig(std::vector<Display>& displays) {
         if (DisplayConfigGetDeviceInfo(&target.header) == ERROR_SUCCESS && target.monitorFriendlyDeviceName[0])
             it->geometry.label = QString::fromWCharArray(target.monitorFriendlyDeviceName).toStdString();
 
-        it->wideColor = (advancedColorFlags(path.targetInfo) & 3) == 3;
+        const bool advanced = (advancedColorFlags(path.targetInfo) & 3) == 3;
 
         struct SdrWhiteLevel {
             DISPLAYCONFIG_DEVICE_INFO_HEADER header;
             ULONG level;
         } white{{static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(11), sizeof(SdrWhiteLevel),
                  path.targetInfo.adapterId, path.targetInfo.id}, 0};
-        if (it->wideColor && DisplayConfigGetDeviceInfo(&white.header) == ERROR_SUCCESS && white.level > 0)
-            it->geometry.sdrWhiteLevelNits = 0.08f * white.level;
+        const bool gotWhite = advanced && DisplayConfigGetDeviceInfo(&white.header) == ERROR_SUCCESS;
+        it->setAdvancedColor(advanced, gotWhite ? white.level : 0);
     }
 }
 
@@ -84,10 +84,9 @@ void readDxgiColor(std::vector<Display>& displays) {
                 return item.monitor == desc.Monitor;
             });
             if (it == displays.end()) continue;
-            it->geometry.isHdrActive = desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 ||
-                                       desc.ColorSpace == DXGI_COLOR_SPACE_RGB_STUDIO_G2084_NONE_P2020;
-            it->wideColor = it->wideColor || it->geometry.isHdrActive;
-            it->peakNits = std::max(1000.0f, desc.MaxLuminance);
+            const bool pq = desc.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020 ||
+                            desc.ColorSpace == DXGI_COLOR_SPACE_RGB_STUDIO_G2084_NONE_P2020;
+            it->setDxgiColor(pq, desc.MaxLuminance);
         }
     }
 }

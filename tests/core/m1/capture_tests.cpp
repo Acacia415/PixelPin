@@ -11,6 +11,39 @@ using pixelpin::core::createImageCodec;
 using pixelpin::core::capture::Display;
 using pixelpin::core::capture::HdrPixelTransform;
 
+TEST(CaptureTest, AutoChoosesPerOutputAtWindowsBuildBoundaries) {
+    using pixelpin::core::capture::shouldUseDxgi;
+    using enum CaptureBackendKind;
+    for (const int build : {0, 18363, 19040, 19041, 19045, 20347, 20348, 22000}) {
+        SCOPED_TRACE(build);
+        EXPECT_EQ(shouldUseDxgi(Auto, build, false), build >= 20348);
+        EXPECT_EQ(shouldUseDxgi(Auto, build, true), build >= 19041);
+        EXPECT_FALSE(shouldUseDxgi(GdiFallback, build, true));
+        EXPECT_TRUE(shouldUseDxgi(DxgiDuplication, build, false));
+    }
+}
+
+TEST(CaptureTest, WindowsAdvancedColorAndDxgiMustAgreeForHdr) {
+    Display display;
+    display.setAdvancedColor(false, 3000);
+    display.setDxgiColor(true, 500);
+    EXPECT_FALSE(display.wideColor);
+    EXPECT_FALSE(display.geometry.isHdrActive);
+    EXPECT_FLOAT_EQ(display.geometry.sdrWhiteLevelNits, 80);
+    EXPECT_FLOAT_EQ(display.peakNits, 1000);
+    display.setAdvancedColor(true, 0);
+    EXPECT_TRUE(display.geometry.isHdrActive);
+    EXPECT_FLOAT_EQ(display.geometry.sdrWhiteLevelNits, 240);
+    display.setDxgiColor(false, 1200);
+    EXPECT_TRUE(display.wideColor);
+    EXPECT_FALSE(display.geometry.isHdrActive);
+    EXPECT_FLOAT_EQ(display.peakNits, 1200);
+    display.setAdvancedColor(true, 2697);
+    display.setDxgiColor(true, 1400);
+    EXPECT_TRUE(display.geometry.isHdrActive);
+    EXPECT_FLOAT_EQ(display.geometry.sdrWhiteLevelNits, 216);
+}
+
 TEST(CaptureTest, CrossScreenNegativeCoordinatesPreserveTransparentGaps) {
     ScreenFrame left;
     left.display = {"left", "", {-3, 0, 3, 2}, {-3, 0, 2, 1}, 1.5};
@@ -62,7 +95,16 @@ TEST(CaptureTest, HdrFloatWhitePointAndNonfinitePixels) {
     EXPECT_NEAR(channels[0], 232, 1);
     const uint16_t invalid[]{0x7c00, 0xffff, 0xbc00, 0x3c00};
     standard.scRgb(invalid, channels);
+    EXPECT_EQ(channels[0], 255);
+    EXPECT_EQ(channels[1], 0);
+    EXPECT_EQ(channels[2], 0);
+    const uint16_t mixed[]{0xfc00, 0x3e00, 0x7c00, 0x3c00};
+    standard.scRgb(mixed, channels);
     EXPECT_EQ(channels[0], 0);
+    EXPECT_EQ(channels[1], 188);
+    EXPECT_EQ(channels[2], 255);
+    aces.scRgb(invalid, channels);
+    EXPECT_EQ(channels[0], 255);
     EXPECT_EQ(channels[1], 0);
     EXPECT_EQ(channels[2], 0);
 }

@@ -182,11 +182,12 @@ struct DesktopDuplicator::State {
 DesktopDuplicator::DesktopDuplicator() : state_(std::make_unique<State>()) {}
 DesktopDuplicator::~DesktopDuplicator() = default;
 
-void DesktopDuplicator::retainDisplays(const std::vector<Display>& displays) {
+void DesktopDuplicator::retainDisplays(const std::vector<Display>& displays, CaptureBackendKind preferred, int windowsBuild) {
 #ifdef _WIN32
     std::erase_if(state_->outputs, [&](const auto& entry) {
         return std::none_of(displays.begin(), displays.end(), [&](const Display& display) {
-            return display.monitor == entry.first && display.geometry.physical == entry.second.bounds &&
+            return shouldUseDxgi(preferred, windowsBuild, display.wideColor) &&
+                   display.monitor == entry.first && display.geometry.physical == entry.second.bounds &&
                    display.geometry.name == entry.second.name && display.wideColor == entry.second.wideColor &&
                    display.geometry.isHdrActive == entry.second.hdr;
         });

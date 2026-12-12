@@ -19,7 +19,25 @@ struct Display {
 #ifdef _WIN32
     HMONITOR monitor = nullptr;
 #endif
+
+    void setAdvancedColor(bool enabled, uint32_t whiteLevel) {
+        wideColor = enabled;
+        // If IDXGIOutput6 is unavailable the Windows setting is the only HDR signal.
+        geometry.isHdrActive = enabled;
+        geometry.sdrWhiteLevelNits = !enabled ? 80.0f : whiteLevel == 0 ? 240.0f
+            : static_cast<float>(std::round(whiteLevel * 0.08));
+    }
+
+    void setDxgiColor(bool pq, float maxLuminance) {
+        geometry.isHdrActive = wideColor && pq;
+        peakNits = std::max(1000.0f, maxLuminance);
+    }
 };
+
+constexpr bool shouldUseDxgi(CaptureBackendKind preferred, int windowsBuild, bool advancedColor) {
+    if (preferred != CaptureBackendKind::Auto) return preferred == CaptureBackendKind::DxgiDuplication;
+    return windowsBuild >= 20348 || (windowsBuild >= 19041 && advancedColor);
+}
 
 std::vector<Display> displayTopology();
 ImageBuffer captureGdi(const Display& display);
@@ -32,7 +50,7 @@ public:
     DesktopDuplicator();
     ~DesktopDuplicator();
     ImageBuffer capture(const Display& display, HdrToneMapFilter filter, bool& toneMapped);
-    void retainDisplays(const std::vector<Display>& displays);
+    void retainDisplays(const std::vector<Display>& displays, CaptureBackendKind preferred, int windowsBuild);
 
 private:
     struct State;

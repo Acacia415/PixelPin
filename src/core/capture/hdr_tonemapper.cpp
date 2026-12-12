@@ -51,6 +51,8 @@ HdrPixelTransform::HdrPixelTransform(const Display& display, HdrToneMapFilter fi
       halfToSrgb_(0x8000) {
     for (std::size_t bits = 0; bits < halfToSrgb_.size(); ++bits)
         halfToSrgb_[bits] = srgb(mapChannel(halfValue(static_cast<uint16_t>(bits)) / whiteScale_, filter_));
+    // Positive infinity is a saturated LUT entry, never a finite highlight peak.
+    halfToSrgb_[0x7c00] = srgb(mapChannel(10000.0f / whiteScale_, filter_));
 }
 
 void HdrPixelTransform::convert(float r, float g, float b, uint8_t* target) const {

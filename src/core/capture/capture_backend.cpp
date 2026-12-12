@@ -4,6 +4,8 @@
 #include <limits>
 #include <mutex>
 
+#include <QOperatingSystemVersion>
+
 #include "pixelpin/contracts/core_factories.hpp"
 
 namespace pixelpin::core {
@@ -45,14 +47,15 @@ private:
         CaptureSnapshot result;
         const auto topology = displayTopology();
         std::vector<PixelRect> bounds;
-        if (preferred == CaptureBackendKind::GdiFallback) duplicator_.retainDisplays({});
-        else duplicator_.retainDisplays(topology);
+        const auto system = QOperatingSystemVersion::current();
+        const int build = system.type() == QOperatingSystemVersion::Windows ? system.microVersion() : 0;
+        duplicator_.retainDisplays(topology, preferred, build);
         for (const auto& display : topology) {
             if (region.isValid() && !region.intersection(display.geometry.physical)) continue;
             bounds.push_back(display.geometry.physical);
             ScreenFrame frame;
             frame.display = display.geometry;
-            if (preferred != CaptureBackendKind::GdiFallback) {
+            if (shouldUseDxgi(preferred, build, display.wideColor)) {
                 frame.image = duplicator_.capture(display, filter, frame.wasHdrToneMapped);
                 frame.usedBackend = CaptureBackendKind::DxgiDuplication;
             }
