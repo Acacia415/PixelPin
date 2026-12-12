@@ -296,12 +296,15 @@ private slots:
         QCOMPARE(shell.currentSettings().pin_default_opacity, 100);
         QCOMPARE(shell.currentSettings().capture_hotkey, std::string("F1"));
 
-        // 3. Translation connectivity probe (HTTP 200 ok vs HTTP 503 failure)
+        // 3. The footer shows the translated sample or the provider's error.
         shell.probeConnectivityButton()->click();
-        QVERIFY(shell.connectivityStatusLabel()->text().contains(QStringLiteral("HTTP 200")));
+        QCOMPARE(shell.connectivityStatusLabel()->parentWidget(), &shell);
+        QCOMPARE(shell.connectivityStatusLabel()->text(),
+                 QStringLiteral("连接成功 · 5 ms · Connected to fake provider (%1)")
+                     .arg(QString::fromStdString(shell.currentSettings().translate_target_lang)));
         fakeTranslator.setSimulateConnectivityOk(false);
         shell.probeConnectivityButton()->click();
-        QVERIFY(shell.connectivityStatusLabel()->text().contains(QStringLiteral("503")));
+        QCOMPARE(shell.connectivityStatusLabel()->text(), QStringLiteral("Simulated connectivity error"));
 
         // 4. Windows system integration: autorun, Explorer context menu, and restart-as-admin
         auto* autorunCb = shell.fieldControl<QCheckBox>("run_after_boot");

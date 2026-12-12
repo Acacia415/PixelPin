@@ -94,11 +94,6 @@ void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
     probeConnectivityBtn_->setObjectName(QStringLiteral("probeConnectivityButton"));
     connect(probeConnectivityBtn_, &QPushButton::clicked, this, &SettingsDialogShell::beginConnectivityProbe);
     translation->addRow(probeConnectivityBtn_);
-    connectivityStatusLbl_ = new QLabel(translation);
-    connectivityStatusLbl_->setObjectName(QStringLiteral("connectivityStatusLabel"));
-    connectivityStatusLbl_->setWordWrap(true);
-    translation->addRow(connectivityStatusLbl_);
-    SettingsRows::setRowVisible(connectivityStatusLbl_, false);
 
     const auto refreshProvider = [provider, vision, local, youdao, baidu, ai]() {
         const auto name = provider->currentData().toString();
@@ -150,16 +145,13 @@ void SettingsDialogShell::beginConnectivityProbe() {
     }
     const auto submitted = data_;
     probeConnectivityBtn_->setEnabled(false);
-    connectivityStatusLbl_->setStyleSheet({});
-    connectivityStatusLbl_->setText(QStringLiteral("正在发送固定测试内容…"));
-    connectivityStatusLbl_->show();
-    SettingsRows::setRowVisible(connectivityStatusLbl_, true);
+    showStatus(QStringLiteral("正在发送固定测试文本…"));
     translationProbe_ = translationWorker_->submitProbe(*this, makeTranslateRequest(submitted),
         [this, submitted](contracts::ConnectivityReport report) {
             translationProbe_.reset();
             probeConnectivityBtn_->setEnabled(true);
-            if (data_ != submitted) {
-                connectivityStatusLbl_->setText(QStringLiteral("配置已更改，请重新测试。"));
+            if (report.ok && data_ != submitted) {
+                showStatus(QStringLiteral("配置已更改，请重新测试。"));
             } else {
                 showConnectivityResult(report);
             }
@@ -171,8 +163,7 @@ void SettingsDialogShell::cancelConnectivityProbe() {
     translationProbe_->request_stop();
     translationProbe_.reset();
     probeConnectivityBtn_->setEnabled(true);
-    connectivityStatusLbl_->hide();
-    SettingsRows::setRowVisible(connectivityStatusLbl_, false);
+    showStatus({});
 }
 
 contracts::ConnectivityReport SettingsDialogShell::probeTranslationConnectivity() {
@@ -183,17 +174,8 @@ contracts::ConnectivityReport SettingsDialogShell::probeTranslationConnectivity(
 }
 
 void SettingsDialogShell::showConnectivityResult(const contracts::ConnectivityReport& report) {
-    connectivityStatusLbl_->show();
-    SettingsRows::setRowVisible(connectivityStatusLbl_, true);
-    if (report.ok) {
-        connectivityStatusLbl_->setStyleSheet(QStringLiteral("color: #15803d; font-weight: 600;"));
-        connectivityStatusLbl_->setText(
-            QStringLiteral("连通正常 · HTTP %1 · %2 ms").arg(report.httpStatus).arg(report.latencyMs));
-    } else {
-        connectivityStatusLbl_->setStyleSheet(QStringLiteral("color: #dc2626; font-weight: 600;"));
-        connectivityStatusLbl_->setText(QStringLiteral("连通失败 (%1): %2")
-            .arg(report.httpStatus).arg(QString::fromStdString(report.message)));
-    }
+    const QString message = QString::fromStdString(report.message);
+    showStatus(report.ok ? QStringLiteral("连接成功 · %1 ms · %2").arg(report.latencyMs).arg(message) : message);
 }
 
 }  // namespace pixelpin::ui
