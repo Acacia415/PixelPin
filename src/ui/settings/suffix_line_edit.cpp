@@ -3,14 +3,29 @@
 #include <algorithm>
 
 #include <QComboBox>
-#include <QFrame>
+#include <QPainter>
 #include <QSignalBlocker>
 #include <QStyle>
 
 namespace pixelpin::ui {
+namespace {
+
+class SuffixSeparator final : public QWidget {
+public:
+    using QWidget::QWidget;
+
+protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter painter(this);
+        painter.setPen(QColor(214, 220, 228, 180));
+        painter.drawLine(0, 0, 0, height() - 1);
+    }
+};
+
+}  // namespace
 
 SuffixLineEdit::SuffixLineEdit(const QStringList& suffixes)
-    : selector_(new QComboBox(this)), separator_(new QFrame(this)) {
+    : selector_(new QComboBox(this)), separator_(new SuffixSeparator(this)) {
     selector_->setObjectName(QStringLiteral("imageFormatPicker"));
     selector_->setProperty("settingsInternalControl", true);
     selector_->setCursor(Qt::ArrowCursor);
@@ -24,7 +39,6 @@ SuffixLineEdit::SuffixLineEdit(const QStringList& suffixes)
         "QComboBox#imageFormatPicker { background:transparent;border:0;border-radius:0;padding:0 8px; }"
         "QComboBox#imageFormatPicker::drop-down { background:transparent;border:0;width:10px; }"));
     separator_->setAttribute(Qt::WA_TransparentForMouseEvents);
-    separator_->setStyleSheet(QStringLiteral("background:rgba(214,220,228,180);border:0;"));
     connect(selector_, &QComboBox::currentIndexChanged, this, [this](int index) {
         if (index >= 0) emit suffixSelected(selector_->itemText(index).mid(1));
     });

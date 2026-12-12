@@ -4,7 +4,6 @@
 #include <QStringList>
 
 class QComboBox;
-class QFrame;
 
 namespace pixelpin::ui {
 
@@ -24,7 +23,7 @@ private:
     void syncSuffix();
     void updateSelectorGeometry();
     QComboBox* selector_;
-    QFrame* separator_;
+    QWidget* separator_;
 };
 
 }  // namespace pixelpin::ui
