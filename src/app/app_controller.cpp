@@ -62,6 +62,8 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     bindConfiguredHotkeys();
     delayedCaptureTimer_.setSingleShot(true);
     connect(&delayedCaptureTimer_, &QTimer::timeout, this, [this]() { triggerCapture(); });
+    pasteAfterCopyTimer_.setSingleShot(true);
+    connect(&pasteAfterCopyTimer_, &QTimer::timeout, this, &AppController::executePasteAfterCopy);
     trayClickTimer_.setSingleShot(true);
     trayClickTimer_.setTimerType(Qt::PreciseTimer);
     connect(&trayClickTimer_, &QTimer::timeout, this, [this]() {

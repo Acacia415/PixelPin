@@ -156,6 +156,7 @@ private:
     void onPinDragShake(ui::PinWindow* pin);
     void openPinOcrConfirmation(ui::PinWindow* pin, int flag, const QString& text);
     void handleDesktopActionKey(const QString& key);
+    [[nodiscard]] bool canStartCapture() const;
     void handleGlobalMouseGesture(const contracts::MouseGestureEvent& event);
     ui::CaptureSession* createCaptureSession(const QString& presetAction, bool showOverlays, bool polygon,
                                             const contracts::MouseGestureEvent* gesture);
@@ -169,7 +170,7 @@ private:
     void invalidateClipboardIntent();
     [[nodiscard]] bool clipboardContentStillCurrent() const;
     bool copyClipboardImage(const contracts::ImageBuffer& image, bool report, bool pasteAfterCopy = false);
-    void schedulePasteAfterCopy();
+    void executePasteAfterCopy();
     [[nodiscard]] contracts::ImageBuffer scaleCopyForDisplay(const contracts::ImageBuffer& image,
                                                             const contracts::PixelRect& selection, int targetPercent) const;
     void showTrayMessage(const QString& message, QSystemTrayIcon::MessageIcon icon = QSystemTrayIcon::Information,
@@ -190,7 +191,7 @@ private:
     QIcon trayVisualIcon_;
     std::unique_ptr<QMenu> trayMenu_;
     std::unique_ptr<QSystemTrayIcon> trayIcon_;
-    QTimer trayClickTimer_, delayedCaptureTimer_;
+    QTimer trayClickTimer_, delayedCaptureTimer_, pasteAfterCopyTimer_;
     QElapsedTimer lastTrayDoubleClick_;
     int pendingTrayAction_ = 0;
     std::unique_ptr<ui::DesktopEntryController> desktopEntry_;

@@ -128,6 +128,7 @@ bool AppController::clipboardContentStillCurrent() const {
 }
 
 void AppController::invalidateClipboardIntent() {
+    pasteAfterCopyTimer_.stop();
     clipboardSequence_ = windowsClipboardSequence();
     ++clipboardGeneration_;
     if (clipboardOcr_) {
@@ -145,7 +146,8 @@ bool AppController::copyClipboardImage(const contracts::ImageBuffer& image, bool
     const auto afterCopy = [this, report, pasteAfterCopy, size = QSize(image.width(), image.height())]() {
         clipboardSequence_ = windowsClipboardSequence();
         if (report) showTrayMessage(QStringLiteral("已复制 %1 × %2 像素截图").arg(size.width()).arg(size.height()));
-        if (pasteAfterCopy) schedulePasteAfterCopy();
+        if (pasteAfterCopy && !exitPending_ && currentSettings().capture_paste_after_copy)
+            pasteAfterCopyTimer_.start(300);
     };
     if (extension.isEmpty()) {
         publishImage(clipboardImage(image));

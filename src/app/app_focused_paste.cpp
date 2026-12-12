@@ -2,7 +2,6 @@
 
 #include <QApplication>
 #include <QFileInfo>
-#include <QTimer>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -46,7 +45,8 @@ void pasteToWindowsInput() {
     if (!foreground) return;
     DWORD pid = 0;
     const DWORD thread = GetWindowThreadProcessId(foreground, &pid);
-    GUITHREADINFO gui{sizeof(GUITHREADINFO)};
+    GUITHREADINFO gui{};
+    gui.cbSize = sizeof(gui);
     if (!thread || !GetGUIThreadInfo(thread, &gui) || !isInputFocus(gui, foreground, pid) ||
         GetForegroundWindow() != foreground) return;
 
@@ -65,16 +65,13 @@ void pasteToWindowsInput() {
 }  // namespace
 #endif
 
-void AppController::schedulePasteAfterCopy() {
+void AppController::executePasteAfterCopy() {
 #ifdef _WIN32
-    if (QApplication::platformName() != QStringLiteral("windows")) return;
-    const auto generation = clipboardGeneration_;
-    QTimer::singleShot(300, this, [this, generation]() {
-        if (generation != clipboardGeneration_ || !clipboardContentStillCurrent() || QApplication::closingDown() ||
-            (activeCapture_ && activeCapture_->isActive()) ||
-            (activeLongShot_ && activeLongShot_->isVisible()) || !currentSettings().capture_paste_after_copy) return;
-        pasteToWindowsInput();
-    });
+    if (QApplication::platformName() != QStringLiteral("windows") || exitPending_ ||
+        !clipboardContentStillCurrent() || QApplication::closingDown() ||
+        (activeCapture_ && activeCapture_->isActive()) ||
+        (activeLongShot_ && activeLongShot_->isVisible()) || !currentSettings().capture_paste_after_copy) return;
+    pasteToWindowsInput();
 #endif
 }
 

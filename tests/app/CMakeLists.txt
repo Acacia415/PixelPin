@@ -55,6 +55,12 @@ set_tests_properties(M6EndToEndIntegrationSuite PROPERTIES
 )
 
 
+add_executable(test_app_capture_compatibility test_app_capture_compatibility.cpp)
+set_target_properties(test_app_capture_compatibility PROPERTIES AUTOMOC ON)
+target_link_libraries(test_app_capture_compatibility PRIVATE pixelpin_app_shell Qt6::Test)
+add_test(NAME AppCaptureCompatibilitySuite COMMAND test_app_capture_compatibility)
+set_tests_properties(AppCaptureCompatibilitySuite PROPERTIES LABELS "app;ui;m1" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_app_translation_compatibility test_app_translation_compatibility.cpp)
 set_target_properties(test_app_translation_compatibility PROPERTIES AUTOMOC ON)
 target_link_libraries(test_app_translation_compatibility PRIVATE pixelpin_app_shell Qt6::Test)

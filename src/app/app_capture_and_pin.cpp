@@ -1,4 +1,5 @@
 #include "app_controller.hpp"
+#include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/screenshot_sound.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
@@ -35,8 +36,13 @@ QImage toQImageCopy(const contracts::ImageBuffer& buffer) {
 
 }  // namespace
 
+bool AppController::canStartCapture() const {
+    return !exitPending_ && activeLongShot_.isNull() && activeRecorder_.isNull() &&
+           (!activeCapture_ || !activeCapture_->isActive());
+}
+
 ui::CaptureSession* AppController::triggerCapture(const QString& presetAction, bool polygon) {
-    if (exitPending_ || (activeCapture_ && activeCapture_->isActive())) return nullptr;
+    if (!canStartCapture()) return nullptr;
     ++captureTriggerCount_;
     emit captureRequested();
     if (!interactiveUi_) return nullptr;
@@ -49,10 +55,16 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
 
 ui::CaptureSession* AppController::createCaptureSession(const QString& presetAction, bool showOverlays, bool polygon,
                                                        const contracts::MouseGestureEvent* gesture) {
-    if (exitPending_ || !services_.capture || (activeCapture_ && activeCapture_->isActive())) return nullptr;
+    if (!canStartCapture() || !services_.capture) return nullptr;
+    delayedCaptureTimer_.stop();
+    pasteAfterCopyTimer_.stop();
     activeCapture_.reset();
     updateCaptureSaveContext();
-    const auto cfg = currentSettings();
+    auto cfg = currentSettings();
+    const bool requireDxgi = cfg.capture_screenshot_mode == 2 && cfg.capture_backend == "dxcam";
+    // Only the session copy is downgraded. An explicit legacy dxcam preference takes precedence.
+    if (cfg.capture_screenshot_mode == 1 && ui::queryWindowsBuildNumber() < 19041)
+        cfg.capture_screenshot_mode = 0;
     activeCapture_ = std::make_unique<ui::CaptureSession>(
         *services_.capture, cfg, services_.elementDetector.get(), lastSelection_, this);
     const bool globalMouse = gesture != nullptr;
@@ -122,9 +134,19 @@ ui::CaptureSession* AppController::createCaptureSession(const QString& presetAct
                 }
             });
 
-    if (!activeCapture_->start()) {
+    const bool started = activeCapture_->start();
+    const auto& frames = activeCapture_->snapshot().frames;
+    if (!started || (requireDxgi && std::any_of(frames.begin(), frames.end(), [](const auto& frame) {
+            return frame.usedBackend != contracts::CaptureBackendKind::DxgiDuplication;
+        }))) {
         if (desktopEntry_) desktopEntry_->setCaptureActive(false);
         activeCapture_.reset();
+        if (interactiveUi_ && !exitPending_) {
+            openSettingsCenter();
+            showTrayMessage(requireDxgi ? QStringLiteral("截图未完成：DXGI 未能捕获所有显示器")
+                                        : QStringLiteral("截图未完成：无法捕获显示器画面"),
+                            QSystemTrayIcon::Warning);
+        }
         return nullptr;
     }
     if (polygon) activeCapture_->setPolygonMode(true);

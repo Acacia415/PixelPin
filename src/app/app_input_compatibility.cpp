@@ -29,11 +29,9 @@ void AppController::handleGlobalMouseGesture(const contracts::MouseGestureEvent&
     if (exitPending_) return;
     using contracts::MouseGesturePhase;
     if (event.phase == MouseGesturePhase::Started) {
-        if (currentSettings().shortcuts_disabled || !activeRecorder_.isNull() || !activeLongShot_.isNull() ||
-            (activeCapture_ && activeCapture_->isActive())) return;
+        if (currentSettings().shortcuts_disabled || !canStartCapture()) return;
         const auto preset = globalMouseAction(event.action);
         if (!preset) return;
-        delayedCaptureTimer_.stop();
         globalMouseCapture_ = createCaptureSession(*preset, interactiveUi_, false, &event);
         return;
     }
