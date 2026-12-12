@@ -14,6 +14,24 @@ using pixelpin::core::createImageCodec;
 using pixelpin::core::capture::Display;
 using pixelpin::core::capture::HdrPixelTransform;
 
+TEST(CaptureTest, FirstPointerUpdateCannotSeedAnEmptyDesktop) {
+    using namespace pixelpin::core::capture;
+    EXPECT_EQ(desktopUpdate(false, 0), DesktopUpdate::Wait);
+    EXPECT_EQ(desktopUpdate(false, 137), DesktopUpdate::Copy);
+    EXPECT_EQ(desktopUpdate(true, 0), DesktopUpdate::Reuse);
+    EXPECT_EQ(desktopUpdate(true, 138), DesktopUpdate::Copy);
+    for (const auto bytes : {4u, 8u}) {
+        const auto row = 2 * bytes;
+        const auto pitch = row + 8;
+        std::vector<uint8_t> raw(pitch * 2, 0);
+        raw[row] = 0xff;
+        EXPECT_FALSE(hasSurfaceData(raw.data(), row, pitch, 2));
+        raw[pitch + row - 1] = 0xff;
+        EXPECT_TRUE(hasSurfaceData(raw.data(), row, pitch, 2));
+        EXPECT_FALSE(hasSurfaceData(raw.data(), row, row - 1, 2));
+    }
+}
+
 TEST(CaptureTest, AutoChoosesPerOutputAtWindowsBuildBoundaries) {
     using pixelpin::core::capture::shouldUseDxgi;
     using enum CaptureBackendKind;

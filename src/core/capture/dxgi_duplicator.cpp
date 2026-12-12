@@ -78,7 +78,7 @@ bool openOutput(OutputCapture& capture, const Display& display) {
 HRESULT acquireFrame(OutputCapture& capture) {
     DXGI_OUTDUPL_FRAME_INFO info{};
     ComPtr<IDXGIResource> resource;
-    const auto result = capture.duplication->AcquireNextFrame(capture.staging ? 0 : 120, &info, &resource);
+    const auto result = capture.duplication->AcquireNextFrame(capture.staging ? 0 : 20, &info, &resource);
     if (result == DXGI_ERROR_WAIT_TIMEOUT && capture.staging) return S_OK;
     if (FAILED(result)) return result;
 
@@ -87,7 +87,13 @@ HRESULT acquireFrame(OutputCapture& capture) {
         ~ReleaseFrame() { duplication->ReleaseFrame(); }
     } frame{capture.duplication.Get()};
 
-    if (capture.staging && info.LastPresentTime.QuadPart == 0) return S_OK;
+    // A pointer-only update can be the first successful AcquireNextFrame.
+    // Never put its undefined texture in the desktop cache.
+    switch (desktopUpdate(capture.staging.Get() != nullptr, info.LastPresentTime.QuadPart)) {
+    case DesktopUpdate::Wait: return DXGI_ERROR_WAIT_TIMEOUT;
+    case DesktopUpdate::Reuse: return S_OK;
+    case DesktopUpdate::Copy: break;
+    }
     ComPtr<ID3D11Texture2D> texture;
     if (FAILED(resource.As(&texture))) return E_FAIL;
     D3D11_TEXTURE2D_DESC desc{};
@@ -117,7 +123,8 @@ PixelPoint sourcePoint(const OutputCapture& capture, int x, int y) {
     }
 }
 
-ImageBuffer readFrame(OutputCapture& capture, const Display& display, HdrToneMapFilter filter, bool& toneMapped) {
+ImageBuffer readFrame(OutputCapture& capture, const Display& display, HdrToneMapFilter filter, bool& toneMapped,
+                      bool firstFrame) {
     const auto format = capture.texture.Format;
     const bool half = format == DXGI_FORMAT_R16G16B16A16_FLOAT;
     const bool tenBit = format == DXGI_FORMAT_R10G10B10A2_UNORM;
@@ -135,6 +142,9 @@ ImageBuffer readFrame(OutputCapture& capture, const Display& display, HdrToneMap
         OutputCapture& capture;
         ~UnmapFrame() { capture.context->Unmap(capture.staging.Get(), 0); }
     } frame{capture};
+
+    if (firstFrame && !hasSurfaceData(static_cast<const uint8_t*>(mapped.pData),
+            std::size_t(capture.texture.Width) * (half ? 8 : 4), mapped.RowPitch, capture.texture.Height)) return {};
 
     if ((half || tenBit) && (!capture.transform || capture.filter != filter ||
                             capture.whiteNits != display.geometry.sdrWhiteLevelNits ||
@@ -204,9 +214,16 @@ ImageBuffer DesktopDuplicator::capture(const Display& display, HdrToneMapFilter 
             state_->outputs.erase(display.monitor);
             break;
         }
-        const auto status = acquireFrame(output);
+        const bool cold = !output.staging;
+        auto status = acquireFrame(output);
+        // Match the original bounded cold start. Each acquired surface has
+        // already been released before waiting for the next presentation.
+        for (int retry = 1; cold && status == DXGI_ERROR_WAIT_TIMEOUT && retry < 16; ++retry) {
+            Sleep(10);
+            status = acquireFrame(output);
+        }
         if (SUCCEEDED(status)) {
-            auto image = readFrame(output, display, filter, toneMapped);
+            auto image = readFrame(output, display, filter, toneMapped, cold);
             if (!image.empty()) return image;
         }
         if (status == DXGI_ERROR_WAIT_TIMEOUT) break;

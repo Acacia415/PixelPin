@@ -42,6 +42,24 @@ constexpr bool shouldUseDxgi(CaptureBackendKind preferred, int windowsBuild, boo
     return windowsBuild >= 20348 || (windowsBuild >= 19041 && advancedColor);
 }
 
+enum class DesktopUpdate { Wait, Reuse, Copy };
+
+constexpr DesktopUpdate desktopUpdate(bool hasDesktop, int64_t lastPresentTime) {
+    if (lastPresentTime != 0) return DesktopUpdate::Copy;
+    return hasDesktop ? DesktopUpdate::Reuse : DesktopUpdate::Wait;
+}
+
+// Inspect the original surface, before conversion overwrites its alpha channel.
+// Opaque black is valid. Uninitialized row padding is not desktop content.
+inline bool hasSurfaceData(const uint8_t* pixels, std::size_t rowBytes, std::size_t pitch, unsigned rows) {
+    if (!pixels || !rowBytes || pitch < rowBytes) return false;
+    for (unsigned y = 0; y < rows; ++y) {
+        const auto* row = pixels + y * pitch;
+        if (std::any_of(row, row + rowBytes, [](uint8_t byte) { return byte != 0; })) return true;
+    }
+    return false;
+}
+
 bool applyScreenLayout(std::span<Display> displays, std::span<const DisplayGeometry> screens);
 bool sameLayout(std::span<const Display> before, std::span<const Display> after);
 std::vector<Display> displayLayout();
