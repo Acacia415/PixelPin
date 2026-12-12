@@ -59,8 +59,10 @@ SetCompressorDictSize 64
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
-LangString ExistingInstallBusy ${LANG_SIMPCHINESE} "请退出此目录下的 PixelPin，并确认安装目录可写，然后重新运行安装程序。"
-LangString ExistingInstallBusy ${LANG_ENGLISH} "Exit PixelPin in this installation directory, check that the directory is writable, and restart setup."
+LangString RequestAppExit ${LANG_SIMPCHINESE} "此目录下的 PixelPin 正在运行。请先保存正在编辑的内容并结束录屏。$\r$\n$\r$\n是否允许安装程序请求 PixelPin 正常退出并继续安装？选择“否”可手动从托盘退出。"
+LangString RequestAppExit ${LANG_ENGLISH} "PixelPin is running in this folder. Save your work and finish any recording first.$\r$\n$\r$\nAllow setup to ask PixelPin to exit and continue installation? Choose No to exit manually from the tray."
+LangString ExistingInstallBusy ${LANG_SIMPCHINESE} "PixelPin 尚未退出，或安装目录不可写。请从托盘退出 PixelPin 并确认目录可写，然后点击“重试”继续安装。"
+LangString ExistingInstallBusy ${LANG_ENGLISH} "PixelPin is still running or the installation folder is not writable. Exit PixelPin from the tray, check folder permissions, then click Retry to continue."
 
 VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "${APP_NAME}"
@@ -75,6 +77,7 @@ Var DetectedAutorun
 Var UpdatePid
 
 !include "update_transaction.nsh"
+!include "close_running_app.nsh"
 
 ; Inspect settings.json ($R3) for `"run_after_boot": true` or `"run_after_boot":true`
 Function CheckSettingsFileAutorun
@@ -154,15 +157,7 @@ Section "!${APP_NAME} 原生主程序 (必选)" SecCore
     ${EndIf}
     Call PrepareAppUpdate
   ${ElseIf} ${FileExists} "$INSTDIR\${APP_EXE}"
-    ; An existing application must be writable before moving any of its files.
-    System::Call 'kernel32::CreateFileW(w "$INSTDIR\${APP_EXE}", i 0x40000000, i 0, p 0, i 3, i 0x80, p 0) p .r0'
-    ${If} $0 == -1
-      IfSilent +2
-      MessageBox MB_OK|MB_ICONEXCLAMATION "$(ExistingInstallBusy)"
-      SetErrorLevel 2
-      Abort
-    ${EndIf}
-    System::Call 'kernel32::CloseHandle(p r0)'
+    Call WaitForWritableInstallation
     Call PrepareAppUpdate
   ${EndIf}
 
