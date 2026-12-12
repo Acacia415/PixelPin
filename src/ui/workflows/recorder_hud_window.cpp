@@ -16,6 +16,7 @@
 
 #include "pixelpin/fakes/fake_screen_recorder.hpp"
 #include "ui/foundation/capture_window_geometry.hpp"
+#include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/native_save_dialog.hpp"
 
 namespace pixelpin::ui {
@@ -257,8 +258,10 @@ void RecorderHudWindow::showSession(const QRect& logicalRegion) {
     setCaptureExcluded(regionOverlay_.get());
     regionOverlay_->show();
     show();
+    applyNativeBackdrop(this, QString::fromStdString(settings_.glass_effect), false);
     raise();
     activateWindow();
+    setFocus(Qt::ActiveWindowFocusReason);
     if (usesEscapePoll()) {
         escapeHeld_ = escapePressed();
         escapeTimer_.start();

@@ -26,20 +26,6 @@ namespace pixelpin::ui {
 
 namespace {
 
-void setLongShotButtonIcon(QPushButton& button, const QString& glyph, const QString& name) {
-    QPixmap icon(20, 20);
-    icon.fill(Qt::transparent);
-    QPainter painter(&icon);
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.translate(1.5, 1);
-    paintCaptureActionVectorIcon(painter, glyph, QColor(QStringLiteral("#242424")), true);
-    painter.end();
-    button.setIcon(QIcon(icon));
-    button.setIconSize(icon.size());
-    button.setToolTip(name);
-    button.setAccessibleName(name);
-}
-
 class DirectionCombo final : public QComboBox {
 public:
     using QComboBox::QComboBox;
@@ -99,7 +85,7 @@ void LongShotPreviewHud::buildLayout() {
     const auto button = [this, row](const char* glyph, const char* name, const QString& tip) {
         auto* control = new QPushButton(this);
         control->setObjectName(QString::fromLatin1(name));
-        setLongShotButtonIcon(*control, QString::fromLatin1(glyph), tip);
+        setCaptureButtonIcon(*control, QString::fromLatin1(glyph), tip);
         row->addWidget(control);
         return control;
     };
@@ -175,7 +161,7 @@ void LongShotPreviewHud::buildLayout() {
 }
 
 void LongShotPreviewHud::updateStartStopButton() {
-    setLongShotButtonIcon(*startStopButton_,
+    setCaptureButtonIcon(*startStopButton_,
         isCapturing() ? QStringLiteral("stop") : QStringLiteral("play"),
         isCapturing() ? QStringLiteral("停止") : QStringLiteral("开始"));
 }

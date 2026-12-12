@@ -5,6 +5,7 @@
 #include <limits>
 #include <set>
 
+#include <QAbstractButton>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPen>
@@ -238,27 +239,24 @@ void paintCaptureActionVectorIcon(
         painter.drawPath(p);
     } else if (action == QStringLiteral("record_start")) {
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(QStringLiteral("#f44336")));
-        painter.drawEllipse(QPointF(9, 9), 6.5, 6.5);
+        painter.setBrush(QColor(QStringLiteral("#dc2626")));
+        painter.drawEllipse(QRectF(3, 3, 12, 12));
     } else if (action == QStringLiteral("pause")) {
-        painter.drawLine(QPointF(6, 3), QPointF(6, 15));
-        painter.drawLine(QPointF(12, 3), QPointF(12, 15));
+        for (const qreal x : {6, 12}) painter.drawLine(QPointF(x, 4), QPointF(x, 14));
     } else if (action == QStringLiteral("keyboard")) {
-        painter.drawRoundedRect(QRectF(1.5, 3.5, 15, 11), 2, 2);
+        painter.drawRoundedRect(QRectF(1.5, 4, 15, 10), 2, 2);
         for (int y : {7, 10})
             for (int x : {5, 9, 13}) painter.drawPoint(QPointF(x, y));
-        painter.drawLine(QPointF(7, 12), QPointF(11, 12));
     } else if (action == QStringLiteral("speaker")) {
-        painter.drawPolygon(QPolygonF{{2,6}, {5,6}, {9,3}, {9,15}, {5,12}, {2,12}});
-        painter.drawArc(QRectF(6, 5, 9, 8), -55 * 16, 110 * 16);
-        painter.drawArc(QRectF(4, 2, 13, 14), -55 * 16, 110 * 16);
+        painter.drawPolygon(QPolygonF{{2, 6}, {5, 6}, {9, 3}, {9, 15}, {5, 12}, {2, 12}});
+        painter.drawArc(QRectF(7, 4, 9, 10), -60 * 16, 120 * 16);
     } else if (action == QStringLiteral("mic")) {
-        painter.drawRoundedRect(QRectF(6, 2, 6, 9), 3, 3);
-        painter.drawArc(QRectF(3.5, 4, 11, 10), 180 * 16, 180 * 16);
-        painter.drawLine(QPointF(9, 14), QPointF(9, 17));
+        painter.drawRoundedRect(QRectF(6, 2, 6, 10), 3, 3);
+        painter.drawArc(QRectF(3, 4, 12, 11), 180 * 16, 180 * 16);
+        painter.drawLine(QPointF(9, 15), QPointF(9, 17));
     } else if (action == QStringLiteral("refresh")) {
-        painter.drawArc(QRectF(3, 3, 12, 12), 35 * 16, 290 * 16);
-        painter.drawPolyline(QPolygonF{{11,6}, {15,6}, {15,2}});
+        painter.drawArc(QRectF(3.5, 3.5, 11, 11), 5 * 16, 300 * 16);
+        painter.drawPolyline(QPolygonF{{14.5, 10}, {14.5, 5}, {10, 5}});
     } else if (action == QStringLiteral("camera")) {
         painter.drawRoundedRect(QRectF(2, 5, 14, 10), 2, 2);
         painter.drawEllipse(QRectF(6, 7, 6, 6));
@@ -341,6 +339,20 @@ QPixmap renderCaptureActionPixmap(const QString& action, int size, bool transpar
     else p.translate(4.5, 4.0);
     paintCaptureActionVectorIcon(p, action, QColor(QStringLiteral("#242424")), transparent);
     return pix;
+}
+
+void setCaptureButtonIcon(QAbstractButton& button, const QString& action, const QString& label) {
+    QPixmap icon(20, 20);
+    icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.translate(1.5, 1);
+    paintCaptureActionVectorIcon(painter, action, QColor(QStringLiteral("#242424")), true);
+    painter.end();
+    button.setIcon(QIcon(icon));
+    button.setIconSize(icon.size());
+    button.setToolTip(label);
+    button.setAccessibleName(label);
 }
 
 QPixmap renderAnnotationToolPixmap(const QString& slot, const ToolbarUiStyle& style, bool active, int size) {
