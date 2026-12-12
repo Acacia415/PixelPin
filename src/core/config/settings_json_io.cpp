@@ -8,6 +8,7 @@
 #include <QSet>
 #include <QStringDecoder>
 
+#include <memory>
 #include <mutex>
 
 #include "pixelpin/contracts/core_factories.hpp"
@@ -90,12 +91,14 @@ public:
         if (!QFile::exists(fileName(path))) {
             data_ = candidate;
             unknown_ = {};
+            beforeEdit_.reset();
             return {};
         }
         QJsonObject object;
         auto result = readObject(path, object, maxSettingsBytes, true);
         if (!result.ok) return result;
         result = decode(object, candidate, false);
+        beforeEdit_.reset();
         data_ = validate(candidate, &result.warnings);
         unknown_ = object;
         const auto known = encode({});
@@ -115,6 +118,31 @@ public:
 
     SettingsIoResult save(const SettingsData& data,
         const std::optional<contracts::ShortcutPreferences>& shortcuts) override {
+        return update(data, shortcuts, false);
+    }
+
+    SettingsIoResult stage(const SettingsData& data,
+        const std::optional<contracts::ShortcutPreferences>& shortcuts) override {
+        return update(data, shortcuts, true);
+    }
+
+    SettingsIoResult commit() override {
+        const std::scoped_lock lock(mutex_);
+        if (!beforeEdit_) return {};
+        return persist(data_, unknown_, {});
+    }
+
+    SettingsIoResult stageImport(const Path& path, const contracts::PixconfImportOptions& options) override {
+        return importProfile(path, options, true);
+    }
+
+    SettingsIoResult importPixconf(const Path& path, const contracts::PixconfImportOptions& options) override {
+        return importProfile(path, options, false);
+    }
+
+private:
+    SettingsIoResult update(const SettingsData& data, const std::optional<contracts::ShortcutPreferences>& shortcuts,
+                            bool deferWrite) {
         const std::scoped_lock lock(mutex_);
         std::vector<std::string> warnings;
         const auto valid = validate(data, &warnings);
@@ -128,9 +156,7 @@ public:
             const auto prior = invalidShortcutExtensions(data_, unknown_);
             if (shortcuts || invalid != prior) return {false, "Invalid or conflicting shortcut: " + invalid.front(), invalid};
         }
-        auto result = persist(valid, extras, std::move(warnings));
-        if (result.ok && shortcuts) unknown_ = std::move(extras);
-        return result;
+        return apply(valid, extras, std::move(warnings), deferWrite);
     }
 
     SettingsIoResult exportPixconf(const Path& outputPath,
@@ -146,8 +172,8 @@ public:
         return writeObject(path, profile, maxProfileBytes);
     }
 
-    SettingsIoResult importPixconf(const Path& inputPath,
-                                  const contracts::PixconfImportOptions& options) override {
+    SettingsIoResult importProfile(const Path& inputPath, const contracts::PixconfImportOptions& options,
+                                   bool deferWrite) {
         const auto input = permittedPath(policy_, inputPath);
         if (input.empty()) return {false, "Import path violates storage policy", {}};
         QJsonObject object;
@@ -164,7 +190,7 @@ public:
         const auto invalidShortcuts = invalidShortcutExtensions(candidate, extras);
         invalid.insert(invalid.end(), invalidShortcuts.begin(), invalidShortcuts.end());
         if (!invalid.empty()) return {false, "Invalid configuration value: " + invalid.front(), invalid};
-        if (candidate == data_ && extras == unknown_) return {};
+        if (!deferWrite && candidate == data_ && extras == unknown_ && !beforeEdit_) return {};
         const auto backup = permittedPath(policy_, policy_.dataDirectory / "settings-before-import.json");
         if (backup.empty()) return {false, "Backup path violates storage policy", {}};
         if (sameFile(backup, settingsPath())) return {false, "Backup aliases settings.json", {}};
@@ -172,12 +198,31 @@ public:
             result = writeObject(backup, encodeProjectProfile(data_, unknown_, {}), maxProfileBytes);
             if (!result.ok) return result;
         }
-        result = persist(candidate, extras, {});
-        if (result.ok) unknown_ = std::move(extras);
-        return result;
+        return apply(candidate, extras, {}, deferWrite);
     }
 
-private:
+    struct Snapshot {
+        SettingsData settings;
+        QJsonObject extras;
+    };
+
+    SettingsIoResult apply(const SettingsData& candidate, QJsonObject extras,
+                           std::vector<std::string> warnings, bool deferWrite) {
+        if (!deferWrite) return persist(candidate, extras, std::move(warnings));
+        // Full backups explicitly store empty shortcuts. Treat absent defaults
+        // as equivalent when the user reverts edits before closing the dialog.
+        const auto& baseline = beforeEdit_ ? beforeEdit_->extras : unknown_;
+        for (const auto key : {"global_shortcut_actions", "builtin_shortcut_overrides"})
+            if (!baseline.contains(key) && extras.value(key) == QStringLiteral("")) extras.remove(key);
+        if (!beforeEdit_ && (candidate != data_ || extras != unknown_))
+            beforeEdit_ = std::make_unique<Snapshot>(data_, unknown_);
+        data_ = candidate;
+        unknown_ = std::move(extras);
+        if (beforeEdit_ && data_ == beforeEdit_->settings && unknown_ == beforeEdit_->extras)
+            beforeEdit_.reset();
+        return {true, {}, std::move(warnings)};
+    }
+
     Path settingsPath() const { return permittedPath(policy_, policy_.dataDirectory / "settings.json"); }
 
     SettingsIoResult persist(const SettingsData& candidate, const QJsonObject& extras, std::vector<std::string> warnings) {
@@ -188,13 +233,18 @@ private:
         for (auto it = known.constBegin(); it != known.constEnd(); ++it)
             object.insert(it.key(), it.value());
         auto result = writeObject(path, object, maxSettingsBytes);
-        if (result.ok) data_ = candidate;
+        if (result.ok) {
+            data_ = candidate;
+            unknown_ = extras;
+            beforeEdit_.reset();
+        }
         result.warnings = std::move(warnings);
         return result;
     }
 
     const StoragePolicyInfo policy_ = resolveStoragePolicy();
     mutable std::mutex mutex_;
+    std::unique_ptr<Snapshot> beforeEdit_;
     SettingsData data_;
     QJsonObject unknown_;
 };

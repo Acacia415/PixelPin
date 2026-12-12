@@ -214,6 +214,64 @@ TEST_F(SettingsTest, RestoringProjectBackupClearsNewlyImportedShortcuts) {
     EXPECT_TRUE(settings_->shortcutPreferences().builtinOverrides.empty());
 }
 
+TEST_F(SettingsTest, StagedChangesAreLiveAndExportableBeforeCommit) {
+    auto initial = settings_->defaults();
+    initial.ai_api_key = "local-private";
+    ASSERT_TRUE(settings_->save(initial).ok);
+    const auto original = contents("settings.json");
+    auto edited = initial;
+    edited.capture_hdr_filter = 3;
+    contracts::ShortcutPreferences keys{{}, R"({"capture.copy":"F7"})"};
+    ASSERT_TRUE(settings_->stage(edited, keys).ok);
+    EXPECT_EQ(settings_->current(), edited);
+    EXPECT_EQ(settings_->shortcutPreferences().builtinOverrides, keys.builtinOverrides);
+    EXPECT_EQ(contents("settings.json"), original);
+    ASSERT_TRUE(settings_->exportPixconf(path("editing.json")).ok);
+    EXPECT_TRUE(contents("editing.json").contains("F7"));
+    EXPECT_FALSE(contents("editing.json").contains("local-private"));
+    writeFile("import.pixconf", R"({"Screenshot.HDRScreenshotFilter":{"v":2}})");
+    ASSERT_TRUE(settings_->stageImport(path("import.pixconf")).ok);
+    EXPECT_EQ(settings_->current().capture_hdr_filter, 2);
+    EXPECT_EQ(contents("settings.json"), original);
+    const auto backup = contents("settings-before-import.json");
+    EXPECT_FALSE(backup.contains("local-private"));
+    EXPECT_TRUE(backup.contains("F7"));
+    writeFile("broken.pixconf", R"({"Screenshot.HDRScreenshotFilter":{"v":7}})");
+    EXPECT_FALSE(settings_->stageImport(path("broken.pixconf")).ok);
+    EXPECT_EQ(contents("settings-before-import.json"), backup);
+    EXPECT_EQ(settings_->current().capture_hdr_filter, 2);
+    ASSERT_TRUE(settings_->stageImport(path("settings-before-import.json")).ok);
+    EXPECT_EQ(settings_->current(), edited);
+    EXPECT_EQ(contents("settings.json"), original);
+    ASSERT_TRUE(settings_->commit().ok);
+    auto reader = core::createSettingsStore();
+    ASSERT_TRUE(reader->load().ok);
+    EXPECT_EQ(reader->current(), edited);
+    EXPECT_EQ(reader->shortcutPreferences().builtinOverrides, keys.builtinOverrides);
+}
+
+TEST_F(SettingsTest, RevertingEditsSkipsDiskAndFailedCommitCanBeRetried) {
+    auto edited = settings_->defaults();
+    edited.shortcuts_disabled = true;
+    ASSERT_TRUE(settings_->stage(edited).ok);
+    ASSERT_TRUE(settings_->stage(settings_->defaults(), contracts::ShortcutPreferences{}).ok);
+    ASSERT_TRUE(settings_->commit().ok);
+    EXPECT_FALSE(QFile::exists(dir_.filePath("settings.json")));
+    QDir folder(dir_.path());
+    ASSERT_TRUE(folder.mkdir("settings.json"));
+    ASSERT_TRUE(settings_->stage(edited).ok);
+    EXPECT_FALSE(settings_->commit().ok);
+    EXPECT_EQ(settings_->current(), edited);
+    ASSERT_TRUE(folder.rmdir("settings.json"));
+    ASSERT_TRUE(settings_->commit().ok);
+    EXPECT_TRUE(QJsonDocument::fromJson(contents("settings.json")).object().value("shortcuts_disabled").toBool());
+    ASSERT_TRUE(settings_->stage(settings_->defaults()).ok);
+    ASSERT_TRUE(settings_->save(edited).ok);
+    ASSERT_TRUE(settings_->commit().ok);
+    ASSERT_TRUE(settings_->load().ok);
+    EXPECT_EQ(settings_->current(), edited);
+}
+
 TEST_F(SettingsTest, InvalidImportLeavesFileAndStoreUnchanged) {
     auto data = settings_->defaults();
     data.save_quality = 80;
