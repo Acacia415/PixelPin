@@ -65,7 +65,7 @@ struct TranslationOutcome {
     std::vector<TranslatedBlock> blocks;
     std::string fullTranslatedText;
     // Optional provider-rendered RGBA image mapped back to the source pixels.
-    std::shared_ptr<const ImageBuffer> renderedImage;
+    std::shared_ptr<const ImageBuffer> renderedImage{};
 };
 
 struct ConnectivityReport {
