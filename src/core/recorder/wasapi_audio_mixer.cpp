@@ -15,14 +15,12 @@ namespace {
 struct Endpoint {
     ComPtr<IAudioClient> client;
     ComPtr<IAudioCaptureClient> capture;
-    bool started = false;
-
-    ~Endpoint() { if (started) client->Stop(); }
+    ~Endpoint() { if (capture) client->Stop(); }
 
     void open(IMMDeviceEnumerator& devices, EDataFlow flow, const std::u16string& id) {
         const bool loopback = flow == eRender;
         ComPtr<IMMDevice> device;
-        const HRESULT selected = id.empty() ? devices.GetDefaultAudioEndpoint(flow, eConsole, device.GetAddressOf())
+        const HRESULT selected = id.empty() ? devices.GetDefaultAudioEndpoint(flow, eMultimedia, device.GetAddressOf())
             : devices.GetDevice(QString::fromStdU16String(id).toStdWString().c_str(), device.GetAddressOf());
         if (FAILED(selected) ||
             FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
@@ -37,39 +35,45 @@ struct Endpoint {
         format.nAvgBytesPerSec = format.nSamplesPerSec * format.nBlockAlign;
         DWORD flags = AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
         if (loopback) flags |= AUDCLNT_STREAMFLAGS_LOOPBACK;
-        started = SUCCEEDED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, ticksPerSecond / 4, 0, &format, nullptr)) &&
-                  SUCCEEDED(client->GetService(IID_PPV_ARGS(capture.GetAddressOf()))) && SUCCEEDED(client->Start());
+        const bool started = SUCCEEDED(client->Initialize(AUDCLNT_SHAREMODE_SHARED, flags, ticksPerSecond / 10, 0, &format, nullptr)) &&
+                             SUCCEEDED(client->GetService(IID_PPV_ARGS(capture.GetAddressOf()))) && SUCCEEDED(client->Start());
         if (!started) capture.Reset();
-    }
-
-    void poll(TimedPcm* pcm, Tick origin, Tick recordingStart, Tick recordingEnd) {
-        if (!capture) return;
-        UINT32 pending = 0;
-        while (SUCCEEDED(capture->GetNextPacketSize(&pending)) && pending) {
-            BYTE* data = nullptr;
-            UINT32 frames = 0;
-            DWORD flags = 0;
-            UINT64 timestamp = 0;
-            if (FAILED(capture->GetBuffer(&data, &frames, &flags, nullptr, &timestamp)) || !frames) break;
-            const bool usable = pcm && data && !(flags & AUDCLNT_BUFFERFLAGS_SILENT);
-            try {
-                if (usable) {
-                    const Tick end = clockTicks();
-                    const Tick time = flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR ? end - audioTicks(frames) :
-                                      static_cast<Tick>(timestamp);
-                    pcm->add({reinterpret_cast<const int16_t*>(data), std::size_t(frames) * audioChannels},
-                             audioFrames(time - origin), audioFrames(recordingStart), audioFrames(recordingEnd));
-                }
-            } catch (...) {
-                capture->ReleaseBuffer(frames);
-                throw;
-            }
-            if (FAILED(capture->ReleaseBuffer(frames))) break;
-        }
     }
 };
 
 }  // namespace
+
+bool drainAudioPackets(IAudioCaptureClient& capture, TimedPcm* pcm, Tick wallStart, Tick recordingStart) {
+    const auto first = audioFrames(recordingStart);
+    for (int i = 0; i < 64; ++i) {
+        UINT32 pending = 0;
+        if (FAILED(capture.GetNextPacketSize(&pending))) return false;
+        if (!pending) break;
+        BYTE* data = nullptr;
+        UINT32 frames = 0;
+        DWORD flags = 0;
+        UINT64 timestamp = 0;
+        const auto result = capture.GetBuffer(&data, &frames, &flags, nullptr, &timestamp);
+        if (result == AUDCLNT_S_BUFFER_EMPTY) break;
+        if (FAILED(result)) return false;
+        try {
+            if (pcm && data && frames && !(flags & AUDCLNT_BUFFERFLAGS_SILENT)) {
+                const auto offset = !timestamp || (flags & AUDCLNT_BUFFERFLAGS_TIMESTAMP_ERROR)
+                    ? audioFrames(clockTicks() - wallStart) - frames
+                    : audioFrames(static_cast<Tick>(timestamp) - wallStart);
+                // Keep the packet tail until the pause/stop boundary is known.
+                pcm->add({reinterpret_cast<const int16_t*>(data), std::size_t(frames) * audioChannels},
+                         first + offset, first, INT64_MAX);
+            }
+        } catch (...) {
+            capture.ReleaseBuffer(frames);
+            throw;
+        }
+        if (FAILED(capture.ReleaseBuffer(frames))) return false;
+        if (!frames) break;
+    }
+    return true;
+}
 
 std::vector<RecordingAudioDevice> listAudioDevices(RecordingAudioSource source) {
     const auto apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -150,35 +154,27 @@ WasapiMixer::WasapiMixer(bool speakers, bool microphone, const std::u16string& s
     if (!speakers && !microphone) return;
     endpoints_ = std::make_unique<Endpoints>();
     ComPtr<IMMDeviceEnumerator> devices;
-    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(devices.GetAddressOf()))))
-        return;
-    if (speakers) endpoints_->loopback.open(*devices.Get(), eRender, systemDevice);
-    if (microphone) endpoints_->microphone.open(*devices.Get(), eCapture, microphoneDevice);
+    if (SUCCEEDED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(devices.GetAddressOf())))) {
+        if (speakers) endpoints_->loopback.open(*devices.Get(), eRender, systemDevice);
+        if (microphone) endpoints_->microphone.open(*devices.Get(), eCapture, microphoneDevice);
+    }
+    if (speakers && !endpoints_->loopback.capture) unavailable_ |= uint8_t(RecordingAudioSource::System);
+    if (microphone && !endpoints_->microphone.capture) unavailable_ |= uint8_t(RecordingAudioSource::Microphone);
+    withAudio_ = endpoints_->loopback.capture || endpoints_->microphone.capture;
 }
 
 WasapiMixer::~WasapiMixer() = default;
 
-bool WasapiMixer::available() const {
-    return available(RecordingAudioSource::System) || available(RecordingAudioSource::Microphone);
-}
-
-bool WasapiMixer::available(RecordingAudioSource source) const {
-    return endpoints_ && (source == RecordingAudioSource::System ? endpoints_->loopback.started
-                                                                 : endpoints_->microphone.started);
-}
-
-void WasapiMixer::collect(Tick wallStart, Tick recordingStart, Tick recordingEnd) {
+void WasapiMixer::poll(TimedPcm* pcm, Tick wallStart, Tick recordingStart) {
     if (!available()) return;
-    const auto offset = wallStart - recordingStart;
-    // Retain the end of the packet until the encoder reaches that section of the timeline.
-    endpoints_->loopback.poll(&pcm_, offset, recordingStart, recordingEnd);
-    endpoints_->microphone.poll(&pcm_, offset, recordingStart, recordingEnd);
-}
-
-void WasapiMixer::discard() {
-    if (!available()) return;
-    endpoints_->loopback.poll(nullptr, 0, 0, 0);
-    endpoints_->microphone.poll(nullptr, 0, 0, 0);
+    const auto read = [&](Endpoint& endpoint, RecordingAudioSource source) {
+        if (!endpoint.capture || drainAudioPackets(*endpoint.capture.Get(), pcm, wallStart, recordingStart)) return;
+        unavailable_ |= uint8_t(source);
+        endpoint.client->Stop();
+        endpoint.capture.Reset();
+    };
+    read(endpoints_->loopback, RecordingAudioSource::System);
+    read(endpoints_->microphone, RecordingAudioSource::Microphone);
 }
 
 }  // namespace pixelpin::core::recorder

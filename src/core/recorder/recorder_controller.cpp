@@ -212,6 +212,7 @@ private:
             stats_.droppedFrames = progress.droppedFrames;
             stats_.outputBytes = progress.outputBytes;
             stats_.effectiveFps = progress.effectiveFps;
+            stats_.unavailableAudio = progress.unavailableAudio;
             published = viewStats();
         }
         if (report) notify(callback, published);
@@ -237,10 +238,7 @@ private:
         InputCamCompositor compositor(config, overlaySettings);
         InputPoller input;
         RecordStats progress;
-        if (speakers && !audio.available(RecordingAudioSource::System))
-            progress.unavailableAudio |= uint8_t(RecordingAudioSource::System);
-        if (microphone && !audio.available(RecordingAudioSource::Microphone))
-            progress.unavailableAudio |= uint8_t(RecordingAudioSource::Microphone);
+        progress.unavailableAudio = audio.unavailableAudio();
         {
             const std::scoped_lock lock(mutex_);
             wallStart_ = clockTicks();
@@ -263,7 +261,7 @@ private:
             if (transition) {
                 observedRevision = pos.revision;
                 if (pos.state == RecorderState::Paused) {
-                    audio.collect(pos.wallStart, pos.segmentStart, pos.elapsed);
+                    audio.collect(pos.wallStart, pos.segmentStart);
                     audio.trim(pos.elapsed);
                 } else {
                     audio.trim(pos.segmentStart);
@@ -272,7 +270,10 @@ private:
             }
             if (pos.state == RecorderState::Paused) {
                 audio.discard();
-                if (transition) updateStats(progress, callback, true);
+                if (transition || progress.unavailableAudio != audio.unavailableAudio()) {
+                    progress.unavailableAudio = audio.unavailableAudio();
+                    updateStats(progress, callback, true);
+                }
                 wait(pos, audio.available() ? pollPeriod : ticksPerSecond);
                 pos = position();
                 continue;
@@ -281,7 +282,8 @@ private:
             compositor.setVisuals(pos.visuals);
             const auto overlay = input.poll(pos.visuals.showKeyBubbles, pos.visuals.showMouseRipples);
             compositor.observe(overlay, pos.elapsed, !transition);
-            audio.collect(pos.wallStart, pos.segmentStart, pos.elapsed);
+            audio.collect(pos.wallStart, pos.segmentStart);
+            progress.unavailableAudio = audio.unavailableAudio();
             if (pos.elapsed >= nextSlot * ticksPerSecond / config.fps) {
                 const auto slot = std::max(nextSlot, pos.elapsed * config.fps / ticksPerSecond);
                 progress.droppedFrames += slot - nextSlot;
@@ -336,7 +338,9 @@ private:
         }
         if (!recording) notify(callback, stats());
         const auto end = std::max(pos.elapsed, pendingAt + ticksPerSecond / config.fps);
-        audio.collect(pos.wallStart, pos.segmentStart, pos.elapsed);
+        audio.collect(pos.wallStart, pos.segmentStart);
+        audio.trim(pos.elapsed);
+        progress.unavailableAudio = audio.unavailableAudio();
         encoder->video(pending, pendingAt, end - pendingAt);
         audio.writeUntil(end, *encoder);
         encoder->finish();
