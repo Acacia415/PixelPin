@@ -23,6 +23,7 @@ class QComboBox;
 class QFrame;
 class QLabel;
 class QLineEdit;
+class QJsonValue;
 class QPlainTextEdit;
 class QPushButton;
 class QSplitter;
@@ -124,6 +125,9 @@ protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
+    QWidget* buildTitleBar();
+    void applyTextFont();
+    void saveWindowOption(const QString& key, const QJsonValue& value);
     void rebuildFormattedDocument();
     void refreshRecognitionLanguages();
     void onImageSelectionChanged();
@@ -142,6 +146,9 @@ private:
 
     int layoutMode_ = 0;
     int punctuationMode_ = 0;
+    int verticalOrder_ = 0;
+    int fontSizeLevel_ = 0;
+    bool highlightSelection_ = true;
     bool removeSpaces_ = false;
     bool syncingLink_ = false;
     std::vector<int> editorOffsetToCell_;
@@ -158,6 +165,14 @@ private:
     QString activeReferencePayload_;
 
     QComboBox* layoutCombo_ = nullptr;
+    QComboBox* punctuationCombo_ = nullptr;
+    QComboBox* verticalCombo_ = nullptr;
+    QComboBox* fontSizeCombo_ = nullptr;
+    QCheckBox* highlightCheck_ = nullptr;
+    QCheckBox* closeAfterAllCheck_ = nullptr;
+    QCheckBox* closeAfterSelectionCheck_ = nullptr;
+    QCheckBox* copyOnCloseCheck_ = nullptr;
+    contracts::ISettingsStore* windowPreferencesStore_ = nullptr;
     QCheckBox* removeSpacesCheck_ = nullptr;
     QCheckBox* showOriginalCheck_ = nullptr;
     QPushButton* topmostButton_ = nullptr;

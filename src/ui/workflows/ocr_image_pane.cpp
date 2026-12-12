@@ -208,7 +208,7 @@ void OcrSplitWindow::onEditorCursorOrSelectionChanged() {
         }
         copyButton_->setText(QStringLiteral("复制文本"));
     }
-    imagePane_->setHighlightIndices(std::move(hl));
+    imagePane_->setHighlightIndices(highlightSelection_ ? std::move(hl) : std::vector<int>{});
     applyEditorExtraSelections();
     syncingLink_ = false;
 }
@@ -267,7 +267,7 @@ int OcrSplitWindow::findMatches(const QString& query, bool stepBackward) {
 void OcrSplitWindow::applyEditorExtraSelections() {
     QList<QTextEdit::ExtraSelection> extras;
     const int maxDocPos = std::max(0, editor_->document()->characterCount() - 1);
-    if (linkedEditorSpan_.first >= 0 && linkedEditorSpan_.second > linkedEditorSpan_.first) {
+    if (highlightSelection_ && linkedEditorSpan_.first >= 0 && linkedEditorSpan_.second > linkedEditorSpan_.first) {
         QTextEdit::ExtraSelection es;
         es.cursor = editor_->textCursor();
         es.cursor.setPosition(std::min(linkedEditorSpan_.first, maxDocPos));
@@ -305,10 +305,16 @@ QString OcrSplitWindow::copyActiveText() {
     const bool selected = !out.isEmpty();
     if (!selected) out = editor_->toPlainText();
     if (!out.isEmpty()) {
-        if (auto* cb = QApplication::clipboard()) cb->setText(out);
+        auto* clipboard = QApplication::clipboard();
+        if (!clipboard) return {};
+        clipboard->setText(out);
+        if (clipboard->text() != out) {
+            statusLabel_->setText(QStringLiteral("复制失败"));
+            return {};
+        }
         emit textCopied(out);
         if (confirmationFlag_ == 4 && closeSourceCheck_->isChecked()) emit closeSourcePinRequested();
-        if (confirmationFlag_ && !confirmationClosing_ && (selected ? closeAfterSelection_ : closeAfterAll_)) {
+        if (!confirmationClosing_ && (selected ? closeAfterSelection_ : closeAfterAll_)) {
             copiedBeforeClosing_ = true;
             close();
         }

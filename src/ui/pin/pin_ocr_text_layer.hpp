@@ -19,6 +19,7 @@ struct OcrCharacterCell {
     QRectF sourceBounds;
     int lineIndex = 0;
     bool lineEnd = false;
+    int verticalColumn = -1;
 };
 
 struct OcrReferenceBadge {
@@ -32,6 +33,7 @@ class PinOcrTextLayer final {
 public:
     void clear();
     void setOcrResult(const contracts::OcrResult& result);
+    void setVerticalOrder(int order);
 
     [[nodiscard]] bool empty() const noexcept { return cells_.empty() && qrCodes_.empty(); }
     [[nodiscard]] bool hasText() const noexcept { return !cells_.empty(); }
@@ -85,6 +87,7 @@ private:
     std::vector<contracts::QrCodeHit> qrCodes_;
     std::vector<LinkSpan> links_;
     std::vector<int> highlightIndices_;
+    int verticalOrder_ = 0;
     int anchor_ = -1;
     int first_ = -1;
     int last_ = -1;

@@ -6,7 +6,6 @@
 
 #include <QPainter>
 #include <QPainterPath>
-#include <QRegularExpression>
 
 #include "ui/foundation/theme_manager.hpp"
 
@@ -19,42 +18,6 @@ void PinOcrTextLayer::clear() {
     links_.clear();
     highlightIndices_.clear();
     anchor_ = first_ = last_ = -1;
-}
-
-void PinOcrTextLayer::setOcrResult(const contracts::OcrResult& result) {
-    clear();
-    result_ = result;
-    qrCodes_ = result.qrCodes;
-
-    static const QRegularExpression kUrlRe(QStringLiteral(R"(https?://[^\s<>"]+)"));
-    for (std::size_t lineIdx = 0; lineIdx < result.lines.size(); ++lineIdx) {
-        const auto& line = result.lines[lineIdx];
-        const QString qLine = QString::fromStdString(line.text);
-        if (qLine.isEmpty()) continue;
-
-        const double lx = line.bounds.x;
-        const double ly = line.bounds.y;
-        const double lw = std::max<int32_t>(4, line.bounds.width);
-        const double lh = std::max<int32_t>(8, line.bounds.height);
-        const double step = lw / static_cast<double>(qLine.size());
-
-        for (int i = 0; i < qLine.size(); ++i) {
-            OcrCharacterCell cell;
-            cell.ch = qLine.at(i);
-            cell.sourceBounds = QRectF(lx + i * step, ly, std::max(2.0, step), lh);
-            cell.lineIndex = static_cast<int>(lineIdx);
-            cell.lineEnd = (i + 1 == qLine.size());
-            cells_.push_back(cell);
-        }
-
-        auto it = kUrlRe.globalMatch(qLine);
-        while (it.hasNext()) {
-            const auto m = it.next();
-            const double ux = lx + m.capturedStart() * step;
-            const double uw = std::max(8.0, m.capturedLength() * step);
-            links_.push_back({m.captured(0), QRectF(ux, ly, uw, lh)});
-        }
-    }
 }
 
 int PinOcrTextLayer::characterAt(const QPointF& sourcePt, bool nearest) const noexcept {
@@ -110,6 +73,15 @@ QString PinOcrTextLayer::selectedText(bool mergeLinesWithSpace) const {
 }
 
 QString PinOcrTextLayer::fullText(bool mergeParagraphs) const {
+    if (std::ranges::any_of(cells_, [](const auto& cell) { return cell.verticalColumn >= 0; })) {
+        QString text;
+        for (std::size_t i = 0; i < cells_.size(); ++i) {
+            text.append(cells_[i].ch);
+            if (i + 1 < cells_.size() && cells_[i].lineEnd)
+                text.append(mergeParagraphs ? u' ' : u'\n');
+        }
+        return text;
+    }
     if (mergeParagraphs && !result_.paragraphs.empty()) {
         QStringList paras;
         for (const auto& p : result_.paragraphs) paras.push_back(QString::fromStdString(p.text));

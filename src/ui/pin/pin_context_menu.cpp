@@ -13,6 +13,7 @@
 #include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
 #include "common/ocr_text_format.hpp"
+#include "ui/foundation/ocr_window_preferences.hpp"
 #include "ui/pin/pin_live_window_mirror.hpp"
 
 namespace pixelpin::ui {
@@ -42,6 +43,7 @@ bool PinWindow::copyAllTextToClipboard() {
             runSilentOcr();
         }
     }
+    ocrLayer_.setVerticalOrder(loadOcrWindowPreferences(settingsStore_).value("vertical_order").toInt());
     const auto txt = ocr_text::formatOcrClipboardText(ocrLayer_.fullText(false), settings_.ocr_layout,
                                             settings_.ocr_punctuation, settings_.ocr_remove_spaces);
     if (txt.isEmpty()) return false;

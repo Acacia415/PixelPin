@@ -2,6 +2,7 @@ add_library(pixelpin_ui_workflows STATIC
     ocr_split_window.hpp
     ocr_image_pane.cpp
     ocr_split_window.cpp
+    ocr_window_options.cpp
     ocr_copy_confirmation.cpp
     ocr_recognition.cpp
     history_center_dialog.hpp

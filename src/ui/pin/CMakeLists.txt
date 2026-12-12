@@ -3,6 +3,7 @@ add_library(pixelpin_ui_pin STATIC
     pin_viewport_transform.cpp
     pin_ocr_text_layer.hpp
     pin_ocr_text_layer.cpp
+    pin_ocr_text_mapping.cpp
     pin_thumbnail_collapse.hpp
     pin_thumbnail_collapse.cpp
     pin_markup_bridge.hpp

@@ -7,6 +7,7 @@ add_library(pixelpin_ui_foundation STATIC
     watermark_text_dialog.cpp
     builtin_key_router.cpp
     ocr_application_language.cpp
+    ocr_window_preferences.cpp
     ocr_worker.cpp
     native_save_dialog.cpp
     capture_window_geometry.cpp

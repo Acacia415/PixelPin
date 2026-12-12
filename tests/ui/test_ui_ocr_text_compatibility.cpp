@@ -1,4 +1,7 @@
+#include <QComboBox>
 #include <QFile>
+#include <QJsonDocument>
+#include <QPushButton>
 #include <QPlainTextEdit>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -29,6 +32,31 @@ private slots:
         QCOMPARE(origins, std::vector<int>({0, 1, 1, 1, 2, 3, -1, 4}));
     }
 
+    void verticalOcrColumnsKeepSourceCoordinatesInEitherReadingOrder() {
+        using namespace pixelpin::contracts;
+        OcrResult result;
+        OcrLine left;
+        left.text = "左列";
+        left.bounds = {38, 24, 18, 70};
+        OcrLine right;
+        right.text = "右列";
+        right.bounds = {133, 20, 18, 70};
+        result.lines = {left, right};
+        pixelpin::ui::PinOcrTextLayer layer;
+        layer.setOcrResult(result);
+        QCOMPARE(layer.fullText(), QStringLiteral("右列\n左列"));
+        QCOMPARE(layer.cells()[0].sourceBounds.x(), 133.0);
+        QCOMPARE(layer.cells()[1].sourceBounds.x(), 133.0);
+        QVERIFY(layer.cells()[0].sourceBounds.y() < layer.cells()[1].sourceBounds.y());
+        QVERIFY(layer.beginSelection(layer.cells()[1].sourceBounds.center()));
+        QCOMPARE(layer.selectedText(), QStringLiteral("列"));
+
+        layer.setVerticalOrder(1);
+        QCOMPARE(layer.fullText(), QStringLiteral("左列\n右列"));
+        QCOMPARE(layer.cells()[0].sourceBounds.x(), 38.0);
+        QVERIFY(!layer.hasSelection());
+    }
+
     void legacyWindowOptionsKeepImageSelectionLinkedToExpandedPunctuation() {
         using namespace pixelpin::contracts;
         const QTemporaryDir directory;
@@ -41,7 +69,7 @@ private slots:
         qputenv("PIXELPIN_DATA_DIR", directory.path().toUtf8());
         QFile file(directory.filePath(QStringLiteral("ocr_window.json")));
         QVERIFY(file.open(QIODevice::WriteOnly));
-        QVERIFY(file.write(R"({"layout":2,"punctuation":1,"show_original":true,"topmost":false})") > 0);
+        QVERIFY(file.write(R"({"layout":2,"punctuation":1,"show_original":true,"topmost":false,"font_size":1,"legacy_extra":7})") > 0);
         file.close();
         pixelpin::fakes::FakeSettingsStore store;
         SettingsData settings;
@@ -57,11 +85,25 @@ private slots:
         QCOMPARE(dialog.paragraphLayoutMode(), 2);
         QVERIFY(!dialog.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
         QCOMPARE(dialog.editor()->toPlainText(), QStringLiteral("A...B"));
+        QCOMPARE(dialog.editor()->font().pixelSize(), 20);
         auto* pane = dialog.imagePane();
         QCOMPARE(pane->textLayer().cells().size(), std::size_t(3));
         QVERIFY(pane->textLayer().beginSelection(pane->textLayer().cells()[1].sourceBounds.center()));
         emit pane->selectionChanged();
         QCOMPARE(dialog.linkedEditorHighlightSpan(), std::make_pair(1, 4));
+
+        dialog.show();
+        auto* button = dialog.findChild<QPushButton*>(QStringLiteral("ocrLayoutOptionsButton"));
+        auto* punctuation = dialog.findChild<QComboBox*>(QStringLiteral("ocrPunctuationCombo"));
+        QVERIFY(button && punctuation && !punctuation->isVisible());
+        button->click();
+        QVERIFY(punctuation->isVisible());
+        punctuation->setCurrentIndex(punctuation->findData(2));
+        QCOMPARE(dialog.editor()->toPlainText(), QStringLiteral("A……B"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto profile = QJsonDocument::fromJson(file.readAll()).object();
+        QCOMPARE(profile.value("punctuation").toInt(), 2);
+        QCOMPARE(profile.value("legacy_extra").toInt(), 7);
     }
 };
 

@@ -67,48 +67,14 @@ OcrSplitWindow::OcrSplitWindow(
     root->setContentsMargins(1, 1, 1, 1);
     root->setSpacing(0);
 
-    auto* titleHost = new QWidget(this);
-    auto* titleRow = new QHBoxLayout(titleHost);
-    titleRow->setContentsMargins(12, 7, 7, 7);
-    titleRow->setSpacing(8);
-    auto* titleLbl = new QLabel(QStringLiteral("PixelPin 文字识别"), titleHost);
-    titleLbl->setFont(labelFont(10.0, true));
-    titleRow->addWidget(titleLbl);
-    titleRow->addStretch(1);
-
-    layoutCombo_ = new QComboBox(titleHost);
-    layoutCombo_->setObjectName(QStringLiteral("ocrLayoutCombo"));
-    layoutCombo_->addItem(QStringLiteral("智能分段"), 0);
-    layoutCombo_->addItem(QStringLiteral("合并换行"), 1);
-    layoutCombo_->addItem(QStringLiteral("保留换行"), 2);
-    layoutCombo_->setCurrentIndex(layoutMode_);
-    titleRow->addWidget(layoutCombo_);
-
-    removeSpacesCheck_ = new QCheckBox(QStringLiteral("移除空格"), titleHost);
-    removeSpacesCheck_->setChecked(removeSpaces_);
-    titleRow->addWidget(removeSpacesCheck_);
-
-    showOriginalCheck_ = new QCheckBox(QStringLiteral("显示原图"), titleHost);
-    showOriginalCheck_->setChecked(true);
-    titleRow->addWidget(showOriginalCheck_);
-
-    topmostButton_ = new QPushButton(QStringLiteral("置顶"), titleHost);
-    topmostButton_->setCheckable(true);
-    topmostButton_->setChecked(true);
-    titleRow->addWidget(topmostButton_);
-
-    auto* closeBtn = new QPushButton(QStringLiteral("×"), titleHost);
-    closeBtn->setFixedWidth(30);
-    connect(closeBtn, &QPushButton::clicked, this, &QDialog::close);
-    titleRow->addWidget(closeBtn);
-    root->addWidget(titleHost);
+    root->addWidget(buildTitleBar());
 
     splitter_ = new QSplitter(Qt::Horizontal, this);
     splitter_->setChildrenCollapsible(false);
 
     sourcePane_ = new QWidget(splitter_);
     auto* srcLayout = new QVBoxLayout(sourcePane_);
-    srcLayout->setContentsMargins(12, 8, 6, 10);
+    srcLayout->setContentsMargins(12, 10, 6, 10);
     auto* srcHeader = new QHBoxLayout();
     srcHeader->addWidget(new QLabel(QStringLiteral("原始图像"), sourcePane_));
     srcHeader->addStretch(1);
@@ -147,7 +113,7 @@ OcrSplitWindow::OcrSplitWindow(
 
     auto* rightPane = new QWidget(splitter_);
     auto* rightLayout = new QVBoxLayout(rightPane);
-    rightLayout->setContentsMargins(6, 8, 12, 10);
+    rightLayout->setContentsMargins(8, 10, 12, 10);
 
     auto* resHeader = new QHBoxLayout();
     resHeader->addWidget(new QLabel(QStringLiteral("识别结果"), rightPane));
@@ -182,11 +148,20 @@ OcrSplitWindow::OcrSplitWindow(
     rightLayout->addWidget(findBar_);
 
     rightStack_ = new QStackedWidget(rightPane);
-    editor_ = new QPlainTextEdit(rightStack_);
+    auto* editorBox = new QWidget(rightStack_);
+    editorBox->setObjectName(QStringLiteral("ocrEditorBox"));
+    editorBox->setStyleSheet(QStringLiteral("#ocrEditorBox { background: white; border-radius: 5px; }"));
+    auto* editorLayout = new QVBoxLayout(editorBox);
+    editorLayout->setContentsMargins(24, 20, 28, 24);
+    editor_ = new QPlainTextEdit(editorBox);
     editor_->setObjectName(QStringLiteral("ocrResultEditor"));
     editor_->setAccessibleName(QStringLiteral("可编辑的识别结果"));
-    editor_->setStyleSheet(QStringLiteral("QPlainTextEdit { background: white; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px; }"));
-    rightStack_->addWidget(editor_);
+    editor_->setFrameShape(QFrame::NoFrame);
+    editor_->setTabChangesFocus(true);
+    editor_->document()->setDocumentMargin(0);
+    editorLayout->addWidget(editor_);
+    applyTextFont();
+    rightStack_->addWidget(editorBox);
 
     auto* emptyPage = new QLabel(QStringLiteral("未识别到文字，可切换语言重试"), rightStack_);
     emptyPage->setAlignment(Qt::AlignCenter);
@@ -194,7 +169,7 @@ OcrSplitWindow::OcrSplitWindow(
     rightLayout->addWidget(rightStack_, 1);
 
     auto* copyRow = new QHBoxLayout();
-    auto* linkHint = new QLabel(QStringLiteral("支持左图划词与右文双向联动高亮"), rightPane);
+    auto* linkHint = new QLabel(QStringLiteral("可编辑"), rightPane);
     linkHint->setObjectName(QStringLiteral("ocrLinkedSelectionHint"));
     copyRow->addWidget(linkHint);
     copyRow->addStretch(1);
@@ -205,18 +180,18 @@ OcrSplitWindow::OcrSplitWindow(
     rightLayout->addLayout(copyRow);
 
     splitter_->addWidget(rightPane);
-    splitter_->setSizes({370, 510});
+    splitter_->setSizes({360, 520});
     root->addWidget(splitter_, 1);
 
+    auto* footerDivider = new QFrame(this);
+    footerDivider->setFixedHeight(1);
+    footerDivider->setStyleSheet(QStringLiteral("background:#e7e7e7;"));
+    root->addWidget(footerDivider);
     auto* footer = new QHBoxLayout();
-    footer->setContentsMargins(12, 8, 8, 8);
+    footer->setContentsMargins(12, 10, 8, 10);
     directCopySwitch_ = new ToggleSwitchWidget(QStringLiteral("下次直接复制"), false, this);
     footer->addWidget(directCopySwitch_);
     footer->addWidget(new QLabel(QStringLiteral("下次直接复制"), this));
-    closeSourceCheck_ = new QCheckBox(QStringLiteral("复制后关闭来源贴图"), this);
-    closeSourceCheck_->setObjectName(QStringLiteral("ocrCloseSourcePin"));
-    closeSourceCheck_->hide();
-    footer->addWidget(closeSourceCheck_);
     footer->addStretch(1);
     languageLabel_ = new QLabel(QStringLiteral("识别语言"), this);
     footer->addWidget(languageLabel_);
@@ -229,12 +204,6 @@ OcrSplitWindow::OcrSplitWindow(
     auto* findSc = new QShortcut(QKeySequence::Find, this);
     connect(findSc, &QShortcut::activated, this, &OcrSplitWindow::openFindBar);
 
-    connect(layoutCombo_, &QComboBox::currentIndexChanged, this, [this](int idx) {
-        setParagraphLayoutMode(layoutCombo_->itemData(idx).toInt());
-    });
-    connect(removeSpacesCheck_, &QCheckBox::toggled, this, &OcrSplitWindow::setRemoveSpaces);
-    connect(showOriginalCheck_, &QCheckBox::toggled, this, &OcrSplitWindow::setShowOriginalPane);
-    connect(topmostButton_, &QPushButton::toggled, this, &OcrSplitWindow::setTopmostWindow);
     connect(languageCombo_, &QComboBox::currentIndexChanged, this, [this](int) { runRecognition(); });
 
     connect(findInput_, &QLineEdit::textChanged, this, [this](const QString& q) { findMatches(q, false); });
@@ -282,25 +251,20 @@ void OcrSplitWindow::rebuildFormattedDocument() {
         built.append(cells[i].ch);
         editorOffsetToCell_.push_back(static_cast<int>(i));
         if (cells[i].lineEnd && i + 1 < cells.size()) {
-            if (layoutMode_ == 1) {
-                built.append(QLatin1Char(' '));
-                editorOffsetToCell_.push_back(-1);
-            } else if (layoutMode_ == 0) {
-                const double curBottom = cells[i].sourceBounds.bottom();
-                const double nextTop = cells[i + 1].sourceBounds.top();
-                const double lineH = std::max(8.0, cells[i].sourceBounds.height());
-                if ((nextTop - curBottom) > lineH * 0.75) {
-                    built.append(QStringLiteral("\n\n"));
-                    editorOffsetToCell_.push_back(-1);
-                    editorOffsetToCell_.push_back(-1);
-                } else {
-                    built.append(QLatin1Char(' '));
-                    editorOffsetToCell_.push_back(-1);
-                }
-            } else {
-                built.append(QLatin1Char('\n'));
-                editorOffsetToCell_.push_back(-1);
-            }
+            const auto& cell = cells[i];
+            const auto& next = cells[i + 1];
+            const auto gap = next.sourceBounds.top() - cell.sourceBounds.bottom();
+            QStringView separator;
+            if (layoutMode_ == 2) separator = u"\n";
+            else if (cell.verticalColumn >= 0 && cell.verticalColumn == next.verticalColumn &&
+                     gap <= cell.sourceBounds.width() * 0.6 &&
+                     !QStringView(u".!?。！？：:;；…").contains(cell.ch)) {
+                separator = u"";
+            } else if (layoutMode_ == 1) separator = u" ";
+            else if (cell.verticalColumn >= 0 || next.verticalColumn >= 0) separator = u"\n";
+            else separator = gap > std::max(8.0, cell.sourceBounds.height()) * 0.75 ? u"\n\n" : u" ";
+            built.append(separator);
+            editorOffsetToCell_.insert(editorOffsetToCell_.end(), static_cast<std::size_t>(separator.size()), -1);
         }
     }
     if (cells.empty() && currentResult_.ok) built = QString::fromStdString(currentResult_.fullText);

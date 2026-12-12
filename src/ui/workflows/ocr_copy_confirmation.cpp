@@ -5,85 +5,70 @@
 #include <QCheckBox>
 #include <QCloseEvent>
 #include <QComboBox>
-#include <QDir>
-#include <QFile>
-#include <QFileInfo>
-#include <QJsonDocument>
-#include <QJsonObject>
 #include <QLabel>
-#include <QLockFile>
 #include <QPlainTextEdit>
 #include <QPushButton>
-#include <QSaveFile>
+#include <QSignalBlocker>
 #include <QStackedWidget>
 
 #include "pixelpin/contracts/i_settings_store.hpp"
+#include "ui/foundation/ocr_window_preferences.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
 
 namespace pixelpin::ui {
-namespace {
-
-QString optionPath(const contracts::ISettingsStore* store, const char* file) {
-    if (!store) return {};
-    const auto path = store->storagePolicy().dataDirectory / file;
-    return store->isStoragePathAllowed(path, true) ? QString::fromStdU16String(path.u16string()) : QString{};
-}
-
-QJsonObject readOptions(const QString& path) {
-    if (path.isEmpty()) return {};
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly) || file.size() > 8192) return {};
-    return QJsonDocument::fromJson(file.read(8192)).object();
-}
-
-void writeCloseSource(const contracts::ISettingsStore* store, bool checked) {
-    const QString path = optionPath(store, "ocr_window.json");
-    const QString lockPath = optionPath(store, "ocr_window.json.lock");
-    if (path.isEmpty() || lockPath.isEmpty() || !QDir().mkpath(QFileInfo(path).absolutePath())) return;
-    QLockFile lock(lockPath);
-    if (!lock.tryLock(500)) return;
-    auto values = readOptions(path);
-    values.insert(QStringLiteral("close_source_pin"), checked);
-    const QByteArray data = QJsonDocument(values).toJson(QJsonDocument::Compact);
-    QSaveFile file(path);
-    if (data.size() <= 8192 && file.open(QIODevice::WriteOnly) && file.write(data) == data.size()) file.commit();
-}
-
-}  // namespace
-
 void OcrSplitWindow::loadWindowPreferences(contracts::ISettingsStore* store) {
-    const auto options = readOptions(optionPath(store, "ocr_window.json"));
+    windowPreferencesStore_ = store;
+    const auto options = loadOcrWindowPreferences(store);
     const int layout = std::clamp(options.value("layout").toInt(settings_.ocr_layout), 0, 2);
     const int punctuation = std::clamp(options.value("punctuation").toInt(settings_.ocr_punctuation), 0, 2);
-    const bool changed = layout != layoutMode_ || punctuation != punctuationMode_;
+    const int vertical = std::clamp(options.value("vertical_order").toInt(), 0, 1);
+    const bool changed = layout != layoutMode_ || punctuation != punctuationMode_ || vertical != verticalOrder_;
+    verticalOrder_ = vertical;
+    imagePane_->textLayer().setVerticalOrder(verticalOrder_);
     layoutMode_ = layout;
     punctuationMode_ = punctuation;
-    layoutCombo_->setCurrentIndex(layoutMode_);
-    copyOnClose_ = options.value(QStringLiteral("copy_on_close")).toBool(false);
-    closeAfterAll_ = options.value(QStringLiteral("close_after_all")).toBool(true);
-    closeAfterSelection_ = options.value(QStringLiteral("close_after_selection")).toBool(false);
-    setTopmostWindow(options.value(QStringLiteral("topmost")).toBool(true));
-    showOriginalCheck_->setChecked(options.value(QStringLiteral("show_original")).toBool(true));
+    fontSizeLevel_ = std::clamp(options.value("font_size").toInt(), -1, 1);
+    highlightSelection_ = options.value("highlight_selection").toBool(true);
+    copyOnClose_ = options.value("copy_on_close").toBool(false);
+    closeAfterAll_ = options.value("close_after_all").toBool(true);
+    closeAfterSelection_ = options.value("close_after_selection").toBool(false);
+    const bool showOriginal = options.value("show_original").toBool(true);
+    const bool topmost = options.value("topmost").toBool(true);
+    const auto choose = [](QComboBox* control, int value) {
+        const QSignalBlocker block(control);
+        control->setCurrentIndex(control->findData(value));
+    };
+    const auto check = [](QAbstractButton* control, bool value) {
+        const QSignalBlocker block(control);
+        control->setChecked(value);
+    };
+    choose(layoutCombo_, layoutMode_);
+    choose(punctuationCombo_, punctuationMode_);
+    choose(verticalCombo_, verticalOrder_);
+    choose(fontSizeCombo_, fontSizeLevel_);
+    check(highlightCheck_, highlightSelection_);
+    check(closeAfterAllCheck_, closeAfterAll_);
+    check(closeAfterSelectionCheck_, closeAfterSelection_);
+    check(copyOnCloseCheck_, copyOnClose_);
+    check(closeSourceCheck_, options.value("close_source_pin").toBool(false));
+    check(showOriginalCheck_, showOriginal);
+    check(topmostButton_, topmost);
+    setShowOriginalPane(showOriginal);
+    if (windowFlags().testFlag(Qt::WindowStaysOnTopHint) != topmost) setTopmostWindow(topmost);
+    applyTextFont();
+    if (!highlightSelection_) imagePane_->setHighlightIndices({});
     if (changed && currentResult_.ok) rebuildFormattedDocument();
+    else applyEditorExtraSelections();
 }
 
 void OcrSplitWindow::configureCopyConfirmation(int flag, const QString& initialText, contracts::ISettingsStore* store) {
     confirmationFlag_ = flag;
     confirmationStore_ = store;
     loadWindowPreferences(store);
-    const auto options = readOptions(optionPath(store, "ocr_window.json"));
-
-    const bool selectedOnly = flag == 2;
     closeSourceCheck_->setVisible(flag == 4);
-    if (flag == 4) {
-        closeSourceCheck_->setChecked(options.value(QStringLiteral("close_source_pin")).toBool(false));
-        connect(closeSourceCheck_, &QCheckBox::toggled, this, [store](bool checked) { writeCloseSource(store, checked); });
-    }
-    const bool showSource = !selectedOnly && options.value(QStringLiteral("show_original")).toBool(true);
-    showOriginalCheck_->setChecked(showSource);
-    setShowOriginalPane(showSource);
-    if (!selectedOnly) return;
+    if (flag != 2) return;
 
+    setShowOriginalPane(false);
     showOriginalCheck_->hide();
     layoutCombo_->hide();
     languageCombo_->hide();
@@ -91,7 +76,7 @@ void OcrSplitWindow::configureCopyConfirmation(int flag, const QString& initialT
     if (auto* hint = findChild<QLabel*>(QStringLiteral("ocrLinkedSelectionHint"))) hint->hide();
     editor_->setPlainText(initialText);
     copyButton_->setEnabled(!initialText.isEmpty());
-    rightStack_->setCurrentWidget(editor_);
+    rightStack_->setCurrentIndex(0);
     statusLabel_->setText(QStringLiteral("识别完成"));
 }
 
@@ -100,10 +85,10 @@ void OcrSplitWindow::closeEvent(QCloseEvent* event) {
         request_->request_stop();
         request_.reset();
     }
-    if (confirmationFlag_ && !confirmationClosing_) {
+    if (!confirmationClosing_) {
         confirmationClosing_ = true;
         if (copyOnClose_ && !copiedBeforeClosing_) copyActiveText();
-        if (confirmationStore_ && directCopySwitch_->isChecked()) {
+        if (confirmationFlag_ && confirmationStore_ && directCopySwitch_->isChecked()) {
             auto next = confirmationStore_->current();
             next.ocr_confirmation &= ~confirmationFlag_;
             (void)confirmationStore_->save(next);

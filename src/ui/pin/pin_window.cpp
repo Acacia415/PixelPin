@@ -1,6 +1,7 @@
 #include "ui/pin/pin_window.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
 #include "ui/foundation/ocr_worker.hpp"
+#include "ui/foundation/ocr_window_preferences.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -184,6 +185,7 @@ bool PinWindow::runSilentOcr(bool restart) {
     const qint64 imageKey = transformedImage_.cacheKey();
     if (ocr_.request && !restart && ocr_.imageKey == imageKey) return true;
     ocr_.cancel();
+    ocrLayer_.setVerticalOrder(loadOcrWindowPreferences(settingsStore_).value("vertical_order").toInt());
     contracts::OcrOptions opts;
     opts.language = settings_.ocr_language;
     opts.applicationLanguage = ocrApplicationLanguage(settings_.app_language);
@@ -217,6 +219,7 @@ bool PinWindow::runSilentOcr(bool restart) {
 
 void PinWindow::setOcrResult(const contracts::OcrResult& result) {
     ocr_.cancel();
+    ocrLayer_.setVerticalOrder(loadOcrWindowPreferences(settingsStore_).value("vertical_order").toInt());
     ocrLayer_.setOcrResult(result);
     ocr_.completed = result.ok;
     update();

@@ -15,6 +15,7 @@
 #include "ui/foundation/capture_window_geometry.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
 #include "common/ocr_text_format.hpp"
+#include "ui/foundation/ocr_window_preferences.hpp"
 #include "ui/foundation/ocr_worker.hpp"
 #include "ui/foundation/screenshot_sound.hpp"
 #include "ui/overlay/capture_session.hpp"
@@ -75,10 +76,19 @@ bool AppController::dispatchSelectionAction(
         options.applicationLanguage = ui::ocrApplicationLanguage(cfg.app_language);
         options.mergeParagraphs = cfg.ocr_layout == 0;
         options.punctuationMode = -1;
+        const auto verticalOrder = ui::loadOcrWindowPreferences(services_.settings.get()).value("vertical_order").toInt();
         clipboardOcr_ = ocrWorker_->submit(*this, image, std::move(options),
-            [this, layout = cfg.ocr_layout, punctuation = cfg.ocr_punctuation, removeSpaces = cfg.ocr_remove_spaces](contracts::OcrResult result) {
+            [this, layout = cfg.ocr_layout, punctuation = cfg.ocr_punctuation, removeSpaces = cfg.ocr_remove_spaces,
+             verticalOrder](contracts::OcrResult result) {
             clipboardOcr_.reset();
-            const auto text = ocr_text::formatOcrClipboardText(QString::fromStdString(result.fullText), layout, punctuation, removeSpaces);
+            auto raw = QString::fromStdString(result.fullText);
+            if (std::ranges::any_of(result.lines, [](const auto& line) { return line.bounds.height > line.bounds.width * 1.6; })) {
+                ui::PinOcrTextLayer layer;
+                layer.setVerticalOrder(verticalOrder);
+                layer.setOcrResult(result);
+                raw = layer.fullText(layout == 1);
+            }
+            const auto text = ocr_text::formatOcrClipboardText(std::move(raw), layout, punctuation, removeSpaces);
             if (result.ok && !text.trimmed().isEmpty()) {
                 QApplication::clipboard()->setText(text);
             } else {
