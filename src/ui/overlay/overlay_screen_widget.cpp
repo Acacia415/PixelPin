@@ -271,14 +271,17 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
     if (!sel.has_value()) return;
     const int flags = session_->magnifierOptions().content;
     const auto polygon = session_->polygonPath();
-    if ((flags & MagnifierContent::Annotations) != 0) {
+    if (session_->selection() && (flags & (MagnifierContent::Annotations | MagnifierContent::AnnotationGuides))) {
         painter.save();
         if (session_->settings().mark_limit_to_selection && !polygon.isEmpty())
             painter.setClipPath(polygon, Qt::IntersectClip);
-        session_->translateLayer().paintInPlaceBlocks(painter, *sel);
-        const auto bounds = session_->settings().mark_limit_to_selection ? *sel : session_->virtualBounds();
-        session_->canvasBridge().paintAnnotations(painter, *sel, session_->cleanSelectionImage(), frame_.display.dpr, bounds,
-            [&](QPainter& backdrop) { repaintAnnotationBackdrop(backdrop, *sel, polygon, false); });
+        if (flags & MagnifierContent::Annotations) {
+            session_->translateLayer().paintInPlaceBlocks(painter, *sel);
+            const auto bounds = session_->settings().mark_limit_to_selection ? *sel : session_->virtualBounds();
+            session_->canvasBridge().paintAnnotations(painter, *sel, session_->cleanSelectionImage(), bounds,
+                [&](QPainter& backdrop) { repaintAnnotationBackdrop(backdrop, *sel, polygon, false); });
+        }
+        if (flags & MagnifierContent::AnnotationGuides) session_->canvasBridge().paintAnnotationGuides(painter, *sel, frame_.display.dpr);
         painter.restore();
     }
     const bool drawOutline = (flags & MagnifierContent::SelectionBorder) != 0;
@@ -331,8 +334,9 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
             painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
         }
         const auto bounds = session_->settings().mark_limit_to_selection ? *dispSel : session_->virtualBounds();
-        session_->canvasBridge().paintAnnotations(painter, *dispSel, session_->cleanSelectionImage(), frame_.display.dpr, bounds,
+        session_->canvasBridge().paintAnnotations(painter, *dispSel, session_->cleanSelectionImage(), bounds,
             [&](QPainter& backdrop) { repaintAnnotationBackdrop(backdrop, *dispSel, polygon, true); });
+        session_->canvasBridge().paintAnnotationGuides(painter, *dispSel, frame_.display.dpr);
         painter.restore();
 
         if (session_->showAuxiliary()) {

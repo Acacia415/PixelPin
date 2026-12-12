@@ -148,7 +148,7 @@ bool OverlayCanvasBridge::handleKeyPress(QKeyEvent* event, const std::optional<c
 }
 
 void OverlayCanvasBridge::paintAnnotations(
-    QPainter& worldPainter, const contracts::PixelRect& selection, const QImage& cleanSelectionImage, double handleScale,
+    QPainter& worldPainter, const contracts::PixelRect& selection, const QImage& cleanSelectionImage,
     std::optional<contracts::PixelRect> annotationBounds, const std::function<void(QPainter&)>& repaintBase) const {
     if (!selection.isValid()) return;
     std::erase_if(erasePreviews_, [this](const auto& preview) {
@@ -187,9 +187,15 @@ void OverlayCanvasBridge::paintAnnotations(
     }
     if (draftPreview_ && !draftPreview_->id) paintItem(*draftPreview_);
     paintDocumentWatermark(worldPainter, selection);
+}
+
+void OverlayCanvasBridge::paintAnnotationGuides(
+    QPainter& worldPainter, const contracts::PixelRect& selection, double handleScale) const {
+    if (!selection.isValid()) return;
     if (isAutoMosaicActive()) autoMosaic_.paint(worldPainter, selection, *engine_);
     if (focusedId_.has_value() && focusedId_ != editingTextId_ && settings_.mark_secondary_editing != 2) {
-        if (const auto* f = engine_->findById(*focusedId_);
+        if (const auto* f = draftPreview_ && draftPreview_->id == *focusedId_
+                ? &*draftPreview_ : engine_->findById(*focusedId_);
             f && f->kind != contracts::AnnotationKind::Arrow && f->kind != contracts::AnnotationKind::EraserRectangle) {
             const QRectF wr(selection.x + f->bounds.x, selection.y + f->bounds.y, f->bounds.width, f->bounds.height);
             paintSelectionFrame(worldPainter, wr, 1.5, 1.0, 1, QColor{QLatin1StringView(kToolbarAccentBlueHex)}, true, true);
@@ -198,6 +204,45 @@ void OverlayCanvasBridge::paintAnnotations(
     paintArrowCurveHandle(worldPainter, selection);
     paintGeometryCornerHandles(worldPainter, selection, handleScale);
     paintEraserGuides(worldPainter, selection);
+    if (!draftPreview_ || draftPreview_->id) return;
+
+    const auto& draft = *draftPreview_;
+    const auto kind = draft.kind;
+    const bool lens = kind == contracts::AnnotationKind::Spotlight || kind == contracts::AnnotationKind::MagnifierLens;
+    const bool mosaicShape = (kind == contracts::AnnotationKind::Mosaic || kind == contracts::AnnotationKind::GaussianBlur ||
+        kind == contracts::AnnotationKind::SmartErase) &&
+        (draft.style.mosaicShape == contracts::MosaicShape::Rectangle || draft.style.mosaicShape == contracts::MosaicShape::Ellipse);
+    if (!lens && !mosaicShape && kind != contracts::AnnotationKind::Polyline) return;
+    worldPainter.save();
+    worldPainter.translate(selection.x, selection.y);
+    worldPainter.setRenderHint(QPainter::Antialiasing);
+    worldPainter.setPen(QPen(QColor(QLatin1StringView(kToolbarAccentBlueHex)), std::max(1.0, handleScale), Qt::DashLine));
+    if (kind == contracts::AnnotationKind::Polyline) {
+        worldPainter.setBrush(Qt::white);
+        const auto radius = std::max(3.5, 4.0 * handleScale);
+        for (const auto& vertex : draftPoints_)
+            worldPainter.drawEllipse(QPointF(vertex.x + 0.5, vertex.y + 0.5), radius, radius);
+    } else {
+        const auto& bounds = draft.bounds;
+        const QRectF rect(bounds.x, bounds.y, bounds.width, bounds.height);
+        worldPainter.setBrush(Qt::NoBrush);
+        if (lens ? !draft.style.lens.rectangular : draft.style.mosaicShape == contracts::MosaicShape::Ellipse) {
+            worldPainter.drawEllipse(rect);
+        } else {
+            const auto radius = lens ? std::clamp(draft.style.lens.cornerRadius, 0.0,
+                                                 std::min(rect.width(), rect.height()) / 2) : 0.0;
+            worldPainter.drawRoundedRect(rect, radius, radius);
+        }
+        if (lens) {
+            const auto center = rect.center();
+            const auto arm = std::min({6.0, rect.width() / 4, rect.height() / 4});
+            if (arm >= 2) {
+                worldPainter.drawLine(center - QPointF(arm, 0), center + QPointF(arm, 0));
+                worldPainter.drawLine(center - QPointF(0, arm), center + QPointF(0, arm));
+            }
+        }
+    }
+    worldPainter.restore();
 }
 
 contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(

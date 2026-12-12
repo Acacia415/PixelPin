@@ -374,6 +374,7 @@ private slots:
             image.fill(Qt::black);
             QPainter painter(&image);
             canvas.paintAnnotations(painter, area, {});
+            canvas.paintAnnotationGuides(painter, area);
             painter.end();
             return image.pixelColor(36, 36);
         };

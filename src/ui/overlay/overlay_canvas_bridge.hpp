@@ -114,9 +114,9 @@ public:
     void paintAnnotations(
         QPainter& worldPainter,
         const contracts::PixelRect& selection,
-        const QImage& cleanSelectionImage, double handleScale = 1.0,
-        std::optional<contracts::PixelRect> annotationBounds = {},
+        const QImage& cleanSelectionImage, std::optional<contracts::PixelRect> annotationBounds = {},
         const std::function<void(QPainter&)>& repaintBase = {}) const;
+    void paintAnnotationGuides(QPainter& painter, const contracts::PixelRect& selection, double scale = 1.0) const;
 
     [[nodiscard]] contracts::ImageBuffer composeAnnotatedSelection(
         const contracts::ImageBuffer& cleanSelectionBuffer,

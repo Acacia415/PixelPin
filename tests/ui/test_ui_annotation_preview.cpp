@@ -123,6 +123,8 @@ private slots:
         pixelpin::fakes::FakeCaptureBackend capture;
         SettingsData settings;
         settings.mark_limit_to_selection = false;
+        settings.eraser_re_editing = true;
+        settings.magnifier_content = pixelpin::ui::MagnifierContent::AnnotationGuides;
         settings.capture_show_magnifier = false;
         settings.capture_shortcut_tips = false;
         pixelpin::ui::CaptureSession session(capture, settings);
@@ -148,6 +150,21 @@ private slots:
         erase.bounds = {-50, 15, 25, 28};
         QVERIFY(engine->addPrimitive(erase));
         QCOMPARE(pixel(), original);
+
+        auto& canvas = session.canvasBridge();
+        canvas.setActiveToolSlot(QStringLiteral("eraser"));
+        auto style = canvas.uiStyle();
+        style.eraserRectangle = true;
+        canvas.setUiStyle(style);
+        QVERIFY(canvas.beginPointerInteraction({60, 105}, *session.selection(), false, false));
+        QVERIFY(canvas.endPointerInteraction({60, 105}, *session.selection(), false));
+        QImage guides(640, 360, QImage::Format_RGBA8888);
+        guides.fill(Qt::transparent);
+        QPainter painter(&guides);
+        screen->paintMagnifierSceneLayers(painter);
+        painter.end();
+        QVERIFY(guides.pixelColor(50, 95).alpha() > 0);
+        QCOMPARE(guides.pixelColor(85, 110).alpha(), 0);
     }
 
     void rectangularEraserUsesCleanPixelsAndCanBeResizedWithUndo() {
