@@ -346,6 +346,11 @@ private slots:
     }
 
     void testSettingsAppearanceAndTrayControlMatchPython() {
+        const auto scrollOn = [](QWidget* widget) {
+            QWheelEvent wheel(QPointF(5, 5), widget->mapToGlobal(QPoint(5, 5)), {}, QPoint(0, -120),
+                              Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
+            QApplication::sendEvent(widget, &wheel);
+        };
         pixelpin::contracts::SettingsData cfg;
         cfg.glass_effect = "acrylic";
         pixelpin::ui::SettingsDialogShell shell(cfg);
@@ -361,10 +366,7 @@ private slots:
         QCOMPARE(options[3]->text(), QStringLiteral("隐藏"));
         QVERIFY(options[1]->isChecked());
         QVERIFY(!shell.findFieldWidget("tray_icon_color")->isEnabled());
-
-        QWheelEvent wheel(QPointF(5, 5), options[1]->mapToGlobal(QPoint(5, 5)), {},
-                          QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
-        QApplication::sendEvent(options[1], &wheel);
+        scrollOn(options[1]);
         QCOMPARE(shell.currentSettings().tray_icon_mode, std::string("src"));
         options[2]->click();
         QCOMPARE(shell.currentSettings().tray_icon_mode, std::string("color"));
@@ -372,6 +374,8 @@ private slots:
 
         auto* material = shell.fieldControl<QComboBox>("glass_effect");
         QCOMPARE(material->count(), 2);
+        material->setFocus();
+        scrollOn(material);
         QCOMPARE(material->currentData().toString(), QStringLiteral("liquid"));
         QCOMPARE(shell.currentSettings().glass_effect, std::string("acrylic"));
         material->setCurrentIndex(material->findData(QStringLiteral("solid")));
@@ -398,12 +402,17 @@ private slots:
         QVERIFY(preview->text().endsWith(QStringLiteral(".png")));
         templateEdit->setText(QStringLiteral("capture.webp"));
         QCOMPARE(preview->text(), QStringLiteral("capture.webp"));
+        auto* format = templateEdit->findChild<QComboBox*>(QStringLiteral("imageFormatPicker"));
+        QVERIFY(format);
+        QCOMPARE(format->currentText(), QStringLiteral(".webp"));
+        format->setCurrentIndex(format->findText(QStringLiteral(".tiff")));
+        QCOMPARE(templateEdit->text(), QStringLiteral("capture.tiff"));
+        QCOMPARE(preview->text(), QStringLiteral("capture.tiff"));
+        QCOMPARE(shell.currentSettings().save_manual_template, std::string("capture.tiff"));
         auto* flags = shell.fieldControl<QComboBox>("save_after_actions");
         QVERIFY(flags);
         const int saveCount = shell.currentSettings().save_after_actions;
-        QWheelEvent flagWheel(QPointF(5, 5), flags->mapToGlobal(QPoint(5, 5)), {},
-                              QPoint(0, -120), Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
-        QApplication::sendEvent(flags, &flagWheel);
+        scrollOn(flags);
         QCOMPARE(shell.currentSettings().save_after_actions, saveCount);
     }
 

@@ -4,6 +4,8 @@ add_library(pixelpin_ui_settings STATIC
     settings_frame.cpp
     settings_desktop_options.cpp
     settings_widgets.cpp
+    suffix_line_edit.hpp
+    suffix_line_edit.cpp
     settings_selectors.cpp
     settings_editors.cpp
     settings_ocr_languages.cpp

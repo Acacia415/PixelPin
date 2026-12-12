@@ -95,8 +95,12 @@ void SettingsDialogShell::addGlobalActionsEditor(SettingsRows* rows) {
     table->horizontalHeader()->setStretchLastSection(true);
     layout->addWidget(table);
 
+    auto* error = new QLabel(editor);
+    error->setObjectName(QStringLiteral("globalShortcutActionError"));
+    error->setTextFormat(Qt::PlainText);
+    error->setWordWrap(true);
     const auto read = [this]() { return readCustomActions(settingsStore_->shortcutPreferences().globalActions); };
-    const auto refresh = [read, table]() {
+    const auto refresh = [read, table, error]() {
         const int selected = table->currentRow();
         const auto actions = read();
         table->setRowCount(int(actions.size()));
@@ -108,26 +112,28 @@ void SettingsDialogShell::addGlobalActionsEditor(SettingsRows* rows) {
             for (int col = 0; col < int(labels.size()); ++col) table->setItem(i, col, new QTableWidgetItem(labels[col]));
         }
         if (!actions.isEmpty()) table->selectRow(qBound(0, selected, int(actions.size()) - 1));
+        error->clear();
     };
 
     auto* toolbar = new QHBoxLayout();
-    const auto apply = [this, refresh](const QJsonArray& actions) {
+    const auto apply = [this, refresh, error](const QJsonArray& actions) {
         auto preferences = settingsStore_->shortcutPreferences();
         preferences.globalActions = actions.isEmpty() ? std::string{} :
             QJsonDocument(actions).toJson(QJsonDocument::Compact).toStdString();
         const auto result = settingsStore_->save(data_, preferences);
         if (!result.ok) {
-            showStatus(QStringLiteral("无法保存动作。请检查快捷键是否有效或有冲突。"));
+            error->setText(result.errorMessage.empty()
+                ? QStringLiteral("无法保存动作。请检查快捷键是否有效或有冲突。")
+                : QString::fromStdString(result.errorMessage));
             return;
         }
         refresh();
-        showStatus({});
         emit settingsChanged(data_);
     };
-    const auto openEditor = [this, read, apply](int row) {
+    const auto openEditor = [this, read, apply, error](int row) {
         auto actions = read();
         if (row < 0 && actions.size() >= 40) {
-            showStatus(QStringLiteral("最多可配置 40 个动作。"));
+            error->setText(QStringLiteral("最多可配置 40 个动作。"));
             return;
         }
         const auto revised = editAction(this, glassEffect(), row < 0 ? QJsonObject{} : actions.at(row).toObject());
@@ -165,6 +171,7 @@ void SettingsDialogShell::addGlobalActionsEditor(SettingsRows* rows) {
     connect(table, &QTableWidget::cellDoubleClicked, this, [openEditor](int row, int) { openEditor(row); });
     toolbar->addStretch();
     layout->addLayout(toolbar);
+    layout->addWidget(error);
     rows->addRow(editor);
     registerBoundWidget("global_shortcut_actions", editor, refresh);
     refresh();

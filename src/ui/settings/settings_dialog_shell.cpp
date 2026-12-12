@@ -4,9 +4,11 @@
 #include <filesystem>
 #include <string_view>
 
+#include <QAbstractItemView>
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -121,6 +123,7 @@ SettingsDialogShell::SettingsDialogShell(
     buildShortcuts();
     buildMouse();
     buildTransfer();
+    for (auto* choice : findChildren<QComboBox*>()) choice->installEventFilter(this);
     snapshotFieldDefaults();
     loadingUi_ = false;
 
@@ -132,6 +135,16 @@ SettingsDialogShell::SettingsDialogShell(
 
 SettingsDialogShell::~SettingsDialogShell() {
     cancelConnectivityProbe();
+}
+
+bool SettingsDialogShell::eventFilter(QObject* watched, QEvent* event) {
+    if (event->type() == QEvent::Wheel) {
+        if (auto* choice = qobject_cast<QComboBox*>(watched); choice && !choice->view()->isVisible()) {
+            event->ignore();
+            return true;
+        }
+    }
+    return GlassDialog::eventFilter(watched, event);
 }
 
 void SettingsDialogShell::registerBoundWidget(const char* fieldKey, QWidget* widget, std::function<void()> syncToUi) {
@@ -199,8 +212,9 @@ QSpinBox* SettingsDialogShell::bindInt(
 }
 
 QLineEdit* SettingsDialogShell::bindString(
-    SettingsRows* form, const char* key, const QString& label, std::string& field, bool secret) {
-    auto* ed = new QLineEdit(QString::fromStdString(field));
+    SettingsRows* form, const char* key, const QString& label, std::string& field, bool secret, QLineEdit* editor) {
+    auto* ed = editor ? editor : new QLineEdit();
+    ed->setText(QString::fromStdString(field));
     if (secret) ed->setEchoMode(QLineEdit::Password);
     connect(ed, &QLineEdit::editingFinished, this, [this, ed, &field]() {
         const auto value = ed->text().trimmed().toStdString();

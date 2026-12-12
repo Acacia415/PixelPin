@@ -1,5 +1,8 @@
 #include "settings_dialog_shell.hpp"
 #include "settings_widgets.hpp"
+#include "suffix_line_edit.hpp"
+
+#include <algorithm>
 
 #include <QDesktopServices>
 #include <QDir>
@@ -8,8 +11,6 @@
 #include <QSpinBox>
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QMenu>
-#include <QToolButton>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
@@ -59,7 +60,8 @@ void SettingsDialogShell::buildSaving() {
         const bool manual = kind == SaveKind::Manual;
         const bool video = kind == SaveKind::Recording;
         const auto suffixes = video ? QStringList{QStringLiteral("mp4"), QStringLiteral("gif"), QStringLiteral("webp")}
-            : QStringList{QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("webp"), QStringLiteral("bmp"), QStringLiteral("avif")};
+            : QStringList{QStringLiteral("png"), QStringLiteral("tiff"), QStringLiteral("bmp"),
+                          QStringLiteral("jpg"), QStringLiteral("webp"), QStringLiteral("avif")};
         const auto rootDirectory = [captureDirectory, kind]() {
             const auto root = captureDirectory();
             return kind == SaveKind::Automatic ? QDir(root).filePath(QStringLiteral("PixelPinAutoSave")) : root;
@@ -90,42 +92,29 @@ void SettingsDialogShell::buildSaving() {
             syncUiCallbacks_.push_back([this, action]() { action->setEnabled(data_.save_quick_notification); });
         }
 
-        auto* field = bindString(staging, key, {}, value);
+        auto* field = new SuffixLineEdit(suffixes);
+        bindString(staging, key, {}, value, false, field);
         field->setMaxLength(8192);
         field->setPlaceholderText(manual ? QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$.png")
                                          : QStringLiteral("默认使用截图保存目录"));
-        auto* editor = new QWidget(section);
-        auto* box = new QHBoxLayout(editor);
-        box->setContentsMargins(0, 0, 0, 0);
-        box->setSpacing(0);
-        box->addWidget(field, 1);
-        auto* suffix = new QToolButton(editor);
-        suffix->setFixedWidth(78);
-        suffix->setPopupMode(QToolButton::InstantPopup);
-        auto* menu = new QMenu(suffix);
-        for (const auto& ext : suffixes) {
-            auto* option = menu->addAction(u'.' + ext);
-            connect(option, &QAction::triggered, editor, [field, ext, suffixes, rootDirectory, manual]() {
-                auto text = field->text().trimmed();
-                if (text.isEmpty()) text = manual ? QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$")
-                    : QDir(rootDirectory()).filePath(QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$"));
-                if (text.endsWith(u'/') || text.endsWith(u'\\')) text += QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$");
-                const auto previous = QFileInfo(text).suffix();
-                if (suffixes.contains(previous.toLower())) text.chop(previous.size() + 1);
-                field->setText(text + u'.' + ext);
-                emit field->editingFinished();
-            });
-        }
-        suffix->setMenu(menu);
-        box->addWidget(suffix);
+        connect(field, &SuffixLineEdit::suffixSelected, this, [field, rootDirectory, manual](const QString& ext) {
+            auto text = field->text();
+            if (text.isEmpty()) text = manual ? QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$")
+                : QDir::toNativeSeparators(QDir(rootDirectory()).filePath(QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$")));
+            const auto slash = std::max(text.lastIndexOf(u'/'), text.lastIndexOf(u'\\'));
+            const auto dot = text.lastIndexOf(u'.');
+            if (dot > slash + 1) text.truncate(dot);
+            field->setText(text + u'.' + ext);
+            emit field->editingFinished();
+        });
         grid->addWidget(new QLabel(manual ? QStringLiteral("文件名：") : QStringLiteral("路径：")), row, 0);
-        grid->addWidget(editor, row++, 1);
+        grid->addWidget(field, row++, 1);
         auto* preview = new QLineEdit(section);
         preview->setReadOnly(true);
         preview->setObjectName(QString::fromLatin1(key) + QStringLiteral("_preview"));
         grid->addWidget(new QLabel(QStringLiteral("预览：")), row, 0);
         grid->addWidget(preview, row++, 1);
-        const auto refresh = [field, suffix, preview, suffixes, rootDirectory, manual]() {
+        const auto refresh = [field, preview, suffixes, rootDirectory, manual]() {
             const auto raw = field->text().trimmed();
             const QFileInfo file(raw);
             const auto extension = file.suffix().toLower();
@@ -137,7 +126,6 @@ void SettingsDialogShell::buildSaving() {
             const auto output = manual ? filename : QDir(QDir::isAbsolutePath(folder) ? folder : QDir(rootDirectory()).filePath(folder)).filePath(filename);
             preview->setText(QDir::toNativeSeparators(QDir::cleanPath(output)));
             preview->setToolTip(preview->text());
-            suffix->setText(hasSuffix ? u'.' + extension : QString());
         };
         refresh();
         connect(field, &QLineEdit::textChanged, preview, refresh);

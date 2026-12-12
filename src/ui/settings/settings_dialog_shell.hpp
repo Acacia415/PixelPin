@@ -98,6 +98,7 @@ signals:
     void releaseCheckRequested();
 
 private:
+    bool eventFilter(QObject* watched, QEvent* event) override;
     void changeEvent(QEvent* event) override;
     bool nativeEvent(const QByteArray& type, void* message, qintptr* result) override;
     qreal glassCornerRadius() const noexcept override { return 0; }
@@ -112,7 +113,8 @@ private:
 
     QCheckBox* bindBool(SettingsRows* form, const char* key, const QString& label, bool& field, const QString& rowLabel = {});
     QSpinBox* bindInt(SettingsRows* form, const char* key, const QString& label, int& field, int minVal, int maxVal);
-    QLineEdit* bindString(SettingsRows* form, const char* key, const QString& label, std::string& field, bool secret = false);
+    QLineEdit* bindString(SettingsRows* form, const char* key, const QString& label, std::string& field,
+                          bool secret = false, QLineEdit* editor = nullptr);
     QComboBox* bindIntCombo(SettingsRows* form, const char* key, const QString& label, int& field, const IntChoiceList& choices);
     QComboBox* bindStrCombo(SettingsRows* form, const char* key, const QString& label, std::string& field, const StrChoiceList& choices);
     QPushButton* bindColor(SettingsRows* form, const char* key, const QString& label, std::string& field);
