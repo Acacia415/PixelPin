@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <numbers>
 
 namespace pixelpin::ui {
 
@@ -116,14 +117,17 @@ bool OverlayCanvasBridge::beginPointerInteraction(
         return true;
     }
 
-    const bool allowSecondary = (settings_.mark_secondary_editing != 0)
-        && (activeSlot_.isEmpty() || (altPressed && activeSlot_ != QStringLiteral("eraser")));
-    if (allowSecondary) {
-        const auto hit = engine_->hitTest(canvasPt, 8);
-        if (hit.hit()) {
-            if (const auto* prim = engine_->findById(hit.primitiveId)) {
+    const bool allowSecondary = activeSlot_.isEmpty() || (altPressed && activeSlot_ != QStringLiteral("eraser"));
+    const bool allowArrowBend = activeSlot_ == QStringLiteral("arrow") && !settings_.arrow_disable_curve_control_point;
+    if (allowSecondary || allowArrowBend) {
+        const auto hit = engine_->hitTest(canvasPt, 8, allowSecondary ? std::nullopt
+                                                                    : std::optional(contracts::AnnotationKind::Arrow));
+        const bool curve = hit.handle == contracts::HandleRole::CurveControl;
+        if (hit.hit() && (allowSecondary || curve)) {
+            if (const auto* prim = engine_->findById(hit.primitiveId); prim && canEditAnnotation(*prim)) {
                 focusedId_ = activeEditId_ = hit.primitiveId;
-                activeEditHandle_ = hit.handle;
+                activeEditHandle_ = curve && settings_.arrow_disable_curve_control_point
+                    ? contracts::HandleRole::Body : hit.handle;
                 editOriginalPrimitive_ = *prim;
                 startCanvasPt_ = canvasPt;
                 secondaryEditing_ = dragging_ = true;
@@ -230,6 +234,8 @@ contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
     contracts::AnnotationPrimitive p;
     p.kind = uiStyle_.activeKindForSlot(activeSlot_);
     p.style = uiStyle_.coreStyle;
+    p.style.roundLineCap = settings_.broken_line_cap_style == 1;
+    p.style.roundLineJoin = settings_.broken_line_join_style == 1;
 
     if (p.kind == contracts::AnnotationKind::Brush || p.kind == contracts::AnnotationKind::Highlighter
         || p.kind == contracts::AnnotationKind::Polyline) {
@@ -249,8 +255,11 @@ contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
         const int32_t dx = endPt.x - startCanvasPt_.x;
         const int32_t dy = endPt.y - startCanvasPt_.y;
         if (p.kind == contracts::AnnotationKind::Line || p.kind == contracts::AnnotationKind::Arrow) {
-            if (std::abs(dx) > std::abs(dy) * 2) endPt.y = startCanvasPt_.y;
-            else if (std::abs(dy) > std::abs(dx) * 2) endPt.x = startCanvasPt_.x;
+            const auto heading = std::round(std::atan2(double(dy), double(dx)) / (std::numbers::pi / 4.0)) *
+                                 (std::numbers::pi / 4.0);
+            const double length = std::hypot(double(dx), double(dy));
+            endPt = {startCanvasPt_.x + qRound(std::cos(heading) * length),
+                     startCanvasPt_.y + qRound(std::sin(heading) * length)};
         } else {
             const int32_t side = std::max(std::abs(dx), std::abs(dy));
             endPt.x = startCanvasPt_.x + (dx >= 0 ? side : -side);
@@ -274,6 +283,12 @@ void OverlayCanvasBridge::updatePointerInteraction(
         const int32_t dx = canvasPt.x - startCanvasPt_.x;
         const int32_t dy = canvasPt.y - startCanvasPt_.y;
         contracts::AnnotationPrimitive updated = editOriginalPrimitive_;
+        if (activeEditHandle_ == contracts::HandleRole::CurveControl) {
+            if (dx || dy) updated.curveControl = canvasPt;
+            draftPreview_ = updated;
+            emit canvasChanged();
+            return;
+        }
         if (activeEditHandle_ == contracts::HandleRole::TopLeft) {
             updated.bounds = contracts::PixelRect::fromDrag(
                 {editOriginalPrimitive_.bounds.x + dx, editOriginalPrimitive_.bounds.y + dy},
@@ -338,6 +353,10 @@ bool OverlayCanvasBridge::endPointerInteraction(
 
     if (secondaryEditing_ || continuingExistingStroke_) {
         updatePointerInteraction(worldPoint, selection, shiftPressed);
+        if (activeEditHandle_ == contracts::HandleRole::CurveControl && draftPreview_ && activeEditId_) {
+            engine_->updatePrimitive(*activeEditId_, *draftPreview_);
+            draftPreview_.reset();
+        }
         dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
         activeEditId_.reset();
         draftPoints_.clear();

@@ -1,22 +1,48 @@
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 
 #include <algorithm>
+#include <functional>
 
 #include <QFont>
 #include <QKeyEvent>
 #include <QPainter>
 #include <QPlainTextEdit>
+#include <utility>
 
 #include "ui/overlay/overlay_frame_painter.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 
 namespace pixelpin::ui {
 
+namespace {
+
+class AnnotationTextEdit final : public QPlainTextEdit {
+public:
+    AnnotationTextEdit(QWidget* parent, std::function<void(bool)> finish)
+        : QPlainTextEdit(parent), finish_(std::move(finish)) {}
+
+protected:
+    void keyPressEvent(QKeyEvent* event) override {
+        const bool enter = event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter;
+        if (event->key() == Qt::Key_Escape || (enter && !event->modifiers().testFlag(Qt::ShiftModifier))) {
+            event->accept();
+            finish_(enter);
+        } else QPlainTextEdit::keyPressEvent(event);
+    }
+
+private:
+    std::function<void(bool)> finish_;
+};
+
+}  // namespace
+
 bool OverlayCanvasBridge::handleRightClick(const contracts::PixelRect& /*selection*/) {
     if (dragging_ && uiStyle_.activeKindForSlot(activeSlot_) == contracts::AnnotationKind::Polyline && draftPoints_.size() >= 2) {
         contracts::AnnotationPrimitive poly;
         poly.kind = contracts::AnnotationKind::Polyline;
         poly.style = uiStyle_.coreStyle;
+        poly.style.roundLineCap = settings_.broken_line_cap_style == 1;
+        poly.style.roundLineJoin = settings_.broken_line_join_style == 1;
         poly.points = draftPoints_;
         int32_t minX = poly.points[0].x, maxX = poly.points[0].x, minY = poly.points[0].y, maxY = poly.points[0].y;
         for (const auto& p : poly.points) {
@@ -70,10 +96,19 @@ bool OverlayCanvasBridge::prepareForDoubleClickCommit() {
 }
 
 void OverlayCanvasBridge::openInlineTextEditor(
-    contracts::PixelPoint canvasPt, const contracts::PixelRect& selection, QWidget* overlayHost) {
+    contracts::PixelPoint canvasPt, const contracts::PixelRect& selection, QWidget* overlayHost,
+    std::optional<uint64_t> editing) {
     cancelInlineTextEditor();
     textCanvasAnchor_ = canvasPt;
-    auto* ed = new QPlainTextEdit(overlayHost);
+    editingTextId_ = editing;
+    const QPointer<OverlayCanvasBridge> canvas(this);
+    auto* ed = new AnnotationTextEdit(overlayHost, [canvas, selection](bool save) {
+        if (!canvas) return;
+        if (save) canvas->commitInlineTextEditor(selection);
+        else { canvas->cancelInlineTextEditor(); emit canvas->canvasChanged(); }
+    });
+    if (editing)
+        if (const auto* item = engine_->findById(*editing)) ed->setPlainText(QString::fromStdString(item->text));
     ed->setObjectName(QStringLiteral("inlineAnnotationTextEditor"));
     QFont f(QString::fromStdString(uiStyle_.coreStyle.fontFamily));
     f.setPixelSize(std::max(10, uiStyle_.coreStyle.fontSize));
@@ -104,7 +139,21 @@ bool OverlayCanvasBridge::commitInlineTextEditor(const contracts::PixelRect& /*s
     textEditor_.clear();
     ed->hide();
     ed->deleteLater();
-    if (text.isEmpty()) return false;
+    if (auto target = std::exchange(editingTextId_, std::nullopt)) {
+        if (const auto* existing = engine_->findById(*target)) {
+            auto updated = *existing;
+            updated.text = text.toStdString();
+            if (text.isEmpty() && updated.kind == contracts::AnnotationKind::FeatheredText) {
+                engine_->removePrimitive(*target);
+                focusedId_.reset();
+            } else {
+                engine_->updatePrimitive(*target, updated);
+            }
+        }
+        emit canvasChanged();
+        return true;
+    }
+    if (text.isEmpty()) { emit canvasChanged(); return false; }
 
     contracts::AnnotationPrimitive prim;
     prim.kind = contracts::AnnotationKind::FeatheredText;
@@ -119,6 +168,7 @@ bool OverlayCanvasBridge::commitInlineTextEditor(const contracts::PixelRect& /*s
 }
 
 void OverlayCanvasBridge::cancelInlineTextEditor() {
+    editingTextId_.reset();
     if (!textEditor_.isNull()) {
         QPlainTextEdit* ed = textEditor_.data();
         textEditor_.clear();
@@ -205,7 +255,7 @@ void OverlayCanvasBridge::paintAnnotations(
         return id != 0 && !engine_->findById(id);
     });
     for (const auto& item : engine_->primitives()) {
-        if (item.kind == contracts::AnnotationKind::Watermark) continue;
+        if (item.kind == contracts::AnnotationKind::Watermark || (draftPreview_ && draftPreview_->id == item.id)) continue;
         if (!paintSmartErasePreview(worldPainter, item, selection, cleanSelectionImage))
             paintAnnotationPrimitive(worldPainter, item, selection, cleanSelectionImage);
     }
@@ -213,12 +263,13 @@ void OverlayCanvasBridge::paintAnnotations(
         paintAnnotationPrimitive(worldPainter, *draftPreview_, selection, cleanSelectionImage);
     paintDocumentWatermark(worldPainter, selection);
     if (isAutoMosaicActive()) autoMosaic_.paint(worldPainter, selection, *engine_);
-    if (focusedId_.has_value()) {
-        if (const auto* f = engine_->findById(*focusedId_)) {
+    if (focusedId_.has_value() && settings_.mark_secondary_editing != 2) {
+        if (const auto* f = engine_->findById(*focusedId_); f && f->kind != contracts::AnnotationKind::Arrow) {
             const QRectF wr(selection.x + f->bounds.x, selection.y + f->bounds.y, f->bounds.width, f->bounds.height);
             paintSelectionFrame(worldPainter, wr, 1.5, 1.0, 1, QColor{QLatin1StringView(kToolbarAccentBlueHex)}, true, true);
         }
     }
+    paintArrowCurveHandle(worldPainter, selection);
 }
 
 contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(

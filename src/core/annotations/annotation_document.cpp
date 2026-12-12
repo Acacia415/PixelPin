@@ -85,9 +85,9 @@ public:
     bool undo() override { return history_.undo(items_); }
     bool redo() override { return history_.redo(items_); }
 
-    HitTestResult hitTest(PixelPoint point, int32_t tolerance) const override {
+    HitTestResult hitTest(PixelPoint point, int32_t tolerance, std::optional<AnnotationKind> kind) const override {
         for (auto it = items_.rbegin(); it != items_.rend(); ++it) {
-            if (!it->visible) continue;
+            if (!it->visible || (kind && it->kind != *kind)) continue;
             if (auto hit = hitPrimitive(*it, point, std::max(0, tolerance)); hit.hit()) return hit;
         }
         return {};

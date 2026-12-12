@@ -97,7 +97,7 @@ void OverlayScreenWidget::mousePressEvent(QMouseEvent* event) {
 }
 
 void OverlayScreenWidget::mouseDoubleClickEvent(QMouseEvent* event) {
-    if (!session_ || session_->isModalOpen()) return;
+    if (!session_ || session_->isModalOpen() || session_->canvasBridge().hasInlineTextEditor()) return;
     if (event->button() == Qt::LeftButton && session_->isDrawingPolygon()) {
         session_->addPolygonVertex(mapEventToPhysical(event->position()));
         session_->finishPolygon();
@@ -108,10 +108,23 @@ void OverlayScreenWidget::mouseDoubleClickEvent(QMouseEvent* event) {
         event->accept();
         return;
     }
-    if (event->button() == Qt::LeftButton && !currentInfoPillRect().contains(event->position())) {
-        session_->canvasBridge().prepareForDoubleClickCommit();
-        session_->triggerConfiguredClickAction(
-            mapEventToPhysical(event->position()), session_->settings().capture_double_action);
+    if (event->button() == Qt::LeftButton) {
+        const auto point = mapEventToPhysical(event->position());
+        if (currentInfoPillRect().contains(event->position()) && session_->selection()) {
+            session_->openCoordinateEditor(this);
+        } else {
+            const auto action = session_->settings().capture_double_action;
+            auto& canvas = session_->canvasBridge();
+            if (const auto selection = session_->selection(); selection && canvas.finishPolylineAt(point, *selection)) {
+                event->accept();
+                return;
+            }
+            if (action != 16) canvas.prepareForDoubleClickCommit();
+            if (const auto selection = session_->selection();
+                !selection || !canvas.editAnnotationTextAt(point, *selection, this)) {
+                session_->triggerConfiguredClickAction(point, action);
+            }
+        }
         event->accept();
         return;
     }

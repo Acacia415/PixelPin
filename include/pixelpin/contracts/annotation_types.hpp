@@ -50,6 +50,8 @@ struct AnnotationStyle {
     int32_t serialArrowSizeLevel = 1;
     bool serialCustomForeground = false;
     bool smoothBrush = true;
+    bool roundLineCap = true;
+    bool roundLineJoin = true;
     bool operator==(const AnnotationStyle&) const = default;
 };
 

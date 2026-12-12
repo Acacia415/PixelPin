@@ -49,10 +49,10 @@ bool CaptureSession::handleWheel(contracts::PixelPoint point, int delta) {
     return true;
 }
 
-void CaptureSession::handleRightClick(contracts::PixelPoint /*point*/) {
+void CaptureSession::handleRightClick(contracts::PixelPoint point) {
     if (!active_ || isModalOpen()) return;
     if (selection_.has_value()) {
-        if (canvasBridge_.handleRightClick(*selection_)) {
+        if (canvasBridge_.resetArrowCurveAt(point, *selection_) || canvasBridge_.handleRightClick(*selection_)) {
             return;
         }
         if (!canvasBridge_.activeToolSlot().isEmpty()) {
@@ -75,15 +75,20 @@ void CaptureSession::handleRightClick(contracts::PixelPoint /*point*/) {
 }
 
 void CaptureSession::triggerConfiguredClickAction(contracts::PixelPoint point, int actionCode) {
-    if (!active_) return;
+    if (!active_ || isModalOpen() || actionCode == 16) return;
+    if (actionCode == 9) { cancel(); return; }
     cursor_ = point;
-    if (!selection_.has_value() && hoverRawRect_.has_value()) {
-        setSelection(*hoverRawRect_);
-    }
-    if (!selection_.has_value()) return;
+    const bool fromHover = !selection_ && hoverRawRect_.has_value();
+    if (fromHover) setSelection(*hoverRawRect_);
+    if (!selection_ || (!fromHover && !selection_->contains(point))) return;
+    if (dragging_) endDrag(point);
+    if (!selection_) return;
+    if (canvasBridge_.isAnnotationDragging()) canvasBridge_.endPointerInteraction(point, *selection_, shiftDown_);
     if (actionCode == 1) commit(QStringLiteral("copy"));
     else if (actionCode == 2) commit(QStringLiteral("pin"));
-    else if (actionCode == 3) openSaveDialog();
+    else if (actionCode == 5) commit(QStringLiteral("ocr"));
+    else if (actionCode == 6) openSaveDialog();
+    else if (actionCode == 7) commit(QStringLiteral("quick_save"));
 }
 
 const contracts::ScreenFrame* CaptureSession::cursorScreenFrame() const noexcept {

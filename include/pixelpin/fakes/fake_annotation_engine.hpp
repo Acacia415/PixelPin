@@ -113,8 +113,16 @@ public:
     }
 
     [[nodiscard]] contracts::HitTestResult hitTest(
-        contracts::PixelPoint pt, int32_t tol = 6) const override {
+        contracts::PixelPoint pt, int32_t tol = 6, std::optional<contracts::AnnotationKind> kind = {}) const override {
         for (auto it = items_.rbegin(); it != items_.rend(); ++it) {
+            if (!it->visible || (kind && it->kind != *kind)) continue;
+            if (it->kind == contracts::AnnotationKind::Arrow && it->points.size() >= 2) {
+                const auto a = it->points.front(), b = it->points.back();
+                const auto midpoint = it->curveControl.value_or(contracts::PixelPoint{
+                    int32_t((int64_t(a.x) + b.x) / 2), int32_t((int64_t(a.y) + b.y) / 2)});
+                if (std::hypot(double(pt.x) - midpoint.x, double(pt.y) - midpoint.y) <= tol)
+                    return {it->id, contracts::HandleRole::CurveControl};
+            }
             const auto& r = it->bounds;
             if (!r.isValid()) {
                 continue;

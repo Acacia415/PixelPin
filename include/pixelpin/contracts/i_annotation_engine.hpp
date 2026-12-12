@@ -32,7 +32,7 @@ public:
     virtual bool redo() = 0;
 
     [[nodiscard]] virtual HitTestResult hitTest(
-        PixelPoint canvasPoint, int32_t tolerancePx = 6) const = 0;
+        PixelPoint canvasPoint, int32_t tolerancePx = 6, std::optional<AnnotationKind> kind = {}) const = 0;
 
     [[nodiscard]] virtual std::optional<uint64_t> probeEndpointContinuation(
         PixelPoint canvasPoint, AnnotationKind toolKind, int32_t tolerancePx = 8) const = 0;

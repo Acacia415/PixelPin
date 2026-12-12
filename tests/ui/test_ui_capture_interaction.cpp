@@ -6,6 +6,7 @@
 #include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QPushButton>
+#include <QPlainTextEdit>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -225,6 +226,78 @@ private slots:
         QCOMPARE(stroke.points[1].y, 20);
         QCOMPARE(stroke.points[2], (PixelPoint{76, 48}));
         QCOMPARE(stroke.points[3], (PixelPoint{86, 70}));
+    }
+
+    void configuredMouseActionsUseTheLegacyValuesAndSelectionBoundary() {
+        pixelpin::fakes::FakeCaptureBackend capture;
+        CaptureSession session(capture);
+        const pixelpin::contracts::PixelRect selection{60, 70, 200, 150};
+        QSignalSpy completed(&session, &CaptureSession::completed);
+        QSignalSpy cancelled(&session, &CaptureSession::cancelled);
+        for (const auto& [code, action] : {std::pair{1, "copy"}, std::pair{2, "pin"}, std::pair{5, "ocr"}, std::pair{7, "quick_save"}}) {
+            QVERIFY(session.start());
+            session.setSelection(selection);
+            completed.clear();
+            session.triggerConfiguredClickAction({12, 20}, code);
+            QCOMPARE(completed.count(), 0);
+            QVERIFY(session.isActive());
+            session.triggerConfiguredClickAction({90, 90}, code);
+            QCOMPARE(completed.count(), 1);
+            QCOMPARE(completed.first().at(2).toString(), QString::fromLatin1(action));
+            QVERIFY(!session.isActive());
+        }
+        QVERIFY(session.start());
+        session.setSelection(selection);
+        session.triggerConfiguredClickAction({90, 90}, 16);
+        QVERIFY(session.isActive());
+        QVERIFY(!session.activeSaveDialog());
+        session.triggerConfiguredClickAction({90, 90}, 6);
+        QVERIFY(session.activeSaveDialog());
+        session.activeSaveDialog()->reject();
+        session.triggerConfiguredClickAction({0, 0}, 9);
+        QCOMPARE(cancelled.count(), 1);
+        QVERIFY(!session.isActive());
+    }
+
+    void arrowCurveAndInlineCommentAreEditableWithUndoAndRespectTheSettings() {
+        using namespace pixelpin::contracts;
+        SettingsData settings;
+        OverlayCanvasBridge canvas(nullptr, settings);
+        const PixelRect area{0, 0, 260, 180};
+        AnnotationPrimitive arrow;
+        arrow.kind = AnnotationKind::Arrow;
+        arrow.bounds = {50, 80, 121, 1};
+        arrow.points = {{50, 80}, {170, 80}};
+        const auto id = canvas.engine().addPrimitive(arrow);
+        canvas.setActiveToolSlot(QStringLiteral("arrow"));
+        QVERIFY(canvas.beginPointerInteraction({110, 80}, area, false, false));
+        canvas.updatePointerInteraction({110, 105}, area, false);
+        QVERIFY(!canvas.engine().findById(id)->curveControl);
+        QVERIFY(canvas.endPointerInteraction({110, 112}, area, false));
+        QCOMPARE(canvas.engine().findById(id)->curveControl, std::optional(PixelPoint{110, 112}));
+        QVERIFY(canvas.undo());
+        QVERIFY(!canvas.engine().findById(id)->curveControl);
+        QVERIFY(canvas.redo());
+        QVERIFY(canvas.resetArrowCurveAt({110, 112}, area));
+        QVERIFY(!canvas.engine().findById(id)->curveControl);
+
+        QWidget host;
+        host.resize(260, 180);
+        host.show();
+        QVERIFY(canvas.editAnnotationTextAt({90, 80}, area, &host));
+        auto* editor = canvas.inlineTextEditor();
+        QVERIFY(editor);
+        editor->setPlainText(QStringLiteral("箭头备注"));
+        QTest::keyClick(editor, Qt::Key_Return);
+        QVERIFY(!canvas.hasInlineTextEditor());
+        QCOMPARE(QString::fromStdString(canvas.engine().findById(id)->text), QStringLiteral("箭头备注"));
+        QVERIFY(canvas.undo());
+        QVERIFY(canvas.engine().findById(id)->text.empty());
+
+        settings.arrow_disable_double_click_comment = settings.arrow_disable_curve_control_point = true;
+        canvas.setSettings(settings);
+        QVERIFY(!canvas.editAnnotationTextAt({90, 80}, area, &host));
+        QVERIFY(!canvas.resetArrowCurveAt({110, 112}, area));
     }
 
     void shortcutTipsFollowTheCaptureStageAndCursorMonitor() {

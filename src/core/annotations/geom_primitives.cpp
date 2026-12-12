@@ -184,7 +184,9 @@ void drawSerialLabel(QPainter& painter, const AnnotationPrimitive& item, const Q
 void drawGeometry(QPainter& painter, const AnnotationPrimitive& item) {
     const QColor stroke = color(item.style.strokeColor);
     const QColor fill = color(item.style.fillColor);
-    const QPen pen(stroke, penWidth(item), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    const QPen pen(stroke, penWidth(item), Qt::SolidLine,
+                   item.style.roundLineCap ? Qt::RoundCap : Qt::SquareCap,
+                   item.style.roundLineJoin ? Qt::RoundJoin : Qt::MiterJoin);
 
     if (pathKind(item.kind)) {
         painter.setPen(pen);

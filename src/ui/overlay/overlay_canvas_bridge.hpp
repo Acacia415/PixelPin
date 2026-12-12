@@ -1,5 +1,4 @@
 #pragma once
-
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -88,6 +87,9 @@ public:
         bool shiftPressed);
 
     bool handleRightClick(const contracts::PixelRect& selection);
+    bool editAnnotationTextAt(contracts::PixelPoint world, const contracts::PixelRect& selection, QWidget* host);
+    bool resetArrowCurveAt(contracts::PixelPoint world, const contracts::PixelRect& selection);
+    bool finishPolylineAt(contracts::PixelPoint world, const contracts::PixelRect& selection);
     bool cancelPointerInteraction();
     bool prepareForDoubleClickCommit();
     bool commitInlineTextEditor(const contracts::PixelRect& selection);
@@ -98,7 +100,6 @@ public:
     void clearAll();
     bool deleteFocusedPrimitive();
     bool adjustStyleByWheel(int delta);
-
     bool handleKeyPress(QKeyEvent* event, const std::optional<contracts::PixelRect>& selection);
 
     void paintAnnotations(
@@ -127,9 +128,10 @@ private:
     void paintDocumentWatermark(QPainter& painter, const contracts::PixelRect& selection) const;
     bool paintSmartErasePreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
                                 const contracts::PixelRect& selection, const QImage& clean) const;
-    void openInlineTextEditor(
-        contracts::PixelPoint canvasPt, const contracts::PixelRect& selection, QWidget* overlayHost);
-
+    void openInlineTextEditor(contracts::PixelPoint canvasPt, const contracts::PixelRect& selection,
+                              QWidget* overlayHost, std::optional<uint64_t> editing = {});
+    bool canEditAnnotation(const contracts::AnnotationPrimitive& item) const;
+    void paintArrowCurveHandle(QPainter& painter, const contracts::PixelRect& selection) const;
     void selectMarkTool(const QString& slot, bool persist);
     void syncMarkStrokeColor();
     void saveMarkStyle(const ToolbarUiStyle& before, const ToolbarUiStyle& after);
@@ -152,7 +154,6 @@ private:
     };
     mutable qint64 erasePreviewKey_ = 0;
     mutable std::vector<ErasePreview> erasePreviews_;
-
     bool dragging_ = false;
     bool secondaryEditing_ = false;
     bool continuingExistingStroke_ = false;
@@ -172,9 +173,8 @@ private:
     std::optional<uint64_t> activeEditId_;
     contracts::HandleRole activeEditHandle_ = contracts::HandleRole::None;
     contracts::AnnotationPrimitive editOriginalPrimitive_{};
-
     QPointer<QPlainTextEdit> textEditor_;
+    std::optional<uint64_t> editingTextId_;
     contracts::PixelPoint textCanvasAnchor_{0, 0};
 };
-
 }  // namespace pixelpin::ui
