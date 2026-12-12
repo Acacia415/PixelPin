@@ -51,6 +51,7 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     refreshAppearanceAndIcons();
     setupDesktopEntry();
     applyHistoryLimits(currentSettings());
+    globalAnnotationSerial_ = currentSettings().serial_global_counting;
     bindConfiguredHotkeys();
     delayedCaptureTimer_.setSingleShot(true);
     connect(&delayedCaptureTimer_, &QTimer::timeout, this, [this]() { triggerCapture(); });

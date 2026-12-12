@@ -185,6 +185,7 @@ private:
 
     struct HistoryLimits { int areas, screenshots, pins; };
     std::optional<HistoryLimits> historyLimits_;
+    bool globalAnnotationSerial_ = false;
     std::optional<contracts::PixelRect> lastSelection_;
     QImage lastCaptureImage_;
     QString pendingCaptureAction_;

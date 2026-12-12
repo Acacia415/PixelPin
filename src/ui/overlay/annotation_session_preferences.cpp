@@ -1,4 +1,5 @@
 #include "ui/overlay/overlay_canvas_bridge.hpp"
+#include "ui/overlay/annotation_session_preferences.hpp"
 
 #include <QDir>
 #include <QFile>
@@ -15,9 +16,9 @@ namespace {
 
 using contracts::AnnotationKind;
 
-QString statePath(const contracts::ISettingsStore* store) {
+QString statePath(const contracts::ISettingsStore* store, const char* name = "mark_state.json") {
     if (!store) return {};
-    const auto path = store->storagePolicy().dataDirectory / "mark_state.json";
+    const auto path = store->storagePolicy().dataDirectory / name;
     return store->isStoragePathAllowed(path, true) ? QString::fromStdU16String(path.u16string()) : QString{};
 }
 
@@ -94,6 +95,29 @@ QJsonObject subtools(const ToolbarUiStyle& style) {
 }
 
 }  // namespace
+
+void resetGlobalAnnotationSerial(const contracts::ISettingsStore* store) {
+    const auto path = statePath(store, "serial_state.json");
+    if (path.isEmpty() || !QFile::exists(path)) return;
+    QLockFile lock(path + QStringLiteral(".lock"));
+    if (lock.tryLock(250)) QFile::remove(path);
+}
+
+int32_t OverlayCanvasBridge::takeSerialNumber() {
+    const auto successor = [](int32_t number) { return number == INT32_MAX ? number : number + 1; };
+    int32_t next = settings_.serial_start_from_zero ? 0 : 1;
+    for (const auto& primitive : engine_->primitives()) {
+        if (primitive.kind == AnnotationKind::SerialNumber) next = std::max(next, successor(primitive.serialNumber));
+    }
+    if (settings_.serial_global_counting) {
+        updateProfile(statePath(markingStore_, "serial_state.json"), [&](QJsonObject& profile) {
+            const auto value = profile.value("global_serial_index").toInt(-1);
+            if (value >= 0 && value <= 1'000'000) next = std::max(next, value);
+            profile.insert("global_serial_index", successor(next));
+        });
+    }
+    return next;
+}
 
 void OverlayCanvasBridge::restoreMarkToolbar(bool pin) {
     pinMarkup_ = pin;

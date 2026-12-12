@@ -1,5 +1,7 @@
 #include "annotation_internal.hpp"
 
+#include <array>
+
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPolygonF>
@@ -124,7 +126,8 @@ QPainterPath serialLeader(const AnnotationPrimitive& item) {
         return shape;
     }
 
-    const auto width = std::max(1.5, radius * 0.4);
+    constexpr std::array<double, 3> scales{0.5, 0.4, 0.3};
+    const auto width = std::max(1.5, radius * scales[std::clamp(item.style.serialArrowSizeLevel, 0, 2)]);
     const auto start = std::min(radius + width * 1.5, distance - 2);
     const auto headLength = std::min((distance - start) * 0.82, std::max(6.5, width * 3.5));
     QPainterPath shaft(from + direction * start);
@@ -143,6 +146,39 @@ QRectF arrowCommentBounds(const AnnotationPrimitive& item) {
     QFontMetricsF metrics(annotationFont(item));
     const auto width = metrics.horizontalAdvance(text) + 4;
     return {mid.x() - width * 0.5, mid.y() - metrics.height() - penWidth(item), width, metrics.height()};
+}
+
+void drawSerialLabel(QPainter& painter, const AnnotationPrimitive& item, const QColor& background) {
+    const auto bounds = box(item.bounds);
+    const bool light = background.lightnessF() > 0.82;
+    const QColor custom = color(item.style.outlineColor);
+    const QColor ring = item.style.serialCustomForeground ? custom
+        : light ? QColor(QStringLiteral("#27272a")) : QColor(Qt::white);
+    const QColor foreground = item.style.serialCustomForeground ? custom
+        : light ? QColor(QStringLiteral("#18181b")) : QColor(Qt::white);
+    painter.fillPath(serialLeader(item), background);
+    painter.setPen(QPen(ring, 1.5));
+    painter.setBrush(background);
+    painter.drawEllipse(bounds);
+    if (!qobject_cast<QGuiApplication*>(QCoreApplication::instance())) return;
+    constexpr std::array<double, 3> scales{1.5, 1.0, 0.7};
+    const auto limit = std::max(4.0, std::min(bounds.width(), bounds.height())) *
+                       scales[std::clamp(item.style.serialTextSizeLevel, 0, 2)];
+    const auto caption = QString::number(item.serialNumber);
+    QFont font(QStringLiteral("Microsoft YaHei UI"));
+    font.setWeight(QFont::DemiBold);
+    int low = 1, high = 200, best = 1;
+    while (low <= high) {
+        const auto pixels = low + (high - low) / 2;
+        font.setPixelSize(pixels);
+        const auto textBounds = QFontMetrics(font).boundingRect(caption);
+        if (textBounds.width() > limit || textBounds.height() > limit) high = pixels - 1;
+        else { best = pixels; low = pixels + 1; }
+    }
+    font.setPixelSize(std::max(8, best));
+    painter.setFont(font);
+    painter.setPen(foreground);
+    painter.drawText(bounds, Qt::AlignCenter, caption);
 }
 
 void drawGeometry(QPainter& painter, const AnnotationPrimitive& item) {
@@ -167,6 +203,10 @@ void drawGeometry(QPainter& painter, const AnnotationPrimitive& item) {
         const auto badge = boxPath(item);
         if (badge.isEmpty()) return;
         const auto background = item.style.filled && fill.alpha() ? fill : stroke;
+        if (item.style.serialTextSizeLevel >= 0) {
+            drawSerialLabel(painter, item, background);
+            return;
+        }
         painter.fillPath(serialLeader(item), background);
         painter.fillPath(badge, background);
         if (!qobject_cast<QGuiApplication*>(QCoreApplication::instance())) return;

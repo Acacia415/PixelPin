@@ -46,6 +46,9 @@ struct AnnotationStyle {
     bool filled = false;
     bool featheredOutline = true;
     std::string fontFamily = "Microsoft YaHei UI";
+    int32_t serialTextSizeLevel = -1;
+    int32_t serialArrowSizeLevel = 1;
+    bool serialCustomForeground = false;
     bool operator==(const AnnotationStyle&) const = default;
 };
 

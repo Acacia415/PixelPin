@@ -80,6 +80,13 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
         if (const auto* existing = engine_->findById(*focusedId_)) {
             contracts::AnnotationPrimitive updated = *existing;
             updated.style = uiStyle_.coreStyle;
+            if (existing->kind == contracts::AnnotationKind::SerialNumber) {
+                updated.style.serialTextSizeLevel = existing->style.serialTextSizeLevel;
+                updated.style.serialArrowSizeLevel = existing->style.serialArrowSizeLevel;
+                updated.style.serialCustomForeground = existing->style.serialCustomForeground;
+                updated.style.outlineColor = existing->style.outlineColor;
+                updated.style.filled = false;
+            }
             engine_->updatePrimitive(*focusedId_, updated);
         }
     }

@@ -12,6 +12,7 @@
 #include "pixelpin/fakes/fake_capture_backend.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_session.hpp"
+#include "ui/overlay/annotation_session_preferences.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 
 using namespace pixelpin::ui;
@@ -125,6 +126,55 @@ private slots:
         QCOMPARE(saved.value("subtool_selections").toObject().value("pencil_mode").toString(), QStringLiteral("marker"));
         QCOMPARE(saved.value("subtool_selections").toObject().value("spotlight_shape").toString(), QStringLiteral("rect"));
         QCOMPARE(saved.value("text_style").toObject().value("text_font_family").toString(), QStringLiteral("Legacy Font"));
+    }
+
+    void serialSequenceCrossesSurfacesAndTheDrawingCommitsOnlyOnce() {
+        const QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto restoreEnvironment = qScopeGuard([previous] {
+            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", previous);
+        });
+        qputenv("PIXELPIN_DATA_DIR", directory.path().toUtf8());
+        QFile state(directory.filePath(QStringLiteral("serial_state.json")));
+        QVERIFY(state.open(QIODevice::WriteOnly));
+        QCOMPARE(state.write("{\"global_serial_index\":23}"), qint64(26));
+        state.close();
+
+        pixelpin::fakes::FakeSettingsStore store;
+        auto settings = store.current();
+        settings.serial_global_counting = true;
+        settings.serial_outline_color_mode = "color";
+        settings.serial_outline_color = "#ff202040";
+        settings.serial_text_size_level = 0;
+        const pixelpin::contracts::PixelRect selection{0, 0, 220, 180};
+        OverlayCanvasBridge screenshot(nullptr, settings);
+        screenshot.bindMarkingServices(nullptr, &store);
+        screenshot.restoreMarkToolbar(false);
+        screenshot.setActiveToolSlot(QStringLiteral("serial"));
+        QVERIFY(screenshot.beginPointerInteraction({45, 55}, selection, false, false));
+        screenshot.updatePointerInteraction({100, 75}, selection, false);
+        QVERIFY(screenshot.engine().primitives().empty());
+        QVERIFY(screenshot.endPointerInteraction({120, 80}, selection, false));
+        const auto first = screenshot.engine().primitives().front();
+        QCOMPARE(first.serialNumber, 23);
+        QCOMPARE(first.style.serialTextSizeLevel, 0);
+        QVERIFY(first.style.serialCustomForeground);
+        QCOMPARE(first.style.outlineColor, (pixelpin::contracts::RgbaColor{32, 32, 64, 255}));
+        QCOMPARE(first.leaderTarget, (std::optional(pixelpin::contracts::PixelPoint{120, 80})));
+        QVERIFY(screenshot.undo());
+        QVERIFY(screenshot.engine().primitives().empty());
+
+        OverlayCanvasBridge pin(nullptr, settings);
+        pin.bindMarkingServices(nullptr, &store);
+        pin.restoreMarkToolbar(true);
+        pin.setActiveToolSlot(QStringLiteral("serial"));
+        QVERIFY(pin.beginPointerInteraction({60, 50}, selection, false, false));
+        QVERIFY(pin.endPointerInteraction({60, 50}, selection, false));
+        QCOMPARE(pin.engine().primitives().front().serialNumber, 24);
+        resetGlobalAnnotationSerial(&store);
+        QVERIFY(!state.exists());
     }
 
     void shortcutTipsFollowTheCaptureStageAndCursorMonitor() {

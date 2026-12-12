@@ -32,6 +32,26 @@ void History::erase(Items& items, std::size_t index) {
     commit(items, {index, {items[index]}, {}});
 }
 
+void History::eraseSerial(Items& items, std::size_t index) {
+    const auto number = items[index].serialNumber;
+    const auto follows = [number](const AnnotationPrimitive& item) {
+        return item.kind == AnnotationKind::SerialNumber && item.serialNumber > number;
+    };
+    const auto begin = items.begin() + static_cast<std::ptrdiff_t>(index);
+    const auto first = std::find_if(items.begin(), begin, follows);
+    const auto last = std::find_if(items.rbegin(), std::make_reverse_iterator(begin + 1), follows);
+    const auto end = last.base();
+    Edit edit{static_cast<std::size_t>(first - items.begin()), Items(first, end), {}};
+    edit.after.reserve(edit.before.size() - 1);
+    for (auto it = first; it != end; ++it) {
+        if (it == begin) continue;
+        auto item = *it;
+        if (follows(item)) --item.serialNumber;
+        edit.after.push_back(std::move(item));
+    }
+    commit(items, std::move(edit));
+}
+
 void History::clear(Items& items) {
     commit(items, {0, items, {}});
 }

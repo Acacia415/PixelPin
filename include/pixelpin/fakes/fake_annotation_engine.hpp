@@ -51,13 +51,19 @@ public:
         return false;
     }
 
-    bool removePrimitive(uint64_t id) override {
+    bool removePrimitive(uint64_t id, bool renumberSerials = false) override {
         const auto it = std::find_if(items_.begin(), items_.end(), [id](const auto& p) { return p.id == id; });
         if (it == items_.end()) {
             return false;
         }
         pushUndoSnapshot();
+        const auto number = it->serialNumber;
+        const bool renumber = renumberSerials && it->kind == contracts::AnnotationKind::SerialNumber;
         items_.erase(it);
+        if (renumber) {
+            for (auto& item : items_)
+                if (item.kind == contracts::AnnotationKind::SerialNumber && item.serialNumber > number) --item.serialNumber;
+        }
         return true;
     }
 

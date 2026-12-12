@@ -1,6 +1,7 @@
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 namespace pixelpin::ui {
@@ -28,8 +29,7 @@ OverlayCanvasBridge::OverlayCanvasBridge(
     const contracts::SettingsData& settings,
     QObject* parent)
     : QObject(parent),
-      settings_(settings),
-      nextSerialNumber_(settings.serial_start_from_zero ? 0 : 1) {
+      settings_(settings) {
     setExternalEngine(externalEngine);
 }
 
@@ -65,7 +65,6 @@ void OverlayCanvasBridge::resetForSelection(const std::optional<contracts::Pixel
     draftPreview_.reset();
     focusedId_.reset();
     activeEditId_.reset();
-    nextSerialNumber_ = settings_.serial_start_from_zero ? 0 : 1;
     emit canvasChanged();
 }
 
@@ -153,7 +152,7 @@ bool OverlayCanvasBridge::beginPointerInteraction(
 
     if (activeSlot_ == QStringLiteral("eraser")) {
         if (const auto hit = engine_->hitTest(canvasPt, 10); hit.hit()) {
-            engine_->removePrimitive(hit.primitiveId);
+            engine_->removePrimitive(hit.primitiveId, settings_.serial_auto_update_on_delete);
             emit canvasChanged();
         }
         return true;
@@ -169,14 +168,21 @@ bool OverlayCanvasBridge::beginPointerInteraction(
         contracts::AnnotationPrimitive prim;
         prim.kind = contracts::AnnotationKind::SerialNumber;
         prim.style = uiStyle_.coreStyle;
-        prim.serialNumber = nextSerialNumber_++;
+        prim.serialNumber = takeSerialNumber();
+        prim.style.serialTextSizeLevel = settings_.serial_text_size_level;
+        prim.style.serialArrowSizeLevel = settings_.serial_arrow_size_level;
+        prim.style.filled = false;
+        const QColor foreground(QString::fromStdString(settings_.serial_outline_color));
+        prim.style.serialCustomForeground = settings_.serial_outline_color_mode == "color" && foreground.isValid();
+        if (prim.style.serialCustomForeground)
+            prim.style.outlineColor = {uint8_t(foreground.red()), uint8_t(foreground.green()),
+                                      uint8_t(foreground.blue()), uint8_t(foreground.alpha())};
+        const auto radius = std::array{11, 14, 18}[std::clamp(uiStyle_.sizeIndex, 0, 2)];
         prim.points = {canvasPt};
-        prim.bounds = contracts::PixelRect{canvasPt.x - 12, canvasPt.y - 12, 24, 24};
-        const uint64_t newId = engine_->addPrimitive(prim);
-        activeEditId_ = newId;
-        editOriginalPrimitive_ = *engine_->findById(newId);
-        startCanvasPt_ = lastSingleTapCanvasPt_ = canvasPt;
-        lastSingleTapPrimitiveId_ = newId;
+        prim.bounds = contracts::PixelRect{canvasPt.x - radius, canvasPt.y - radius, radius * 2, radius * 2};
+        draftPreview_ = std::move(prim);
+        startCanvasPt_ = canvasPt;
+        lastSingleTapPrimitiveId_.reset();
         dragging_ = true;
         emit canvasChanged();
         return true;
@@ -286,13 +292,10 @@ void OverlayCanvasBridge::updatePointerInteraction(
         return;
     }
 
-    if (activeEditId_.has_value() && editOriginalPrimitive_.kind == contracts::AnnotationKind::SerialNumber) {
-        contracts::AnnotationPrimitive updated = editOriginalPrimitive_;
-        if (std::hypot(canvasPt.x - startCanvasPt_.x, canvasPt.y - startCanvasPt_.y) >= 6.0) {
-            updated.leaderTarget = canvasPt;
-            lastSingleTapPrimitiveId_.reset();
-        }
-        engine_->updatePrimitive(*activeEditId_, updated);
+    if (draftPreview_ && draftPreview_->kind == contracts::AnnotationKind::SerialNumber) {
+        if (std::hypot(canvasPt.x - startCanvasPt_.x, canvasPt.y - startCanvasPt_.y) >= 6.0)
+            draftPreview_->leaderTarget = canvasPt;
+        else draftPreview_->leaderTarget.reset();
         emit canvasChanged();
         return;
     }
@@ -311,8 +314,21 @@ bool OverlayCanvasBridge::endPointerInteraction(
     if (!dragging_) return false;
     const contracts::PixelPoint canvasPt = toCanvasPoint(worldPoint, selection);
 
-    if (secondaryEditing_ || continuingExistingStroke_
-        || (activeEditId_.has_value() && editOriginalPrimitive_.kind == contracts::AnnotationKind::SerialNumber)) {
+    if (draftPreview_ && draftPreview_->kind == contracts::AnnotationKind::SerialNumber) {
+        updatePointerInteraction(worldPoint, selection, shiftPressed);
+        auto serial = std::move(*draftPreview_);
+        draftPreview_.reset();
+        dragging_ = false;
+        const auto id = engine_->addPrimitive(serial);
+        if (id && !serial.leaderTarget) {
+            lastSingleTapPrimitiveId_ = id;
+            lastSingleTapCanvasPt_ = startCanvasPt_;
+        }
+        emit canvasChanged();
+        return id != 0;
+    }
+
+    if (secondaryEditing_ || continuingExistingStroke_) {
         updatePointerInteraction(worldPoint, selection, shiftPressed);
         dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
         activeEditId_.reset();

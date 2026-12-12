@@ -155,7 +155,7 @@ private:
     bool dragging_ = false;
     bool secondaryEditing_ = false;
     bool continuingExistingStroke_ = false;
-    int32_t nextSerialNumber_ = 1;
+    int32_t takeSerialNumber();
     std::optional<uint64_t> lastSingleTapPrimitiveId_;
     contracts::PixelPoint lastSingleTapCanvasPt_{0, 0};
 

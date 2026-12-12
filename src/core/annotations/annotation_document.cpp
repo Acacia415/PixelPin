@@ -54,10 +54,12 @@ public:
         return true;
     }
 
-    bool removePrimitive(uint64_t id) override {
+    bool removePrimitive(uint64_t id, bool renumberSerials) override {
         const auto it = find(id);
         if (it == items_.end()) return false;
-        history_.erase(items_, static_cast<std::size_t>(it - items_.begin()));
+        const auto index = static_cast<std::size_t>(it - items_.begin());
+        if (renumberSerials && it->kind == AnnotationKind::SerialNumber) history_.eraseSerial(items_, index);
+        else history_.erase(items_, index);
         return true;
     }
 

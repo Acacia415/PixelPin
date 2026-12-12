@@ -37,6 +37,34 @@ TEST(AnnotationDocumentTest, EditsPreserveIdentityOrderAndUndoableClear) {
     EXPECT_FALSE(document->canRedo());
 }
 
+TEST(AnnotationDocumentTest, DeletingSerialCanRenumberTheDocumentInOneEdit) {
+    auto document = createAnnotationEngine();
+    AnnotationPrimitive serial;
+    serial.kind = AnnotationKind::SerialNumber;
+    serial.serialNumber = 5;
+    const auto earlierItem = document->addPrimitive(serial);
+    AnnotationPrimitive rectangle;
+    const auto unaffected = document->addPrimitive(rectangle);
+    serial.serialNumber = 2;
+    const auto remove = document->addPrimitive(serial);
+    serial.serialNumber = 3;
+    const auto laterItem = document->addPrimitive(serial);
+
+    ASSERT_TRUE(document->removePrimitive(remove, true));
+    EXPECT_FALSE(document->findById(remove));
+    EXPECT_EQ(document->findById(earlierItem)->serialNumber, 4);
+    EXPECT_EQ(document->findById(laterItem)->serialNumber, 2);
+    EXPECT_EQ(document->primitives()[1].id, unaffected);
+    ASSERT_TRUE(document->undo());
+    EXPECT_EQ(document->findById(remove)->serialNumber, 2);
+    EXPECT_EQ(document->findById(earlierItem)->serialNumber, 5);
+    EXPECT_EQ(document->findById(laterItem)->serialNumber, 3);
+    ASSERT_TRUE(document->redo());
+    EXPECT_EQ(document->findById(laterItem)->serialNumber, 2);
+    ASSERT_TRUE(document->removePrimitive(laterItem));
+    EXPECT_EQ(document->findById(earlierItem)->serialNumber, 4);
+}
+
 TEST(AnnotationDocumentTest, TransientStrokeNeverBecomesRedoable) {
     auto document = createAnnotationEngine();
     AnnotationPrimitive rect;

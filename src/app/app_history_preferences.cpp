@@ -3,6 +3,7 @@
 #include <QMenu>
 
 #include "ui/desktop/fixed_toolbar_widget.hpp"
+#include "ui/overlay/annotation_session_preferences.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
 
@@ -16,6 +17,8 @@ void AppController::applyUpdatedSettings(const contracts::SettingsData& updated,
     bindConfiguredHotkeys();
     const auto effective = services_.settings && persistToStore ? currentSettings() : updated;
     applyHistoryLimits(effective);
+    if (globalAnnotationSerial_ && !effective.serial_global_counting) ui::resetGlobalAnnotationSerial(services_.settings.get());
+    globalAnnotationSerial_ = effective.serial_global_counting;
     for (const auto& pin : openPins_) {
         if (pin) pin->applySettings(effective);
     }

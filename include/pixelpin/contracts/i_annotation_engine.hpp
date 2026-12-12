@@ -20,7 +20,7 @@ public:
 
     virtual uint64_t addPrimitive(const AnnotationPrimitive& primitive) = 0;
     virtual bool updatePrimitive(uint64_t id, const AnnotationPrimitive& updated) = 0;
-    virtual bool removePrimitive(uint64_t id) = 0;
+    virtual bool removePrimitive(uint64_t id, bool renumberSerials = false) = 0;
     virtual void clear() = 0;
 
     // Removes accidental single-click dot created immediately prior to a double-click copy gesture.

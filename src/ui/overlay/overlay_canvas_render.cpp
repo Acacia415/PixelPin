@@ -147,7 +147,7 @@ void OverlayCanvasBridge::clearAll() {
 
 bool OverlayCanvasBridge::deleteFocusedPrimitive() {
     if (!focusedId_.has_value()) return false;
-    const bool ok = engine_->removePrimitive(*focusedId_);
+    const bool ok = engine_->removePrimitive(*focusedId_, settings_.serial_auto_update_on_delete);
     focusedId_.reset();
     if (ok) emit canvasChanged();
     return ok;
