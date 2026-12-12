@@ -4,10 +4,19 @@
 
 namespace pixelpin::ui {
 
-void OverlayCanvasBridge::setActiveToolSlot(const QString& slotOrEmpty) {
-    if (activeSlot_ == slotOrEmpty) return;
-    cancelInlineTextEditor();
-    activeSlot_ = slotOrEmpty;
+void OverlayCanvasBridge::setActiveToolSlot(const QString& slotOrEmpty) { selectMarkTool(slotOrEmpty, true); }
+
+void OverlayCanvasBridge::dismissMarkTool() { selectMarkTool({}, false); }
+
+void OverlayCanvasBridge::selectMarkTool(const QString& slot, bool persist) {
+    if (activeSlot_ == slot) return;
+    if (hasInlineTextEditor()) commitInlineTextEditor({});
+    focusedId_.reset();
+    activeEditId_.reset();
+    secondaryEditing_ = continuingExistingStroke_ = false;
+    activeSlot_ = slot;
+    syncMarkStrokeColor();
+    if (persist) saveMarkTool();
     autoMosaic_.hover({INT32_MIN, INT32_MIN});
     draftPoints_.clear();
     draftPreview_.reset();
@@ -37,13 +46,15 @@ bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
     if (found == std::end(bindings)) return false;
     const auto slot = QString::fromLatin1(found->slot);
     if (!parseMarkToolbarSlots(QString::fromStdString(settings_.mark_toolbar_buttons)).contains(slot)) return false;
-    auto next = uiStyle_;
+    const auto previous = uiStyle_;
+    auto next = previous;
     if (action == "marks.mosaic" || action == "marks.mosaic_auto")
         next.automaticMosaic = action == "marks.mosaic_auto";
     if (action == "marks.text" || action == "marks.watermark") next.watermarkMode = action == "marks.watermark";
     if (found->submode) next.*(found->submode) = found->kind;
     const bool styleChanged = uiStyle_ != next;
     uiStyle_ = next;
+    saveMarkStyle(previous, uiStyle_);
     if (activeSlot_ != slot) {
         focusedId_.reset();
         setActiveToolSlot(slot);
@@ -54,6 +65,7 @@ bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
 }
 
 void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
+    saveMarkStyle(uiStyle_, style);
     if (style.autoMosaic != uiStyle_.autoMosaic) {
         autoMosaic_.save(style.autoMosaic);
         autoMosaic_.updateStyle(style.autoMosaic, *engine_);

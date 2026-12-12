@@ -129,11 +129,12 @@ void PinMarkupBridge::setToolbarVisible(bool visible) {
     if (toolbarOpen_ == visible) return;
     toolbarOpen_ = visible;
     if (!toolbarOpen_) {
-        canvas_.setActiveToolSlot(QString{});
+        canvas_.dismissMarkTool();
         if (!floatingBar_.isNull()) floatingBar_->hide();
     } else {
         hideAnnotations_ = false;
         ensureToolbarCreated();
+        canvas_.restoreMarkToolbar(true);
         syncToolbarPlacement();
     }
     emit markupChanged();

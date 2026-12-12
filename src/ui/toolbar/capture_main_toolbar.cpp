@@ -263,7 +263,10 @@ void CaptureMainToolbar::cycleToolSubmode(const QString& slot) {
         next.spotlightKind = (next.spotlightKind == contracts::AnnotationKind::Spotlight)
             ? contracts::AnnotationKind::MagnifierLens : contracts::AnnotationKind::Spotlight;
     }
-    if (activeSlot_ != slot) emit toolSelected(slot);
+    if (activeSlot_ != slot) {
+        emit toolSelected(slot);
+        next.setQStrokeColor(style_.qStrokeColor());
+    }
     syncAnnotationState(slot, next, undoButton_->isEnabled());
     emit styleChanged(next);
 }

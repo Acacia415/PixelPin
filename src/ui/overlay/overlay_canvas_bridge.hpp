@@ -51,6 +51,8 @@ public:
 
     void setSettings(const contracts::SettingsData& settings);
     void setActiveToolSlot(const QString& slotOrEmpty);
+    void dismissMarkTool();
+    void restoreMarkToolbar(bool pin);
     bool activateToolShortcut(std::string_view action);
     [[nodiscard]] const QString& activeToolSlot() const noexcept { return activeSlot_; }
 
@@ -125,6 +127,12 @@ private:
                                 const contracts::PixelRect& selection, const QImage& clean) const;
     void openInlineTextEditor(
         contracts::PixelPoint canvasPt, const contracts::PixelRect& selection, QWidget* overlayHost);
+
+    void selectMarkTool(const QString& slot, bool persist);
+    void syncMarkStrokeColor();
+    void saveMarkStyle(const ToolbarUiStyle& before, const ToolbarUiStyle& after);
+    void saveMarkTool();
+    bool pinMarkup_ = false;
 
     std::unique_ptr<contracts::IAnnotationEngine> ownedEngine_;
     contracts::IAnnotationEngine* engine_ = nullptr;

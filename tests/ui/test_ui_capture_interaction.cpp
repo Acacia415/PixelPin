@@ -1,5 +1,10 @@
 #include <QCheckBox>
 #include <QDialog>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QScopeGuard>
+#include <QTemporaryDir>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QtTest>
@@ -61,6 +66,65 @@ private slots:
         QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
         QVERIFY(following.handleKeyPress(&escape));
         QVERIFY(!following.isActive());
+    }
+
+    void pythonMarkPreferencesRestoreIndependentToolsAndPreserveOtherState() {
+        const QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto resetEnvironment = qScopeGuard([previous] {
+            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", previous);
+        });
+        qputenv("PIXELPIN_DATA_DIR", directory.path().toUtf8());
+        QFile state(directory.filePath(QStringLiteral("mark_state.json")));
+        QVERIFY(state.open(QIODevice::WriteOnly));
+        QVERIFY(state.write(R"({
+          "shared_color":"#f59e0b", "tool_colors":{"geometry":"#00bb77","pencil":"#116d9e"},
+          "last_screenshot_tool":"geometry", "last_pin_tool":"arrow",
+          "subtool_selections":{"geometry_shape":"ellipse","arrow_mode":"polyline","spotlight_shape":"rect"},
+          "text_style":{"text_font_family":"Legacy Font"}
+        })") > 0);
+        state.close();
+
+        pixelpin::fakes::FakeSettingsStore store;
+        auto settings = store.current();
+        settings.mark_same_color_for_all = false;
+        settings.mark_remember_last_tool_screenshot = true;
+        settings.mark_remember_last_tool_pin = true;
+        settings.mark_remember_toolbar_selection = true;
+        pixelpin::fakes::FakeCaptureBackend capture;
+        CaptureSession captureSession(capture, settings);
+        captureSession.bindServices(nullptr, &store);
+        QVERIFY(captureSession.start());
+        auto& canvas = captureSession.canvasBridge();
+        QCOMPARE(canvas.activeToolSlot(), QStringLiteral("geometry"));
+        QCOMPARE(canvas.uiStyle().geometryKind, pixelpin::contracts::AnnotationKind::Ellipse);
+        QCOMPARE(canvas.uiStyle().qStrokeColor(), QColor(QStringLiteral("#00bb77")));
+        canvas.setActiveToolSlot(QStringLiteral("pencil"));
+        QCOMPARE(canvas.uiStyle().qStrokeColor(), QColor(QStringLiteral("#116d9e")));
+        auto style = canvas.uiStyle();
+        style.setQStrokeColor(QColor(QStringLiteral("#aa4455")));
+        style.pencilKind = pixelpin::contracts::AnnotationKind::Highlighter;
+        canvas.setUiStyle(style);
+
+        pixelpin::ui::OverlayCanvasBridge pin(nullptr, settings);
+        pin.bindMarkingServices(nullptr, &store);
+        pin.restoreMarkToolbar(true);
+        QCOMPARE(pin.activeToolSlot(), QStringLiteral("arrow"));
+        QCOMPARE(pin.uiStyle().arrowKind, pixelpin::contracts::AnnotationKind::Polyline);
+        pin.dismissMarkTool();
+        pin.restoreMarkToolbar(true);
+        QCOMPARE(pin.activeToolSlot(), QStringLiteral("arrow"));
+
+        QVERIFY(state.open(QIODevice::ReadOnly));
+        const auto saved = QJsonDocument::fromJson(state.readAll()).object();
+        QCOMPARE(saved.value("last_screenshot_tool").toString(), QStringLiteral("pencil"));
+        QCOMPARE(saved.value("last_pin_tool").toString(), QStringLiteral("arrow"));
+        QCOMPARE(saved.value("tool_colors").toObject().value("pencil").toString(), QStringLiteral("#aa4455"));
+        QCOMPARE(saved.value("subtool_selections").toObject().value("pencil_mode").toString(), QStringLiteral("marker"));
+        QCOMPARE(saved.value("subtool_selections").toObject().value("spotlight_shape").toString(), QStringLiteral("rect"));
+        QCOMPARE(saved.value("text_style").toObject().value("text_font_family").toString(), QStringLiteral("Legacy Font"));
     }
 
     void shortcutTipsFollowTheCaptureStageAndCursorMonitor() {

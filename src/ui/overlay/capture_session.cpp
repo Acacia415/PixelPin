@@ -68,9 +68,7 @@ bool CaptureSession::start() {
         return false;
     }
     loadCaptureHistory();
-    if (!settings_.mark_remember_last_tool_screenshot) {
-        canvasBridge_.setActiveToolSlot(QString{});
-    }
+    canvasBridge_.restoreMarkToolbar(false);
     canvasBridge_.resetForSelection(std::nullopt);
     translateLayer_.clear();
     cachedCleanRect_.reset();
