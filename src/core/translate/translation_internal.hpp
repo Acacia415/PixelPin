@@ -94,8 +94,7 @@ PictureUpload preparePicture(const ImageBuffer& image, TranslateProviderKind pro
                              std::stop_token stop, int visionLongEdge = 960, int visionQuality = 75);
 Post pictureRequest(const TranslateRequest& request, const PictureUpload& upload, const QString& target,
                     QByteArray salt, QByteArray timestamp);
-TranslationOutcome parsePicture(const Response& response, TranslateProviderKind provider, const PictureUpload& upload,
-                                bool verifying = false);
+TranslationOutcome parsePicture(const Response& response, TranslateProviderKind provider, const PictureUpload& upload);
 ImageBuffer probePicture();
 
 }  // namespace pixelpin::core::translation

@@ -137,24 +137,36 @@ public:
             sample.targetLang = "zh-CHS";
             sample.enableFallback = false;
 
+            QString translated;
             if (pictureProvider(sample.provider)) {
                 const auto upload = preparePicture(probePicture(), sample.provider, false, stop);
                 const auto post = pictureRequest(sample, upload, "zh-CHS", saltFor(sample.provider),
                                                  QByteArray::number(QDateTime::currentSecsSinceEpoch()));
                 const auto response = client.post(post, 12s, 24 * 1024 * 1024, stop);
                 report.httpStatus = response.status;
-                parsePicture(response, sample.provider, upload, true);
+                const auto result = parsePicture(response, sample.provider, upload);
+                for (const auto& block : result.blocks) {
+                    if (block.translatedText.empty()) continue;
+                    translated = QString::fromStdString(block.translatedText);
+                    break;
+                }
+                if (translated.isEmpty() && result.renderedImage) translated = QStringLiteral("图片服务已返回译图");
             } else {
                 if (sample.provider != TranslateProviderKind::LocalOllama && sample.provider != TranslateProviderKind::OpenAiCompatible)
                     throw ServiceError("Unknown translation provider");
                 auto ai = chatConfig(sample);
                 const Paragraphs greeting{{"Hello, PixelPin!", {}, {}}};
                 const auto messages = chatMessages(sample, "en", "zh-CHS", greeting, false, stop);
-                translateChat(client, ai, messages, false, greeting, 18s, stop, report.httpStatus, {});
+                const auto rows = translateChat(client, ai, messages, false, greeting, 18s, stop, report.httpStatus, {});
+                if (!rows.empty()) translated = rows.front().translation.trimmed();
             }
             checkStop(stop);
+            if (translated.isEmpty()) throw ServiceError("接口返回了空译文，请检查模型或服务状态");
+            for (const auto* secret : {&sample.apiKey, &sample.appSecret, &sample.appIdOrKey}) {
+                if (!secret->empty()) translated.replace(QString::fromStdString(*secret), QStringLiteral("[已隐藏]"));
+            }
+            report.message = translated.toStdString();
             report.ok = true;
-            report.message = "Translation service responded successfully";
         } catch (const ServiceError& error) {
             if (error.httpStatus) report.httpStatus = error.httpStatus;
             report.message = stop.stop_requested() ? "Translation cancelled" : error.what();

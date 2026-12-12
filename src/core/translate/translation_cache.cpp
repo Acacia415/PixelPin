@@ -68,6 +68,7 @@ qsizetype cacheCost(const Paragraphs& paragraphs) {
 
 qsizetype cacheCost(const TranslationOutcome& result) {
     qsizetype cost = sizeof(result) + static_cast<qsizetype>(result.fullTranslatedText.size());
+    if (result.renderedImage) cost += static_cast<qsizetype>(result.renderedImage->byteCount());
     for (const auto& block : result.blocks)
         cost += sizeof(block) + static_cast<qsizetype>(block.sourceText.size() + block.translatedText.size());
     return cost;

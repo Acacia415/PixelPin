@@ -1,10 +1,12 @@
 #include <gtest/gtest.h>
 
+#include <QBuffer>
 #include <QImage>
 #include <QJsonArray>
 #include <QUrlQuery>
 
 #include "../../../src/core/translate/sse_response.hpp"
+#include "../../../src/core/translate/translation_cache.hpp"
 
 namespace {
 
@@ -61,7 +63,81 @@ TEST(TranslationProtocolTest, PictureRegionsMapToOriginalPixelsAndClipBaiduPaddi
         FAIL() << "Invalid signature was accepted";
     } catch (const ServiceError& error) {
         EXPECT_EQ(error.httpStatus, 200);
+        EXPECT_STREQ(error.what(), "有道图片翻译接口返回错误：有道签名校验失败，请检查应用密钥 (Secret Key) 是否填写正确");
         EXPECT_EQ(std::string_view(error.what()).find("private secret"), std::string_view::npos);
+    }
+}
+
+QByteArray picturePayload(const QImage& image, const char* format = "PNG") {
+    QBuffer buffer;
+    if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, format)) return {};
+    return buffer.data().toBase64();
+}
+
+TEST(TranslationProtocolTest, RestoresRenderedBaiduCanvasAndRoundsRegionsBeforeClipping) {
+    const PictureUpload upload{{}, {360, 24}, {180, 12}};
+    QImage canvas(180, 60, QImage::Format_RGB32);
+    canvas.fill(Qt::red);
+    for (int y = 0; y < 12; ++y)
+        for (int x = 0; x < 180; ++x) canvas.setPixelColor(x, y, QColor("#abcdef"));
+    const Response response{R"({"error_code":52000,"data":{"pasteImg":"data:image/png;base64,)"
+        + picturePayload(canvas) + R"(","content":[
+        {"rect":"2.5,3.5,4.5,7.5","src":"one","dst":"translated"},
+        {"rect":[-1.5,0,3.5,2.5],"src":"two"}]}})", "application/json", 200};
+    const auto outcome = parsePicture(response, TranslateProviderKind::BaiduImage, upload);
+    ASSERT_EQ(outcome.blocks.size(), 2u);
+    EXPECT_EQ(outcome.blocks[0].bounds, (PixelRect{4, 8, 8, 16}));
+    EXPECT_EQ(outcome.blocks[1].bounds, (PixelRect{0, 0, 4, 4}));
+    EXPECT_TRUE(outcome.blocks[1].translatedText.empty());
+    EXPECT_EQ(outcome.fullTranslatedText, "translated");
+    ASSERT_TRUE(outcome.renderedImage);
+    const auto& image = *outcome.renderedImage;
+    ASSERT_EQ(image.width(), 360);
+    ASSERT_EQ(image.height(), 24);
+    const QImage view(image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
+    EXPECT_EQ(view.pixelColor(359, 23), QColor("#abcdef"));
+    EXPECT_EQ(view.pixelColor(0, 0), QColor("#abcdef"));
+}
+
+TEST(TranslationProtocolTest, AllowsImageOnlyAndAccountsForRenderedPixelsInCache) {
+    QImage image(90, 60, QImage::Format_RGB32);
+    image.fill(Qt::green);
+    const PictureUpload upload{{}, image.size(), image.size()};
+    const Response response{R"({"errorCode":"0","pasteImg":"data:image/jpeg;base64,)"
+        + picturePayload(image, "JPEG") + R"("})", "application/json", 200};
+    auto result = parsePicture(response, TranslateProviderKind::YoudaoImage, upload);
+    ASSERT_TRUE(result.renderedImage);
+    EXPECT_TRUE(result.blocks.empty());
+    EXPECT_TRUE(result.fullTranslatedText.empty());
+
+    TranslationCache cache;
+    const auto epoch = cache.generation();
+    cache.put("render", result, epoch);
+    auto cached = cache.get<TranslationOutcome>("render", epoch);
+    ASSERT_TRUE(cached);
+    EXPECT_EQ(cached->renderedImage, result.renderedImage);
+    result.renderedImage.reset();
+    EXPECT_EQ(cacheCost(*cached) - cacheCost(result), 90 * 60 * 4);
+    result.renderedImage = std::make_shared<ImageBuffer>(2048, 1024);
+    cache.put("oversized", result, epoch);
+    EXPECT_FALSE(cache.get<TranslationOutcome>("oversized", epoch));
+    cache.clear();
+    EXPECT_FALSE(cache.get<TranslationOutcome>("render", cache.generation()));
+    ASSERT_TRUE(cached->renderedImage);
+    EXPECT_GT(cached->renderedImage->rowPtr(0)[1], 245);
+}
+
+TEST(TranslationProtocolTest, InvalidRenderedCanvasFallsBackOnlyToUsableText) {
+    const PictureUpload upload{{}, {100, 100}, {100, 100}};
+    QImage wrong(50, 50, QImage::Format_RGB32);
+    wrong.fill(Qt::blue);
+    for (const auto& invalid : {picturePayload(wrong), QByteArray("invalid!"), QByteArray("data:image/png;base64,!")}) {
+        Response response{R"({"pasteImg":")" + invalid + R"("})", "application/json", 200};
+        EXPECT_THROW(parsePicture(response, TranslateProviderKind::YoudaoImage, upload), ServiceError);
+        response.body = R"({"pasteImg":")" + invalid + R"(","resRegions":[{"tranContent":"text"}]})";
+        const auto result = parsePicture(response, TranslateProviderKind::YoudaoImage, upload);
+        EXPECT_FALSE(result.renderedImage);
+        EXPECT_EQ(result.fullTranslatedText, "text");
     }
 }
 
