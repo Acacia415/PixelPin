@@ -168,6 +168,7 @@ private:
     bool replaceFromMime(const QMimeData* mime);
     bool dispatchMouseClick(int64_t code, QMouseEvent& event);
     void openContextMenuAt(const QPoint& global);
+    [[nodiscard]] QString selectedOcrText() const;
     void resetMouseView(const QPointF& position);
     bool setThumbnailRegionFromLocalRect(const QRectF& localRect);
     void applyThumbnailGeometry(const PinThumbnailCollapseResult& geometry);

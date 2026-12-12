@@ -18,10 +18,14 @@
 
 namespace pixelpin::ui {
 
+QString PinWindow::selectedOcrText() const {
+    if (!isOcrLayerActive() || !ocrLayer_.hasSelection()) return {};
+    return ocr_text::formatOcrClipboardText(ocrLayer_.selectedText(), settings_.ocr_layout,
+                                           settings_.ocr_punctuation, settings_.ocr_remove_spaces);
+}
+
 bool PinWindow::copySelectedTextToClipboard() {
-    if (!ocrLayer_.hasSelection()) return false;
-    const auto txt = ocr_text::formatOcrClipboardText(ocrLayer_.selectedText(false), settings_.ocr_layout,
-                                            settings_.ocr_punctuation, settings_.ocr_remove_spaces);
+    const auto txt = selectedOcrText();
     if (txt.isEmpty()) return false;
     if ((settings_.ocr_confirmation & 2) && isSignalConnected(QMetaMethod::fromSignal(&PinWindow::ocrConfirmationRequested))) {
         emit ocrConfirmationRequested(2, txt);
@@ -150,7 +154,7 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
         });
         menu->addSeparator();
     }
-    const bool hasSelection = !ocrLayer_.selectedText().isEmpty();
+    const bool hasSelection = !selectedOcrText().isEmpty();
     if (hasSelection) {
         bind(menu->addAction(QStringLiteral("复制选定文本"), this, &PinWindow::copySelectedTextToClipboard), "Ctrl+C");
     }
@@ -260,7 +264,7 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     else if (id == "pin.penetration") setClickThrough(!viewport_.clickThrough);
     else if (id == "pin.lock") setLocked(!viewport_.locked);
     else if (id == "pin.destroy") requestClose(true, PinCloseSource::Key);
-    else if (id == "pin.topmost") setAlwaysOnTop(!viewport_.topmost, true);
+    else if (id == "pin.topmost") setAlwaysOnTop(!viewport_.topmost);
     else if (id == "pin.mark_bar") setMarkupToolbarVisible(!markup_->isToolbarVisible());
     else if (id == "pin.plain_text") copyAllTextToClipboard();
     else if (id == "pin.thumbnail") {

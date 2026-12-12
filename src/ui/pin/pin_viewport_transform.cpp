@@ -307,8 +307,12 @@ void PinWindow::setClickThrough(bool enabled) {
     if (viewport_.clickThrough == enabled) return;
     const bool vis = isVisible();
     viewport_.clickThrough = enabled;
+    mouse_.draggingWindow = false;
+    mouse_.resizeEdges = {};
+    ocrLayer_.endSelection();
     setAttribute(Qt::WA_TransparentForMouseEvents, enabled);
-    setWindowFlag(Qt::WindowTransparentForInput, enabled);
+    const auto flags = Qt::WindowTransparentForInput | Qt::WindowDoesNotAcceptFocus;
+    setWindowFlags(enabled ? windowFlags() | flags : windowFlags() & ~flags);
     if (enabled) {
         if (markup_->isToolbarVisible()) markup_->setToolbarVisible(false);
         const int maxThrough = std::clamp(settings_.pin_through_opacity, 10, 100);

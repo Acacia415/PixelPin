@@ -114,6 +114,7 @@ PinThumbnailCollapseResult scalePinThumbnail(
 }
 
 void PinWindow::applyThumbnailGeometry(const PinThumbnailCollapseResult& geometry) {
+    if (!settings_.pin_text_selectable_in_thumbnail) ocrLayer_.clearSelection();
     viewport_.zoom = geometry.thumbnailZoom;
     thumbnail_.sourceCropRect = geometry.sourceCropRect;
     thumbnail_.logicalContentSize = geometry.logicalContentSize;

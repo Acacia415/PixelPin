@@ -101,6 +101,7 @@ void PinWindow::applySettings(const contracts::SettingsData& settings) {
     if (closed_) return;
     settings_ = settings;
     if (!settings_.pin_show_lock_tips && pinTip_) pinTip_->hide();
+    if (thumbnail_.collapsed && !settings_.pin_text_selectable_in_thumbnail) ocrLayer_.clearSelection();
     markup_->applySettings(settings);
     syncWindowChrome();
     if (viewport_.locked) setCursor(settings_.pin_lock_type & 1 ? Qt::ArrowCursor : Qt::OpenHandCursor);
@@ -174,7 +175,7 @@ void PinWindow::setMarkupToolbarVisible(bool visible) {
 }
 
 bool PinWindow::isOcrLayerActive() const noexcept {
-    if (!ocr_.selectable || isLiveWindowPin() || markup_->isToolbarVisible()) return false;
+    if (!ocr_.selectable || viewport_.clickThrough || isLiveWindowPin() || markup_->isToolbarVisible()) return false;
     if (thumbnail_.collapsed && !settings_.pin_text_selectable_in_thumbnail) return false;
     return ocrLayer_.hasText() || !ocrLayer_.qrCodes().empty();
 }

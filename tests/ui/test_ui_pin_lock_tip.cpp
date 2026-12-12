@@ -148,10 +148,14 @@ private slots:
         contracts::SettingsData config{};
         config.pin_default_topmost = true;
         config.pin_show_lock_tips = false;
+        fakes::FakeSettingsStore store;
+        QVERIFY(store.save(config, contracts::ShortcutPreferences{{}, R"({"pin.topmost":"F7"})"}).ok);
         ui::PinWindow pin(source, config);
+        pin.bindServices(nullptr, nullptr, nullptr, &store);
         pin.show();
         const auto promptName = QStringLiteral("pinTaskbarPromptDialog");
-        pin.setAlwaysOnTop(false);
+        QTest::keyClick(&pin, Qt::Key_F7);
+        QVERIFY(!pin.isAlwaysOnTop());
         QVERIFY(!pin.findChild<QDialog*>(promptName));
         QVERIFY(!pin.findChild<QWidget*>(QStringLiteral("pinLockTip")));
 
@@ -230,6 +234,54 @@ private slots:
         recognize->trigger();
         QTRY_VERIFY(pin.isOcrLayerActive());
         QCOMPARE(engine->calls.load(), 2);
+    }
+
+    void textSelectionFollowsThumbnailAndClickThroughModes() {
+        QImage source(320, 240, QImage::Format_RGB32);
+        source.fill(Qt::blue);
+        contracts::SettingsData config{};
+        config.pin_default_text_selectable = true;
+        config.pin_text_selectable_in_thumbnail = false;
+        config.ocr_remove_spaces = true;
+        fakes::FakeOcrEngine engine;
+        ui::PinWindow pin(source, config);
+        pin.bindServices(&engine);
+        pin.show();
+        QVERIFY(pin.isOcrLayerActive());
+        pin.ocrLayer().selectAll();
+        const auto selection = pin.ocrLayer().selectedText();
+        QVERIFY(selection.contains(u' '));
+
+        QSignalSpy copied(&pin, &ui::PinWindow::textCopied);
+        pin.setClickThrough(true);
+        QVERIFY(pin.windowFlags().testFlag(Qt::WindowTransparentForInput));
+        QVERIFY(pin.windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus));
+        QVERIFY(!pin.isOcrLayerActive());
+        QVERIFY(!pin.copySelectedTextToClipboard());
+        QVERIFY(copied.isEmpty());
+        pin.setClickThrough(false);
+        QVERIFY(!pin.windowFlags().testFlag(Qt::WindowTransparentForInput));
+        QVERIFY(!pin.windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus));
+        QVERIFY(pin.isOcrLayerActive());
+        QCOMPARE(pin.ocrLayer().selectedText(), selection);
+        QVERIFY(pin.copySelectedTextToClipboard());
+        QVERIFY(!copied.first().front().toString().contains(u' '));
+
+        pin.setThumbnailCollapsed(true);
+        QVERIFY(!pin.isOcrLayerActive());
+        QVERIFY(!pin.ocrLayer().hasSelection());
+        config.pin_text_selectable_in_thumbnail = true;
+        pin.applySettings(config);
+        QVERIFY(pin.isOcrLayerActive());
+        pin.ocrLayer().selectAll();
+        QVERIFY(pin.ocrLayer().hasSelection());
+        config.pin_text_selectable_in_thumbnail = false;
+        pin.applySettings(config);
+        QVERIFY(!pin.isOcrLayerActive());
+        QVERIFY(!pin.ocrLayer().hasSelection());
+        pin.setThumbnailCollapsed(false);
+        QVERIFY(pin.isOcrLayerActive());
+        QVERIFY(!pin.ocrLayer().hasSelection());
     }
 
     void workerReportsAnExceptionAsFailure() {

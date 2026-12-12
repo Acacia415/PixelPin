@@ -63,7 +63,7 @@ void PinWindow::startContentDrag() {
     auto* drag = new QDrag(this);
     drag->setObjectName(QStringLiteral("pinContentDrag"));
     auto* mime = new QMimeData;
-    const QString selected = ocrLayer_.selectedText();
+    const QString selected = selectedOcrText();
     if (!selected.isEmpty()) {
         mime->setText(selected);
     } else {
