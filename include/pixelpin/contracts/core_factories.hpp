@@ -45,14 +45,22 @@ namespace pixelpin::core {
 [[nodiscard]] std::unique_ptr<contracts::ILongShotStitcher> createLongShotStitcher();
 
 // pixelpin_core_recorder (src/core/recorder)
+// Applications pass their live settings store. Standalone callers may use the
+// original no-argument factories to read persisted settings for each request.
 [[nodiscard]] std::unique_ptr<contracts::IScreenRecorder> createScreenRecorder();
+[[nodiscard]] std::unique_ptr<contracts::IScreenRecorder> createScreenRecorder(
+    std::shared_ptr<const contracts::ISettingsStore> settings);
 
 // pixelpin_core_aitoolbox (src/core/aitoolbox)
 [[nodiscard]] std::unique_ptr<contracts::IAiToolboxService> createAiToolboxService();
+[[nodiscard]] std::unique_ptr<contracts::IAiToolboxService> createAiToolboxService(
+    std::shared_ptr<const contracts::ISettingsStore> settings);
 
 // pixelpin_core_system (src/core/system)
 [[nodiscard]] std::unique_ptr<contracts::IPinArchiveStore> createPinArchiveStore();
 [[nodiscard]] std::unique_ptr<contracts::ISystemIntegration> createSystemIntegration();
 [[nodiscard]] std::unique_ptr<contracts::IUpdateCoordinator> createUpdateCoordinator();
+[[nodiscard]] std::unique_ptr<contracts::IUpdateCoordinator> createUpdateCoordinator(
+    std::shared_ptr<const contracts::ISettingsStore> settings);
 
 }  // namespace pixelpin::core
