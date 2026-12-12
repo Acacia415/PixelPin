@@ -8,9 +8,11 @@
 #include <QCheckBox>
 #include <QColor>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -21,6 +23,7 @@
 #include <QSignalBlocker>
 #include <QStackedWidget>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 #include "settings_widgets.hpp"
 #include "ui/foundation/theme_manager.hpp"
@@ -124,6 +127,10 @@ SettingsDialogShell::SettingsDialogShell(
     buildMouse();
     buildTransfer();
     for (auto* choice : findChildren<QComboBox*>()) choice->installEventFilter(this);
+    for (auto* spin : pages_->findChildren<QAbstractSpinBox*>()) {
+        spin->installEventFilter(this);
+        if (auto* edit = spin->findChild<QLineEdit*>()) edit->installEventFilter(this);
+    }
     snapshotFieldDefaults();
     loadingUi_ = false;
 
@@ -155,8 +162,33 @@ void SettingsDialogShell::done(int result) {
 }
 
 bool SettingsDialogShell::eventFilter(QObject* watched, QEvent* event) {
-    if (event->type() == QEvent::Wheel) {
-        if (auto* choice = qobject_cast<QComboBox*>(watched); choice && !choice->view()->isVisible()) {
+    if (event->type() == QEvent::Show || event->type() == QEvent::FontChange) {
+        if (auto* choice = qobject_cast<QComboBox*>(watched)) fitSettingsChoice(choice);
+    }
+    if (event->type() == QEvent::Wheel || event->type() == QEvent::KeyPress) {
+        auto* spin = qobject_cast<QAbstractSpinBox*>(watched);
+        if (!spin && qobject_cast<QLineEdit*>(watched)) spin = qobject_cast<QAbstractSpinBox*>(watched->parent());
+        if (event->type() == QEvent::KeyPress && spin) {
+            const auto key = static_cast<QKeyEvent*>(event)->key();
+            if (key == Qt::Key_Up || key == Qt::Key_Down || key == Qt::Key_PageUp || key == Qt::Key_PageDown) {
+                event->accept();
+                return true;
+            }
+        }
+        auto* choice = qobject_cast<QComboBox*>(watched);
+        if (event->type() == QEvent::Wheel && (spin || (choice && !choice->view()->isVisible()))) {
+            // Forward once even when focus is inside the spin box's editor.
+            auto* page = qobject_cast<QScrollArea*>(pages_->currentWidget());
+            if (page && page->isAncestorOf(static_cast<QWidget*>(watched))) {
+                auto* wheel = static_cast<QWheelEvent*>(event);
+                auto* viewport = page->viewport();
+                QWheelEvent scroll(viewport->mapFromGlobal(wheel->globalPosition()), wheel->globalPosition(),
+                    wheel->pixelDelta(), wheel->angleDelta(), wheel->buttons(), wheel->modifiers(),
+                    wheel->phase(), wheel->inverted(), wheel->source(), wheel->pointingDevice());
+                QCoreApplication::sendEvent(viewport, &scroll);
+                event->accept();
+                return true;
+            }
             event->ignore();
             return true;
         }

@@ -20,6 +20,35 @@
 
 namespace pixelpin::ui {
 namespace {
+
+QString glassControlStyle(bool dark, const QColor& accent) {
+    // The card already supplies the blurred backdrop. Keep the controls
+    // translucent, including the editable part of compound selectors.
+    return QStringLiteral(R"(
+        QComboBox, QSpinBox, QLineEdit, QPushButton, QToolButton {
+            background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 %1,stop:1 %2);
+            border-color: %3;
+        }
+        QComboBox { padding-right: 5px; }
+        QComboBox:hover, QSpinBox:hover, QPushButton:hover, QToolButton:hover {
+            background: %4; border-color: %5;
+        }
+        QComboBox:focus, QSpinBox:focus, QLineEdit:focus, QPushButton:focus, QToolButton:focus {
+            border-color: %5;
+        }
+        QPushButton:pressed, QToolButton:pressed, QComboBox:on { background: %6; }
+        QComboBox:disabled, QSpinBox:disabled, QLineEdit:disabled, QPushButton:disabled, QToolButton:disabled {
+            background: %7; border-color: %3;
+        }
+        QComboBox QLineEdit, QSpinBox QLineEdit { background: transparent; border: none; }
+    )").arg(dark ? QStringLiteral("rgba(255,255,255,26)") : QStringLiteral("rgba(255,255,255,90)"),
+             dark ? QStringLiteral("rgba(255,255,255,11)") : QStringLiteral("rgba(95,125,160,16)"),
+             dark ? QStringLiteral("rgba(255,255,255,44)") : QStringLiteral("rgba(44,60,78,45)"),
+             dark ? QStringLiteral("rgba(255,255,255,36)") : QStringLiteral("rgba(255,255,255,125)"),
+             accent.name(), QStringLiteral("rgba(%1,%2,%3,42)").arg(accent.red()).arg(accent.green()).arg(accent.blue()),
+             dark ? QStringLiteral("rgba(0,0,0,22)") : QStringLiteral("rgba(120,130,145,13)"));
+}
+
 QVariant displayedValue(QWidget* widget) {
     if (const auto* flags = dynamic_cast<SettingsFlagsCombo*>(widget)) return flags->value();
     if (const auto* combo = qobject_cast<QComboBox*>(widget)) return combo->currentData();
@@ -101,6 +130,8 @@ void SettingsDialogShell::refreshAppearance() {
         setFont(currentFont);
     }
     setGlassAppearance(effect, accent, dark);
+    const auto controlStyle = isFrostedGlassEffect(effect) ? glassControlStyle(dark, accent) : QString{};
+    if (pages_->styleSheet() != controlStyle) pages_->setStyleSheet(controlStyle);
     for (auto* card : findChildren<GlassCard*>()) card->setGlassAppearance(effect, dark);
     updateChangedLabels();
 

@@ -3,12 +3,16 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QFontDatabase>
+#include <QFontMetrics>
 #include <QHBoxLayout>
 #include <QLayout>
 #include <QPainter>
+#include <QScreen>
 #include <QSignalBlocker>
+#include <QStyle>
 
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/theme_manager.hpp"
@@ -22,6 +26,38 @@ constexpr std::array<int, 3> kStrokeWidthPresets{2, 4, 7};
 constexpr std::array<int, 17> kTextSizePresets{12, 14, 16, 18, 20, 22, 24, 28, 32, 36, 42, 48, 56, 64, 72, 96, 120};
 constexpr std::array<const char*, 6> kPresetColors{
     "#ef4444", "#f59e0b", "#22c55e", "#0ea5e9", "#3b82f6", "#ffffff"};
+
+bool visibleFontName(const QString& family) {
+    return std::any_of(family.cbegin(), family.cend(), [](QChar c) { return c.isPrint() && !c.isSpace(); });
+}
+
+class FontFamilyCombo final : public QComboBox {
+public:
+    explicit FontFamilyCombo(QWidget* parent) : QComboBox(parent) {
+        setFixedHeight(24);
+        connect(this, &QComboBox::currentTextChanged, this, &FontFamilyCombo::updateField);
+    }
+
+    void updateField() {
+        const int textWidth = fontMetrics().horizontalAdvance(currentText());
+        const int base = std::max(136, qRound(height() * 6.7));
+        setFixedWidth(std::clamp(textWidth + 36, base, std::max(base, 280)));
+        setToolTip(currentText().isEmpty() ? tr("文字字体") : tr("文字字体：%1").arg(currentText()));
+    }
+
+    void showPopup() override {
+        auto* list = view();
+        list->ensurePolished();
+        const auto metrics = list->fontMetrics();
+        int longest = 0;
+        for (int i = 0; i < count(); ++i)
+            longest = std::max(longest, metrics.horizontalAdvance(itemText(i)));
+        const int scroll = list->style()->pixelMetric(QStyle::PM_ScrollBarExtent, nullptr, list);
+        const int room = screen() ? screen()->availableGeometry().width() - 16 : 640;
+        list->setMinimumWidth(std::clamp(longest + scroll + 36, width(), std::max(width(), room)));
+        QComboBox::showPopup();
+    }
+};
 
 QString subbarComboStylesheet() {
     ensureFoundationIconsInitialized();
@@ -82,21 +118,24 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     buildAutomaticMosaicControls(comboQss);
     buildWatermarkControls(comboQss);
     buildSpotlightControls(comboQss);
-    comboTextFont_ = new QComboBox(this);
+    comboTextFont_ = new FontFamilyCombo(this);
     comboTextFont_->setObjectName(QStringLiteral("textAnnotationFontCombo"));
     comboTextFont_->setFocusPolicy(Qt::NoFocus);
     comboTextFont_->setStyleSheet(comboQss);
-    comboTextFont_->setToolTip(QStringLiteral("文字字体"));
-    comboTextFont_->setFixedSize(136, 24);
     QStringList fonts{QStringLiteral("Microsoft YaHei UI"), QStringLiteral("Microsoft YaHei"),
                       QStringLiteral("SimHei"), QStringLiteral("SimSun"), QStringLiteral("KaiTi"),
                       QStringLiteral("Segoe UI"), QStringLiteral("Consolas"), QStringLiteral("Arial")};
     auto installedFonts = QFontDatabase::families();
     installedFonts.sort();
-    for (const QString& fam : installedFonts) {
-        if (!fonts.contains(fam)) fonts.push_back(fam);
+    for (const auto& entry : installedFonts) {
+        const auto family = entry.trimmed();
+        if (!visibleFontName(family) || fonts.contains(family)) continue;
+        fonts.push_back(family);
     }
-    for (const QString& fam : fonts) comboTextFont_->addItem(fam, fam);
+    for (const QString& fam : fonts) {
+        comboTextFont_->addItem(fam, fam);
+        comboTextFont_->setItemData(comboTextFont_->count() - 1, fam, Qt::ToolTipRole);
+    }
     layout_->insertWidget(layout_->indexOf(btnTextBold_), comboTextFont_);
 
     comboTextSize_ = new QComboBox(this);
@@ -188,7 +227,8 @@ void AnnotationSubBar::setIconScale(double scale) {
     const auto font = labelFont(std::max(8, qRound(9 * scale_)));
     comboTextFont_->setFont(font);
     comboTextSize_->setFont(font);
-    comboTextFont_->setFixedSize(static_cast<int>(std::lround(136.0 * scale_)), static_cast<int>(std::lround(24.0 * scale_)));
+    comboTextFont_->setFixedHeight(qRound(24.0 * scale_));
+    static_cast<FontFamilyCombo*>(comboTextFont_)->updateField();
     comboTextSize_->setFixedSize(static_cast<int>(std::lround(72.0 * scale_)), static_cast<int>(std::lround(24.0 * scale_)));
     adjustSize();
     update();
@@ -230,13 +270,15 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
 
     if (plain) {
         const QSignalBlocker bf(comboTextFont_), bs(comboTextSize_);
-        const auto family = QString::fromStdString(style_.coreStyle.fontFamily);
+        const auto family = QString::fromStdString(style_.coreStyle.fontFamily).trimmed();
         int fIdx = comboTextFont_->findData(family);
-        if (fIdx < 0 && !family.isEmpty()) {
+        if (fIdx < 0 && visibleFontName(family)) {
             comboTextFont_->insertItem(0, family, family);
+            comboTextFont_->setItemData(0, family, Qt::ToolTipRole);
             fIdx = 0;
         }
         comboTextFont_->setCurrentIndex(std::max(0, fIdx));
+        static_cast<FontFamilyCombo*>(comboTextFont_)->updateField();
         int sIdx = comboTextSize_->findData(style_.coreStyle.fontSize);
         if (sIdx < 0) {
             sIdx = 0;

@@ -19,15 +19,16 @@ void SettingsDialogShell::bindOcrLanguage(SettingsRows* rows) {
     auto* button = new QPushButton();
     auto* menu = new QMenu(button);
     auto* languageRow = new QWidget();
-    button->setFixedWidth(200);
+    languageRow->setMaximumWidth(360);
+    button->setMinimumWidth(130);
+    button->setMaximumWidth(200);
     button->setAccessibleName(QStringLiteral("文字识别语言"));
     auto* columns = new QHBoxLayout(languageRow);
     columns->setContentsMargins(0, 0, 0, 0);
     columns->setSpacing(8);
-    columns->addWidget(button);
+    columns->addWidget(button, 1);
     auto* manage = new QPushButton(QStringLiteral("语言包管理"), languageRow);
     columns->addWidget(manage);
-    columns->addStretch();
     rows->addRow(QStringLiteral("语言"), languageRow);
     connect(button, &QPushButton::clicked, menu, [menu]() { menu->popup(QCursor::pos()); });
 

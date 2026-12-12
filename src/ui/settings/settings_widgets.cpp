@@ -16,6 +16,7 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 #include <QStyle>
+#include <QStylePainter>
 #include <QToolButton>
 #include <QVBoxLayout>
 #include <QWindow>
@@ -24,6 +25,37 @@
 #include "ui/foundation/theme_manager.hpp"
 
 namespace pixelpin::ui {
+
+void fitSettingsChoice(QComboBox* choice) {
+    const auto metrics = choice->fontMetrics();
+    const bool standalone = choice->property("settingsLabel").isValid();
+    if (auto* flags = dynamic_cast<SettingsFlagsCombo*>(choice)) {
+        if (standalone)
+            flags->setFixedWidth(std::clamp(metrics.horizontalAdvance(flags->toolTip()) + 46, 200, 300));
+        return;
+    }
+    int longest = 0;
+    for (int i = 0; i < choice->count(); ++i)
+        longest = std::max(longest, metrics.horizontalAdvance(choice->itemText(i)));
+    QStyleOptionComboBox option;
+    option.initFrom(choice);
+    option.editable = choice->isEditable();
+    const auto field = choice->style()->subControlRect(QStyle::CC_ComboBox, &option,
+                                                        QStyle::SC_ComboBoxEditField, choice);
+    const int wanted = longest + choice->width() - field.width() + 6;
+    if (standalone) {
+        choice->setFixedWidth(std::clamp(wanted, 200, 340));
+    } else if (wanted > choice->minimumWidth() && choice->objectName() != QStringLiteral("imageFormatPicker")) {
+        choice->setMinimumWidth(std::min(wanted, 320));
+    }
+    if (wanted > choice->maximumWidth()) {
+        choice->view()->setMinimumWidth(std::min(wanted + 20, 600));
+        for (int i = 0; i < choice->count(); ++i) {
+            if (!choice->itemData(i, Qt::ToolTipRole).isValid())
+                choice->setItemData(i, choice->itemText(i), Qt::ToolTipRole);
+        }
+    }
+}
 
 SettingsRows::SettingsRows(QWidget* parent, bool inset)
     : QWidget(parent), layout_(new QVBoxLayout(this)) {
@@ -66,9 +98,8 @@ void SettingsRows::add(const QString& label, QWidget* field) {
         auto* values = new QHBoxLayout(right);
         values->setContentsMargins(0, 0, 0, 0);
         field->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        if (dynamic_cast<SettingsFlagsCombo*>(field)) field->setFixedWidth(159);
-        else if (qobject_cast<QComboBox*>(field) || qobject_cast<QLineEdit*>(field) ||
-                 qobject_cast<QSpinBox*>(field)) field->setFixedWidth(200);
+        if (qobject_cast<QComboBox*>(field) || qobject_cast<QLineEdit*>(field) ||
+            qobject_cast<QSpinBox*>(field)) field->setFixedWidth(200);
         else if (field->maximumWidth() == QWIDGETSIZE_MAX) field->setMaximumWidth(260);
         values->addWidget(field);
         values->addStretch();
@@ -79,10 +110,7 @@ void SettingsRows::add(const QString& label, QWidget* field) {
 
 SettingsFlagsCombo::SettingsFlagsCombo(const Choices& choices, int initial, QWidget* parent)
     : QComboBox(parent), list_(new QListWidget(this)) {
-    setEditable(true);
-    setMinimumContentsLength(16);
-    lineEdit()->setReadOnly(true);
-    lineEdit()->installEventFilter(this);
+    setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
     list_->installEventFilter(this);
     for (const auto& [label, flag] : choices) {
         auto* item = new QListWidgetItem(list_);
@@ -123,18 +151,41 @@ void SettingsFlagsCombo::refreshText() {
     for (const auto& [check, flag] : checks_) {
         if (check->isChecked()) selected.push_back(check->text());
     }
-    const auto text = selected.join(u';');
-    lineEdit()->setText(text.size() > 16 ? text.left(16) + QStringLiteral("...") : text);
-    lineEdit()->setCursorPosition(0);
-    lineEdit()->setToolTip(text);
-    setToolTip(text);
+    summary_ = selected.join(u';');
+    setToolTip(summary_);
+    setAccessibleDescription(summary_);
+    if (isVisible()) fitSettingsChoice(this);
+    fitSummary();
+}
+
+void SettingsFlagsCombo::fitSummary() {
+    const auto rows = fontMetrics().boundingRect(QRect(0, 0, std::max(1, width() - 42), 4096),
+        Qt::TextWrapAnywhere | Qt::AlignLeft, summary_);
+    setMinimumHeight(std::max(fontMetrics().height(), rows.height()) + 12);
+    update();
+}
+
+void SettingsFlagsCombo::resizeEvent(QResizeEvent* event) {
+    QComboBox::resizeEvent(event);
+    fitSummary();
+}
+
+void SettingsFlagsCombo::changeEvent(QEvent* event) {
+    QComboBox::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) fitSummary();
+}
+
+void SettingsFlagsCombo::paintEvent(QPaintEvent*) {
+    QStylePainter painter(this);
+    QStyleOptionComboBox option;
+    initStyleOption(&option);
+    painter.drawComplexControl(QStyle::CC_ComboBox, option);
+    const QRect textRect = rect().adjusted(10, 3, -32, -3);
+    painter.drawItemText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWrapAnywhere,
+                         option.palette, isEnabled(), summary_, QPalette::ButtonText);
 }
 
 bool SettingsFlagsCombo::eventFilter(QObject* watched, QEvent* event) {
-    if (watched == lineEdit() && event->type() == QEvent::MouseButtonRelease && !list_->window()->isVisible()) {
-        showPopup();
-        return true;
-    }
     if (watched == list_ && event->type() == QEvent::KeyPress) {
         const auto key = static_cast<QKeyEvent*>(event)->key();
         if (key == Qt::Key_Escape) { QComboBox::hidePopup(); return true; }

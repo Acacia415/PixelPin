@@ -1,8 +1,13 @@
+#include <QAbstractItemView>
 #include <QComboBox>
 #include <QDragEnterEvent>
 #include <QMimeData>
 #include <QPushButton>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSlider>
+#include <QSpinBox>
+#include <QStackedWidget>
 #include <QWheelEvent>
 #include <QtTest>
 
@@ -11,6 +16,7 @@
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
+#include "ui/settings/settings_widgets.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 #include "ui/toolbar/mark_toolbar_options.hpp"
 #include "ui/toolbar/toolbar_customizer_dialog.hpp"
@@ -43,6 +49,130 @@ class MarkToolbarTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void numberWheelScrollsPageAndOnlyTypingOrButtonsEdit() {
+        SettingsDialogShell dialog({});
+        dialog.setCurrentPageIndex(2);
+        dialog.show();
+        auto* spin = dialog.fieldControl<QSpinBox>("magnifier_power");
+        QVERIFY(spin);
+        auto* pages = dialog.findChild<QStackedWidget*>(QStringLiteral("settingsPagesStack"));
+        auto* area = qobject_cast<QScrollArea*>(pages->currentWidget());
+        QVERIFY(area && area->isAncestorOf(spin));
+        QCoreApplication::processEvents();
+        auto* scroll = area->verticalScrollBar();
+        QVERIFY(scroll->maximum() > 0);
+        spin->setFocus();
+        spin->setValue(11);
+        for (auto* number : pages->findChildren<QSpinBox*>()) {
+            const int before = number->value();
+            for (auto* receiver : {static_cast<QWidget*>(number), static_cast<QWidget*>(number->findChild<QLineEdit*>())}) {
+                QVERIFY(receiver);
+                scroll->setValue(0);
+                QWheelEvent wheel(QPointF(5, 5), receiver->mapToGlobal(QPoint(5, 5)), QPoint(), QPoint(0, -120),
+                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(receiver, &wheel);
+                QCOMPARE(number->value(), before);
+                if (number == spin) QVERIFY(scroll->value() > 0);
+            }
+        }
+        QTest::keyClick(spin, Qt::Key_Down);
+        QCOMPARE(spin->value(), 11);
+        spin->selectAll();
+        QTest::keyClicks(spin, "13");
+        QCOMPARE(spin->value(), 13);
+        QTest::mouseClick(spin, Qt::LeftButton, Qt::NoModifier, QPoint(spin->width()-9, 6));
+        QCOMPARE(spin->value(), 14);
+        QTest::mouseClick(spin, Qt::LeftButton, Qt::NoModifier, QPoint(spin->width()-9, spin->height()-6));
+        QCOMPARE(spin->value(), 13);
+    }
+
+    void multipleChoicesKeepAllLabelsWhenNarrow() {
+        SettingsFlagsCombo combo({{QStringLiteral("截图"), 1}, {QStringLiteral("复制选定文本"), 2},
+                                  {QStringLiteral("复制所有文本"), 4}, {QStringLiteral("附加选项"), 8}}, 15);
+        combo.setFixedWidth(159);
+        combo.show();
+        QCoreApplication::processEvents();
+        QCOMPARE(combo.accessibleDescription(), QStringLiteral("截图;复制选定文本;复制所有文本;附加选项"));
+        QVERIFY(combo.height() >= combo.fontMetrics().height() * 2);
+        QCOMPARE(combo.value(), 15);
+        combo.setValue(1);
+        QCOMPARE(combo.accessibleDescription(), QStringLiteral("截图"));
+        QCOMPARE(combo.value(), 1);
+        combo.showPopup();
+        QCoreApplication::processEvents();
+        QVERIFY(combo.view()->isVisible());
+        const auto checks = combo.view()->findChildren<QCheckBox*>();
+        QCOMPARE(checks.size(), 4);
+        const auto selected = std::find_if(checks.cbegin(), checks.cend(), [](auto* item) {
+            return item->text() == QStringLiteral("复制选定文本");
+        });
+        QVERIFY(selected != checks.cend());
+        QTest::mouseClick(*selected, Qt::LeftButton, Qt::NoModifier, QPoint(8, (*selected)->height()/2));
+        QCOMPARE(combo.value(), 3);
+        QCOMPARE(combo.accessibleDescription(), QStringLiteral("截图;复制选定文本"));
+        QTest::keyClick(combo.view(), Qt::Key_Escape);
+        QVERIFY(!combo.view()->isVisible());
+    }
+
+    void textFontListHasNoBlankRowsAndFitsLongNames() {
+        AnnotationSubBar bar;
+        ToolbarUiStyle style;
+        style.coreStyle.fontFamily = "   ";
+        bar.syncState(QStringLiteral("text"), style);
+        auto* combo = bar.findChild<QComboBox*>(QStringLiteral("textAnnotationFontCombo"));
+        QVERIFY(combo);
+        const int count = combo->count();
+        style.coreStyle.fontFamily = QStringLiteral("\u200b").toStdString();
+        bar.syncState(QStringLiteral("text"), style);
+        QCOMPARE(combo->count(), count);
+        for (int i = 0; i < combo->count(); ++i) {
+            QVERIFY(!combo->itemText(i).trimmed().isEmpty());
+            QCOMPARE(combo->itemData(i, Qt::ToolTipRole).toString(), combo->itemText(i));
+        }
+        style.coreStyle.fontFamily = "A fixture with a particularly long installed font family name";
+        bar.syncState(QStringLiteral("text"), style);
+        bar.setIconScale(1.0);
+        bar.show();
+        combo->showPopup();
+        QCoreApplication::processEvents();
+        QCOMPARE(combo->currentText().toStdString(), style.coreStyle.fontFamily);
+        QVERIFY(combo->toolTip().contains(combo->currentText()));
+        const auto* view = combo->view();
+        QVERIFY(view->viewport()->width() >= view->fontMetrics().horizontalAdvance(combo->currentText()));
+        combo->hidePopup();
+    }
+
+    void moreActionsUseTheSameTransparentButtonAsTheMainRow() {
+        CaptureSecondaryBar bar;
+        CaptureActionButton button(QStringLiteral("copy"), QStringLiteral("Copy"), {}, &bar);
+        bar.setButtons({&button});
+        QVERIFY(!button.isInMainBar());
+        auto render = [&] {
+            QImage image(button.size(), QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            button.render(&image, {}, {}, QWidget::DrawChildren);
+            return image;
+        };
+        const auto more = render();
+        button.setInMainBar(true);
+        QCOMPARE(more, render());
+        QCOMPARE(more.pixelColor(6, 6).alpha(), 0);
+    }
+
+    void glassSettingsKeepTheControlsTranslucentAndSolidModeSelectable() {
+        SettingsData settings;
+        settings.glass_effect = "liquid";
+        SettingsDialogShell dialog(settings);
+        auto* pages = dialog.findChild<QStackedWidget*>(QStringLiteral("settingsPagesStack"));
+        QVERIFY(pages);
+        QVERIFY(pages->styleSheet().contains(QStringLiteral("qlineargradient")));
+        QVERIFY(pages->styleSheet().contains(QStringLiteral("QComboBox")));
+        QVERIFY(pages->styleSheet().contains(QStringLiteral("QPushButton")));
+        settings.glass_effect = "solid";
+        dialog.applyExternalSettings(settings);
+        QVERIFY(pages->styleSheet().isEmpty());
+    }
+
     void inheritedColumnsShowOneButtonAndCycleEverySubtool() {
         SettingsData settings;
         settings.mark_toolbar_buttons = "mosaic,serial+geometry,eraser+spotlight";
