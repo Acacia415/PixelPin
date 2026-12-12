@@ -78,7 +78,8 @@ TEST(OcrTest, LayoutKeepsColumnsAndJoinsWrappedWords) {
     };
     assembleText(result, OcrOptions{});
     ASSERT_EQ(result.lines.size(), 4u);
-    EXPECT_EQ(result.lines[0].text, "left col-");
+    EXPECT_EQ(result.lines[0].text, "right column.");
+    EXPECT_EQ(result.lines[2].text, "left col-");
     ASSERT_EQ(result.paragraphs.size(), 3u);
     EXPECT_EQ(result.paragraphs[0].text, "left colphrase.");
     EXPECT_EQ(result.paragraphs[0].bounds, (PixelRect{5, 5, 110, 40}));
@@ -99,7 +100,15 @@ TEST(OcrTest, RecognizesTextAndMappedWordGeometryWithPinnedModels) {
     EXPECT_NE(result.fullText.find("012345"), std::string::npos) << result.fullText;
     ASSERT_FALSE(result.lines.empty());
     EXPECT_TRUE(result.lines[0].bounds.contains({65, 75}));
-    EXPECT_GE(result.lines[0].words.size(), 2u);
+    auto boxText = std::string{};
+    for (const auto& character : result.lines[0].words) {
+        EXPECT_EQ(character.text.size(), 1u);
+        EXPECT_TRUE(character.bounds.isValid());
+        boxText += character.text;
+    }
+    auto expectedBoxes = result.lines[0].text;
+    std::erase(expectedBoxes, ' ');
+    EXPECT_EQ(boxText, expectedBoxes);
     EXPECT_GT(result.lines[0].confidence, 0.5f);
     engine->releaseIdleResources();
     const auto restarted = engine->recognize(buffer, {.language = "en-US", .detectQrCodes = false});

@@ -1,5 +1,7 @@
 #include "ocr_internal.hpp"
 
+#include <numeric>
+
 #include "common/ocr_text_format.hpp"
 #include <QStringList>
 
@@ -16,30 +18,34 @@ bool latinAlpha(QChar c) {
     return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z');
 }
 
-std::vector<std::vector<OcrLine>> columns(std::vector<OcrLine> lines) {
-    std::vector<std::vector<OcrLine>> result;
+std::vector<std::vector<std::size_t>> columns(std::span<const OcrLine> lines) {
+    std::vector<std::vector<std::size_t>> result;
     if (lines.empty()) return result;
     std::vector<int> heights;
     for (const auto& line : lines) heights.push_back(line.bounds.height);
     const auto middle = heights.begin() + static_cast<std::ptrdiff_t>(heights.size() / 2);
     std::nth_element(heights.begin(), middle, heights.end());
     const auto gap = std::max(12, *middle);
-    std::sort(lines.begin(), lines.end(), [](const auto& a, const auto& b) { return a.bounds.x < b.bounds.x; });
-    int right = lines.front().bounds.x;
-    for (auto& line : lines) {
+    std::vector<std::size_t> order(lines.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(), [&](auto a, auto b) { return lines[a].bounds.x < lines[b].bounds.x; });
+    int right = lines[order.front()].bounds.x;
+    for (const auto index : order) {
+        const auto& line = lines[index];
         if (result.empty() || int64_t(line.bounds.x) - right >= gap) {
             result.emplace_back();
             right = line.bounds.right();
         }
         right = std::max(right, line.bounds.right());
-        result.back().push_back(std::move(line));
+        result.back().push_back(index);
     }
     // Disjoint labels at different heights still follow top-to-bottom order.
     if (result.size() > 1) {
         std::vector<std::pair<int, int>> ranges;
         for (const auto& col : result) {
             int top = INT32_MAX, bottom = INT32_MIN;
-            for (const auto& line : col) {
+            for (const auto index : col) {
+                const auto& line = lines[index];
                 top = std::min(top, line.bounds.y);
                 bottom = std::max(bottom, line.bounds.bottom());
             }
@@ -47,10 +53,7 @@ std::vector<std::vector<OcrLine>> columns(std::vector<OcrLine> lines) {
         }
         for (std::size_t i = 1; i < result.size(); ++i) {
             if (std::min(ranges[i - 1].second, ranges[i].second) <= std::max(ranges[i - 1].first, ranges[i].first)) {
-                std::vector<OcrLine> all;
-                for (auto& col : result)
-                    all.insert(all.end(), std::make_move_iterator(col.begin()), std::make_move_iterator(col.end()));
-                return {std::move(all)};
+                return {std::move(order)};
             }
         }
     }
@@ -87,24 +90,27 @@ QString joinWrapped(QString prefix, const QString& suffix, bool removeSpaces) {
 }  // namespace
 
 void assembleText(OcrResult& result, const OcrOptions& options) {
-    auto groups = columns(std::move(result.lines));
-    result.lines.clear();
+    auto groups = columns(result.lines);
     result.paragraphs.clear();
     QStringList text;
     for (auto& col : groups) {
-        std::sort(col.begin(), col.end(), [](const auto& a, const auto& b) {
+        std::stable_sort(col.begin(), col.end(), [&](auto lhs, auto rhs) {
+            const auto& a = result.lines[lhs];
+            const auto& b = result.lines[rhs];
             return std::tie(a.bounds.y, a.bounds.x) < std::tie(b.bounds.y, b.bounds.x);
         });
         int left = INT32_MAX, right = INT32_MIN;
-        for (const auto& line : col) {
+        for (const auto index : col) {
+            const auto& line = result.lines[index];
             left = std::min(left, line.bounds.x);
             right = std::max(right, line.bounds.right());
         }
         bool first = true;
-        for (auto& line : col) {
+        for (const auto index : col) {
+            auto& line = result.lines[index];
             const auto printable = ocr_text::formatOcrText(QString::fromStdString(line.text), options.punctuationMode, options.removeSpaces).trimmed();
-            if (printable.isEmpty()) continue;
             line.text = printable.toStdString();
+            if (printable.isEmpty()) continue;
             if (first || !options.mergeParagraphs ||
                 !followingLine(result.paragraphs.back().lines.back(), line, left, right)) {
                 result.paragraphs.push_back({line.text, line.bounds, {line}});
@@ -115,9 +121,9 @@ void assembleText(OcrResult& result, const OcrOptions& options) {
                 paragraph.lines.push_back(line);
             }
             first = false;
-            result.lines.push_back(std::move(line));
         }
     }
+    std::erase_if(result.lines, [](const auto& line) { return line.text.empty(); });
     for (const auto& paragraph : result.paragraphs) text.push_back(QString::fromStdString(paragraph.text));
     result.fullText = text.join(options.mergeParagraphs ? QStringLiteral("\n\n") : QStringLiteral("\n")).toStdString();
 }

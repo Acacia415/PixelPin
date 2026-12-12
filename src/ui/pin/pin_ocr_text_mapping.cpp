@@ -104,12 +104,43 @@ void PinOcrTextLayer::setOcrResult(const contracts::OcrResult& result) {
             return vertical ? QRectF(x, y + start * step, w, std::max(2.0, length * step))
                             : QRectF(x + start * step, y, std::max(2.0, length * step), h);
         };
+        const auto lineStart = cells_.size();
         for (qsizetype i = 0; i < text.size(); ++i)
-            cells_.push_back({text[i], bounds(i, 1), entry.index, i + 1 == text.size(), entry.verticalColumn});
+            cells_.push_back({text[i], bounds(i, 1), entry.index, i + 1 == text.size(), entry.verticalColumn, {}});
+        qsizetype offset = 0;
+        for (const auto& word : line.words) {
+            if (word.text.empty() || !word.bounds.isValid()) continue;
+            const auto token = QString::fromStdString(word.text);
+            const auto start = text.indexOf(token, offset);
+            if (start < 0) continue;
+            offset = start + token.size();
+            QPolygonF outline;
+            for (const auto& point : word.polygon) outline.push_back(QPointF(point.x, point.y));
+            const auto measured = outline.boundingRect();
+            const QRectF rect(word.bounds.x, word.bounds.y, word.bounds.width, word.bounds.height);
+            if (measured.isEmpty()) outline = QPolygonF{rect.topLeft(), rect.topRight(), rect.bottomRight(), rect.bottomLeft()};
+            const auto first = static_cast<int>(lineStart + start);
+            const auto last = static_cast<int>(lineStart + offset - 1);
+            for (auto i = first; i <= last; ++i) {
+                auto& cell = cells_[i];
+                cell.sourceBounds = measured.isEmpty() ? rect : measured;
+                cell.sourcePolygon = outline;
+                cell.unitFirst = first;
+                cell.unitLast = last;
+            }
+        }
+        if (offset > 0) {
+            for (auto i = lineStart; i < cells_.size(); ++i) {
+                if (cells_[i].unitFirst < 0) cells_[i].sourceBounds = {};
+            }
+        }
         auto matches = urls.globalMatch(text);
         while (matches.hasNext()) {
             const auto match = matches.next();
-            auto link = bounds(match.capturedStart(), match.capturedLength());
+            QRectF link;
+            for (auto i = match.capturedStart(); i < match.capturedEnd(); ++i)
+                link = link.united(cells_[lineStart + i].sourceBounds);
+            if (link.isEmpty()) link = bounds(match.capturedStart(), match.capturedLength());
             if (vertical) link.setHeight(std::max(8.0, link.height()));
             else link.setWidth(std::max(8.0, link.width()));
             links_.push_back({match.captured(), link});

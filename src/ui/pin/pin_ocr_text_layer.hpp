@@ -5,6 +5,7 @@
 
 #include <QChar>
 #include <QPointF>
+#include <QPolygonF>
 #include <QRectF>
 #include <QString>
 
@@ -20,6 +21,9 @@ struct OcrCharacterCell {
     int lineIndex = 0;
     bool lineEnd = false;
     int verticalColumn = -1;
+    QPolygonF sourcePolygon;
+    int unitFirst = -1;
+    int unitLast = -1;
 };
 
 struct OcrReferenceBadge {

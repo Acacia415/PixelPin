@@ -1,6 +1,7 @@
 #include "toolbox_internal.hpp"
 #include "ai_toolbox_vision.hpp"
 
+#include <algorithm>
 #include <chrono>
 
 #include <QDir>
@@ -161,15 +162,40 @@ QString outputPath(const std::filesystem::path& path) {
 }
 
 std::vector<TextToken> readTokens(const OcrResult& ocr) {
+    const auto wordPart = [](QStringView text) {
+        return std::ranges::all_of(text, [](QChar ch) {
+            return (ch.unicode() < 128 && ch.isLetterOrNumber()) || ch == u'\'';
+        });
+    };
     std::vector<TextToken> result;
     for (const auto& line : ocr.lines) {
         const auto before = result.size();
+        const auto source = fromUtf8(line.text);
+        qsizetype previousEnd = -1;
         for (const auto& word : line.words) {
             auto text = fromUtf8(word.text).trimmed();
-            if (!text.isEmpty() && word.bounds.isValid()) result.push_back({std::move(text), word.bounds});
+            if (text.isEmpty() || !word.bounds.isValid()) continue;
+            const auto position = source.indexOf(text, std::max<qsizetype>(0, previousEnd));
+            const auto end = position >= 0 ? position + text.size() : -1;
+            if (result.size() > before && previousEnd >= 0 && position == previousEnd &&
+                wordPart(result.back().text) && wordPart(text)) {
+                auto& previous = result.back();
+                const auto gap = word.bounds.x - previous.box.right();
+                if (gap < std::max(10.0, word.bounds.height * 0.9)) {
+                    const std::array bounds{previous.box, word.bounds};
+                    if (const auto combined = PixelRect::unionOf(bounds)) {
+                        previous.text += text;
+                        previous.box = *combined;
+                        previousEnd = end;
+                        continue;
+                    }
+                }
+            }
+            result.push_back({std::move(text), word.bounds});
+            previousEnd = end;
         }
         if (result.size() == before) {
-            auto text = fromUtf8(line.text).trimmed();
+            auto text = source.trimmed();
             if (!text.isEmpty() && line.bounds.isValid()) result.push_back({std::move(text), line.bounds});
         }
     }

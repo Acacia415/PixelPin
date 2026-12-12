@@ -57,6 +57,32 @@ private slots:
         QVERIFY(!layer.hasSelection());
     }
 
+    void sourceSelectionUsesMeasuredCharacterPolygonsAndWholeFallbackWords() {
+        using namespace pixelpin::contracts;
+        OcrResult result;
+        OcrLine line;
+        line.text = "ab word";
+        line.bounds = {95, 8, 152, 22};
+        line.words = {
+            {"a", {96, 10, 14, 14}, {{{100, 10}, {110, 12}, {106, 24}, {96, 22}}}},
+            {"b", {128, 10, 12, 14}},
+            {"word", {201, 10, 43, 14}},
+        };
+        result.lines.push_back(line);
+        pixelpin::ui::PinOcrTextLayer layer;
+        layer.setOcrResult(result);
+        QCOMPARE(layer.characterAt(QPointF(97, 11)), -1);
+        QCOMPARE(layer.characterAt(QPointF(118, 16)), -1);
+        QVERIFY(layer.beginSelection(QPointF(103, 16)));
+        QCOMPARE(layer.selectedText(), QStringLiteral("a"));
+        QVERIFY(layer.updateSelection(QPointF(134, 16)));
+        QCOMPARE(layer.selectedText(), QStringLiteral("ab"));
+        QVERIFY(layer.updateSelection(QPointF(220, 16)));
+        QCOMPARE(layer.selectedText(), QStringLiteral("ab word"));
+        QVERIFY(layer.beginSelection(QPointF(220, 16)));
+        QCOMPARE(layer.selectedText(), QStringLiteral("word"));
+    }
+
     void legacyWindowOptionsKeepImageSelectionLinkedToExpandedPunctuation() {
         using namespace pixelpin::contracts;
         const QTemporaryDir directory;

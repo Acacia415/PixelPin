@@ -1,7 +1,6 @@
 #include "ui/pin/pin_ocr_text_layer.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 
 #include <QPainter>
@@ -21,18 +20,20 @@ void PinOcrTextLayer::clear() {
 }
 
 int PinOcrTextLayer::characterAt(const QPointF& sourcePt, bool nearest) const noexcept {
-    if (cells_.empty()) return -1;
-    for (std::size_t i = 0; i < cells_.size(); ++i) {
-        if (cells_[i].sourceBounds.adjusted(-1.5, -1.5, 1.5, 1.5).contains(sourcePt)) {
-            return static_cast<int>(i);
-        }
-    }
-    if (!nearest) return -1;
-    int bestIdx = 0;
+    int bestIdx = -1;
     double bestDist = std::numeric_limits<double>::max();
     for (std::size_t i = 0; i < cells_.size(); ++i) {
-        const QPointF c = cells_[i].sourceBounds.center();
-        const double d = std::hypot(c.x() - sourcePt.x(), c.y() - sourcePt.y());
+        const auto& cell = cells_[i];
+        const auto& bounds = cell.sourceBounds;
+        if (bounds.isEmpty() || (cell.unitFirst >= 0 && cell.unitFirst != static_cast<int>(i))) continue;
+        const bool inside = cell.sourcePolygon.isEmpty()
+            ? bounds.adjusted(-1.5, -1.5, 1.5, 1.5).contains(sourcePt)
+            : cell.sourcePolygon.containsPoint(sourcePt, Qt::OddEvenFill);
+        if (inside) return static_cast<int>(i);
+        if (!nearest) continue;
+        const double dx = std::max({bounds.left() - sourcePt.x(), 0.0, sourcePt.x() - bounds.right()});
+        const double dy = std::max({bounds.top() - sourcePt.y(), 0.0, sourcePt.y() - bounds.bottom()});
+        const double d = dx * dx + dy * dy;
         if (d < bestDist) {
             bestDist = d;
             bestIdx = static_cast<int>(i);
@@ -46,7 +47,8 @@ std::pair<int, int> PinOcrTextLayer::normalizedSelectionRange() const noexcept {
     const int maxIdx = static_cast<int>(cells_.size()) - 1;
     const int lo = std::clamp(std::min(first_, last_), 0, maxIdx);
     const int hi = std::clamp(std::max(first_, last_), 0, maxIdx);
-    return {lo, hi};
+    return {cells_[lo].unitFirst < 0 ? lo : cells_[lo].unitFirst,
+            cells_[hi].unitLast < 0 ? hi : cells_[hi].unitLast};
 }
 
 std::vector<int> PinOcrTextLayer::selectedIndices() const {
@@ -201,12 +203,17 @@ void PinOcrTextLayer::paintOverlay(
                   contentRect.height() / visibleSourceRect.height());
     painter.translate(-visibleSourceRect.topLeft());
 
+    const auto appendCell = [this](QPainterPath& path, int index) {
+        const auto& cell = cells_[static_cast<std::size_t>(index)];
+        if (cell.sourceBounds.isEmpty()) return;
+        if (cell.sourcePolygon.isEmpty()) path.addRect(cell.sourceBounds);
+        else path.addPolygon(cell.sourcePolygon);
+    };
     if (!highlightIndices_.empty()) {
         QPainterPath hlPath;
+        hlPath.setFillRule(Qt::WindingFill);
         for (int idx : highlightIndices_) {
-            if (idx >= 0 && static_cast<std::size_t>(idx) < cells_.size()) {
-                hlPath.addRect(cells_[static_cast<std::size_t>(idx)].sourceBounds);
-            }
+            if (idx >= 0 && static_cast<std::size_t>(idx) < cells_.size()) appendCell(hlPath, idx);
         }
         painter.fillPath(hlPath, QColor(22, 119, 255, 56));
     }
@@ -214,8 +221,9 @@ void PinOcrTextLayer::paintOverlay(
     const auto [lo, hi] = normalizedSelectionRange();
     if (lo >= 0 && hi >= lo) {
         QPainterPath selPath;
+        selPath.setFillRule(Qt::WindingFill);
         for (int i = lo; i <= hi; ++i) {
-            selPath.addRect(cells_[static_cast<std::size_t>(i)].sourceBounds);
+            appendCell(selPath, i);
         }
         painter.fillPath(selPath, QColor(22, 119, 255, 86));
     }

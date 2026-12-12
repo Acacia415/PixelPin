@@ -83,10 +83,10 @@ Quad slice(const Quad& q, double start, double end) {
     return {lerp(q[0], q[1], start), lerp(q[0], q[1], end), lerp(q[3], q[2], end), lerp(q[3], q[2], start)};
 }
 
-bool latinPart(std::string_view text) {
-    if (text.size() != 1) return false;
-    const auto c = text.front();
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '\'';
+bool isCjk(QChar character) {
+    const auto value = character.unicode();
+    return (value >= 0x4e00 && value <= 0x9fff) || (value >= 0x3000 && value <= 0x303f) ||
+           (value >= 0xff00 && value <= 0xffef);
 }
 
 std::vector<Token> decodeCtc(const FloatTensor& tensor, const std::vector<std::string>& alphabet, std::stop_token stop) {
@@ -117,28 +117,58 @@ std::vector<Token> decodeCtc(const FloatTensor& tensor, const std::vector<std::s
     return tokens;
 }
 
-void appendWords(OcrLine& line, std::span<const Token> tokens, const Quad& quad, double usableSteps, QSize size) {
-    for (std::size_t i = 0; i < tokens.size();) {
-        if (tokens[i].text == " ") { ++i; continue; }
-        std::size_t end = i + 1;
-        if (latinPart(tokens[i].text))
-            while (end < tokens.size() && latinPart(tokens[end].text)) ++end;
-        // CTC activations date the characters along the rectified line.
-        const auto first = (i == 0 ? 0.0 : (tokens[i - 1].last + tokens[i].first + 1) * 0.5);
-        const auto last = (end == tokens.size() ? usableSteps : (tokens[end - 1].last + tokens[end].first + 1) * 0.5);
-        const auto a = std::clamp(first / usableSteps, 0.0, 1.0);
-        const auto b = std::clamp(last / usableSteps, a, 1.0);
-        OcrWord word;
-        float sum = 0;
-        for (auto j = i; j < end; ++j) {
-            word.text += tokens[j].text;
-            sum += tokens[j].confidence;
+void appendCharacters(OcrLine& line, std::span<const Token> tokens, const Quad& quad, double usableSteps, QSize size) {
+    struct Character {
+        const Token* token;
+        QChar firstChar;
+        double left = 0;
+        double right = 0;
+    };
+    std::vector<Character> characters;
+    characters.reserve(tokens.size());
+    for (const auto& token : tokens) {
+        const auto text = QString::fromUtf8(token.text);
+        if (!text.isEmpty()) characters.push_back({&token, text.front()});
+    }
+    if (characters.empty()) return;
+
+    double meanStep = 0;
+    int runs = 0;
+    for (std::size_t first = 0; first < characters.size();) {
+        if (characters[first].firstChar.isSpace()) {
+            ++first;
+            continue;
         }
-        word.confidence = sum / static_cast<float>(end - i);
-        word.polygon = toPixels(slice(quad, a, b));
-        word.bounds = boundsFor(word.polygon, size.width(), size.height());
-        line.words.push_back(std::move(word));
-        i = end;
+        auto end = first + 1;
+        const bool cjk = isCjk(characters[first].firstChar);
+        while (end < characters.size() && !characters[end].firstChar.isSpace() &&
+               isCjk(characters[end].firstChar) == cjk &&
+               characters[end].token->first - characters[end - 1].token->first <= 5) ++end;
+        if (end - first > 1) {
+            meanStep += double(characters[end - 1].token->first - characters[first].token->first) / (end - first - 1);
+            ++runs;
+        }
+        first = end;
+    }
+    const auto halfWidth = (runs ? meanStep / runs : usableSteps / characters.size()) * 0.5;
+    std::erase_if(characters, [](const Character& character) { return character.firstChar.isSpace(); });
+    for (auto& character : characters) {
+        const auto center = character.token->first + 0.5;
+        character.left = std::clamp((center - halfWidth) / usableSteps, 0.0, 1.0);
+        character.right = std::clamp((center + halfWidth) / usableSteps, character.left, 1.0);
+    }
+    for (std::size_t i = 1; i < characters.size(); ++i) {
+        auto& previous = characters[i - 1];
+        auto& current = characters[i];
+        if (previous.right > current.left) {
+            const auto middle = (previous.right + current.left) * 0.5;
+            previous.right = current.left = middle;
+        }
+    }
+    for (const auto& character : characters) {
+        const auto polygon = toPixels(slice(quad, character.left, character.right));
+        const auto bounds = boundsFor(polygon, size.width(), size.height());
+        line.words.push_back({std::string(character.token->text), bounds, polygon, character.token->confidence});
     }
 }
 
@@ -169,7 +199,7 @@ std::optional<OcrLine> recognizeRegion(const QImage& source, Quad quad, const Mo
     line.polygon = toPixels(quad);
     line.bounds = boundsFor(line.polygon, source.width(), source.height());
     const auto steps = std::max<double>(tokens.back().last + 1, double(predictions.shape[1]) * width / padded);
-    appendWords(line, tokens, quad, steps, source.size());
+    appendCharacters(line, tokens, quad, steps, source.size());
     return line;
 }
 
@@ -189,8 +219,16 @@ std::vector<OcrLine> recognizeLines(const ImageBuffer& image, const Models& mode
         detections.shape[2] <= 0 || detections.shape[2] > height || detections.shape[3] <= 0 || detections.shape[3] > width)
         throw std::runtime_error("Unexpected OCR detection output shape");
 
-    const auto boxes = textRegions(detections.values, static_cast<int>(detections.shape[3]),
-                                   static_cast<int>(detections.shape[2]), rgba.size(), stop);
+    auto boxes = textRegions(detections.values, static_cast<int>(detections.shape[3]),
+                             static_cast<int>(detections.shape[2]), rgba.size(), stop);
+    std::stable_sort(boxes.begin(), boxes.end(), [](const Quad& a, const Quad& b) { return a[0].y() < b[0].y(); });
+    const double rowThreshold = 10.0 * rgba.height() / detections.shape[2];
+    for (auto first = boxes.begin(); first != boxes.end();) {
+        auto end = std::next(first);
+        while (end != boxes.end() && (*end)[0].y() - (*std::prev(end))[0].y() < rowThreshold) ++end;
+        std::stable_sort(first, end, [](const Quad& a, const Quad& b) { return a[0].x() < b[0].x(); });
+        first = end;
+    }
     std::vector<OcrLine> lines;
     for (const auto& quad : boxes) {
         if (stop.stop_requested()) return {};

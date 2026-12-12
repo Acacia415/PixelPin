@@ -49,6 +49,18 @@ pixelpin::contracts::ImageBuffer makeTestBuffer(int w, int h) {
     return buf;
 }
 
+pixelpin::contracts::OcrResult selectFirstWordFixture(pixelpin::contracts::OcrResult result) {
+    for (auto& line : result.lines) {
+        const auto split = line.text.find(' ');
+        if (split == std::string::npos) continue;
+        const auto& b = line.bounds;
+        const int width = b.width * int(split) / int(line.text.size());
+        line.words = {{line.text.substr(0, split), {b.x, b.y, width, b.height}},
+                      {line.text.substr(split + 1), {b.x + width, b.y, b.width - width, b.height}}};
+    }
+    return result;
+}
+
 }  // namespace
 
 class PinAndWorkflowsM3SuiteTest final : public QObject {
@@ -274,6 +286,7 @@ private slots:
         pixelpin::ui::PinWindow pin(makeAsymmetricTestImage(260, 160), cfg);
         pin.bindServices(&fakeOcr, nullptr, nullptr, nullptr);
         pin.show();
+        pin.ocrLayer().setOcrResult(selectFirstWordFixture(pin.ocrLayer().rawResult()));
 
         QVERIFY(pin.isOcrLayerActive());
         QVERIFY(pin.ocrLayer().cells().size() >= 15);
@@ -314,7 +327,8 @@ private slots:
         cfg.ocr_layout = 2;  // Preserve line breaks initially
         cfg.ocr_language = "en-US";
 
-        pixelpin::ui::OcrSplitWindow ocrWin(makeTestBuffer(300, 180), cfg, &fakeOcr);
+        const auto image = makeTestBuffer(300, 180);
+        pixelpin::ui::OcrSplitWindow ocrWin(image, cfg, &fakeOcr, selectFirstWordFixture(fakeOcr.recognize(image)));
         ocrWin.show();
         QCOMPARE(ocrWin.languageCombo()->currentData().toString(), QStringLiteral("en-US"));
         QVERIFY(ocrWin.languageCombo()->findData(QStringLiteral("zh-Hans-CN")) >= 0);
