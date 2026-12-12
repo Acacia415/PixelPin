@@ -10,6 +10,7 @@ add_library(pixelpin_ui_desktop STATIC
     desktop_entry_controller.cpp
     desktop_entry_menu.cpp
     desktop_entry_state.cpp
+    desktop_native_environment.cpp
 )
 
 set_target_properties(pixelpin_ui_desktop PROPERTIES
@@ -32,5 +33,5 @@ target_link_libraries(pixelpin_ui_desktop PUBLIC
 )
 
 if(WIN32)
-    target_link_libraries(pixelpin_ui_desktop PRIVATE user32)
+    target_link_libraries(pixelpin_ui_desktop PRIVATE user32 dwmapi)
 endif()

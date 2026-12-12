@@ -113,6 +113,7 @@ private:
     void hideForToday();
     void savePosition(int mode, const QPoint& point);
     void restorePosition(int mode, const QRect& previousGeometry = {});
+    void repositionOnDisplayChange();
     [[nodiscard]] QJsonObject readDesktopState() const;
     bool writeDesktopState(const QString& key, const QJsonValue& value);
     QWidget* activeWindow() const;

@@ -10,43 +10,9 @@
 #include <QScreen>
 
 #include "ui/desktop/desktop_popups.hpp"
-
-#ifdef _WIN32
-#include <windows.h>
-#endif
+#include "ui/desktop/desktop_native_environment.hpp"
 
 namespace pixelpin::ui {
-namespace {
-
-#ifdef _WIN32
-QString queryForegroundProcessPath(bool* outIsFullscreen, const QRect& screenPhysical) {
-    if (outIsFullscreen) *outIsFullscreen = false;
-    const HWND fg = ::GetForegroundWindow();
-    if (!fg) return {};
-    DWORD pid = 0;
-    ::GetWindowThreadProcessId(fg, &pid);
-    if (pid == 0 || pid == ::GetCurrentProcessId()) return {};
-    RECT wr{};
-    if (outIsFullscreen && ::GetWindowRect(fg, &wr) && screenPhysical.isValid()) {
-        wchar_t cls[64]{};
-        ::GetClassNameW(fg, cls, 63);
-        const QString clsName = QString::fromWCharArray(cls);
-        if (clsName != QStringLiteral("Shell_TrayWnd") && clsName != QStringLiteral("Shell_SecondaryTrayWnd")) {
-            *outIsFullscreen = (QRect(wr.left, wr.top, wr.right - wr.left, wr.bottom - wr.top) == screenPhysical);
-        }
-    }
-    QString path;
-    if (HANDLE hProc = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid)) {
-        wchar_t buf[2048]{};
-        DWORD len = 2047;
-        if (::QueryFullProcessImageNameW(hProc, 0, buf, &len)) path = QString::fromWCharArray(buf, static_cast<int>(len));
-        ::CloseHandle(hProc);
-    }
-    return path;
-}
-#endif
-
-}  // namespace
 
 DesktopEntryController::DesktopEntryController(const contracts::SettingsData& initialSettings, QObject* parent,
                                                const contracts::ISettingsStore* stateStore)
@@ -97,6 +63,18 @@ DesktopEntryController::DesktopEntryController(const contracts::SettingsData& in
             [this](const QPoint& point) { savePosition(0, point); });
     connect(fixedBar_.get(), &FixedToolbarWidget::positionChanged, this,
             [this](const QPoint& point) { savePosition(1, point); });
+
+    const auto reposition = [this] { QTimer::singleShot(0, this, &DesktopEntryController::repositionOnDisplayChange); };
+    const auto watchScreen = [this, reposition](QScreen* screen) {
+        connect(screen, &QScreen::geometryChanged, this, reposition);
+        connect(screen, &QScreen::availableGeometryChanged, this, reposition);
+    };
+    for (auto* screen : QApplication::screens()) watchScreen(screen);
+    connect(qApp, &QGuiApplication::screenAdded, this, [watchScreen, reposition](QScreen* screen) {
+        watchScreen(screen);
+        reposition();
+    });
+    connect(qApp, &QGuiApplication::screenRemoved, this, reposition);
 
     envTimer_ = new QTimer(this);
     envTimer_->setInterval(3000);
@@ -198,16 +176,11 @@ void DesktopEntryController::syncVisibility() {
 
 void DesktopEntryController::probeNativeEnvironment() {
     updateSnooze();
-    if (settings_.desktop_toolbar_mode == 2 || QGuiApplication::platformName() == QStringLiteral("offscreen")) {
-        return;
-    }
-#ifdef _WIN32
-    QScreen* sc = QApplication::primaryScreen();
-    const QRect phys = sc ? sc->geometry() : QRect();
-    bool isFs = false;
-    const QString proc = queryForegroundProcessPath(&isFs, phys);
-    evaluateEnvironmentState(isFs, proc);
-#endif
+    if (settings_.desktop_toolbar_mode == 2 || QGuiApplication::platformName() == QStringLiteral("offscreen") ||
+        qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION")) return;
+    const bool checkProcess = !QString::fromStdString(settings_.desktop_hide_processes).trimmed().isEmpty();
+    const auto state = queryDesktopEnvironment(*activeWindow(), settings_.desktop_hide_fullscreen, checkProcess);
+    evaluateEnvironmentState(state.fullscreen, state.foregroundProcess);
 }
 
 }  // namespace pixelpin::ui

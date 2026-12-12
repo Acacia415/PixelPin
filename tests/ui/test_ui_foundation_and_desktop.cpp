@@ -293,6 +293,10 @@ private slots:
             toolbar->move(moved);
             toolbar->positionChanged(moved);
             QCOMPARE(read().value("1").toArray(), (QJsonArray{moved.x(), moved.y()}));
+            toolbar->move(area.topLeft() - QPoint(20000, 20000));
+            QApplication::primaryScreen()->availableGeometryChanged(area);
+            QTRY_COMPARE(toolbar->pos(), area.topLeft());
+            QCOMPARE(read().value("1").toArray(), (QJsonArray{area.x(), area.y()}));
             toolbar->closeRequested(toolbar->mapToGlobal(QPoint(20, 22)));
             const auto menus = toolbar->findChildren<QMenu*>(QStringLiteral("desktopToolsMenu"));
             QVERIFY(!menus.isEmpty());

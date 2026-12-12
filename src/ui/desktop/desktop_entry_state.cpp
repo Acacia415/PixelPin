@@ -113,6 +113,24 @@ void DesktopEntryController::hideForToday() {
     setHiddenReason(QStringLiteral("today"), true);
 }
 
+void DesktopEntryController::repositionOnDisplayChange() {
+    const int mode = settings_.desktop_toolbar_mode;
+    if (mode == 2) return;
+    ball_->resetDocking(true);
+    auto* window = activeWindow();
+    auto* screen = QApplication::screenAt(window->geometry().center());
+    if (!screen) screen = QApplication::primaryScreen();
+    if (!screen) return;
+    const auto area = screen->availableGeometry();
+    const auto bounded = mode == 0 ? constrainBallToWorkArea(window->pos(), area)
+                                   : constrainToWorkArea(window->pos(), window->size(), area);
+    if (bounded != window->pos()) {
+        window->move(bounded);
+        savePosition(mode, bounded);
+    }
+    probeNativeEnvironment();
+}
+
 void DesktopEntryController::updateSnooze() {
     if (!hiddenUntil_ || hiddenUntil_ > QDateTime::currentMSecsSinceEpoch()) return;
     if (!writeDesktopState(QStringLiteral("hidden_until_ms"), QJsonValue::Undefined))
