@@ -1,4 +1,5 @@
 #include "app_controller.hpp"
+#include "ui/foundation/screenshot_sound.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -110,7 +111,10 @@ ui::CaptureSession* AppController::startCaptureSession(const QString& presetActi
         return nullptr;
     }
     if (polygon) activeCapture_->setPolygonMode(true);
-    if (showOverlays && interactiveUi_) activeCapture_->showOverlays();
+    if (showOverlays && interactiveUi_) {
+        activeCapture_->showOverlays();
+        ui::playScreenshotSound(cfg.capture_sound_timing, ui::ScreenshotSoundTiming::Started);
+    }
     return activeCapture_.get();
 }
 

@@ -14,6 +14,7 @@
 
 #include "app_auto_save_ledger.hpp"
 #include "ui/foundation/native_save_dialog.hpp"
+#include "ui/foundation/screenshot_sound.hpp"
 #include "ui/overlay/save_export_job.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/workflows/image_edit_window.hpp"
@@ -172,6 +173,7 @@ void AppController::queueAutomaticSave(const contracts::ImageBuffer& image, int 
 
 void AppController::completeQuickSave(const QString& path, const contracts::SettingsData& settings) {
     lastQuickSavedPath_ = path;
+    if (interactiveUi_) ui::playScreenshotSound(settings.capture_sound_timing, ui::ScreenshotSoundTiming::QuickSaved);
     ui::copySavedExportToClipboard(path, settings.save_after_actions);
     if (settings.save_quick_notification && trayIcon_ && trayIcon_->isVisible()) {
         showTrayMessage(QStringLiteral("已保存：%1").arg(QDir::toNativeSeparators(path)));

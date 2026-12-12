@@ -1,4 +1,5 @@
 #include <QApplication>
+#include <QCryptographicHash>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
@@ -18,6 +19,7 @@
 #include "ui/desktop/floating_ball_widget.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/modern_color_picker.hpp"
+#include "ui/foundation/screenshot_sound.hpp"
 #include "ui/foundation/theme_manager.hpp"
 
 class FoundationAndDesktopTest final : public QObject {
@@ -27,6 +29,13 @@ private slots:
     void initTestCase() {
         Q_INIT_RESOURCE(assets);
         pixelpin::ui::ensureFoundationIconsInitialized();
+    }
+
+    void shutterWaveformMatchesPythonV1_0_10() {
+        const auto& wav = pixelpin::ui::shutterSoundWav();
+        QCOMPARE(wav.size(), 6658);
+        const auto sha = QCryptographicHash::hash(wav, QCryptographicHash::Sha256).toHex();
+        QCOMPARE(sha, QByteArrayLiteral("28182ea61e5c400a98472791c87dbf710a803140d23283e55c82f27ae001c051"));
     }
 
     void testThemeTokensAndPaletteApplication() {

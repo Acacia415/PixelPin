@@ -15,6 +15,7 @@
 #include "ui/foundation/capture_window_geometry.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
 #include "ui/foundation/ocr_worker.hpp"
+#include "ui/foundation/screenshot_sound.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/overlay/save_export_job.hpp"
@@ -55,11 +56,13 @@ bool AppController::dispatchSelectionAction(
     queueAutomaticSave(workingImage, automaticSaveFlags(action) | additionalAutoSaveFlags);
     if (action == QStringLiteral("copy")) {
         if (!copyClipboardImage(workingImage, true, cfg.capture_paste_after_copy && selection.isValid())) return false;
+        if (interactiveUi_) ui::playScreenshotSound(cfg.capture_sound_timing, ui::ScreenshotSoundTiming::Copied);
     } else if (action == QStringLiteral("pin") || action == QStringLiteral("longshot_edit")) {
         if (cfg.capture_pin_copy) (void)copyClipboardImage(image, false);
         auto* pin = spawnPinFromBuffer(image, selection, false);
         if (!pin) return false;
         if (action == QStringLiteral("longshot_edit")) pin->setMarkupToolbarVisible(true);
+        else if (interactiveUi_) ui::playScreenshotSound(cfg.capture_sound_timing, ui::ScreenshotSoundTiming::Pinned);
     } else if (action == QStringLiteral("win_pin")) {
         if (spawnPinFromBuffer(image, selection, true) == nullptr) return false;
     } else if (action == QStringLiteral("ocr_copy") ||

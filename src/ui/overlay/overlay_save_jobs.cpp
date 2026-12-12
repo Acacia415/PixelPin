@@ -1,4 +1,5 @@
 #include "ui/overlay/overlay_save_dialog.hpp"
+#include "ui/foundation/screenshot_sound.hpp"
 
 #include <filesystem>
 #include <utility>
@@ -166,6 +167,8 @@ void OverlaySaveDialog::writeJobFinished() {
     }
 
     savedPath_ = writingPath_;
+    const auto config = settingsStore_ ? settingsStore_->current() : settings_;
+    playScreenshotSound(config.capture_sound_timing, ScreenshotSoundTiming::Saved);
     const QString path = savedPath_;
     if (preferences_ && !classicWrite_) preferences_->setValue(QStringLiteral("last_folder"), QFileInfo(path).absolutePath());
     copySavedItem(settings_.save_after_actions);
