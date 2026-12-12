@@ -79,6 +79,44 @@ private slots:
         QVERIFY(diskValue());
     }
 
+    void focusedEditPersistsOnClose_data() {
+        QTest::addColumn<int>("method");
+        QTest::newRow("window-close") << 0;
+        QTest::newRow("escape") << 1;
+        QTest::newRow("accept") << 2;
+    }
+
+    void focusedEditPersistsOnClose() {
+        QFETCH(int, method);
+        auto settings = store_->defaults();
+        settings.translate_provider = "ai";
+        settings.ai_model = "original";
+        QVERIFY(store_->save(settings).ok);
+        const auto original = fileBytes();
+        ui::SettingsDialogShell dialog(settings, store_.get());
+        auto* field = dialog.fieldControl<QLineEdit>("ai_model");
+        QVERIFY(field);
+        dialog.show();
+        for (int page = 0; page < dialog.pageCount() && !field->isVisible(); ++page)
+            dialog.setCurrentPageIndex(page);
+        QVERIFY(field->isVisible());
+        dialog.activateWindow();
+        field->setFocus();
+        QTRY_VERIFY(field->hasFocus());
+        field->selectAll();
+        QTest::keyClicks(field, "edited");
+        QCOMPARE(store_->current().ai_model, std::string("original"));
+        QCOMPARE(fileBytes(), original);
+        if (method == 0) QVERIFY(dialog.close());
+        if (method == 1) QTest::keyClick(field, Qt::Key_Escape);
+        if (method == 2) dialog.accept();
+        QVERIFY(!dialog.isVisible());
+        QCOMPARE(store_->current().ai_model, std::string("edited"));
+        const auto reader = core::createSettingsStore();
+        QVERIFY(reader->load().ok);
+        QCOMPARE(reader->current().ai_model, std::string("edited"));
+    }
+
 #if defined(PIXELPIN_HAS_CORE_AITOOLBOX)
     void recognitionUsesTheEditedModelBeforeTheSettingsWindowCloses() {
         QStringList requested;
