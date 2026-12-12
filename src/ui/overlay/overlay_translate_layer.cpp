@@ -1,7 +1,6 @@
 #include "ui/overlay/overlay_translate_layer.hpp"
 
 #include <algorithm>
-#include <cstring>
 
 #include <QColor>
 #include <QFont>
@@ -90,7 +89,8 @@ QImage renderInPlaceTranslatedImage(
     const std::vector<contracts::TranslatedBlock>& blocks,
     const QString& fontFamily) {
     if (cleanSelectionImage.isNull() || blocks.empty()) return cleanSelectionImage;
-    QImage out = cleanSelectionImage.convertToFormat(QImage::Format_RGBA8888);
+    // Windows text rasterization depends on the target format used by QPainter.
+    QImage out = cleanSelectionImage.convertToFormat(QImage::Format_ARGB32);
     out.setDevicePixelRatio(1);
     QPainter painter(&out);
     const QRectF imgBounds(out.rect());
@@ -308,12 +308,9 @@ contracts::ImageBuffer OverlayTranslateLayer::composeTranslatedSelection(
         && rendered_->height() == cleanSelectionBuffer.height()) return *rendered_;
     const QImage view(cleanSelectionBuffer.data(), cleanSelectionBuffer.width(),
                       cleanSelectionBuffer.height(), cleanSelectionBuffer.stride(), QImage::Format_RGBA8888);
-    const QImage rendered = renderInPlaceTranslatedImage(view, blocks_, fontFamily_);
-    contracts::ImageBuffer out(rendered.width(), rendered.height());
-    for (int y = 0; y < rendered.height(); ++y) {
-        std::memcpy(out.rowPtr(y), rendered.constScanLine(y), static_cast<std::size_t>(rendered.width()) * 4);
-    }
-    return out;
+    const auto rendered = renderInPlaceTranslatedImage(view, blocks_, fontFamily_).convertToFormat(QImage::Format_RGBA8888);
+    return contracts::ImageBuffer::fromRaw(rendered.constBits(), rendered.width(), rendered.height(),
+                                           static_cast<int>(rendered.bytesPerLine()));
 }
 
 }  // namespace pixelpin::ui

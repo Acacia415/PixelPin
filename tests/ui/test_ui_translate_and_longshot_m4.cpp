@@ -73,6 +73,7 @@ private slots:
         const std::vector<pixelpin::contracts::TranslatedBlock> blocks{
             {0, {132, 66, 84, 40}, "source", "Target", true}};
         const auto reference = pixelpin::ui::renderInPlaceTranslatedImage(source, blocks);
+        QCOMPARE(reference.format(), QImage::Format_ARGB32);
         QCOMPARE(reference.pixelColor(215, 105), QColor("#f8fafc"));
         for (const auto scale : {1.25, 1.5, 1.75, 2.0}) {
             source.setDevicePixelRatio(scale);
@@ -82,6 +83,15 @@ private slots:
             QCOMPARE(result, reference);
             QCOMPARE(source.pixelColor(215, 105), QColor(Qt::black));
         }
+        pixelpin::ui::OverlayTranslateLayer layer;
+        layer.beginSimulatedStream();
+        layer.applyStreamBlock(blocks.front());
+        layer.finishSimulatedStream(true);
+        const auto original = makePatternBuffer(240, 120, 42);
+        const auto output = layer.composeTranslatedSelection(original, {0, 0, 240, 120});
+        const QImage rgba(output.data(), 240, 120, output.stride(), QImage::Format_RGBA8888);
+        QCOMPARE(rgba.pixelColor(0, 0), QColor(42, 40, 175));
+        QCOMPARE(rgba.pixelColor(215, 105), QColor("#f8fafc"));
     }
 
     void renderedTranslationUsesOriginalPixelSizeAndClearsWithTheSelection() {
