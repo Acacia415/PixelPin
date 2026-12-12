@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <stop_token>
 #include <string>
 #include <vector>
@@ -63,6 +64,8 @@ struct TranslationOutcome {
     std::string errorMessage;
     std::vector<TranslatedBlock> blocks;
     std::string fullTranslatedText;
+    // Optional provider-rendered RGBA image mapped back to the source pixels.
+    std::shared_ptr<const ImageBuffer> renderedImage;
 };
 
 struct ConnectivityReport {
