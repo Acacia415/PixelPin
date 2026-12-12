@@ -40,6 +40,7 @@ contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
     p.style = uiStyle_.coreStyle;
     p.style.roundLineCap = settings_.broken_line_cap_style == 1;
     p.style.roundLineJoin = settings_.broken_line_join_style == 1;
+    if (p.kind == contracts::AnnotationKind::EraserRectangle) p.style.cornerRadius = uiStyle_.eraserCornerRadius;
 
     if (activeSlot_ == QStringLiteral("mosaic")) {
         p.style.strokeWidth = mosaicBrushWidth();

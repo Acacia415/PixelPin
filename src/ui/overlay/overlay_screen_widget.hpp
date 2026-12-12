@@ -60,6 +60,8 @@ protected:
     void keyReleaseEvent(QKeyEvent* event) override;
 
 private:
+    void repaintAnnotationBackdrop(QPainter& painter, const contracts::PixelRect& selection,
+                                   const QPainterPath& polygon, bool dimOutside) const;
     void rebuildFramePixmaps();
     [[nodiscard]] QColor selectionBorderColor() const;
     void placeInfoOptionsPanel();

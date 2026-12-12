@@ -254,6 +254,7 @@ void paintAnnotationPrimitive(
             break;
         }
         case contracts::AnnotationKind::Watermark:
+        case contracts::AnnotationKind::EraserRectangle:
             break;
         case contracts::AnnotationKind::FeatheredText: {
             const QString txt = QString::fromStdString(item.text);

@@ -149,7 +149,7 @@ bool OverlayCanvasBridge::handleKeyPress(QKeyEvent* event, const std::optional<c
 
 void OverlayCanvasBridge::paintAnnotations(
     QPainter& worldPainter, const contracts::PixelRect& selection, const QImage& cleanSelectionImage, double handleScale,
-    std::optional<contracts::PixelRect> annotationBounds) const {
+    std::optional<contracts::PixelRect> annotationBounds, const std::function<void(QPainter&)>& repaintBase) const {
     if (!selection.isValid()) return;
     std::erase_if(erasePreviews_, [this](const auto& preview) {
         const auto id = preview.item.id;
@@ -159,6 +159,22 @@ void OverlayCanvasBridge::paintAnnotations(
     const contracts::PixelRect viewport{worldBounds.x - selection.x, worldBounds.y - selection.y,
                                         worldBounds.width, worldBounds.height};
     const auto paintItem = [&](const contracts::AnnotationPrimitive& item) {
+        if (item.kind == contracts::AnnotationKind::EraserRectangle) {
+            if (!item.visible || !item.bounds.isValid()) return;
+            const auto& rect = item.bounds;
+            const QRectF region(selection.x + rect.x, selection.y + rect.y, rect.width, rect.height);
+            const auto radius = std::clamp<double>(item.style.cornerRadius, 0.0, std::min(rect.width, rect.height) / 2.0);
+            QPainterPath mask;
+            mask.addRoundedRect(region, radius, radius);
+            worldPainter.save();
+            worldPainter.setRenderHint(QPainter::Antialiasing);
+            worldPainter.setClipPath(mask, Qt::IntersectClip);
+            worldPainter.setCompositionMode(QPainter::CompositionMode_Source);
+            if (repaintBase) repaintBase(worldPainter);
+            else if (!cleanSelectionImage.isNull()) worldPainter.drawImage(QPoint(selection.x, selection.y), cleanSelectionImage);
+            worldPainter.restore();
+            return;
+        }
         if (!paintVectorPreview(worldPainter, item, selection, viewport) &&
             !paintBackdropEffectPreview(worldPainter, item, selection, viewport, cleanSelectionImage) &&
             !paintSmartErasePreview(worldPainter, item, selection, cleanSelectionImage))
@@ -173,13 +189,15 @@ void OverlayCanvasBridge::paintAnnotations(
     paintDocumentWatermark(worldPainter, selection);
     if (isAutoMosaicActive()) autoMosaic_.paint(worldPainter, selection, *engine_);
     if (focusedId_.has_value() && focusedId_ != editingTextId_ && settings_.mark_secondary_editing != 2) {
-        if (const auto* f = engine_->findById(*focusedId_); f && f->kind != contracts::AnnotationKind::Arrow) {
+        if (const auto* f = engine_->findById(*focusedId_);
+            f && f->kind != contracts::AnnotationKind::Arrow && f->kind != contracts::AnnotationKind::EraserRectangle) {
             const QRectF wr(selection.x + f->bounds.x, selection.y + f->bounds.y, f->bounds.width, f->bounds.height);
             paintSelectionFrame(worldPainter, wr, 1.5, 1.0, 1, QColor{QLatin1StringView(kToolbarAccentBlueHex)}, true, true);
         }
     }
     paintArrowCurveHandle(worldPainter, selection);
     paintGeometryCornerHandles(worldPainter, selection, handleScale);
+    paintEraserGuides(worldPainter, selection);
 }
 
 contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(

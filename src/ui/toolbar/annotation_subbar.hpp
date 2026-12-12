@@ -112,6 +112,8 @@ private:
     void openCustomColorPicker();
     void buildAutomaticMosaicControls();
     void syncAutomaticMosaicControls(bool active);
+    void buildEraserControls();
+    void syncEraserControls(bool active);
     void buildSpotlightControls(const QString& comboStyle);
     void syncSpotlightControls(bool active);
     void scaleSpotlightControls();
@@ -156,6 +158,8 @@ private:
     SubPillButton *btnPlainText_ = nullptr, *btnWatermark_ = nullptr, *btnWatermarkText_ = nullptr,
                   *btnWatermarkStyle_ = nullptr, *btnWatermarkOutline_ = nullptr;
     QComboBox* watermarkPosition_ = nullptr;
+    SubPillButton* eraserBrush_ = nullptr;
+    SubPillButton* eraserRect_ = nullptr;
     SubPillButton* btnClear_ = nullptr;
 
     QComboBox* comboTextFont_ = nullptr;

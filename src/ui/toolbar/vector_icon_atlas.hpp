@@ -44,6 +44,8 @@ struct ToolbarUiStyle {
     AutomaticMosaicStyle autoMosaic;
     WatermarkPreferences watermark;
     bool watermarkMode = false;
+    bool eraserRectangle = false;
+    int eraserCornerRadius = 0;
     bool automaticMosaic = false, smartEraseAvailable = false;
     int sizeIndex = 1;  // 0 -> 2px, 1 -> 4px, 2 -> 7px
 

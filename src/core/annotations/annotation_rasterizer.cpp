@@ -45,6 +45,14 @@ ImageBuffer render(std::span<const AnnotationPrimitive> items, const ImageBuffer
     QImage canvas(out.data(), out.width(), out.height(), out.stride(), QImage::Format_RGBA8888);
     for (const auto& item : items) {
         if (!item.visible || item.kind == AnnotationKind::Watermark) continue;
+        if (item.kind == AnnotationKind::EraserRectangle) {
+            QPainter eraser(&canvas);
+            eraser.setRenderHint(QPainter::Antialiasing);
+            eraser.setClipPath(boxPath(item));
+            eraser.setCompositionMode(QPainter::CompositionMode_Source);
+            eraser.drawImage(QPoint(0, 0), clean);
+            continue;
+        }
         if (effectKind(item.kind)) {
             drawEffect(canvas, clean, item);
             continue;
@@ -56,7 +64,8 @@ ImageBuffer render(std::span<const AnnotationPrimitive> items, const ImageBuffer
 }
 
 std::optional<AnnotationLayer> renderOverlay(const AnnotationPrimitive& item, PixelRect viewport) {
-    if (effectKind(item.kind) || item.kind == AnnotationKind::Watermark) return std::nullopt;
+    if (effectKind(item.kind) || item.kind == AnnotationKind::Watermark || item.kind == AnnotationKind::EraserRectangle)
+        return std::nullopt;
     if (!viewport.isValid() || !item.visible) return AnnotationLayer{};
     const auto area = vectorPaintBounds(item).intersected(box(viewport)).toAlignedRect();
     if (area.isEmpty()) return AnnotationLayer{};

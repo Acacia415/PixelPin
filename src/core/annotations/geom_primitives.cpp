@@ -56,7 +56,8 @@ bool pathKind(AnnotationKind kind) {
 
 bool boxKind(AnnotationKind kind) {
     return kind == AnnotationKind::Rectangle || kind == AnnotationKind::Ellipse ||
-           kind == AnnotationKind::SerialNumber || kind == AnnotationKind::FeatheredText || effectKind(kind);
+           kind == AnnotationKind::SerialNumber || kind == AnnotationKind::FeatheredText ||
+           kind == AnnotationKind::EraserRectangle || effectKind(kind);
 }
 
 QPainterPath boxPath(const AnnotationPrimitive& item) {

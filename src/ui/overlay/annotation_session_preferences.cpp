@@ -112,6 +112,8 @@ void loadSubtools(const QJsonObject& subs, ToolbarUiStyle& style) {
     if (mosaic == QStringLiteral("pixelate")) style.mosaicKind = AnnotationKind::Mosaic;
     else if (mosaic == QStringLiteral("blur")) style.mosaicKind = AnnotationKind::GaussianBlur;
     else if (mosaic == QStringLiteral("smart_erase") && style.smartEraseAvailable) style.mosaicKind = AnnotationKind::SmartErase;
+    style.eraserRectangle = subs.value("eraser_mode").toString() == QStringLiteral("rect");
+    style.eraserCornerRadius = qRound(std::clamp(subs.value("eraser_rect_round_radius").toDouble(style.eraserCornerRadius), 0.0, 500.0));
     const auto drawMode = subs.value("mosaic_draw_mode").toString();
     style.coreStyle.mosaicShape = drawMode == QStringLiteral("ellipse") ? contracts::MosaicShape::Ellipse
         : drawMode == QStringLiteral("brush") ? contracts::MosaicShape::Brush : contracts::MosaicShape::Rectangle;
@@ -137,6 +139,8 @@ QJsonObject subtools(const ToolbarUiStyle& style) {
                         : style.mosaicKind == AnnotationKind::GaussianBlur ? "blur" : "pixelate"},
         {"mosaic_draw_mode", style.coreStyle.mosaicShape == contracts::MosaicShape::Brush ? "brush"
                              : style.coreStyle.mosaicShape == contracts::MosaicShape::Ellipse ? "ellipse" : "rect"},
+        {"eraser_mode", style.eraserRectangle ? "rect" : "brush"},
+        {"eraser_rect_round_radius", style.eraserCornerRadius},
         {"spotlight_mode", style.spotlightKind == AnnotationKind::MagnifierLens ? "magnifier" : "spotlight"},
         {"spotlight_shape", style.coreStyle.lens.rectangular ? "rect" : "ellipse"},
         {"spotlight_magnification", style.coreStyle.lens.magnification},
@@ -180,6 +184,7 @@ void OverlayCanvasBridge::restoreMarkToolbar(bool pin) {
     }
     const auto profile = readProfile(statePath(markingStore_));
     loadTextStyle(profile.value("text_style").toObject(), uiStyle_.coreStyle);
+    uiStyle_.eraserCornerRadius = qRound(std::clamp(profile.value("eraser_rect_round_radius").toDouble(), 0.0, 500.0));
     if (settings_.mark_remember_toolbar_selection)
         loadSubtools(profile.value("subtool_selections").toObject(), uiStyle_);
     const auto remembered = profile.value(pin ? "last_pin_tool" : "last_screenshot_tool").toString();
@@ -213,6 +218,15 @@ void OverlayCanvasBridge::saveMarkTool() {
         profile.insert(pinMarkup_ ? "last_pin_tool" : "last_screenshot_tool",
                        activeSlot_.isEmpty() ? QJsonValue(QJsonValue::Null) : QJsonValue(activeSlot_));
     });
+}
+
+void OverlayCanvasBridge::rememberEraserRadius(int radius) {
+    const auto previous = uiStyle_;
+    uiStyle_.eraserCornerRadius = std::clamp(radius, 0, 500);
+    updateProfile(statePath(markingStore_), [&](QJsonObject& profile) {
+        profile.insert("eraser_rect_round_radius", uiStyle_.eraserCornerRadius);
+    });
+    saveMarkStyle(previous, uiStyle_);
 }
 
 void OverlayCanvasBridge::saveMarkStyle(const ToolbarUiStyle& before, const ToolbarUiStyle& after) {

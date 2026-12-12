@@ -20,6 +20,7 @@ contracts::AnnotationKind ToolbarUiStyle::activeKindForSlot(const QString& slot)
     if (slot == QStringLiteral("serial")) return contracts::AnnotationKind::SerialNumber;
     if (slot == QStringLiteral("mosaic")) return mosaicKind;
     if (slot == QStringLiteral("spotlight")) return spotlightKind;
+    if (slot == QStringLiteral("eraser") && eraserRectangle) return contracts::AnnotationKind::EraserRectangle;
     return contracts::AnnotationKind::Rectangle;
 }
 

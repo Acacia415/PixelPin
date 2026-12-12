@@ -62,7 +62,9 @@ void OverlayCanvasBridge::beginPrimitiveDrag(
     editOriginalPrimitive_ = primitive;
     startCanvasPt_ = point;
     secondaryEditing_ = dragging_ = true;
-    if (handle != HandleRole::CornerRadius) {
+    if (primitive.kind == AnnotationKind::EraserRectangle) {
+        uiStyle_.eraserCornerRadius = primitive.style.cornerRadius;
+    } else if (handle != HandleRole::CornerRadius) {
         uiStyle_.coreStyle = primitive.style;
         if (primitive.kind == AnnotationKind::Spotlight || primitive.kind == AnnotationKind::MagnifierLens)
             uiStyle_.spotlightKind = primitive.kind;

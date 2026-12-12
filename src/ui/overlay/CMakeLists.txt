@@ -27,6 +27,7 @@ add_library(pixelpin_ui_overlay STATIC
     annotation_pencil.cpp
     annotation_arrow.cpp
     annotation_geometry.cpp
+    annotation_eraser_rectangle.cpp
     annotation_draft.cpp
     annotation_text_editor.cpp
     annotation_session_preferences.cpp

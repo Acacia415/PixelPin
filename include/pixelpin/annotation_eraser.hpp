@@ -25,7 +25,7 @@ std::vector<contracts::AnnotationPrimitive> eraseAnnotationsAt(
     kept.reserve(items.size());
     std::vector<int32_t> removedSerials;
     for (const auto& item : items) {
-        if (!item.visible || item.kind == AnnotationKind::Watermark) {
+        if (!item.visible || item.kind == AnnotationKind::Watermark || item.kind == AnnotationKind::EraserRectangle) {
             kept.push_back(item);
         } else if (!item.mosaicRegions.empty()) {
             auto updated = item;

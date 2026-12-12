@@ -8,6 +8,7 @@ using namespace contracts;
 
 bool OverlayCanvasBridge::canEditAnnotation(const AnnotationPrimitive& item) const {
     if (item.kind == AnnotationKind::Watermark || settings_.mark_secondary_editing == 2) return false;
+    if (item.kind == AnnotationKind::EraserRectangle) return settings_.eraser_re_editing;
     return settings_.mark_secondary_editing == 1 || focusedId_ == item.id ||
            (settings_.mark_secondary_editing == 4 && item.kind == AnnotationKind::FeatheredText);
 }

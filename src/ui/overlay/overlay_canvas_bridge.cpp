@@ -89,6 +89,8 @@ bool OverlayCanvasBridge::beginPointerInteraction(
         return true;
     }
 
+    if (!dragging_ && (!settings_.mark_limit_to_selection || selection.contains(worldPoint)) &&
+        beginEraserRectangleEdit(canvasPt, altPressed)) return true;
     if (!dragging_ && isCornerHandleAt(worldPoint, selection, altPressed)) {
         beginPrimitiveDrag(*focusedRectangle(), contracts::HandleRole::CornerRadius, canvasPt);
         return true;
@@ -101,7 +103,8 @@ bool OverlayCanvasBridge::beginPointerInteraction(
                                                                     : std::optional(contracts::AnnotationKind::Arrow));
         const bool curve = hit.handle == contracts::HandleRole::CurveControl;
         if (hit.hit() && (allowSecondary || curve)) {
-            if (const auto* prim = engine_->findById(hit.primitiveId); prim && canEditAnnotation(*prim)) {
+            if (const auto* prim = engine_->findById(hit.primitiveId);
+                prim && prim->kind != contracts::AnnotationKind::EraserRectangle && canEditAnnotation(*prim)) {
                 const auto handle = curve && settings_.arrow_disable_curve_control_point
                     ? contracts::HandleRole::Body : hit.handle;
                 beginPrimitiveDrag(*prim, handle, canvasPt);
@@ -130,7 +133,7 @@ bool OverlayCanvasBridge::beginPointerInteraction(
     focusedId_.reset();
     secondaryEditing_ = continuingExistingStroke_ = false;
 
-    if (activeSlot_ == QStringLiteral("eraser")) {
+    if (activeSlot_ == QStringLiteral("eraser") && !uiStyle_.eraserRectangle) {
         const auto items = engine_->primitives();
         eraserStroke_.emplace();
         eraserStroke_->initial.assign(items.begin(), items.end());
@@ -217,6 +220,11 @@ void OverlayCanvasBridge::updatePointerInteraction(
     }
 
     if (secondaryEditing_ && activeEditId_.has_value()) {
+        if (editOriginalPrimitive_.kind == contracts::AnnotationKind::EraserRectangle) {
+            updateEraserRectangleEdit(canvasPt, selection);
+            emit canvasChanged();
+            return;
+        }
         const int32_t dx = canvasPt.x - startCanvasPt_.x;
         const int32_t dy = canvasPt.y - startCanvasPt_.y;
         contracts::AnnotationPrimitive updated = editOriginalPrimitive_;
@@ -315,6 +323,9 @@ bool OverlayCanvasBridge::endPointerInteraction(
         updatePointerInteraction(worldPoint, selection, shiftPressed);
         if (draftPreview_ && activeEditId_) {
             engine_->updatePrimitive(*activeEditId_, *draftPreview_);
+            if (draftPreview_->kind == contracts::AnnotationKind::EraserRectangle &&
+                draftPreview_->style.cornerRadius != editOriginalPrimitive_.style.cornerRadius)
+                rememberEraserRadius(draftPreview_->style.cornerRadius);
             if (activeEditHandle_ == contracts::HandleRole::CornerRadius &&
                 draftPreview_->style.lens.cornerRadius != editOriginalPrimitive_.style.lens.cornerRadius) {
                 const auto old = uiStyle_;
@@ -348,7 +359,7 @@ bool OverlayCanvasBridge::endPointerInteraction(
     const bool isTinyDot = (finalPrim.bounds.width <= 3 && finalPrim.bounds.height <= 3 && finalPrim.points.size() <= 2);
     if (kind == contracts::AnnotationKind::Brush || kind == contracts::AnnotationKind::Highlighter || usesMosaicBrush() || !isTinyDot) {
         const uint64_t addedId = engine_->addPrimitive(finalPrim);
-        focusedId_ = addedId;
+        if (kind != contracts::AnnotationKind::EraserRectangle || canEditAnnotation(finalPrim)) focusedId_ = addedId;
         annotationHover_ = canvasPt;
         if (isTinyDot && !usesMosaicBrush()) {
             lastSingleTapPrimitiveId_ = addedId;

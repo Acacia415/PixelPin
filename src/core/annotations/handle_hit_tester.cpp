@@ -126,6 +126,7 @@ HitTestResult hitPrimitive(const AnnotationPrimitive& item, PixelPoint pt, int t
         const auto handle = boxHandle(item, bounds, pt, tolerance);
         if (handle.hit()) return handle;
     }
+    if (item.kind == AnnotationKind::EraserRectangle) return body(bounds.contains(point));
     if (text) return body(!bounds.isEmpty() && bounds.adjusted(-pad, -pad, pad, pad).contains(point));
     if (effect) return body(inOrNear(effectPath(item), point, pad));
     const auto path = boxPath(item);

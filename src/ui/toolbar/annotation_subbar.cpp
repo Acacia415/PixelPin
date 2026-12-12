@@ -194,11 +194,12 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     btnTextOutline_ = new SubPillButton(QStringLiteral("描边"), this);
     btnTextBackground_ = new SubPillButton(QStringLiteral("底框"), this);
     btnTextBackground_->setToolTip(QStringLiteral("半透明圆角文字底框"));
+    buildEraserControls();
     btnClear_ = new SubPillButton(QStringLiteral("清空标注"), this, false);
 
     for (auto* b : {btnRect_, btnEllipse_, btnFill_, btnPencil_, btnMarker_, btnArrow_, btnLine_,
                     btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_,
-                    btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, btnClear_}) {
+                    btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, eraserBrush_, eraserRect_, btnClear_}) {
         layout_->addWidget(b);
     }
 
@@ -290,7 +291,7 @@ void AnnotationSubBar::setIconScale(double scale) {
     setFixedHeight(static_cast<int>(std::lround(36.0 * scale_)));
     for (auto* b : {btnRect_, btnEllipse_, btnFill_, btnPencil_, btnMarker_, btnArrow_, btnLine_,
                     btnPolyline_, btnPixelate_, btnBlur_, btnAutoMosaic_, btnSpotlight_, btnMagnify_,
-                    btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, btnClear_}) {
+                    btnTextBold_, btnTextItalic_, btnTextOutline_, btnTextBackground_, eraserBrush_, eraserRect_, btnClear_}) {
         b->setIconScale(scale_);
     }
     for (auto* b : {btnSmartErase_, mosaicRect_, mosaicEllipse_, mosaicBrush_}) b->setIconScale(scale_);
@@ -318,7 +319,7 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     const bool isMosaic = (activeSlot == QStringLiteral("mosaic"));
     const bool isEraser = (activeSlot == QStringLiteral("eraser"));
     const bool isSpot = (activeSlot == QStringLiteral("spotlight"));
-    const bool showSizeDots = isGeom || isPencil || isArrow || (isMosaic && !style_.automaticMosaic && style_.mosaicKind != contracts::AnnotationKind::SmartErase) || isEraser;
+    const bool showSizeDots = isGeom || isPencil || isArrow || (isMosaic && !style_.automaticMosaic && style_.mosaicKind != contracts::AnnotationKind::SmartErase) || (isEraser && !style_.eraserRectangle);
     const bool showColors = isGeom || isPencil || isArrow || isText || (activeSlot == QStringLiteral("serial"));
 
     btnRect_->setVisible(isGeom); btnRect_->setSelectedState(style_.geometryKind == contracts::AnnotationKind::Rectangle);
@@ -337,7 +338,7 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     btnTextItalic_->setVisible(plain); btnTextItalic_->setSelectedState(style_.coreStyle.textItalic);
     btnTextOutline_->setVisible(plain); btnTextOutline_->setSelectedState(style_.coreStyle.featheredOutline);
     btnTextBackground_->setVisible(plain); btnTextBackground_->setSelectedState(style_.coreStyle.textBackground);
-    btnClear_->setVisible(isEraser);
+    syncEraserControls(isEraser);
     comboTextFont_->setVisible(plain);
     comboTextSize_->setVisible(plain);
 

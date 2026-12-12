@@ -8,8 +8,11 @@
 #include <QtTest>
 
 #include "pixelpin/contracts/core_factories.hpp"
+#include "pixelpin/fakes/fake_capture_backend.hpp"
 #include "pixelpin/fakes/fake_settings_store.hpp"
+#include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_canvas_bridge.hpp"
+#include "ui/overlay/overlay_screen_widget.hpp"
 
 using namespace pixelpin::contracts;
 using pixelpin::ui::OverlayCanvasBridge;
@@ -113,6 +116,97 @@ private slots:
         QVERIFY(noWrap->bounds.height < anywhere->bounds.height);
         QVERIFY(noWrap->bounds.width > anywhere->bounds.width);
         QVERIFY(anywhere->bounds.width > wordBoundary->bounds.width);
+    }
+
+    void rectangularEraserRestoresTheDimmedCaptureOutsideTheSelection() {
+        auto engine = pixelpin::core::createAnnotationEngine();
+        pixelpin::fakes::FakeCaptureBackend capture;
+        SettingsData settings;
+        settings.mark_limit_to_selection = false;
+        settings.capture_show_magnifier = false;
+        settings.capture_shortcut_tips = false;
+        pixelpin::ui::CaptureSession session(capture, settings);
+        session.bindServices(engine.get());
+        QVERIFY(session.start());
+        session.setSelection(PixelRect{100, 80, 200, 140});
+        auto* screen = session.screenWindows().front().get();
+        const auto location = screen->displayGeometry().physicalToLocal({60, 105});
+        const auto pixel = [&] {
+            const auto image = screen->grab().toImage();
+            return image.pixelColor(qRound(location.x * image.devicePixelRatio()), qRound(location.y * image.devicePixelRatio()));
+        };
+        const auto original = pixel();
+        AnnotationPrimitive marker;
+        marker.kind = AnnotationKind::Rectangle;
+        marker.bounds = {-48, 18, 75, 60};
+        marker.style.filled = true;
+        const auto markerId = engine->addPrimitive(marker);
+        QVERIFY(markerId);
+        QVERIFY(pixel() != original);
+        AnnotationPrimitive erase;
+        erase.kind = AnnotationKind::EraserRectangle;
+        erase.bounds = {-50, 15, 25, 28};
+        QVERIFY(engine->addPrimitive(erase));
+        QCOMPARE(pixel(), original);
+    }
+
+    void rectangularEraserUsesCleanPixelsAndCanBeResizedWithUndo() {
+        auto engine = pixelpin::core::createAnnotationEngine();
+        SettingsData settings;
+        settings.eraser_re_editing = true;
+        OverlayCanvasBridge canvas(engine.get(), settings);
+        const PixelRect area{0, 0, 190, 155};
+        const QColor background(233, 239, 244);
+        const QColor ink(208, 29, 61);
+        QImage clean(area.width, area.height, QImage::Format_RGBA8888);
+        clean.fill(background);
+        const auto base = ImageBuffer::fromRaw(clean.constBits(), clean.width(), clean.height(), clean.bytesPerLine());
+        AnnotationPrimitive marker;
+        marker.kind = AnnotationKind::Rectangle;
+        marker.bounds = {10, 10, 150, 130};
+        marker.style.strokeColor = {208, 29, 61, 255};
+        marker.style.filled = true;
+        QVERIFY(engine->addPrimitive(marker));
+
+        canvas.setActiveToolSlot(QStringLiteral("eraser"));
+        auto style = canvas.uiStyle();
+        style.eraserRectangle = true;
+        canvas.setUiStyle(style);
+        const auto preview = [&] {
+            auto image = clean.copy();
+            QPainter painter(&image);
+            canvas.paintAnnotations(painter, area, clean);
+            painter.end();
+            return image;
+        };
+        QVERIFY(canvas.beginPointerInteraction({30, 30}, area, false, false));
+        canvas.updatePointerInteraction({120, 108}, area, false);
+        QCOMPARE(preview().pixelColor(90, 72), background);
+        QCOMPARE(engine->primitives().size(), std::size_t(1));
+        QVERIFY(canvas.endPointerInteraction({120, 108}, area, false));
+        const auto id = engine->primitives().back().id;
+        QCOMPARE(engine->findById(id)->kind, AnnotationKind::EraserRectangle);
+        QCOMPARE(preview().pixelColor(36, 36), background);
+
+        QVERIFY(canvas.beginPointerInteraction({42, 42}, area, false, false));
+        canvas.updatePointerInteraction({70, 63}, area, false);
+        QCOMPARE(engine->findById(id)->style.cornerRadius, 0);
+        QCOMPARE(preview().pixelColor(36, 36), ink);
+        QVERIFY(canvas.endPointerInteraction({70, 63}, area, false));
+        QCOMPARE(engine->findById(id)->style.cornerRadius, 33);
+        const auto exported = canvas.composeAnnotatedSelection(base, area);
+        const QImage saved(exported.data(), exported.width(), exported.height(), exported.stride(), QImage::Format_RGBA8888);
+        QCOMPARE(saved.pixelColor(36, 36), ink);
+        QCOMPARE(saved.pixelColor(90, 72), background);
+
+        QVERIFY(canvas.beginPointerInteraction({30, 30}, area, false, false));
+        QVERIFY(canvas.endPointerInteraction({44, 36}, area, false));
+        const auto resized = engine->findById(id)->bounds;
+        QCOMPARE(resized.x, 44);
+        QCOMPARE(resized.y, 36);
+        QVERIFY(canvas.undo());
+        QCOMPARE(engine->findById(id)->bounds.x, 30);
+        QCOMPARE(engine->findById(id)->style.cornerRadius, 33);
     }
 
     void brushEraserPreviewsTheStrokeAndUndoesTheWholeEdit() {

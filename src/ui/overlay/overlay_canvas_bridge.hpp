@@ -1,5 +1,6 @@
 #pragma once
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
@@ -114,7 +115,8 @@ public:
         QPainter& worldPainter,
         const contracts::PixelRect& selection,
         const QImage& cleanSelectionImage, double handleScale = 1.0,
-        std::optional<contracts::PixelRect> annotationBounds = {}) const;
+        std::optional<contracts::PixelRect> annotationBounds = {},
+        const std::function<void(QPainter&)>& repaintBase = {}) const;
 
     [[nodiscard]] contracts::ImageBuffer composeAnnotatedSelection(
         const contracts::ImageBuffer& cleanSelectionBuffer,
@@ -153,6 +155,10 @@ private:
     void paintArrowCurveHandle(QPainter& painter, const contracts::PixelRect& selection) const;
     void paintGeometryCornerHandles(QPainter& painter, const contracts::PixelRect& selection, double scale) const;
     const contracts::AnnotationPrimitive* focusedRectangle() const;
+    bool beginEraserRectangleEdit(contracts::PixelPoint point, bool alt);
+    void updateEraserRectangleEdit(contracts::PixelPoint point, const contracts::PixelRect& selection);
+    void paintEraserGuides(QPainter& painter, const contracts::PixelRect& selection) const;
+    void rememberEraserRadius(int radius);
     void beginPrimitiveDrag(const contracts::AnnotationPrimitive& primitive, contracts::HandleRole handle,
                             contracts::PixelPoint point);
     void selectMarkTool(const QString& slot, bool persist);
