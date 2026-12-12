@@ -5,6 +5,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QSpinBox>
 #include <QVBoxLayout>
 
 namespace pixelpin::ui {
@@ -71,7 +72,6 @@ void SettingsDialogShell::buildAnnotations() {
     rows = addSectionCard(page, QStringLiteral("水印"));
     bindBool(rows, "watermark_auto_add_screenshot", QStringLiteral("截图时自动添加水印"), data_.watermark_auto_add_screenshot);
     addWatermarkTemplate(rows);
-    addHint(rows, QStringLiteral("默认水印内容"));
 
     rows = addSectionCard(page, QStringLiteral("自动马赛克"));
     bindBool(rows, "auto_process_privacy_mosaic", QStringLiteral("自动处理隐私马赛克"), data_.auto_process_privacy_mosaic);
@@ -127,7 +127,9 @@ void SettingsDialogShell::buildPin() {
     bindBool(rows, "pin_restore_on_startup", QStringLiteral("启动时恢复未关闭贴图"), data_.pin_restore_on_startup);
     bindIntCombo(rows, "pin_restore_order", QStringLiteral("恢复顺序"), data_.pin_restore_order,
         {{QStringLiteral("最近关闭"), 0}, {QStringLiteral("最近创建"), 1}});
-    bindInt(rows, "pin_history_limit", QStringLiteral("关闭历史保留数量"), data_.pin_history_limit, 0, 99999);
+    auto* limit = bindInt(rows, "pin_history_limit", QStringLiteral("关闭历史保留数量"), data_.pin_history_limit, 0, 99999);
+    limit->setKeyboardTracking(false);
+    limit->setSpecialValueText(QStringLiteral("不保留"));
 
     rows = addSectionCard(page, QStringLiteral("窗口贴图"));
     bindBool(rows, "pin_hide_original_window", QStringLiteral("隐藏原窗口"), data_.pin_hide_original_window);

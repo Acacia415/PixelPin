@@ -73,9 +73,15 @@ set_tests_properties(UiToolbarAndCanvasM2Suite PROPERTIES
 
 add_executable(test_ui_save_export test_ui_save_export.cpp)
 set_target_properties(test_ui_save_export PROPERTIES AUTOMOC ON)
-target_link_libraries(test_ui_save_export PRIVATE pixelpin_ui_overlay pixelpin_ui_pin Qt6::Test)
+target_link_libraries(test_ui_save_export PRIVATE pixelpin_ui_overlay pixelpin_ui_pin pixelpin_ui_settings Qt6::Test)
 add_test(NAME UiSaveExportSuite COMMAND test_ui_save_export)
 set_tests_properties(UiSaveExportSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
+add_executable(test_ui_settings_ignored_processes test_ui_settings_ignored_processes.cpp)
+set_target_properties(test_ui_settings_ignored_processes PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_settings_ignored_processes PRIVATE pixelpin_ui_settings Qt6::Test)
+add_test(NAME UiSettingsIgnoredProcessesSuite COMMAND test_ui_settings_ignored_processes)
+set_tests_properties(UiSettingsIgnoredProcessesSuite PROPERTIES LABELS "ui;m5" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 add_executable(test_ui_automatic_mosaic
     test_ui_automatic_mosaic.cpp

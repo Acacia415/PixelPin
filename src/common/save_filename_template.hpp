@@ -13,7 +13,7 @@ struct SaveFilenameContext {
 };
 
 QString expandSaveTemplate(const QString& text, const QString& extension, const SaveFilenameContext& context = {},
-                           const QDateTime& now = QDateTime::currentDateTime());
+                           const QDateTime& now = QDateTime::currentDateTime(), QString* error = nullptr);
 [[nodiscard]] bool isValidSaveFilename(const QString& name);
 
 }  // namespace pixelpin

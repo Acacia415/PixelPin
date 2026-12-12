@@ -132,6 +132,7 @@ private:
     void bindHotkey(SettingsRows*, const char*, const QString&, std::string&, const std::string& defaults);
     void bindOcrLanguage(SettingsRows*);
     void bindProxy(SettingsRows*);
+    void bindIgnoredProcesses(SettingsRows*);
     void addCaptureButtonsRow(SettingsRows*);
     void addMarkButtonsRow(SettingsRows*);
     void addMagnifierFormatsRow(SettingsRows*);

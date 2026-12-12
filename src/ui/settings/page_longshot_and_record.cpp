@@ -3,6 +3,7 @@
 #include "suffix_line_edit.hpp"
 
 #include <algorithm>
+#include <filesystem>
 
 #include <QDesktopServices>
 #include <QDir>
@@ -17,9 +18,53 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
-#include "ui/overlay/overlay_save_dialog.hpp"
+#include "common/save_filename_template.hpp"
 
 namespace pixelpin::ui {
+namespace {
+
+QString storagePath(const QString& text, const contracts::ISettingsStore& store,
+                    const QString& label, QString& error) {
+    const std::filesystem::path raw(text.toStdU16String());
+    std::error_code pathError;
+    const auto absolute = std::filesystem::absolute(raw, pathError);
+    if (!pathError && store.isStoragePathAllowed(absolute, true)) {
+        const auto normalized = std::filesystem::weakly_canonical(absolute, pathError);
+        if (!pathError)
+            return QDir::toNativeSeparators(QString::fromStdU16String(normalized.u16string()));
+    }
+    const auto drive = store.storagePolicy().enforcedDrive;
+    error = drive ? QStringLiteral("%1必须位于 %2 盘").arg(label, QString::fromStdString(drive->substr(0, 1)))
+                  : QStringLiteral("%1无效").arg(label);
+    return {};
+}
+
+QString savePreviewPath(const QString& text, const QString& root, const QString& extension,
+                        bool manual, const contracts::ISettingsStore& store, QString& error) {
+    const auto base = storagePath(root, store, QStringLiteral("保存目录"), error);
+    if (base.isEmpty()) return {};
+    const auto rendered = expandSaveTemplate(text, extension, {}, QDateTime::currentDateTime(), &error);
+    if (!error.isEmpty()) return {};
+    const auto invalidName = QStringLiteral("文件名含有 Windows 不支持的字符或保留名称");
+    if (rendered.isEmpty() || (manual && !isValidSaveFilename(rendered))) {
+        error = invalidName;
+        return {};
+    }
+    const std::filesystem::path file(rendered.toStdU16String());
+    const auto combined = std::filesystem::path(base.toStdU16String()) / file;
+    const auto target = storagePath(QString::fromStdU16String(combined.u16string()), store,
+                                    QStringLiteral("保存路径"), error);
+    if (target.isEmpty()) return {};
+    for (const auto& part : std::filesystem::path(target.toStdU16String()).relative_path()) {
+        if (!isValidSaveFilename(QString::fromStdU16String(part.u16string()))) {
+            error = invalidName;
+            return {};
+        }
+    }
+    return target;
+}
+
+}  // namespace
 
 void SettingsDialogShell::buildSaving() {
     auto* page = addNavigationPage(QStringLiteral("保存"));
@@ -59,6 +104,7 @@ void SettingsDialogShell::buildSaving() {
                                     const char* conflictKey, int* conflictValue) {
         const bool manual = kind == SaveKind::Manual;
         const bool video = kind == SaveKind::Recording;
+        const auto extension = video ? QStringLiteral("mp4") : QStringLiteral("png");
         const auto suffixes = video ? QStringList{QStringLiteral("mp4"), QStringLiteral("gif"), QStringLiteral("webp")}
             : QStringList{QStringLiteral("png"), QStringLiteral("tiff"), QStringLiteral("bmp"),
                           QStringLiteral("jpg"), QStringLiteral("webp"), QStringLiteral("avif")};
@@ -93,7 +139,8 @@ void SettingsDialogShell::buildSaving() {
         }
 
         auto* field = new SuffixLineEdit(suffixes);
-        bindString(staging, key, {}, value, false, field);
+        field->setText(QString::fromStdString(value));
+        registerBoundWidget(key, field, [field, &value]() { field->setText(QString::fromStdString(value)); });
         field->setMaxLength(8192);
         field->setPlaceholderText(manual ? QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$.png")
                                          : QStringLiteral("默认使用截图保存目录"));
@@ -107,30 +154,44 @@ void SettingsDialogShell::buildSaving() {
             field->setText(text + u'.' + ext);
             emit field->editingFinished();
         });
-        grid->addWidget(new QLabel(manual ? QStringLiteral("文件名：") : QStringLiteral("路径：")), row, 0);
+        auto* pathLabel = new QLabel(manual ? QStringLiteral("文件名：") : QStringLiteral("路径："));
+        field->setProperty("settingsLabel", QVariant::fromValue<QWidget*>(pathLabel));
+        grid->addWidget(pathLabel, row, 0);
         grid->addWidget(field, row++, 1);
         auto* preview = new QLineEdit(section);
         preview->setReadOnly(true);
         preview->setObjectName(QString::fromLatin1(key) + QStringLiteral("_preview"));
         grid->addWidget(new QLabel(QStringLiteral("预览：")), row, 0);
         grid->addWidget(preview, row++, 1);
-        const auto refresh = [field, preview, suffixes, rootDirectory, manual]() {
-            const auto raw = field->text().trimmed();
-            const QFileInfo file(raw);
-            const auto extension = file.suffix().toLower();
-            const bool hasSuffix = suffixes.contains(extension);
-            const auto ext = hasSuffix ? extension : suffixes.front();
-            const bool folderOnly = raw.endsWith(u'\\') || raw.endsWith(u'/');
-            const auto filename = expandSaveFilenameTemplate(folderOnly ? QString() : file.fileName(), ext) + u'.' + ext;
-            const auto folder = folderOnly ? raw : file.path();
-            const auto output = manual ? filename : QDir(QDir::isAbsolutePath(folder) ? folder : QDir(rootDirectory()).filePath(folder)).filePath(filename);
-            preview->setText(QDir::toNativeSeparators(QDir::cleanPath(output)));
-            preview->setToolTip(preview->text());
+        const auto resolved = [this, rootDirectory, extension, manual](const QString& text, QString& error) {
+            return savePreviewPath(text, rootDirectory(), extension, manual, *settingsStore_, error);
+        };
+        auto* open = manual ? nullptr : new QPushButton(QStringLiteral("打开文件夹"), section);
+        if (open) open->setObjectName(QString::fromLatin1(key) + QStringLiteral("_open_folder"));
+        const auto refresh = [field, preview, open, resolved, manual]() {
+            QString error;
+            const QFileInfo target(resolved(field->text(), error));
+            const bool valid = error.isEmpty();
+            preview->setText(valid ? (manual ? target.fileName() : QDir::toNativeSeparators(target.filePath())) : error);
+            preview->setToolTip(valid ? QDir::toNativeSeparators(target.filePath()) : error);
+            preview->setStyleSheet(valid ? QString{} : QStringLiteral("color:#d84a2f;"));
+            if (open) open->setEnabled(valid && QFileInfo(target.absolutePath()).isDir());
         };
         refresh();
         connect(field, &QLineEdit::textChanged, preview, refresh);
         connect(directory, &QLineEdit::textChanged, preview, refresh);
         syncUiCallbacks_.push_back(refresh);
+        connect(field, &QLineEdit::editingFinished, this, [this, &value, field, resolved]() {
+            const auto edited = field->text().trimmed();
+            if (edited.toStdString() == value) return;
+            QString error;
+            if (resolved(edited, error).isEmpty()) {
+                showStatus(QStringLiteral("设置未应用：%1").arg(error));
+                return;
+            }
+            value = edited.toStdString();
+            notifyFieldMutated();
+        });
 
         if (manual) {
             auto* remember = bindBool(staging, "save_remember_extension", QStringLiteral("记住上次使用的扩展名"), data_.save_remember_extension);
@@ -142,19 +203,31 @@ void SettingsDialogShell::buildSaving() {
             buttons->addWidget(new QLabel(QStringLiteral("如果文件存在："), toolbar));
             buttons->addWidget(bindIntCombo(staging, conflictKey, {}, *conflictValue, conflicts));
             buttons->addStretch();
-            auto* open = new QPushButton(QStringLiteral("打开文件夹"), toolbar);
             auto* change = new QPushButton(QStringLiteral("更改文件夹"), toolbar);
             buttons->addWidget(open);
             buttons->addWidget(change);
             grid->addWidget(toolbar, row++, 0, 1, 2);
-            connect(open, &QPushButton::clicked, this, [preview]() {
-                QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(preview->text()).absolutePath()));
+            connect(open, &QPushButton::clicked, this, [field, resolved]() {
+                QString error;
+                const auto target = resolved(field->text(), error);
+                if (target.isEmpty()) return;
+                const auto folder = QFileInfo(target).absolutePath();
+                if (QFileInfo(folder).isDir()) QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
             });
-            connect(change, &QPushButton::clicked, this, [this, field, preview]() {
-                const auto folder = QFileDialog::getExistingDirectory(this, QStringLiteral("更改文件夹"), QFileInfo(preview->text()).absolutePath());
-                if (folder.isEmpty()) return;
-                const auto raw = field->text();
-                const auto filename = raw.endsWith(u'/') || raw.endsWith(u'\\') ? QString() : QFileInfo(raw).fileName();
+            connect(change, &QPushButton::clicked, this, [this, field, preview, resolved, extension, captureDirectory]() {
+                QString error;
+                const auto target = resolved(field->text(), error);
+                const auto initial = target.isEmpty() ? captureDirectory() : QFileInfo(target).absolutePath();
+                const auto selected = QFileDialog::getExistingDirectory(this, QStringLiteral("更改文件夹"), initial,
+                    QFileDialog::DontUseNativeDialog | QFileDialog::ShowDirsOnly);
+                if (selected.isEmpty()) return;
+                const auto folder = storagePath(selected, *settingsStore_, QStringLiteral("保存目录"), error);
+                if (folder.isEmpty()) {
+                    preview->setText(error);
+                    return;
+                }
+                auto filename = QDir::fromNativeSeparators(field->text()).section(u'/', -1);
+                if (filename.isEmpty()) filename = QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$.") + extension;
                 field->setText(QDir::toNativeSeparators(QDir(folder).filePath(filename)));
                 emit field->editingFinished();
             });
@@ -202,15 +275,17 @@ void SettingsDialogShell::buildTransfer() {
     const auto dataPath = QString::fromStdWString(settingsStore_->storagePolicy().dataDirectory.wstring());
     const auto backup = QDir(dataPath).filePath(QStringLiteral("settings-before-import.json"));
     auto* actions = new QWidget();
-    auto* layout = new QHBoxLayout(actions);
+    auto* layout = new QGridLayout(actions);
     layout->setContentsMargins(0, 0, 0, 0);
+    layout->setVerticalSpacing(8);
     auto* exportButton = new QPushButton(QStringLiteral("导出配置"), actions);
     auto* importButton = new QPushButton(QStringLiteral("导入配置"), actions);
-    layout->addWidget(exportButton, 1);
-    layout->addWidget(importButton);
+    layout->addWidget(exportButton, 1, 0);
+    layout->addWidget(importButton, 1, 1);
+    layout->setColumnStretch(1, 1);
     rows->addRow(actions);
     auto* restore = new QPushButton(QStringLiteral("恢复导入前备份"));
-    restore->setEnabled(QFileInfo::exists(backup));
+    restore->setEnabled(QFileInfo(backup).isFile());
     rows->addRow(restore);
     bindBool(rows, "settings_nondefault_plain", QStringLiteral("非默认设置项不加粗显示"), data_.settings_nondefault_plain);
     addHint(rows, QStringLiteral("配置文件保存在本地数据目录。导出会剥离密钥，导入会保留当前桌面显示模式。"));
@@ -234,7 +309,7 @@ void SettingsDialogShell::buildTransfer() {
             nullptr, QFileDialog::DontUseNativeDialog);
         if (file.isEmpty()) return;
         feedback(importPixconfFile(file), QStringLiteral("配置已导入并保留原桌面显示模式。"), QStringLiteral("导入配置失败。"));
-        restore->setEnabled(QFileInfo::exists(backup));
+        restore->setEnabled(QFileInfo(backup).isFile());
     });
     connect(restore, &QPushButton::clicked, this, [this, backup, feedback]() {
         feedback(importPixconfFile(backup), QStringLiteral("已恢复导入前配置。"), QStringLiteral("恢复配置失败。"));

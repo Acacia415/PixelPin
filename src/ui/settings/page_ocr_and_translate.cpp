@@ -92,7 +92,7 @@ void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
     connectivityStatusLbl_->setObjectName(QStringLiteral("connectivityStatusLabel"));
     connectivityStatusLbl_->setWordWrap(true);
     translation->addRow(connectivityStatusLbl_);
-    connectivityStatusLbl_->hide();
+    SettingsRows::setRowVisible(connectivityStatusLbl_, false);
 
     const auto refreshProvider = [provider, vision, local, youdao, baidu, ai]() {
         const auto name = provider->currentData().toString();
@@ -147,6 +147,7 @@ void SettingsDialogShell::beginConnectivityProbe() {
     connectivityStatusLbl_->setStyleSheet({});
     connectivityStatusLbl_->setText(QStringLiteral("正在发送固定测试内容…"));
     connectivityStatusLbl_->show();
+    SettingsRows::setRowVisible(connectivityStatusLbl_, true);
     translationProbe_ = translationWorker_->submitProbe(*this, makeTranslateRequest(submitted),
         [this, submitted](contracts::ConnectivityReport report) {
             translationProbe_.reset();
@@ -165,6 +166,7 @@ void SettingsDialogShell::cancelConnectivityProbe() {
     translationProbe_.reset();
     probeConnectivityBtn_->setEnabled(true);
     connectivityStatusLbl_->hide();
+    SettingsRows::setRowVisible(connectivityStatusLbl_, false);
 }
 
 contracts::ConnectivityReport SettingsDialogShell::probeTranslationConnectivity() {
@@ -176,6 +178,7 @@ contracts::ConnectivityReport SettingsDialogShell::probeTranslationConnectivity(
 
 void SettingsDialogShell::showConnectivityResult(const contracts::ConnectivityReport& report) {
     connectivityStatusLbl_->show();
+    SettingsRows::setRowVisible(connectivityStatusLbl_, true);
     if (report.ok) {
         connectivityStatusLbl_->setStyleSheet(QStringLiteral("color: #15803d; font-weight: 600;"));
         connectivityStatusLbl_->setText(

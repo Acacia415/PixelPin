@@ -7,6 +7,8 @@
 #include <dxgi1_6.h>
 #include <shellscalingapi.h>
 #include <wrl/client.h>
+
+#include "../../common/windows_display_config.hpp"
 #endif
 
 namespace pixelpin::core::capture {
@@ -39,24 +41,7 @@ BOOL CALLBACK appendMonitor(HMONITOR monitor, HDC, LPRECT, LPARAM context) {
 }
 
 void readDisplayConfig(std::vector<Display>& displays) {
-    std::vector<DISPLAYCONFIG_PATH_INFO> paths;
-    std::vector<DISPLAYCONFIG_MODE_INFO> modes;
-    for (int attempt = 0; attempt < 3; ++attempt) {
-        UINT32 pathCount = 0, modeCount = 0;
-        if (GetDisplayConfigBufferSizes(QDC_ONLY_ACTIVE_PATHS, &pathCount, &modeCount) != ERROR_SUCCESS) return;
-        paths.resize(pathCount);
-        modes.resize(modeCount);
-        const auto result = QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &pathCount, paths.data(),
-                                               &modeCount, modes.data(), nullptr);
-        if (result == ERROR_INSUFFICIENT_BUFFER) {
-            paths.clear();
-            continue;
-        }
-        if (result != ERROR_SUCCESS) return;
-        paths.resize(pathCount);
-        break;
-    }
-    for (const auto& path : paths) {
+    for (const auto& path : activeDisplayPaths()) {
         DISPLAYCONFIG_SOURCE_DEVICE_NAME source{};
         source.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(source),
                          path.sourceInfo.adapterId, path.sourceInfo.id};
@@ -72,12 +57,7 @@ void readDisplayConfig(std::vector<Display>& displays) {
         if (DisplayConfigGetDeviceInfo(&target.header) == ERROR_SUCCESS && target.monitorFriendlyDeviceName[0])
             it->geometry.label = QString::fromWCharArray(target.monitorFriendlyDeviceName).toStdString();
 
-        struct AdvancedColorInfo {
-            DISPLAYCONFIG_DEVICE_INFO_HEADER header;
-            UINT32 flags, encoding, bitsPerChannel;
-        } color{{static_cast<DISPLAYCONFIG_DEVICE_INFO_TYPE>(9), sizeof(AdvancedColorInfo),
-                 path.targetInfo.adapterId, path.targetInfo.id}, 0, 0, 0};
-        if (DisplayConfigGetDeviceInfo(&color.header) == ERROR_SUCCESS) it->wideColor = (color.flags & 3) == 3;
+        it->wideColor = (advancedColorFlags(path.targetInfo) & 3) == 3;
 
         struct SdrWhiteLevel {
             DISPLAYCONFIG_DEVICE_INFO_HEADER header;

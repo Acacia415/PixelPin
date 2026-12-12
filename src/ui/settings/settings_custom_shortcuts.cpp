@@ -86,7 +86,7 @@ void SettingsDialogShell::addGlobalActionsEditor(SettingsRows* rows) {
     auto* layout = new QVBoxLayout(editor);
     layout->setContentsMargins(0, 0, 0, 0);
     auto* table = new QTableWidget(0, 4, editor);
-    table->setMinimumHeight(192);
+    table->setMinimumHeight(145);
     table->setHorizontalHeaderLabels({QStringLiteral("启用"), QStringLiteral("名称"), QStringLiteral("快捷键"), QStringLiteral("动作")});
     table->setSelectionBehavior(QAbstractItemView::SelectRows);
     table->setSelectionMode(QAbstractItemView::SingleSelection);

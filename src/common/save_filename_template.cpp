@@ -17,6 +17,11 @@ QString standardPath(QStandardPaths::StandardLocation type) {
     return QStandardPaths::writableLocation(type);
 }
 
+QString templateError(QString* error, const QString& message) {
+    if (error) *error = message;
+    return {};
+}
+
 QString environmentValue(const QProcessEnvironment& env, const QString& name) {
     // QProcessEnvironment is case-insensitive on Windows.
 #ifdef _WIN32
@@ -38,7 +43,7 @@ QString timeOrderedUuid(const QDateTime& now) {
 }
 
 QString templateVariable(const QString& name, const QProcessEnvironment& env,
-                         const SaveFilenameContext& context, const QDateTime& now) {
+                         const SaveFilenameContext& context, const QDateTime& now, QString* error) {
     const auto upper = name.toUpper();
     if (upper == "MYDOCUMENTS") return standardPath(QStandardPaths::DocumentsLocation);
     if (upper == "MYDESKTOP") return standardPath(QStandardPaths::DesktopLocation);
@@ -48,7 +53,8 @@ QString templateVariable(const QString& name, const QProcessEnvironment& env,
             if (!value.isEmpty()) return value;
         }
         const auto directory = QDir::home().filePath("OneDrive");
-        return QDir(directory).exists() ? directory : QString{};
+        if (QDir(directory).exists()) return directory;
+        return templateError(error, QStringLiteral("未找到 OneDrive 目录"));
     }
     if (upper == "COMPUTERNAME") return QSysInfo::machineHostName();
     if (upper == "USERNAME") {
@@ -71,15 +77,20 @@ QString templateVariable(const QString& name, const QProcessEnvironment& env,
     if (name == "uuidv7") return timeOrderedUuid(now);
     static const QRegularExpression credential(QStringLiteral("(^|_)(API_?KEY|SECRET|TOKEN|PASSWORD|PASSWD|CREDENTIAL)(_|$)"),
                                               QRegularExpression::CaseInsensitiveOption);
-    if (credential.match(name).hasMatch()) return {};
-    return environmentValue(env, name);
+    if (credential.match(name).hasMatch())
+        return templateError(error, QStringLiteral("文件名不能使用凭据类环境变量"));
+    const auto value = environmentValue(env, name);
+    if (value.isNull()) return templateError(error, QStringLiteral("未找到变量：%1").arg(name));
+    return value;
 }
 
 }  // namespace
 
 QString expandSaveTemplate(const QString& pattern, const QString& extension, const SaveFilenameContext& context,
-                           const QDateTime& now) {
-    if (pattern.size() > 8192 || pattern.contains(QChar::Null)) return {};
+                           const QDateTime& now, QString* error) {
+    if (error) error->clear();
+    if (pattern.size() > 8192 || pattern.contains(QChar::Null))
+        return templateError(error, QStringLiteral("保存模板无效或过长"));
     QString text = pattern;
     const auto suffix = QStringLiteral(".") + extension;
     if (text.isEmpty() || text.endsWith(u'/') || text.endsWith(u'\\'))
@@ -100,7 +111,8 @@ QString expandSaveTemplate(const QString& pattern, const QString& extension, con
     while (matches.hasNext()) {
         const auto match = matches.next();
         const auto literal = text.mid(cursor, match.capturedStart() - cursor);
-        if (literal.contains(u'$') || literal.contains(u'%')) return {};
+        if (literal.contains(u'$') || literal.contains(u'%'))
+            return templateError(error, QStringLiteral("保存模板中的 $ 或 % 未闭合"));
         expanded += literal;
         cursor = match.capturedEnd();
         if (match.capturedStart(1) >= 0) {
@@ -114,9 +126,9 @@ QString expandSaveTemplate(const QString& pattern, const QString& extension, con
             continue;
         }
         const auto parsed = variable.match(spec);
-        if (!parsed.hasMatch()) return {};
+        if (!parsed.hasMatch()) return templateError(error, QStringLiteral("变量修饰符无效"));
         const auto name = parsed.captured(1);
-        auto value = templateVariable(name, env, context, now);
+        auto value = templateVariable(name, env, context, now, error);
         if (value.isNull()) return {};
         if (parsed.capturedStart(3) >= 0 && value.contains(u'.')) value.truncate(value.lastIndexOf(u'.'));
         if (parsed.capturedStart(4) >= 0) {
@@ -130,7 +142,8 @@ QString expandSaveTemplate(const QString& pattern, const QString& extension, con
         expanded += value.replace(allowPath ? pathChars : nameChars, QStringLiteral("-"));
     }
     const auto tail = text.mid(cursor);
-    if (tail.contains(u'$') || tail.contains(u'%')) return {};
+    if (tail.contains(u'$') || tail.contains(u'%'))
+        return templateError(error, QStringLiteral("保存模板中的 $ 或 % 未闭合"));
     expanded += tail;
     return expanded.remove(pathChars);
 }

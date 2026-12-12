@@ -2,12 +2,28 @@
 #include "settings_widgets.hpp"
 
 #include <QComboBox>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
 #include <QVBoxLayout>
 
+#include "common/windows_display_config.hpp"
+
 namespace pixelpin::ui {
+namespace {
+
+bool hasHdrDisplay() {
+#ifdef _WIN32
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen")) return false;
+    for (const auto& path : activeDisplayPaths()) {
+        if (advancedColorFlags(path.targetInfo) & 1) return true;
+    }
+#endif
+    return false;
+}
+
+}  // namespace
 
 void SettingsDialogShell::buildAppearance() {
     auto* page = addNavigationPage(QStringLiteral("外观"));
@@ -67,8 +83,9 @@ void SettingsDialogShell::buildCapture() {
         {{QStringLiteral("不缩小"), 0}, {QStringLiteral("缩小到 100%"), 100}, {QStringLiteral("缩小到 150%"), 150}, {QStringLiteral("缩小到 200%"), 200}, {QStringLiteral("缩小到 250%"), 250}, {QStringLiteral("缩小到 300%"), 300}});
     bindIntCombo(rows, "capture_screenshot_mode", QStringLiteral("截图模式"), data_.capture_screenshot_mode,
         {{QStringLiteral("高兼容性"), 0}, {QStringLiteral("高性能 (Beta)"), 1}, {QStringLiteral("自动"), 2}});
-    bindIntCombo(rows, "capture_hdr_filter", QStringLiteral("HDR 截图滤镜"), data_.capture_hdr_filter,
+    auto* hdrFilter = bindIntCombo(rows, "capture_hdr_filter", QStringLiteral("HDR 截图滤镜"), data_.capture_hdr_filter,
         {{QStringLiteral("标准"), 2}, {QStringLiteral("视频"), 3}});
+    SettingsRows::setRowVisible(hdrFilter, hasHdrDisplay());
     bindFlags(rows, "capture_sound_timing", QStringLiteral("音效播放时机"), data_.capture_sound_timing,
         {{QStringLiteral("开始截图时"), 1}, {QStringLiteral("贴图时"), 2}, {QStringLiteral("复制截图时"), 16}, {QStringLiteral("保存成功时"), 4}, {QStringLiteral("快速保存时"), 8}});
     bindFlags(rows, "capture_wheel_functions", QStringLiteral("滚轮功能"), data_.capture_wheel_functions,

@@ -216,7 +216,7 @@ void SettingsDialogShell::buildSystem() {
     updateStatusLbl_->setTextFormat(Qt::PlainText);
     updateStatusLbl_->setWordWrap(true);
     rows->addRow(updateStatusLbl_);
-    updateStatusLbl_->parentWidget()->hide();
+    SettingsRows::setRowVisible(updateStatusLbl_, false);
 
     rows = addSectionCard(page, QStringLiteral("共享分析"));
     bindBool(rows, "upload_crash_information", QStringLiteral("在本地记录脱敏崩溃诊断信息（绝不联网上传，不含隐私数据）"), data_.upload_crash_information);
@@ -234,7 +234,7 @@ contracts::ReleaseInfo SettingsDialogShell::triggerUpdateCheck(const QString& cu
     const bool includePre = data_.upgrade_type != 0;
     const contracts::ReleaseInfo info = updater_->checkForUpdates(currentVersion.toStdString(), includePre);
     if (updateStatusLbl_) {
-        updateStatusLbl_->parentWidget()->show();
+        SettingsRows::setRowVisible(updateStatusLbl_, true);
         if (info.updateAvailable) {
             updateStatusLbl_->setStyleSheet(QStringLiteral("color: #1677ff; font-weight: 600;"));
             updateStatusLbl_->setText(QStringLiteral("发现新版本 v%1").arg(QString::fromStdString(info.latestVersion)));
@@ -249,7 +249,7 @@ contracts::ReleaseInfo SettingsDialogShell::triggerUpdateCheck(const QString& cu
 
 void SettingsDialogShell::showUpdateStatus(const QString& message, bool success) {
     if (!updateStatusLbl_) return;
-    updateStatusLbl_->parentWidget()->show();
+    SettingsRows::setRowVisible(updateStatusLbl_, true);
     updateStatusLbl_->setStyleSheet(success ? QStringLiteral("color:#15803d;font-weight:600;")
                                             : QStringLiteral("color:#dc2626;font-weight:600;"));
     updateStatusLbl_->setText(message);

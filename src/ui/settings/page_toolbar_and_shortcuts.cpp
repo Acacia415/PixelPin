@@ -59,7 +59,7 @@ void SettingsDialogShell::buildMouse() {
     bindMouse(rows, "global_mouse_shot_and_edit", QStringLiteral("截图并编辑"), data_.global_mouse_shot_and_edit, drags, true);
     bindMouse(rows, "global_mouse_shot_and_save", QStringLiteral("截图并保存"), data_.global_mouse_shot_and_save, drags, true);
     bindBool(rows, "global_mouse_display_mask", QStringLiteral("使用全局鼠标截图时显示遮罩"), data_.global_mouse_display_mask);
-    bindString(rows, "global_mouse_ignore_processes", QStringLiteral("忽略进程列表"), data_.global_mouse_ignore_processes);
+    bindIgnoredProcesses(rows);
 }
 
 }  // namespace pixelpin::ui

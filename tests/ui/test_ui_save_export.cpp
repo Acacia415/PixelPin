@@ -27,6 +27,7 @@
 #include "ui/foundation/native_save_dialog.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/pin/pin_window.hpp"
+#include "ui/settings/settings_dialog_shell.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
 using namespace pixelpin::ui;
@@ -59,6 +60,60 @@ class SaveExportTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void settingsPreviewValidatesTheWholeTemplateAndPreservesTheLastValidValue() {
+        const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("save-preview-XXXXXX")));
+        QVERIFY(dir.isValid());
+        const auto nativePath = [&](const QString& name) { return QDir::toNativeSeparators(dir.filePath(name)); };
+        const auto oldFolder = qgetenv("PIXELPIN_TEST_SAVE_FOLDER");
+        QVERIFY(qputenv("PIXELPIN_TEST_SAVE_FOLDER", dir.path().toUtf8()));
+        const auto restoreEnv = qScopeGuard([oldFolder]() {
+            if (oldFolder.isNull()) qunsetenv("PIXELPIN_TEST_SAVE_FOLDER");
+            else qputenv("PIXELPIN_TEST_SAVE_FOLDER", oldFolder);
+        });
+        pixelpin::contracts::SettingsData fields;
+        fields.capture_directory = dir.path().toStdString();
+        fields.save_manual_template = "manual.png";
+        fields.save_quick_template = "quick.png";
+        fields.save_quick_recording_enabled = true;
+        pixelpin::fakes::FakeSettingsStore store;
+        QVERIFY(store.save(fields).ok);
+        SettingsDialogShell dialog(fields, &store);
+        auto* manual = dialog.fieldControl<QLineEdit>("save_manual_template");
+        auto* quick = dialog.fieldControl<QLineEdit>("save_quick_template");
+        auto* recording = dialog.fieldControl<QLineEdit>("save_quick_recording_template");
+        auto* manualPreview = dialog.findChild<QLineEdit*>(QStringLiteral("save_manual_template_preview"));
+        auto* quickPreview = dialog.findChild<QLineEdit*>(QStringLiteral("save_quick_template_preview"));
+        auto* recordingPreview = dialog.findChild<QLineEdit*>(QStringLiteral("save_quick_recording_template_preview"));
+        auto* open = dialog.findChild<QPushButton*>(QStringLiteral("save_quick_template_open_folder"));
+        QVERIFY(manual && quick && recording && manualPreview && quickPreview && recordingPreview && open);
+
+        QCOMPARE(manualPreview->text(), QStringLiteral("manual.png"));
+        QCOMPARE(manualPreview->toolTip(), nativePath(QStringLiteral("manual.png")));
+        manual->setText(QStringLiteral("CON.png"));
+        QCOMPARE(manualPreview->text(), QStringLiteral("文件名含有 Windows 不支持的字符或保留名称"));
+        manual->setText(QStringLiteral("subdir/manual.png"));
+        QCOMPARE(manualPreview->text(), QStringLiteral("文件名含有 Windows 不支持的字符或保留名称"));
+        emit manual->editingFinished();
+        QCOMPARE(store.current().save_manual_template, std::string("manual.png"));
+        QVERIFY(!manualPreview->styleSheet().isEmpty());
+
+        quick->setText(QStringLiteral("%PIXELPIN_SAVE_PREVIEW_MISSING%.png"));
+        QCOMPARE(quickPreview->text(), QStringLiteral("未找到变量：PIXELPIN_SAVE_PREVIEW_MISSING"));
+        QVERIFY(!open->isEnabled());
+        quick->setText(QStringLiteral("missing/image.tif"));
+        QCOMPARE(quickPreview->text(), nativePath(QStringLiteral("missing/image.tif")));
+        QVERIFY(quickPreview->styleSheet().isEmpty());
+        QVERIFY(!open->isEnabled());
+        quick->setText(QStringLiteral("%PIXELPIN_TEST_SAVE_FOLDER&%/image.tif"));
+        QCOMPARE(quickPreview->text(), nativePath(QStringLiteral("image.tif")));
+        QVERIFY(open->isEnabled());
+        emit quick->editingFinished();
+        QCOMPARE(store.current().save_quick_template, std::string("%PIXELPIN_TEST_SAVE_FOLDER&%/image.tif"));
+
+        recording->setText(QStringLiteral("video"));
+        QCOMPARE(recordingPreview->text(), nativePath(QStringLiteral("video.mp4")));
+    }
+
     void savedFilenameUsesTheSharedLegacySyntaxAndSourceContext() {
         const QDateTime timestamp(QDate(2026, 12, 11), QTime(20, 30, 40), Qt::UTC);
         const pixelpin::SaveFilenameContext variables{QStringLiteral("A/B? C"), QStringLiteral("paint.exe"), QSize(84, 63)};

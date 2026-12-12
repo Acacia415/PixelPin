@@ -8,6 +8,7 @@
 #include <QHBoxLayout>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
@@ -24,6 +25,9 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
     layout->setContentsMargins(0, 0, 0, 0);
     auto* tabs = new QTabWidget(editor);
     layout->addWidget(tabs);
+    auto* error = new QLabel(editor);
+    error->setWordWrap(true);
+    layout->addWidget(error);
     const std::array labels{QStringLiteral("截图"), QStringLiteral("贴图"), QStringLiteral("标注"),
                             QStringLiteral("长截图"), QStringLiteral("编辑窗口")};
     std::array<QFormLayout*, 5> forms{};
@@ -40,27 +44,27 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
     const auto value = [](const BuiltinShortcut& spec, const QJsonObject& prefs) {
         return prefs.value(QLatin1StringView(spec.id)).toString(QString::fromLatin1(spec.defaultKey));
     };
-    const auto refresh = [entries, read, value]() {
+    const auto refresh = [entries, read, value, error]() {
         const auto prefs = read();
         for (const auto& [spec, edit] : *entries) {
             const QSignalBlocker blocker(edit);
             edit->setText(value(*spec, prefs));
         }
+        error->clear();
     };
-    const auto save = [this, refresh](const QJsonObject& settings) {
+    const auto save = [this, refresh, error](const QJsonObject& settings) {
         auto prefs = settingsStore_->shortcutPreferences();
         prefs.builtinOverrides = settings.isEmpty() ? std::string{} :
             QJsonDocument(settings).toJson(QJsonDocument::Compact).toStdString();
         const auto result = settingsStore_->save(data_, prefs);
         refresh();
         if (!result.ok) {
-            showStatus(QStringLiteral("无法保存内置快捷键。"));
+            error->setText(QStringLiteral("无法保存内置快捷键。"));
             return;
         }
-        showStatus({});
         emit settingsChanged(data_);
     };
-    const auto modify = [this, read, refresh, value, save](const BuiltinShortcut& spec, const QString& key) {
+    const auto modify = [this, read, refresh, value, save, error](const BuiltinShortcut& spec, const QString& key) {
         auto prefs = read();
         if (key == value(spec, prefs)) return;
         QStringList labels;
@@ -70,7 +74,7 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
                 if (&other == &spec || !(spec.windows & other.windows) || value(other, prefs) != key) continue;
                 if (other.fixed) {
                     refresh();
-                    showStatus(QStringLiteral("此按键是窗口保留键。"));
+                    error->setText(QStringLiteral("此按键是窗口保留键。"));
                     return;
                 }
                 labels.push_back(QString::fromUtf8(other.label));
