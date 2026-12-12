@@ -14,7 +14,8 @@ using namespace contracts;
 std::array<QPointF, 4> cornerPositions(const AnnotationPrimitive& item, bool dragging) {
     const auto& r = item.bounds;
     const auto outerLimit = std::min(r.width, r.height) / 2.0;
-    const auto inset = std::clamp<double>(item.style.cornerRadius, dragging ? 0.0 : 16.0, outerLimit);
+    const auto radius = item.kind == AnnotationKind::Rectangle ? item.style.cornerRadius : item.style.lens.cornerRadius;
+    const auto inset = std::clamp(radius, dragging ? 0.0 : 16.0, outerLimit);
     return {{{r.x + inset, r.y + inset}, {r.right() - inset, r.y + inset},
              {r.right() - inset, r.bottom() - inset}, {r.x + inset, r.bottom() - inset}}};
 }
@@ -29,7 +30,10 @@ const contracts::AnnotationPrimitive* OverlayCanvasBridge::focusedRectangle() co
     if (!focusedId_ || settings_.mark_secondary_editing == 2) return nullptr;
     const auto* item = draftPreview_ && draftPreview_->id == *focusedId_
         ? &*draftPreview_ : engine_->findById(*focusedId_);
-    return item && item->kind == AnnotationKind::Rectangle && hasRoomForHandles(item->bounds) ? item : nullptr;
+    if (!item || !hasRoomForHandles(item->bounds)) return nullptr;
+    const bool rectangularLens = (item->kind == AnnotationKind::Spotlight || item->kind == AnnotationKind::MagnifierLens)
+        && item->style.lens.rectangular;
+    return item->kind == AnnotationKind::Rectangle || rectangularLens ? item : nullptr;
 }
 
 void OverlayCanvasBridge::hoverAnnotationControls(PixelPoint world, const PixelRect& selection) {
@@ -60,6 +64,8 @@ void OverlayCanvasBridge::beginPrimitiveDrag(
     secondaryEditing_ = dragging_ = true;
     if (handle != HandleRole::CornerRadius) {
         uiStyle_.coreStyle = primitive.style;
+        if (primitive.kind == AnnotationKind::Spotlight || primitive.kind == AnnotationKind::MagnifierLens)
+            uiStyle_.spotlightKind = primitive.kind;
         emit styleSyncedFromFocus(uiStyle_);
     }
     emit canvasChanged();

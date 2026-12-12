@@ -35,6 +35,13 @@ struct RgbaColor {
     bool operator==(const RgbaColor&) const = default;
 };
 
+struct AnnotationLensStyle {
+    double magnification = 0;
+    double cornerRadius = 0;
+    bool rectangular = false, shadow = true, eraseMarks = false;
+    bool operator==(const AnnotationLensStyle&) const = default;
+};
+
 struct AnnotationStyle {
     RgbaColor strokeColor{255, 59, 48, 255};
     RgbaColor fillColor{0, 0, 0, 0};
@@ -54,6 +61,7 @@ struct AnnotationStyle {
     bool roundLineJoin = true;
     bool textBold = true, textItalic = false, textBackground = false;
     RgbaColor textBackgroundColor{24, 24, 27, 153};
+    AnnotationLensStyle lens;
     bool operator==(const AnnotationStyle&) const = default;
 };
 

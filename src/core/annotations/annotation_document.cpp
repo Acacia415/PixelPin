@@ -108,6 +108,14 @@ public:
     std::optional<AnnotationLayer> rasterizeOverlay(const AnnotationPrimitive& item, PixelRect viewport) const override {
         return renderOverlay(item, viewport);
     }
+    ImageBuffer rasterizeBefore(const ImageBuffer& base, uint64_t id) const override {
+        const auto until = find(id);
+        return render(std::span(items_.data(), static_cast<std::size_t>(until - items_.begin())), base);
+    }
+    std::optional<AnnotationLayer> rasterizeLensOverlay(
+        const AnnotationPrimitive& item, const ImageBuffer& sample, PixelRect viewport) const override {
+        return renderLensOverlay(item, sample, viewport);
+    }
     bool supportsSmartErase() const noexcept override {
 #ifdef PIXELPIN_WITH_OPENCV
         return true;

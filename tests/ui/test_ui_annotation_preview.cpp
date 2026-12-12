@@ -115,6 +115,73 @@ private slots:
         QVERIFY(anywhere->bounds.width > wordBoundary->bounds.width);
     }
 
+    void spotlightAndMagnifierRespectShapeShadowAndTheirSampleSource() {
+        auto engine = pixelpin::core::createAnnotationEngine();
+        OverlayCanvasBridge canvas(engine.get(), {});
+        const PixelRect area{0, 0, 180, 120};
+        const QColor background(235, 240, 245);
+        const QColor ink(210, 30, 45);
+        QImage clean(area.width, area.height, QImage::Format_RGBA8888);
+        clean.fill(background);
+        const auto base = ImageBuffer::fromRaw(clean.constBits(), clean.width(), clean.height(), clean.bytesPerLine());
+
+        AnnotationPrimitive marker;
+        marker.kind = AnnotationKind::Rectangle;
+        marker.bounds = {90, 50, 10, 10};
+        marker.style.strokeColor = {210, 30, 45, 255};
+        marker.style.strokeWidth = 1;
+        marker.style.filled = true;
+        QVERIFY(engine->addPrimitive(marker));
+        AnnotationPrimitive lens;
+        lens.kind = AnnotationKind::MagnifierLens;
+        lens.bounds = {70, 30, 50, 50};
+        lens.style.strokeWidth = 0;
+        lens.style.lens = {.magnification = 2.0, .cornerRadius = 14.0, .rectangular = true, .shadow = false};
+        const auto lensId = engine->addPrimitive(lens);
+        QVERIFY(lensId);
+
+        const auto preview = [&] {
+            auto image = clean.copy();
+            QPainter painter(&image);
+            canvas.paintAnnotations(painter, area, clean);
+            painter.end();
+            return image;
+        };
+        auto output = preview();
+        QCOMPARE(output.pixelColor(104, 55), ink);
+        QCOMPARE(output.pixelColor(68, 55), background);
+
+        lens.style.lens.eraseMarks = true;
+        lens.style.lens.shadow = true;
+        QVERIFY(engine->updatePrimitive(lensId, lens));
+        output = preview();
+        QCOMPARE(output.pixelColor(104, 55), background);
+        QVERIFY(output.pixelColor(68, 55).red() < background.red());
+
+        lens.kind = AnnotationKind::Spotlight;
+        lens.style.lens.shadow = false;
+        QVERIFY(engine->updatePrimitive(lensId, lens));
+        output = preview();
+        QCOMPARE(output.pixelColor(95, 53), background);
+        QVERIFY(output.pixelColor(72, 32).red() < background.red());
+        QVERIFY(output.pixelColor(4, 4).red() < background.red());
+
+        const auto exported = canvas.composeAnnotatedSelection(base, area);
+        const QImage saved(exported.data(), exported.width(), exported.height(), exported.stride(), QImage::Format_RGBA8888);
+        QCOMPARE(saved.pixelColor(4, 4), output.pixelColor(4, 4));
+        QCOMPARE(saved.pixelColor(95, 53), output.pixelColor(95, 53));
+
+        canvas.setActiveToolSlot(QStringLiteral("spotlight"));
+        QVERIFY(canvas.beginPointerInteraction({95, 30}, area, true, false));
+        QVERIFY(canvas.endPointerInteraction({95, 30}, area, false));
+        QCOMPARE(canvas.focusedPrimitiveId(), std::optional(lensId));
+        auto style = canvas.uiStyle();
+        style.spotlightKind = AnnotationKind::MagnifierLens;
+        canvas.setUiStyle(style);
+        QCOMPARE(engine->findById(lensId)->kind, AnnotationKind::MagnifierLens);
+        QCOMPARE(engine->findById(lensId)->style.lens.cornerRadius, 14.0);
+    }
+
     void curvedArrowAndCommentMatchTheExportPreview() {
         auto engine = pixelpin::core::createAnnotationEngine();
         SettingsData settings;

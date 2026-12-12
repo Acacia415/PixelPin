@@ -49,6 +49,9 @@ public:
     // An empty optional leaves canvas-dependent effects and fake rendering to the caller.
     [[nodiscard]] virtual std::optional<AnnotationLayer> rasterizeOverlay(
         const AnnotationPrimitive&, PixelRect) const { return {}; }
+    [[nodiscard]] virtual ImageBuffer rasterizeBefore(const ImageBuffer& base, uint64_t) const { return base; }
+    [[nodiscard]] virtual std::optional<AnnotationLayer> rasterizeLensOverlay(
+        const AnnotationPrimitive&, const ImageBuffer&, PixelRect) const { return {}; }
     [[nodiscard]] virtual bool supportsSmartErase() const noexcept { return false; }
 };
 

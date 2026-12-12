@@ -133,6 +133,8 @@ private:
         contracts::PixelPoint currentCanvasPt, bool shiftPressed) const;
     bool syncWatermarkDocument(bool ensure);
     void paintDocumentWatermark(QPainter& painter, const contracts::PixelRect& selection) const;
+    bool paintLensPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
+                          const contracts::PixelRect& selection, const contracts::PixelRect& viewport, const QImage& clean) const;
     bool paintVectorPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
                             const contracts::PixelRect& selection, const contracts::PixelRect& viewport) const;
     bool paintSmartErasePreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
@@ -172,6 +174,14 @@ private:
         contracts::AnnotationLayer layer;
     };
     mutable QCache<uint64_t, VectorPreview> vectorPreviews_{24 * 1024 * 1024};
+    struct LensSample {
+        uint64_t beforeId;
+        std::vector<contracts::AnnotationPrimitive> prior;
+        contracts::ImageBuffer pixels;
+    };
+    mutable qint64 lensCleanKey_ = 0;
+    mutable contracts::ImageBuffer lensClean_;
+    mutable std::vector<LensSample> lensSamples_;
     mutable qint64 erasePreviewKey_ = 0;
     mutable std::vector<ErasePreview> erasePreviews_;
     bool dragging_ = false;

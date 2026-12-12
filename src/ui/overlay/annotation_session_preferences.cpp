@@ -115,6 +115,12 @@ void loadSubtools(const QJsonObject& subs, ToolbarUiStyle& style) {
     const auto spotlight = subs.value("spotlight_mode").toString();
     if (spotlight == QStringLiteral("magnifier")) style.spotlightKind = AnnotationKind::MagnifierLens;
     else if (spotlight == QStringLiteral("spotlight")) style.spotlightKind = AnnotationKind::Spotlight;
+    auto& lens = style.coreStyle.lens;
+    lens.rectangular = subs.value("spotlight_shape").toString() == QStringLiteral("rect");
+    lens.magnification = std::clamp(subs.value("spotlight_magnification").toDouble(2.0), 1.0, 4.0);
+    lens.shadow = subs.value("spotlight_shadow").toBool(true);
+    lens.eraseMarks = subs.value("spotlight_erase_mark").toBool(false);
+    lens.cornerRadius = std::clamp(subs.value("spotlight_round_radius").toDouble(), 0.0, 500.0);
 }
 
 QJsonObject subtools(const ToolbarUiStyle& style) {
@@ -126,7 +132,12 @@ QJsonObject subtools(const ToolbarUiStyle& style) {
                        : style.arrowKind == AnnotationKind::Line ? "line" : "arrow"},
         {"mosaic_mode", style.mosaicKind == AnnotationKind::SmartErase ? "smart_erase"
                         : style.mosaicKind == AnnotationKind::GaussianBlur ? "blur" : "pixelate"},
-        {"spotlight_mode", style.spotlightKind == AnnotationKind::MagnifierLens ? "magnifier" : "spotlight"}
+        {"spotlight_mode", style.spotlightKind == AnnotationKind::MagnifierLens ? "magnifier" : "spotlight"},
+        {"spotlight_shape", style.coreStyle.lens.rectangular ? "rect" : "ellipse"},
+        {"spotlight_magnification", style.coreStyle.lens.magnification},
+        {"spotlight_shadow", style.coreStyle.lens.shadow},
+        {"spotlight_erase_mark", style.coreStyle.lens.eraseMarks},
+        {"spotlight_round_radius", style.coreStyle.lens.cornerRadius}
     };
 }
 

@@ -82,6 +82,13 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
             contracts::AnnotationPrimitive updated = *existing;
             updated.style = uiStyle_.coreStyle;
             if (existing->kind == contracts::AnnotationKind::FeatheredText) updated.style.filled = false;
+            if (existing->kind == contracts::AnnotationKind::Rectangle)
+                updated.style.cornerRadius = existing->style.cornerRadius;
+            if (activeSlot_ == QStringLiteral("spotlight") &&
+                (existing->kind == contracts::AnnotationKind::Spotlight || existing->kind == contracts::AnnotationKind::MagnifierLens)) {
+                updated.kind = style.spotlightKind;
+                updated.style.lens.cornerRadius = existing->style.lens.cornerRadius;
+            }
             if (existing->kind == contracts::AnnotationKind::SerialNumber) {
                 updated.style.serialTextSizeLevel = existing->style.serialTextSizeLevel;
                 updated.style.serialArrowSizeLevel = existing->style.serialArrowSizeLevel;

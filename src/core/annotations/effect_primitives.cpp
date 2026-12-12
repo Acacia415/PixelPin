@@ -167,6 +167,8 @@ bool effectKind(AnnotationKind kind) {
 }
 
 QPainterPath effectPath(const AnnotationPrimitive& item) {
+    if (item.style.lens.magnification > 0 &&
+        (item.kind == AnnotationKind::Spotlight || item.kind == AnnotationKind::MagnifierLens)) return lensAperture(item);
     if (item.kind != AnnotationKind::Mosaic && item.kind != AnnotationKind::GaussianBlur
         && item.kind != AnnotationKind::SmartErase) return boxPath(item);
     if (!item.mosaicRegions.empty()) {
@@ -197,6 +199,8 @@ void drawEffect(QImage& canvas, const QImage& clean, const AnnotationPrimitive& 
         }
     } else if (item.kind == AnnotationKind::Mosaic || item.kind == AnnotationKind::GaussianBlur) {
         drawRedaction(canvas, clean, item, path);
+    } else if (item.style.lens.magnification > 0) {
+        drawConfiguredLens(canvas, clean, item);
     } else {
         drawLens(canvas, item, path);
     }

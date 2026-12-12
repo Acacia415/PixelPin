@@ -35,6 +35,9 @@ OverlayCanvasBridge::~OverlayCanvasBridge() { cancelInlineTextEditor(); }
 void OverlayCanvasBridge::setExternalEngine(contracts::IAnnotationEngine* externalEngine) {
     erasePreviews_.clear();
     vectorPreviews_.clear();
+    lensSamples_.clear();
+    lensClean_ = {};
+    lensCleanKey_ = 0;
     cachedWatermark_.reset();
     if (externalEngine) {
         if (externalEngine != ownedEngine_.get()) ownedEngine_.reset();
@@ -58,6 +61,9 @@ void OverlayCanvasBridge::resetForSelection(const std::optional<contracts::Pixel
     autoMosaic_.reset();
     engine_->clear();
     vectorPreviews_.clear();
+    lensSamples_.clear();
+    lensClean_ = {};
+    lensCleanKey_ = 0;
     dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
     lastSingleTapPrimitiveId_.reset();
     draftPoints_.clear();
@@ -265,8 +271,10 @@ void OverlayCanvasBridge::updatePointerInteraction(
                 if (activeEditHandle_ == contracts::HandleRole::CurveControl) updated.curveControl = canvasPt;
                 else {
                     const auto& r = updated.bounds;
-                    updated.style.cornerRadius = std::max(0, std::min({
+                    const auto radius = std::max(0, std::min({
                         canvasPt.x - r.x, r.right() - canvasPt.x, canvasPt.y - r.y, r.bottom() - canvasPt.y}));
+                    if (updated.kind == contracts::AnnotationKind::Rectangle) updated.style.cornerRadius = radius;
+                    else updated.style.lens.cornerRadius = radius;
                 }
             }
             draftPreview_ = updated;
@@ -302,9 +310,11 @@ void OverlayCanvasBridge::updatePointerInteraction(
     }
 
     if (draftPreview_ && draftPreview_->kind == contracts::AnnotationKind::SerialNumber) {
-        if (std::hypot(canvasPt.x - startCanvasPt_.x, canvasPt.y - startCanvasPt_.y) >= 6.0)
+        if (std::hypot(canvasPt.x - startCanvasPt_.x, canvasPt.y - startCanvasPt_.y) >= 6.0) {
             draftPreview_->leaderTarget = canvasPt;
-        else draftPreview_->leaderTarget.reset();
+        } else {
+            draftPreview_->leaderTarget.reset();
+        }
         emit canvasChanged();
         return;
     }
@@ -339,6 +349,12 @@ bool OverlayCanvasBridge::endPointerInteraction(
         updatePointerInteraction(worldPoint, selection, shiftPressed);
         if (draftPreview_ && activeEditId_) {
             engine_->updatePrimitive(*activeEditId_, *draftPreview_);
+            if (activeEditHandle_ == contracts::HandleRole::CornerRadius &&
+                draftPreview_->style.lens.cornerRadius != editOriginalPrimitive_.style.lens.cornerRadius) {
+                const auto old = uiStyle_;
+                uiStyle_.coreStyle.lens.cornerRadius = draftPreview_->style.lens.cornerRadius;
+                saveMarkStyle(old, uiStyle_);
+            }
             draftPreview_.reset();
         }
         dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;

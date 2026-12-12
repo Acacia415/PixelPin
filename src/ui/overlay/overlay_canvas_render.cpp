@@ -99,7 +99,7 @@ bool OverlayCanvasBridge::adjustStyleByWheel(int delta) {
     const int step = (delta > 0) ? 1 : -1;
     ToolbarUiStyle next = uiStyle_;
     if (activeSlot_ == QStringLiteral("text")) {
-        next.coreStyle.fontSize = std::clamp(next.coreStyle.fontSize + step * 2, 8, 96);
+        next.coreStyle.fontSize = std::clamp(next.coreStyle.fontSize + step * 2, 8, 144);
     } else if (activeSlot_ == QStringLiteral("mosaic")) {
         next.coreStyle.effectStrength = std::clamp(next.coreStyle.effectStrength + step * 2, 4, 40);
     } else {
@@ -151,16 +151,16 @@ void OverlayCanvasBridge::paintAnnotations(
                                         worldBounds.width, worldBounds.height};
     const auto paintItem = [&](const contracts::AnnotationPrimitive& item) {
         if (!paintVectorPreview(worldPainter, item, selection, viewport) &&
+            !paintLensPreview(worldPainter, item, selection, viewport, cleanSelectionImage) &&
             !paintSmartErasePreview(worldPainter, item, selection, cleanSelectionImage))
             paintAnnotationPrimitive(worldPainter, item, selection, cleanSelectionImage);
     };
     for (const auto& item : engine_->primitives()) {
         if (item.kind == contracts::AnnotationKind::Watermark ||
-            (item.kind == contracts::AnnotationKind::FeatheredText && item.id == editingTextId_) ||
-            (draftPreview_ && draftPreview_->id == item.id)) continue;
-        paintItem(item);
+            (item.kind == contracts::AnnotationKind::FeatheredText && item.id == editingTextId_)) continue;
+        paintItem(draftPreview_ && draftPreview_->id == item.id ? *draftPreview_ : item);
     }
-    if (draftPreview_) paintItem(*draftPreview_);
+    if (draftPreview_ && !draftPreview_->id) paintItem(*draftPreview_);
     paintDocumentWatermark(worldPainter, selection);
     if (isAutoMosaicActive()) autoMosaic_.paint(worldPainter, selection, *engine_);
     if (focusedId_.has_value() && focusedId_ != editingTextId_ && settings_.mark_secondary_editing != 2) {

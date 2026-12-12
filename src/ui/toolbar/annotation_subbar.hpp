@@ -112,6 +112,9 @@ private:
     void openCustomColorPicker();
     void buildAutomaticMosaicControls();
     void syncAutomaticMosaicControls(bool active);
+    void buildSpotlightControls(const QString& comboStyle);
+    void syncSpotlightControls(bool active);
+    void scaleSpotlightControls();
     void buildWatermarkControls();
     void syncWatermarkControls(bool active);
     void openWatermarkStyle();
@@ -138,6 +141,11 @@ private:
     QSlider* mosaicStrength_ = nullptr;
     SubPillButton* btnSpotlight_ = nullptr;
     SubPillButton* btnMagnify_ = nullptr;
+    SubPillButton* spotlightEllipse_ = nullptr;
+    SubPillButton* spotlightRect_ = nullptr;
+    SubPillButton* spotlightShadow_ = nullptr;
+    SubPillButton* spotlightEraseMarks_ = nullptr;
+    QComboBox* spotlightMagnification_ = nullptr;
     SubPillButton* btnTextBold_ = nullptr;
     SubPillButton* btnTextItalic_ = nullptr;
     SubPillButton* btnTextOutline_ = nullptr;

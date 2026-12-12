@@ -205,6 +205,7 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     buildAutomaticMosaicControls();
     buildWatermarkControls();
     const QString comboQss = subbarComboStylesheet();
+    buildSpotlightControls(comboQss);
     comboTextFont_ = new QComboBox(this);
     comboTextFont_->setObjectName(QStringLiteral("textAnnotationFontCombo"));
     comboTextFont_->setFocusPolicy(Qt::NoFocus);
@@ -294,6 +295,7 @@ void AnnotationSubBar::setIconScale(double scale) {
     }
     btnSmartErase_->setIconScale(scale_);
     btnMosaicSync_->setIconScale(scale_);
+    scaleSpotlightControls();
     for (auto* b : {btnPlainText_, btnWatermark_, btnWatermarkText_, btnWatermarkStyle_, btnWatermarkOutline_})
         b->setIconScale(scale_);
     for (auto* d : sizeDots_) d->setIconScale(scale_);
@@ -328,8 +330,7 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     btnLine_->setVisible(isArrow); btnLine_->setSelectedState(style_.arrowKind == contracts::AnnotationKind::Line);
     btnPolyline_->setVisible(isArrow); btnPolyline_->setSelectedState(style_.arrowKind == contracts::AnnotationKind::Polyline);
     syncAutomaticMosaicControls(isMosaic);
-    btnSpotlight_->setVisible(isSpot); btnSpotlight_->setSelectedState(style_.spotlightKind == contracts::AnnotationKind::Spotlight);
-    btnMagnify_->setVisible(isSpot); btnMagnify_->setSelectedState(style_.spotlightKind == contracts::AnnotationKind::MagnifierLens);
+    syncSpotlightControls(isSpot);
     const bool plain = isText && !style_.watermarkMode;
     syncWatermarkControls(isText);
     btnTextBold_->setVisible(plain); btnTextBold_->setSelectedState(style_.coreStyle.textBold);
