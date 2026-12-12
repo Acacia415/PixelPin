@@ -45,4 +45,5 @@ target_link_libraries(pixelpin_ui_settings PUBLIC
     Qt6::Gui
     Qt6::Network
     Qt6::Widgets
+    PRIVATE pixelpin_ui_desktop
 )

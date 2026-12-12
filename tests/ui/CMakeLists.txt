@@ -186,6 +186,12 @@ set_tests_properties(UiRecordingDevicesSuite PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+add_executable(test_ui_desktop_action_options test_ui_desktop_action_options.cpp)
+set_target_properties(test_ui_desktop_action_options PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_desktop_action_options PRIVATE pixelpin_ui_desktop pixelpin_ui_settings Qt6::Test)
+add_test(NAME UiDesktopActionOptionsSuite COMMAND test_ui_desktop_action_options)
+set_tests_properties(UiDesktopActionOptionsSuite PROPERTIES LABELS "ui;m1" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_ai_recognition_jobs test_ui_ai_recognition_jobs.cpp)
 set_target_properties(test_ui_ai_recognition_jobs PROPERTIES AUTOMOC ON)
 target_link_libraries(test_ui_ai_recognition_jobs PRIVATE pixelpin_ui_workflows Qt6::Test)

@@ -1,6 +1,7 @@
 add_library(pixelpin_ui_desktop STATIC
     desktop_action_model.hpp
     desktop_action_model.cpp
+    desktop_action_options.cpp
     desktop_popups.hpp
     desktop_popups.cpp
     floating_ball_widget.hpp
