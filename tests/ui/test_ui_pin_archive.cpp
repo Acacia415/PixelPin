@@ -13,6 +13,28 @@ class PinArchiveUiTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void clickThroughKeepsTheOriginalOpacityInTheArchive() {
+        SettingsData settings;
+        settings.pin_through_opacity = 50;
+        QImage source(120, 80, QImage::Format_RGB32);
+        source.fill(QColor("#579acf"));
+        PinWindow pin(source, settings);
+        pin.setPinOpacityPercent(80, false);
+        pin.setClickThrough(true);
+        QCOMPARE(pin.pinOpacityPercent(), 50);
+
+        const auto snapshot = pin.toArchiveItem();
+        QCOMPARE(snapshot.opacityPercent, 80);
+        const auto restored = PinWindow::fromArchiveItem(snapshot, settings);
+        QCOMPARE(restored->pinOpacityPercent(), 80);
+        QVERIFY(!restored->isClickThrough());
+
+        pin.setClickThrough(false);
+        pin.setPinOpacityPercent(40, false);
+        pin.setClickThrough(true);
+        QCOMPARE(pin.toArchiveItem().opacityPercent, 40);
+    }
+
     void legacySnapshotRestoresIndependentDisplayAndThumbnailState() {
         PinArchiveItem original;
         original.image = ImageBuffer(120, 80);

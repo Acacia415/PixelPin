@@ -95,7 +95,8 @@ contracts::PinArchiveItem PinWindow::toArchiveItem() const {
     item.windowPosition = contracts::PixelPoint{pos().x(), pos().y()};
     item.scale = viewport_.zoom;
     item.devicePixelRatio = dpr_;
-    item.opacityPercent = viewport_.opacityPercent;
+    item.opacityPercent = viewport_.clickThrough
+        ? opacityBeforePenetration_.value_or(viewport_.opacityPercent) : viewport_.opacityPercent;
     item.rotationDeg = viewport_.rotationDeg;
     item.imageTransformed = true;
     item.flipHorizontal = viewport_.flipHorizontal;
