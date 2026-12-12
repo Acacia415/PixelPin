@@ -9,6 +9,7 @@ add_library(pixelpin_ui_workflows STATIC
     history_center_dialog.cpp
     history_pin_groups.cpp
     history_screenshots.cpp
+    history_thumbnails.cpp
     longshot_preview_hud.hpp
     longshot_preview_hud.cpp
     longshot_hud_layout.cpp

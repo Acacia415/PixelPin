@@ -41,9 +41,8 @@ QIcon makePinThumbnailIcon(const contracts::ImageBuffer& buf) {
     return QIcon(canvas);
 }
 
-QString pinDate(const contracts::PinArchiveItem& pin) {
-    if (!pin.closedAtEpochNs) return {};
-    return QDateTime::fromMSecsSinceEpoch(*pin.closedAtEpochNs / 1'000'000).toString(QStringLiteral("yyyy-MM-dd HH:mm"));
+QString pinDate(int64_t closedAtEpochNs) {
+    return QDateTime::fromMSecsSinceEpoch(closedAtEpochNs / 1'000'000).toString(QStringLiteral("yyyy-MM-dd HH:mm"));
 }
 
 }  // namespace
@@ -52,7 +51,7 @@ HistoryCenterDialog::HistoryCenterDialog(
     contracts::IPinArchiveStore* archiveStore,
     const QString& glassEffect,
     QWidget* parent)
-    : GlassDialog(parent, glassEffect) {
+    : GlassDialog(parent, glassEffect, {}, false) {
     setObjectName(QStringLiteral("historyCenterDialog"));
     setWindowTitle(QStringLiteral("历史记录"));
     thumbnailPool_.setMaxThreadCount(1);
@@ -60,17 +59,17 @@ HistoryCenterDialog::HistoryCenterDialog(
     setArchiveStore(archiveStore);
 
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(14, 12, 14, 12);
-    root->setSpacing(10);
-
     auto* filterRow = new QHBoxLayout();
-    filterRow->setSpacing(8);
     kindCombo_ = new QComboBox(this);
     kindCombo_->addItem(QStringLiteral("已关闭贴图"), QStringLiteral("pin"));
     kindCombo_->addItem(QStringLiteral("历史截图"), QStringLiteral("screenshot"));
 
     groupCombo_ = new QComboBox(this);
-    groupCombo_->setMinimumWidth(130);
+    for (auto* filter : {kindCombo_, groupCombo_}) {
+        filter->setStyleSheet(QStringLiteral(
+            "QComboBox::drop-down {border:0;width:16px;}"
+            "QComboBox::down-arrow {image:url(\":/pixelpin/ui/icons/spin-down.svg\");width:9px;height:5px;}"));
+    }
 
     searchEdit_ = new QLineEdit(this);
     searchEdit_->setPlaceholderText(QStringLiteral("搜索名称、时间或编号"));
@@ -78,10 +77,13 @@ HistoryCenterDialog::HistoryCenterDialog(
     groupMenu_ = new QMenu(this);
     manageButton_ = new QPushButton(QStringLiteral("贴图组"), this);
     manageButton_->setMenu(groupMenu_);
+    manageButton_->setStyleSheet(QStringLiteral(
+        "QPushButton::menu-indicator {subcontrol-origin:padding;subcontrol-position:right center;"
+        "image:url(\":/pixelpin/ui/icons/spin-down.svg\");width:8px;height:5px;}"));
 
     filterRow->addWidget(kindCombo_);
     filterRow->addWidget(groupCombo_);
-    filterRow->addWidget(searchEdit_, 1);
+    filterRow->addWidget(searchEdit_);
     filterRow->addWidget(manageButton_);
     root->addLayout(filterRow);
 
@@ -97,14 +99,12 @@ HistoryCenterDialog::HistoryCenterDialog(
     root->addWidget(grid_, 1);
 
     auto* footer = new QHBoxLayout();
-    footer->setSpacing(8);
     prevButton_ = new QPushButton(QStringLiteral("上一页"), this);
     nextButton_ = new QPushButton(QStringLiteral("下一页"), this);
     statusLabel_ = new QLabel(this);
     pruneButton_ = new QPushButton(QStringLiteral("清理失效项"), this);
     removeButton_ = new QPushButton(QStringLiteral("删除记录"), this);
     restoreButton_ = new QPushButton(QStringLiteral("重贴"), this);
-    restoreButton_->setObjectName(QStringLiteral("primary"));
 
     footer->addWidget(prevButton_);
     footer->addWidget(nextButton_);
@@ -131,13 +131,12 @@ HistoryCenterDialog::HistoryCenterDialog(
 }
 
 HistoryCenterDialog::~HistoryCenterDialog() {
-    thumbnailPool_.clear();
+    cancelThumbnailJobs();
     thumbnailPool_.waitForDone();
 }
 
 void HistoryCenterDialog::setArchiveStore(contracts::IPinArchiveStore* archiveStore) {
-    ++gridRevision_;
-    thumbnailPool_.clear();
+    cancelThumbnailJobs();
     thumbnailPool_.waitForDone();
     if (archiveStore) {
         store_ = archiveStore;
@@ -153,14 +152,18 @@ void HistoryCenterDialog::showEvent(QShowEvent* event) {
     GlassDialog::showEvent(event);
 }
 
+void HistoryCenterDialog::hideEvent(QHideEvent* event) {
+    cancelThumbnailJobs();
+    GlassDialog::hideEvent(event);
+}
+
 void HistoryCenterDialog::refresh() {
     const QString prevSelected = groupCombo_->currentData().toString();
     groupCombo_->blockSignals(true);
     groupCombo_->clear();
     groupCombo_->addItem(QStringLiteral("全部贴图组"), QString{});
     for (const auto& g : store_->listGroups()) {
-        const QString suffix = g.active ? QStringLiteral(" (当前)") : QString{};
-        groupCombo_->addItem(QString::fromStdString(g.name) + suffix, QString::fromStdString(g.id));
+        groupCombo_->addItem(QString::fromStdString(g.name), QString::fromStdString(g.id));
     }
     const int restoreIdx = groupCombo_->findData(prevSelected);
     groupCombo_->setCurrentIndex(restoreIdx >= 0 ? restoreIdx : 0);
@@ -187,46 +190,58 @@ void HistoryCenterDialog::updatePagination(int count) {
 
 void HistoryCenterDialog::populateGrid() {
     groupCombo_->setEnabled(pinMode());
-    ++gridRevision_;
-    thumbnailPool_.clear();
+    cancelThumbnailJobs();
     grid_->clear();
     pagePins_.clear();
     pageScreenshots_.clear();
     const auto query = searchEdit_->text().trimmed();
-    if (!pinMode()) {
-        populateScreenshots(query);
-        updateSelectionButtons();
-        return;
-    }
-
-    const auto groupFilter = groupCombo_->currentData().toString();
-    std::vector<contracts::PinArchiveItem> filtered;
-    for (const auto& group : store_->listGroups()) {
-        if (!groupFilter.isEmpty() && QString::fromStdString(group.id) != groupFilter) continue;
-        for (auto& pin : store_->loadGroupPins(group.id)) {
-            if (!pin.closedAtEpochNs) continue;
-            const auto title = pin.title.empty() ? QStringLiteral("贴图") : QString::fromStdString(pin.title);
-            const auto searchable = title + u' ' + pinDate(pin) + u' ' + QString::fromStdString(pin.id);
-            if (searchable.contains(query, Qt::CaseInsensitive)) filtered.push_back(std::move(pin));
-        }
-    }
-    std::ranges::sort(filtered, std::greater{}, &contracts::PinArchiveItem::closedAtEpochNs);
-    updatePagination(int(filtered.size()));
-    const int start = page_ * kPageSize;
-    const int end = std::min(int(filtered.size()), start + kPageSize);
-    for (int i = start; i < end; ++i) {
-        auto& pin = filtered[i];
-        const auto title = pin.title.empty() ? QStringLiteral("贴图") : QString::fromStdString(pin.title);
-        const auto when = pinDate(pin);
-        const auto caption = when.isEmpty() ? title : title + u'\n' + when;
-        auto* item = new QListWidgetItem(makePinThumbnailIcon(pin.image), caption);
-        item->setToolTip(caption);
-        item->setData(Qt::UserRole, QString::fromStdString(pin.id));
-        grid_->addItem(item);
-        const auto id = pin.id;
-        pagePins_[id] = std::move(pin);
-    }
+    if (pinMode()) populatePins(query);
+    else populateScreenshots(query);
     updateSelectionButtons();
+}
+
+void HistoryCenterDialog::populatePins(const QString& query) {
+    const auto groupFilter = groupCombo_->currentData().toString();
+    const auto* index = dynamic_cast<const contracts::IClosedPinArchive*>(store_);
+    std::vector<PinRow> rows;
+    if (index) {
+        auto entries = index->listClosedPins(groupFilter.toStdString());
+        rows.reserve(entries.size());
+        for (auto& entry : entries) rows.push_back({std::move(entry), std::nullopt});
+    } else {
+        for (const auto& group : store_->listGroups()) {
+            if (!groupFilter.isEmpty() && QString::fromStdString(group.id) != groupFilter) continue;
+            for (auto& pin : store_->loadGroupPins(group.id)) {
+                if (!pin.closedAtEpochNs) continue;
+                rows.push_back({{pin.id, pin.groupId, pin.title, *pin.closedAtEpochNs}, std::move(pin)});
+            }
+        }
+        std::ranges::sort(rows, [](const PinRow& left, const PinRow& right) {
+            return left.entry.closedAtEpochNs > right.entry.closedAtEpochNs;
+        });
+    }
+    std::erase_if(rows, [&query](const PinRow& row) {
+        const auto title = row.entry.title.empty() ? QStringLiteral("贴图") : QString::fromStdString(row.entry.title);
+        const auto searchable = title + u' ' + pinDate(row.entry.closedAtEpochNs) + u' ' + QString::fromStdString(row.entry.id);
+        return !searchable.contains(query, Qt::CaseInsensitive);
+    });
+    updatePagination(int(rows.size()));
+    const int start = page_ * kPageSize;
+    const int end = std::min(int(rows.size()), start + kPageSize);
+    for (int i = start; i < end; ++i) {
+        auto& row = rows[i];
+        const auto title = row.entry.title.empty() ? QStringLiteral("贴图") : QString::fromStdString(row.entry.title);
+        const auto when = pinDate(row.entry.closedAtEpochNs);
+        const auto caption = when.isEmpty() ? title : title + u'\n' + when;
+        auto* item = new QListWidgetItem(caption);
+        if (row.cachedPin) item->setIcon(makePinThumbnailIcon(row.cachedPin->image));
+        item->setToolTip(caption);
+        item->setData(Qt::UserRole, QString::fromStdString(row.entry.id));
+        grid_->addItem(item);
+        if (index) queueThumbnail(item, [index, entry = row.entry] { return index->readClosedPinThumbnailSource(entry); });
+        const auto id = row.entry.id;
+        pagePins_[id] = std::move(row);
+    }
 }
 
 void HistoryCenterDialog::updateSelectionButtons() {
@@ -242,9 +257,17 @@ bool HistoryCenterDialog::restoreSelectedItem() {
     if (pinMode()) {
         const auto it = pagePins_.find(id);
         if (it == pagePins_.end()) return false;
-        const auto pin = it->second;
-        emit pinRestoreRequested(pin);
-        return true;
+        if (it->second.cachedPin) {
+            emit pinRestoreRequested(*it->second.cachedPin);
+            return true;
+        }
+        const auto* index = dynamic_cast<const contracts::IClosedPinArchive*>(store_);
+        if (const auto pin = index ? index->readClosedPin(it->second.entry) : std::nullopt) {
+            emit pinRestoreRequested(*pin);
+            return true;
+        }
+        statusLabel_->setText(QStringLiteral("历史贴图已丢失或损坏"));
+        return false;
     }
     const auto it = pageScreenshots_.find(id);
     if (it == pageScreenshots_.end()) return false;
@@ -270,8 +293,8 @@ bool HistoryCenterDialog::deleteSelectedItem() {
     std::optional<int64_t> closed;
     if (removePin) {
         const auto entry = pagePins_.find(id);
-        if (entry == pagePins_.end() || !entry->second.closedAtEpochNs) return false;
-        closed = entry->second.closedAtEpochNs;
+        if (entry == pagePins_.end()) return false;
+        closed = entry->second.entry.closedAtEpochNs;
     }
     if (!confirmRemoval(QStringLiteral("删除选中的历史记录？"))) return false;
     if (!(closed ? store_->discardClosedPin(id, *closed) : store_->removeScreenshot(id))) return false;

@@ -1,5 +1,6 @@
 #include "pin_archive_database.hpp"
 #include "pin_archive_format.hpp"
+#include "pin_archive_read.hpp"
 #include "screenshot_history_store.hpp"
 
 #include <QDateTime>
@@ -9,13 +10,12 @@
 #include <QVariant>
 
 #include "pixelpin/contracts/core_factories.hpp"
+#include "pixelpin/contracts/i_closed_pin_archive.hpp"
 
 namespace pixelpin::core::archive {
 namespace {
 
 constexpr auto defaultGroup = "default";
-constexpr qint64 nanosPerMillis = 1000000;
-constexpr qsizetype maxImageBytes = 128 * 1024 * 1024;
 
 QString idFor(const std::string& value) {
     const auto id = QString::fromStdString(value);
@@ -68,11 +68,6 @@ QByteArray pngBytes(const IImageCodec& codec, const ImageBuffer& image) {
     return {reinterpret_cast<const char*>(png.data()), static_cast<qsizetype>(png.size())};
 }
 
-std::optional<ImageBuffer> readImage(const IImageCodec& codec, const QByteArray& png) {
-    if (png.isEmpty() || png.size() > maxImageBytes) return {};
-    return codec.decode({reinterpret_cast<const uint8_t*>(png.constData()), static_cast<std::size_t>(png.size())});
-}
-
 bool samePixels(const ImageBuffer& a, const ImageBuffer& b) {
     if (a.width() != b.width() || a.height() != b.height()) return false;
     const auto rowBytes = static_cast<std::size_t>(a.width()) * 4;
@@ -86,7 +81,7 @@ bool usableBounds(PixelRect bounds) {
            int64_t(bounds.y) + bounds.height <= INT32_MAX;
 }
 
-class PinArchiveStore final : public IPinArchiveStore {
+class PinArchiveStore final : public IPinArchiveStore, public IClosedPinArchive {
 public:
     std::vector<PinGroup> listGroups() const override {
         ArchiveDatabase connection(policy_, false);
@@ -230,23 +225,64 @@ public:
         const auto codec = createImageCodec();
         std::vector<PinArchiveItem> items;
         while (query.next()) {
-            auto image = readImage(*codec, query.value(3).toByteArray());
-            if (!image) continue;
-            PinArchiveItem item;
-            item.id = query.value(0).toString().toStdString();
-            item.groupId = groupId;
-            item.createdAtEpochMs = query.value(1).toLongLong() / nanosPerMillis;
-            item.image = std::move(*image);
-            if (!query.isNull(4)) item.closedAtEpochNs = query.value(4).toLongLong();
-            if (!query.isNull(5)) {
-                auto display = readImage(*codec, query.value(5).toByteArray());
-                if (display && display->width() == item.image.width() && display->height() == item.image.height())
-                    item.displayImage = std::move(*display);
-            }
-            if (readPinMetadata(QJsonDocument::fromJson(query.value(2).toByteArray()).object(), item))
-                items.push_back(std::move(item));
+            if (auto pin = decodePinRow(query, *codec, groupId)) items.push_back(std::move(*pin));
         }
         return items;
+    }
+
+    std::vector<ClosedPinEntry> listClosedPins(const std::string& groupId) const override {
+        const auto group = idFor(groupId);
+        if (!groupId.empty() && group.isEmpty()) return {};
+        ArchiveDatabase connection(policy_, false);
+        if (!connection.ready) return {};
+        QSqlQuery query(connection.db);
+        query.setForwardOnly(true);
+        if (!exec(query, R"(SELECT p.key, COALESCE(m.group_key,'default'), p.closed, p.metadata
+            FROM pins AS p LEFT JOIN pin_group_members AS m ON p.key=m.pin_key
+            WHERE p.closed IS NOT NULL AND (COALESCE(?,'')='' OR COALESCE(m.group_key,'default')=?)
+            ORDER BY p.closed DESC, p.key DESC)", {group, group})) return {};
+        std::vector<ClosedPinEntry> entries;
+        while (query.next()) {
+            const auto metadata = QJsonDocument::fromJson(query.value(3).toByteArray()).object();
+            entries.push_back({query.value(0).toString().toStdString(), query.value(1).toString().toStdString(),
+                               metadata.value("title").toString().toStdString(), query.value(2).toLongLong()});
+        }
+        return entries;
+    }
+
+    std::optional<PinArchiveItem> readClosedPin(const ClosedPinEntry& entry) const override {
+        const auto id = idFor(entry.id);
+        if (id.isEmpty()) return {};
+        ArchiveDatabase connection(policy_, false);
+        if (!connection.ready) return {};
+        QSqlQuery query(connection.db);
+        if (!exec(query, R"(SELECT p.key, p.created, p.metadata, p.image, p.closed,
+            CASE WHEN length(p.display)<=? THEN p.display END, COALESCE(m.group_key,'default')
+            FROM pins AS p LEFT JOIN pin_group_members AS m ON p.key=m.pin_key
+            WHERE p.key=? AND p.closed=? AND length(p.image)<=?)",
+            {qint64(maxImageBytes), id, qint64(entry.closedAtEpochNs), qint64(maxImageBytes)}) || !query.next()) return {};
+        return decodePinRow(query, *createImageCodec(), query.value(6).toString().toStdString());
+    }
+
+    ImageBuffer readClosedPinThumbnailSource(const ClosedPinEntry& entry) const override {
+        const auto id = idFor(entry.id);
+        if (id.isEmpty()) return {};
+        QByteArray png, metadata;
+        {
+            ArchiveDatabase connection(policy_, false);
+            if (!connection.ready) return {};
+            QSqlQuery query(connection.db);
+            if (!exec(query, R"(SELECT image,metadata FROM pins WHERE key=? AND closed=? AND length(image)<=?)",
+                      {id, qint64(entry.closedAtEpochNs), qint64(maxImageBytes)}) || !query.next()) return {};
+            png = query.value(0).toByteArray();
+            metadata = query.value(1).toByteArray();
+        }
+        auto image = readImage(*createImageCodec(), png);
+        if (!image) return {};
+        PinArchiveItem pin;
+        pin.image = std::move(*image);
+        if (!readPinMetadata(QJsonDocument::fromJson(metadata).object(), pin)) return {};
+        return std::move(pin.image);
     }
 
     bool removePin(const std::string& pinId) override { return removeByKey(pinId, std::nullopt); }

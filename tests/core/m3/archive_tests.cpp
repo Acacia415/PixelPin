@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 
 #include "pixelpin/contracts/core_factories.hpp"
+#include "pixelpin/contracts/i_closed_pin_archive.hpp"
 
 namespace {
 
@@ -78,6 +79,52 @@ TEST_F(ArchiveTest, PersistsDisplayPixelsAndTheCompleteThumbnailState) {
     pin.displayImage = {};
     ASSERT_EQ(archive->savePin(pin), id);
     EXPECT_TRUE(archive->loadGroupPins("default").front().displayImage.empty());
+}
+
+TEST_F(ArchiveTest, ClosedIndexListsMetadataWithoutReadingPixelsAndRejectsStaleRestores) {
+    const auto store = createPinArchiveStore();
+    const auto* index = dynamic_cast<const IClosedPinArchive*>(store.get());
+    ASSERT_NE(index, nullptr);
+    ASSERT_TRUE(store->upsertGroup({"work", "Work", false}));
+
+    auto withDisplay = samplePin("work");
+    withDisplay.id = "work-closed";
+    withDisplay.closedAtEpochNs = 1900;
+    withDisplay.displayImage = ImageBuffer(withDisplay.image.width(), withDisplay.image.height());
+    withDisplay.displayImage.fillRgba(50, 25, 75, 130);
+    ASSERT_EQ(store->savePin(withDisplay), withDisplay.id);
+    auto unreadable = samplePin();
+    unreadable.id = "damaged-payload";
+    unreadable.closedAtEpochNs = 1700;
+    ASSERT_EQ(store->savePin(unreadable), unreadable.id);
+    ASSERT_FALSE(store->savePin(samplePin("work")).empty());
+
+    const auto connectionName = QStringLiteral("closed-index-fixture");
+    {
+        auto db = QSqlDatabase::addDatabase("QSQLITE", connectionName);
+        db.setDatabaseName(temp_.filePath("pin-history.sqlite3"));
+        ASSERT_TRUE(db.open());
+        QSqlQuery query(db);
+        ASSERT_TRUE(query.exec("UPDATE pins SET image=X'012345' WHERE key='damaged-payload'"));
+    }
+    QSqlDatabase::removeDatabase(connectionName);
+
+    const auto closed = index->listClosedPins();
+    ASSERT_EQ(closed.size(), 2u);
+    EXPECT_EQ(closed[0].id, withDisplay.id);
+    EXPECT_EQ(closed[1].id, unreadable.id);
+    EXPECT_EQ(closed[1].title, unreadable.title);
+    EXPECT_EQ(index->listClosedPins("work").size(), 1u);
+    EXPECT_FALSE(index->readClosedPin(closed[1]).has_value());
+    EXPECT_TRUE(index->readClosedPinThumbnailSource(closed[1]).empty());
+    const auto restored = index->readClosedPin(closed[0]);
+    ASSERT_TRUE(restored);
+    EXPECT_TRUE(std::ranges::equal(restored->displayImage.bytes(), withDisplay.displayImage.bytes()));
+    EXPECT_TRUE(std::ranges::equal(index->readClosedPinThumbnailSource(closed[0]).bytes(), withDisplay.image.bytes()));
+    withDisplay.closedAtEpochNs = 2000;
+    ASSERT_EQ(store->savePin(withDisplay), withDisplay.id);
+    EXPECT_FALSE(index->readClosedPin(closed[0]).has_value());
+    EXPECT_TRUE(index->readClosedPinThumbnailSource(closed[0]).empty());
 }
 
 TEST_F(ArchiveTest, PersistsGroupsImagesAndMetadataAcrossInstances) {

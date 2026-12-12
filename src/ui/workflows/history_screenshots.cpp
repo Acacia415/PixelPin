@@ -5,7 +5,6 @@
 #include <cmath>
 
 #include <QDateTime>
-#include <QImage>
 #include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
@@ -45,7 +44,6 @@ void HistoryCenterDialog::populateScreenshots(const QString& query) {
     }
 
     updatePagination(int(rows.size()));
-    const auto revision = gridRevision_;
     const int start = page_ * kPageSize;
     const int end = std::min(int(rows.size()), start + kPageSize);
     for (int i = start; i < end; ++i) {
@@ -57,14 +55,8 @@ void HistoryCenterDialog::populateScreenshots(const QString& query) {
         item->setData(Qt::UserRole, key);
         grid_->addItem(item);
         pageScreenshots_[row.entry.key] = row.entry;
-        thumbnailPool_.start([this, store = store_, entry = std::move(row.entry), revision, item]() {
-            const auto cropped = historySelectionImage(*store, entry);
-            if (cropped.empty()) return;
-            const QImage view(cropped.data(), cropped.width(), cropped.height(), cropped.stride(), QImage::Format_RGBA8888);
-            const auto scaled = view.scaled(historyThumbnailSize, Qt::KeepAspectRatio, Qt::SmoothTransformation).copy();
-            QMetaObject::invokeMethod(this, [this, revision, item, scaled]() {
-                if (gridRevision_ == revision) item->setIcon(QPixmap::fromImage(scaled));
-            }, Qt::QueuedConnection);
+        queueThumbnail(item, [store = store_, entry = std::move(row.entry)] {
+            return historySelectionImage(*store, entry);
         });
     }
 }
@@ -78,7 +70,7 @@ void HistoryCenterDialog::pruneInvalidEntries() {
         if (historySelectionImage(*store_, entry).empty() && store_->removeScreenshot(entry.key)) ++removed;
     }
     populateGrid();
-    statusLabel_->setText(QStringLiteral("已清理 %1 项").arg(removed));
+    statusLabel_->setText(QStringLiteral("已清理 %1 条失效记录").arg(removed));
     if (removed > 0) emit archiveChanged();
 }
 

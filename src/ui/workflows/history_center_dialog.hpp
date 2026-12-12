@@ -1,5 +1,7 @@
 #pragma once
 
+#include <atomic>
+#include <functional>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -9,6 +11,7 @@
 
 #include "pixelpin/contracts/geometry.hpp"
 #include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
+#include "pixelpin/contracts/i_closed_pin_archive.hpp"
 #include "pixelpin/fakes/fake_system_and_archive.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 
@@ -16,6 +19,7 @@ class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
+class QListWidgetItem;
 class QMenu;
 class QPushButton;
 
@@ -70,9 +74,16 @@ signals:
 
 protected:
     void showEvent(QShowEvent* event) override;
+    void hideEvent(QHideEvent* event) override;
 
 private:
+    struct PinRow {
+        contracts::ClosedPinEntry entry;
+        std::optional<contracts::PinArchiveItem> cachedPin;
+    };
+
     void populateGrid();
+    void populatePins(const QString& query);
     void rebuildGroupMenu();
     void updateSelectionButtons();
     void populateScreenshots(const QString& query);
@@ -80,15 +91,17 @@ private:
     void updatePagination(int count);
     [[nodiscard]] bool confirmRemoval(const QString& text);
     void pruneInvalidEntries();
+    void cancelThumbnailJobs();
+    void queueThumbnail(QListWidgetItem* item, std::function<contracts::ImageBuffer()> read);
 
     std::unique_ptr<fakes::FakePinArchiveStore> fallbackStore_;
     contracts::IPinArchiveStore* store_ = nullptr;
     int page_ = 0;
 
-    std::unordered_map<std::string, contracts::PinArchiveItem> pagePins_;
+    std::unordered_map<std::string, PinRow> pagePins_;
     std::unordered_map<std::string, contracts::ScreenshotHistoryEntry> pageScreenshots_;
     QThreadPool thumbnailPool_;
-    uint64_t gridRevision_ = 0;
+    std::atomic<uint64_t> gridRevision_{0};
 
     QComboBox* kindCombo_ = nullptr;
     QComboBox* groupCombo_ = nullptr;

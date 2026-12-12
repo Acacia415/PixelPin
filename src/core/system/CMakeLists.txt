@@ -8,6 +8,7 @@ endif()
 add_library(pixelpin_core_system STATIC
     hkcu_integration.cpp
     pin_archive_store.cpp
+    pin_archive_read.cpp
     pin_archive_database.cpp
     pin_archive_format.cpp
     screenshot_history_store.cpp
