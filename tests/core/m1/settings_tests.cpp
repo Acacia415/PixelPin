@@ -149,6 +149,71 @@ TEST_F(SettingsTest, ExportRedactsSecretAndPortableFieldsRoundTrip) {
     EXPECT_EQ(settings_->current().network_proxy.find("proxy-secret"), std::string::npos);
 }
 
+TEST_F(SettingsTest, LegacyHdrChoiceTransfersWithoutOptingIntoHostSettings) {
+    writeFile("hdr.pixconf", R"({
+        "Screenshot.HDRScreenshotFilter":{"v":3},
+        "System.Run After Boot":{"v":true},
+        "ai_api_key":{"v":"foreign-key"}
+    })");
+    ASSERT_TRUE(settings_->importPixconf(path("hdr.pixconf")).ok);
+    EXPECT_EQ(settings_->current().capture_hdr_filter, 3);
+    EXPECT_FALSE(settings_->current().run_after_boot);
+    EXPECT_TRUE(settings_->current().ai_api_key.empty());
+    ASSERT_TRUE(settings_->exportPixconf(path("out.pixconf")).ok);
+    const auto profile = QJsonDocument::fromJson(contents("out.pixconf")).object();
+    EXPECT_EQ(profile.value("Screenshot.HDRScreenshotFilter").toObject().value("v").toInt(), 3);
+    writeFile("reset.pixconf", R"({"Screenshot.HDRScreenshotFilter":{"t":55}})");
+    ASSERT_TRUE(settings_->importPixconf(path("reset.pixconf")).ok);
+    EXPECT_EQ(settings_->current().capture_hdr_filter, 2);
+}
+
+TEST_F(SettingsTest, ProjectBackupsRestoreSavePathsAndTemplatesButKeepLocalCredentials) {
+    auto data = settings_->defaults();
+    data.capture_directory = path("photos").string();
+    data.save_manual_template = "manual.png";
+    data.save_auto_template = "auto.png";
+    data.save_quick_template = "quick.png";
+    data.save_quick_recording_template = "movie.mp4";
+    data.capture_hdr_filter = 3;
+    data.ai_api_key = "fixture-key";
+    data.network_proxy = R"({"type":3,"host":"example.test","port":8080,"username":"u","password":"proxy-secret"})";
+    data.run_after_boot = true;
+    ASSERT_TRUE(settings_->save(data).ok);
+    ASSERT_TRUE(settings_->exportPixconf(path("old.json")).ok);
+    const auto profile = contents("old.json");
+    EXPECT_FALSE(profile.contains("fixture-key"));
+    EXPECT_FALSE(profile.contains("proxy-secret"));
+    EXPECT_TRUE(profile.contains("example.test"));
+    auto current = settings_->defaults();
+    current.save_manual_template = "before.png";
+    current.ai_api_key = "my-local-key";
+    ASSERT_TRUE(settings_->save(current).ok);
+    ASSERT_TRUE(settings_->importPixconf(path("old.json")).ok);
+    const auto imported = settings_->current();
+    EXPECT_EQ(imported.capture_directory, data.capture_directory);
+    EXPECT_EQ(imported.capture_hdr_filter, 3);
+    EXPECT_EQ(imported.save_manual_template, "manual.png");
+    EXPECT_EQ(imported.save_auto_template, "auto.png");
+    EXPECT_EQ(imported.save_quick_template, "quick.png");
+    EXPECT_EQ(imported.save_quick_recording_template, "movie.mp4");
+    EXPECT_FALSE(imported.run_after_boot);
+    EXPECT_TRUE(imported.network_proxy.empty());
+    EXPECT_EQ(imported.ai_api_key, "my-local-key");
+    EXPECT_FALSE(contents("settings-before-import.json").contains("my-local-key"));
+    ASSERT_TRUE(settings_->importPixconf(path("settings-before-import.json")).ok);
+    EXPECT_EQ(settings_->current(), current);
+}
+
+TEST_F(SettingsTest, RestoringProjectBackupClearsNewlyImportedShortcuts) {
+    writeFile("shortcuts.json", R"({"schema":"pixelpin-settings","version":1,"settings":{
+        "builtin_shortcut_overrides":"{\"capture.copy\":\"F7\"}"
+    }})");
+    ASSERT_TRUE(settings_->importPixconf(path("shortcuts.json")).ok);
+    EXPECT_FALSE(settings_->shortcutPreferences().builtinOverrides.empty());
+    ASSERT_TRUE(settings_->importPixconf(path("settings-before-import.json")).ok);
+    EXPECT_TRUE(settings_->shortcutPreferences().builtinOverrides.empty());
+}
+
 TEST_F(SettingsTest, InvalidImportLeavesFileAndStoreUnchanged) {
     auto data = settings_->defaults();
     data.save_quality = 80;

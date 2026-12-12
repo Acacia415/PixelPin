@@ -172,8 +172,11 @@ bool secret(const QString& field) {
 bool systemLocal(const QString& field) {
     return field == "desktop_toolbar_mode" || field == "tray_icon_mode" ||
            field == "network_proxy" || field == "run_after_boot" ||
-           field == "run_as_admin" || field == "explorer_context_menu_mode" ||
-           field == "capture_directory" || field == "capture_hdr_filter" ||
+           field == "run_as_admin" || field == "explorer_context_menu_mode";
+}
+
+bool saveLocation(const QString& field) {
+    return field == "capture_directory" ||
            field == "save_manual_template" || field == "save_auto_template" ||
            field == "save_quick_template" || field == "save_quick_recording_template";
 }
@@ -227,10 +230,13 @@ QJsonValue decodedColor(const QJsonValue& value) {
 }
 
 QJsonObject redactProxy(const QString& input) {
-    const auto json = QJsonDocument::fromJson(input.toUtf8());
-    auto proxy = json.object();
-    proxy.remove(QStringLiteral("password"));
-    return proxy;
+    const auto proxy = QJsonDocument::fromJson(input.toUtf8()).object();
+    const auto type = proxy.value("type").toInt();
+    const auto port = proxy.value("port").toInt();
+    const auto host = proxy.value("host").toString().trimmed();
+    const auto username = proxy.value("username").toString();
+    if (!type && !port && host.isEmpty() && username.isEmpty()) return {};
+    return {{"type", type}, {"host", host}, {"port", port}, {"username", username}, {"password", ""}};
 }
 
 QJsonValue withoutProxyPassword(const QJsonValue& value) {
@@ -250,7 +256,8 @@ QJsonObject encodeProfile(const SettingsData& data, const QJsonObject& extras,
     for (auto it = values.constBegin(); it != values.constEnd(); ++it) {
         const auto field = it.key();
         QJsonValue value = it.value();
-        if ((!options.includeSecrets && secret(field)) || (!options.includeSystemLocal && systemLocal(field)))
+        if ((!options.includeSecrets && secret(field)) ||
+            (!options.includeSystemLocal && (systemLocal(field) || saveLocation(field))))
             continue;
         if (value == defaults.value(field)) continue;
         auto key = field;
@@ -272,10 +279,13 @@ QJsonObject encodeProfile(const SettingsData& data, const QJsonObject& extras,
 QJsonObject encodeProjectProfile(const SettingsData& data, const QJsonObject& extras,
                                  const contracts::PixconfExportOptions& options) {
     auto values = profileValues(data, extras);
-    for (const auto& field : values.keys()) {
-        if ((!options.includeSecrets && secret(field)) || (!options.includeSystemLocal && systemLocal(field)))
-            values.remove(field);
-    }
+    for (const auto field : {"global_shortcut_actions", "builtin_shortcut_overrides"})
+        if (!values.contains(field)) values.insert(field, QString{});
+    // Python's versioned JSON contains the full profile except secrets. Host
+    // preferences are protected on import, including when restoring the backup.
+    if (!options.includeSecrets)
+        for (const auto& field : values.keys())
+            if (secret(field)) values.remove(field);
     if (!options.includeSecrets && values.contains("network_proxy"))
         values.insert("network_proxy", withoutProxyPassword(values.value("network_proxy")));
     return {{"schema", "pixelpin-settings"}, {"version", 1}, {"settings", values}};
@@ -307,7 +317,8 @@ SettingsIoResult applyProfile(const QJsonObject& object, bool pixconfExtension,
                 if (!it.value().isObject()) return {false, "Invalid .pixconf record", {}};
                 continue;
             }
-            if ((!options.applySecrets && secret(field)) || (!options.applySystemLocal && systemLocal(field)))
+            if ((!options.applySecrets && secret(field)) ||
+                (!options.applySystemLocal && (systemLocal(field) || saveLocation(field))))
                 continue;
             const auto record = it.value().toObject();
             if (record.isEmpty() || (!record.contains("v") && !record.contains("t")) ||
