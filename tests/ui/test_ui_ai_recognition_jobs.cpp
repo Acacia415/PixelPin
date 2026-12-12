@@ -1,11 +1,18 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <memory>
 #include <mutex>
 
+#include <QCheckBox>
+#include <QClipboard>
+#include <QFile>
 #include <QLabel>
+#include <QMimeData>
+#include <QPlainTextEdit>
 #include <QPushButton>
 #include <QTableWidget>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include "pixelpin/fakes/fake_ai_toolbox.hpp"
@@ -97,6 +104,69 @@ private slots:
         QVERIFY(dialog.close());
         QTRY_VERIFY(service->cancelled.load());
         QCOMPARE(dialog.tableWidget()->rowCount(), 0);
+    }
+
+    void originalPaneAndFormulaPinFollowLegacyControls() {
+        TableMarkdownDialog dialog(ImageBuffer(32, 32), AiRecognitionMode::Formula);
+        dialog.show();
+        QCOMPARE(dialog.windowTitle(), QStringLiteral("PixPin 公式识别"));
+        QVERIFY(dialog.windowFlags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(dialog.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
+        auto* original = dialog.findChild<QWidget*>(QStringLiteral("aiOriginalPane"));
+        auto* toggle = dialog.findChild<QCheckBox*>();
+        QVERIFY(original && toggle && original->isVisible());
+        toggle->click();
+        QVERIFY(!original->isVisible());
+        toggle->click();
+        QVERIFY(original->isVisible());
+
+        QTRY_VERIFY(dialog.currentFormulaResult().ok);
+        auto* pin = dialog.findChild<QPushButton*>(QStringLiteral("pinRecognizedFormula"));
+        QVERIFY(pin && pin->isVisible() && pin->isEnabled());
+        QSignalSpy pinned(&dialog, &TableMarkdownDialog::pinRequested);
+        pin->click();
+        QCOMPARE(pinned.size(), 1);
+        QVERIFY(!qvariant_cast<QImage>(pinned.front().front()).isNull());
+    }
+
+    void editedTableCopiesTsvAndHtmlAndExportsLegacyCsv() {
+        QTemporaryDir output;
+        QVERIFY(output.isValid());
+        TableMarkdownDialog dialog(ImageBuffer(32, 32));
+        QTRY_COMPARE(dialog.tableWidget()->rowCount(), 2);
+        dialog.tableWidget()->item(1, 1)->setText(QStringLiteral("中\t<text>|\nsecond"));
+        QCOMPARE(dialog.copyTable(), QStringLiteral("Item\tValue\nPixelPin\t中 <text>| second"));
+        const auto* mime = QApplication::clipboard()->mimeData();
+        QVERIFY(mime && mime->html().contains(QStringLiteral("中\t&lt;text&gt;|<br>second")));
+        QVERIFY(dialog.copyPrimaryContent().contains(QStringLiteral("中\t<text>\\|<br>second")));
+
+        const auto path = output.filePath(QStringLiteral("table.csv"));
+        QVERIFY(dialog.exportTableToCsv(path));
+        QFile csv(path);
+        QVERIFY(csv.open(QIODevice::ReadOnly));
+        const auto expected = QByteArray("\xEF\xBB\xBF") +
+            QStringLiteral("Item,Value\r\nPixelPin,\"中\t<text>|\nsecond\"\r\n").toUtf8();
+        QCOMPARE(csv.readAll(), expected);
+    }
+
+    void editedFormulaReplacesMathMlAndSvg() {
+        QTemporaryDir output;
+        QVERIFY(output.isValid());
+        TableMarkdownDialog dialog(ImageBuffer(32, 32), AiRecognitionMode::Formula);
+        QTRY_VERIFY(dialog.currentFormulaResult().ok);
+        dialog.latexEditor()->setPlainText(QStringLiteral("$$\\frac{x}{y}$$"));
+        QCOMPARE(dialog.formulaCard()->latex(), QStringLiteral("\\frac{x}{y}"));
+        const auto math = dialog.copyFormulaMathMl();
+        QVERIFY(math.contains(QStringLiteral("<mfrac>")));
+        QCOMPARE(QApplication::clipboard()->mimeData()->data(QStringLiteral("application/mathml+xml")), math.toUtf8());
+        QCOMPARE(dialog.copyWrappedFormula(), QStringLiteral("$$\\frac{x}{y}$$"));
+
+        const auto path = output.filePath(QStringLiteral("formula.svg"));
+        QVERIFY(dialog.exportFormulaToSvg(path));
+        QFile svg(path);
+        QVERIFY(svg.open(QIODevice::ReadOnly));
+        QCOMPARE(svg.readAll(), dialog.formulaCard()->svgXml().toUtf8());
+        QVERIFY(dialog.exportFormulaToDocx(output.filePath(QStringLiteral("formula.docx"))));
     }
 };
 

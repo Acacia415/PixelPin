@@ -8,6 +8,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 
+#include "common/formula_latex.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
 
 namespace pixelpin::core::toolbox {
@@ -116,7 +117,7 @@ public:
             tex = inferLatex(image, text, stop);
         }
         if (stop.stop_requested()) return {false, "Recognition cancelled", {}, {}, {}};
-        auto result = formatFormula(tex);
+        auto result = formula::formatLatex(tex);
         if (stop.stop_requested()) return {false, "Recognition cancelled", {}, {}, {}};
         return result;
     }
@@ -159,20 +160,6 @@ QString outputPath(const std::filesystem::path& path) {
     const QFileInfo file(QString::fromStdWString(path.wstring()));
     if (file.isDir() || !QDir().mkpath(file.absolutePath())) return {};
     return file.absoluteFilePath();
-}
-
-QString xmlSafe(QString text) {
-    for (qsizetype i = 0; i < text.size(); ++i) {
-        const auto c = text.at(i);
-        const auto scalar = c.unicode();
-        if (c.isHighSurrogate() && i + 1 < text.size() && text.at(i + 1).isLowSurrogate()) {
-            ++i;
-            continue;
-        }
-        if ((scalar < 0x20 && c != u'\t' && c != u'\n' && c != u'\r') || scalar == 0xfffe ||
-            scalar == 0xffff || c.isSurrogate()) text[i] = QChar::ReplacementCharacter;
-    }
-    return text;
 }
 
 std::vector<TextToken> readTokens(const OcrResult& ocr) {

@@ -22,6 +22,7 @@ add_library(pixelpin_app_shell STATIC
     app_history_preferences.cpp
     app_custom_actions.cpp
     app_workflow_router.cpp
+    app_recognition_windows.cpp
     app_translated_pin.cpp
     "${CMAKE_SOURCE_DIR}/assets/assets.qrc"
     "${CMAKE_SOURCE_DIR}/config/config.qrc"

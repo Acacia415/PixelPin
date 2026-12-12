@@ -12,6 +12,7 @@ add_library(pixelpin_ui_foundation STATIC
     native_save_dialog.cpp
     capture_window_geometry.cpp
     screenshot_sound.cpp
+    settings_check_box.cpp
     color_picker_controls.hpp
     color_picker_controls.cpp
     modern_color_picker.hpp

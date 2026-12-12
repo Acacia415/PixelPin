@@ -2,6 +2,7 @@
 #include "common/ocr_text_format.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include <QApplication>
 #include <QCheckBox>
@@ -22,9 +23,10 @@
 
 namespace pixelpin::ui {
 
-OcrImagePane::OcrImagePane(const QImage& image, QWidget* parent)
+OcrImagePane::OcrImagePane(const QImage& image, QWidget* parent, QColor background)
     : QWidget(parent),
-      image_(image.isNull() ? QImage(120, 90, QImage::Format_RGBA8888) : image.copy()) {
+      image_(image.isNull() ? QImage(120, 90, QImage::Format_RGBA8888) : image.copy()),
+      background_(std::move(background)) {
     if (image.isNull()) image_.fill(QColor(245, 247, 250, 255));
     setObjectName(QStringLiteral("ocrImagePane"));
     setAccessibleName(QStringLiteral("原始图像"));
@@ -80,7 +82,7 @@ QPointF OcrImagePane::mapFromSource(const QPointF& sourcePt) const noexcept {
 void OcrImagePane::paintEvent(QPaintEvent* /*event*/) {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
-    p.fillRect(rect(), QColor(QStringLiteral("#f3f5f8")));
+    p.fillRect(rect(), background_);
 
     const QRectF dst = fittedImageRect();
     if (image_.isNull() || dst.isEmpty()) return;

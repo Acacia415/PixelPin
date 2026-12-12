@@ -6,6 +6,8 @@
 #include <QLineEdit>
 #include <QWidget>
 
+#include "ui/foundation/settings_check_box.hpp"
+
 #include <functional>
 #include <utility>
 #include <vector>
@@ -38,15 +40,6 @@ public:
 private:
     void add(const QString& label, QWidget* field);
     QVBoxLayout* layout_;
-};
-
-class SettingsCheckBox final : public QCheckBox {
-public:
-    explicit SettingsCheckBox(const QString& label, QWidget* parent = nullptr);
-    QSize sizeHint() const override;
-    QSize minimumSizeHint() const override { return sizeHint(); }
-protected:
-    void paintEvent(QPaintEvent*) override;
 };
 
 class SettingsFlagsCombo final : public QComboBox {

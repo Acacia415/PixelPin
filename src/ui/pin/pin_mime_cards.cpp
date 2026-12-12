@@ -75,7 +75,9 @@ void drawLines(QPainter& painter, const QStringList& lines, const QFont& font, c
     }
 }
 
-QString formulaDisplay(const QString& raw) {
+}  // namespace
+
+QString formatPinFormulaText(const QString& raw) {
     QString display = raw.trimmed();
     const std::pair<QLatin1StringView, QLatin1StringView> fences[]{
         {QLatin1StringView("$$"), QLatin1StringView("$$")},
@@ -123,6 +125,8 @@ QString formulaDisplay(const QString& raw) {
     display.remove(QStringLiteral("\\left")).remove(QStringLiteral("\\right"));
     return display.trimmed().isEmpty() ? raw.trimmed() : display.trimmed();
 }
+
+namespace {
 
 QString displayFileSize(qint64 bytes) {
     if (bytes < 1024) return QStringLiteral("%1 B").arg(bytes);
@@ -188,7 +192,7 @@ QImage renderPinFormula(const QString& raw) {
     mathFont.setPixelSize(22);
     mathFont.setItalic(true);
     const QFont subFont = pinCardFont(11);
-    const auto wrapped = wrapCardLines(formulaDisplay(raw), mathFont, 540);
+    const auto wrapped = wrapCardLines(formatPinFormulaText(raw), mathFont, 540);
     QString preview = raw.simplified();
     if (preview.size() > 68) preview = preview.left(65) + QStringLiteral("...");
     const QFontMetricsF subMetrics(subFont);

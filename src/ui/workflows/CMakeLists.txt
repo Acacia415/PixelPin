@@ -32,6 +32,7 @@ add_library(pixelpin_ui_workflows STATIC
     table_markdown_dialog.hpp
     table_markdown_dialog.cpp
     ai_recognition_jobs.cpp
+    ai_recognition_layout.cpp
     translation_worker.cpp
     translation_window.hpp
     translation_window.cpp
@@ -53,6 +54,7 @@ target_link_libraries(pixelpin_ui_workflows PUBLIC
     pixelpin_ui_overlay
     pixelpin_ui_toolbar
     pixelpin_ui_foundation
+    pixelpin_formula
     pixelpin_contracts
     pixelpin_fakes
     Qt6::Core

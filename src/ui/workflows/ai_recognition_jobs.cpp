@@ -80,6 +80,7 @@ QWidget* TableMarkdownDialog::buildRecognitionStatus() {
 }
 
 void TableMarkdownDialog::setRecognitionStatus(const QString& title, const QString& detail, bool working) {
+    setResultActionsEnabled(false);
     statusTitle_->setText(title);
     statusDetail_->setText(detail);
     progress_->setVisible(working);
@@ -129,6 +130,7 @@ bool TableMarkdownDialog::runRecognition() {
         }
         if (!error) {
             progress_->hide();
+            setResultActionsEnabled(true);
             resultStack_->setCurrentWidget(modeStack_);
         } else {
             statusLabel_->setText(QStringLiteral("识别失败"));

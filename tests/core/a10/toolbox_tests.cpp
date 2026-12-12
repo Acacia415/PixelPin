@@ -8,6 +8,7 @@
 #include <QTemporaryDir>
 #include <QXmlStreamReader>
 
+#include "common/formula_latex.hpp"
 #include "toolbox_internal.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
 #include "../a7/local_http_server.hpp"
@@ -207,7 +208,7 @@ TEST_F(ToolboxTest, FractionGeometryAndNestedFormulaProduceMathmlAndSvg) {
     ASSERT_TRUE(result.ok) << result.error;
     EXPECT_NE(result.latex.find("\\frac{x^{2}}{\\beta}"), std::string::npos);
     EXPECT_NE(result.mathml.find("<msup>"), std::string::npos);
-    const auto nested = formatFormula(QStringLiteral("$$\\sqrt[3]{\\frac{x_2^3}{\\alpha}}$$"));
+    const auto nested = formula::formatLatex(QStringLiteral("$$\\sqrt[3]{\\frac{x_2^3}{\\alpha}}$$"));
     ASSERT_TRUE(nested.ok);
     EXPECT_NE(nested.mathml.find("<mroot><mrow><mfrac>"), std::string::npos);
     EXPECT_NE(nested.mathml.find("<msubsup>"), std::string::npos);

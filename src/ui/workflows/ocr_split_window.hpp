@@ -40,7 +40,8 @@ class OcrImagePane final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit OcrImagePane(const QImage& image, QWidget* parent = nullptr);
+    explicit OcrImagePane(const QImage& image, QWidget* parent = nullptr,
+                          QColor background = QColor(QStringLiteral("#f3f5f8")));
 
     void setImage(const QImage& image);
     void setOcrResult(const contracts::OcrResult& result);
@@ -70,6 +71,7 @@ protected:
 
 private:
     QImage image_;
+    QColor background_;
     PinOcrTextLayer layer_;
     bool draggedDuringPress_ = false;
 };

@@ -9,7 +9,7 @@
 #include <QPainter>
 #include <QSvgGenerator>
 
-namespace pixelpin::core::toolbox {
+namespace pixelpin::formula {
 namespace {
 
 struct Glyph {
@@ -132,4 +132,4 @@ QString formulaSvg(const MathNode& node) {
     return QString::fromUtf8(output.data());
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace pixelpin::formula

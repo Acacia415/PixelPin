@@ -4,7 +4,7 @@
 
 #include <vector>
 
-namespace pixelpin::core::toolbox {
+namespace pixelpin::formula {
 
 enum class MathKind { Row, Identifier, Number, Operator, Text, Fraction, Root, IndexedRoot, Script };
 
@@ -16,4 +16,4 @@ struct MathNode {
 
 QString formulaSvg(const MathNode& node);
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace pixelpin::formula

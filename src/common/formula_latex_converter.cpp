@@ -1,9 +1,10 @@
-#include "toolbox_internal.hpp"
+#include "formula_latex.hpp"
 #include "math_expression.hpp"
+#include "xml_text.hpp"
 
 #include <QXmlStreamWriter>
 
-namespace pixelpin::core::toolbox {
+namespace pixelpin::formula {
 namespace {
 
 bool present(const MathNode& node) { return !node.text.isEmpty() || !node.children.empty(); }
@@ -185,7 +186,7 @@ QString unwrap(QString latex) {
 
 }  // namespace
 
-FormulaRecognitionResult formatFormula(QString latex) {
+contracts::FormulaRecognitionResult formatLatex(QString latex) {
     latex = unwrap(std::move(latex));
     if (latex.isEmpty() || latex.size() > 8192) return {false, "Formula text is empty or exceeds the size limit", {}, {}, {}};
     auto root = Parser(latex).sequence();
@@ -201,4 +202,4 @@ FormulaRecognitionResult formatFormula(QString latex) {
     return {true, {}, latex.toStdString(), mathml.toStdString(), formulaSvg(root).toStdString()};
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace pixelpin::formula

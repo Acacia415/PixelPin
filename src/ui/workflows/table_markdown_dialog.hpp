@@ -15,7 +15,6 @@
 #include "ui/foundation/dwm_glass_helper.hpp"
 
 class QCloseEvent;
-class QComboBox;
 class QLabel;
 class QPlainTextEdit;
 class QProgressBar;
@@ -43,6 +42,7 @@ public:
     void setFormulaData(const QString& latex, const QString& svgXml);
     [[nodiscard]] const QString& latex() const noexcept { return latex_; }
     [[nodiscard]] const QString& svgXml() const noexcept { return svgXml_; }
+    [[nodiscard]] const QImage& pinImage() const noexcept { return pinImage_; }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -50,6 +50,7 @@ protected:
 private:
     QString latex_;
     QString svgXml_;
+    QImage pinImage_;
 };
 
 class TableMarkdownDialog final : public GlassDialog {
@@ -77,15 +78,17 @@ public:
     [[nodiscard]] contracts::FormulaRecognitionResult currentFormulaResult() const;
 
     QString copyPrimaryContent();
+    QString copyTable();
+    QString copyWrappedFormula();
     QString copyFormulaMathMl();
 
     bool exportTableToXlsx(const QString& outputPath);
     bool exportTableToCsv(const QString& outputPath);
     bool exportDocumentToFile(const QString& outputPath, contracts::DocumentExportFormat format);
     bool exportFormulaToSvg(const QString& outputPath);
+    bool exportFormulaToDocx(const QString& outputPath);
 
     [[nodiscard]] OcrImagePane* sourceImagePane() const noexcept { return imagePane_; }
-    [[nodiscard]] QComboBox* modeCombo() const noexcept { return modeCombo_; }
     [[nodiscard]] QTableWidget* tableWidget() const noexcept { return tableGrid_; }
     [[nodiscard]] QPlainTextEdit* markdownEditor() const noexcept { return markdownEditor_; }
     [[nodiscard]] QTextBrowser* markdownPreview() const noexcept { return markdownPreview_; }
@@ -97,15 +100,26 @@ signals:
     void contentCopied(const QString& text);
     void fileExported(const QString& outputPath);
     void exportFailed(const QString& reason);
+    void pinRequested(const QImage& image);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
 
 private:
+    void buildRecognitionLayout();
+    QWidget* buildTitleBar();
+    QWidget* buildTablePage();
+    QWidget* buildDocumentPage();
+    QWidget* buildFormulaPage();
+    QWidget* buildResultFooter(AiRecognitionMode mode);
+    void syncRecognitionMode();
+    void setResultActionsEnabled(bool enabled);
+    [[nodiscard]] QString chooseExportPath(const QString& caption, const QString& name, const QString& filter);
     QWidget* buildRecognitionStatus();
     void stopRecognition();
     void setRecognitionStatus(const QString& title, const QString& detail, bool working);
     [[nodiscard]] bool checkAllowedExportPath(const QString& outputPath);
+    bool writeTextExport(const QString& outputPath, const QByteArray& bytes, const QString& failure);
     void populateTableUi(const contracts::TableRecognitionResult& res);
     void populateDocumentUi(const contracts::DocumentRecognitionResult& res);
     void populateFormulaUi(const contracts::FormulaRecognitionResult& res);
@@ -122,9 +136,13 @@ private:
     contracts::FormulaRecognitionResult formulaResult_{};
 
     OcrImagePane* imagePane_ = nullptr;
-    QComboBox* modeCombo_ = nullptr;
+    QWidget* sourcePane_ = nullptr;
+    QLabel* titleLabel_ = nullptr;
+    QWidget* documentToolbar_ = nullptr;
+    QWidget* documentModeButtons_ = nullptr;
     QStackedWidget* resultStack_ = nullptr;
     QStackedWidget* modeStack_ = nullptr;
+    QStackedWidget* footerStack_ = nullptr;
     QWidget* statusPage_ = nullptr;
     QLabel* statusTitle_ = nullptr;
     QLabel* statusDetail_ = nullptr;
@@ -135,7 +153,8 @@ private:
     QStackedWidget* docSubStack_ = nullptr;
     QPlainTextEdit* markdownEditor_ = nullptr;
     QTextBrowser* markdownPreview_ = nullptr;
-    QPushButton* docTogglePreviewBtn_ = nullptr;
+    QPushButton* markdownSourceButton_ = nullptr;
+    QPushButton* markdownPreviewButton_ = nullptr;
     FormulaCardWidget* formulaCard_ = nullptr;
     QPlainTextEdit* latexEditor_ = nullptr;
     QLabel* statusLabel_ = nullptr;

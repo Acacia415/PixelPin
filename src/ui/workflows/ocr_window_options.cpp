@@ -7,41 +7,18 @@
 #include <QComboBox>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QMouseEvent>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScreen>
 #include <QVBoxLayout>
-#include <QWindow>
 
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "ui/foundation/ocr_window_preferences.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
+#include "ui/workflows/workflow_title_bar.hpp"
 
 namespace pixelpin::ui {
 namespace {
-
-class OcrTitleBar final : public QWidget {
-public:
-    explicit OcrTitleBar(QWidget* owner) : QWidget(owner) {}
-
-protected:
-    void mousePressEvent(QMouseEvent* event) override {
-        auto* handle = window()->windowHandle();
-        if (event->button() == Qt::LeftButton && handle && handle->startSystemMove()) event->accept();
-        else QWidget::mousePressEvent(event);
-    }
-
-    void mouseDoubleClickEvent(QMouseEvent* event) override {
-        if (event->button() != Qt::LeftButton) {
-            QWidget::mouseDoubleClickEvent(event);
-            return;
-        }
-        if (window()->isMaximized()) window()->showNormal();
-        else window()->showMaximized();
-        event->accept();
-    }
-};
 
 class OcrOptionsPopup final : public GlassCard {
 public:
@@ -109,7 +86,7 @@ QPushButton* titleIcon(QWidget* parent, const QString& action, const QString& ti
 }  // namespace
 
 QWidget* OcrSplitWindow::buildTitleBar() {
-    auto* host = new OcrTitleBar(this);
+    auto* host = new WorkflowTitleBar(this);
     auto* title = new QHBoxLayout(host);
     title->setContentsMargins(12, 7, 7, 7);
     title->setSpacing(8);
