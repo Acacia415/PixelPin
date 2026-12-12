@@ -239,6 +239,7 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
         return;
     }
     const auto id = matchBuiltinKey(*event, contracts::ShortcutPin, settingsStore_, settings_.shortcuts_mix_keypad);
+    const bool moveLocked = viewport_.locked && (settings_.pin_lock_type & 1);
     if (id == "pin.close") {
         if (markup_->isToolbarVisible()) {
             if (markup_->hasActiveTool()) canvas.setActiveToolSlot({});
@@ -257,16 +258,18 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     else if (id == "pin.topmost") setAlwaysOnTop(!viewport_.topmost, true);
     else if (id == "pin.mark_bar") setMarkupToolbarVisible(!markup_->isToolbarVisible());
     else if (id == "pin.plain_text") copyAllTextToClipboard();
-    else if (id == "pin.thumbnail") setThumbnailCollapsed(!thumbnail_.collapsed);
-    else if (id == "pin.title") editPinTitle();
+    else if (id == "pin.thumbnail") {
+        if (!moveLocked) setThumbnailCollapsed(!thumbnail_.collapsed);
+    } else if (id == "pin.title") editPinTitle();
     else if (id == "pin.hide_marks") markup_->setAnnotationsHidden(!markup_->annotationsHidden());
     else if (id == "pin.text_selection") setTextSelectable(!isTextSelectable());
     else if (id == "pin.select_all_text") {
         if (isOcrLayerActive()) { ocrLayer_.selectAll(); update(); }
     } else if (id.starts_with("pin.move_")) {
-        if (!viewport_.locked) {
+        if (!moveLocked) {
             const int dx = id.ends_with("_left") ? -1 : id.ends_with("_right") ? 1 : 0;
             const int dy = id.ends_with("_up") ? -1 : id.ends_with("_down") ? 1 : 0;
+            if (thumbnail_.collapsed) thumbnail_.movedWhileCollapsed = true;
             move(x() + dx, y() + dy);
         }
     } else if (id == "marks.undo") canvas.undo();

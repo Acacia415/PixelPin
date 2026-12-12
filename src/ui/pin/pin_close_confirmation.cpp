@@ -119,7 +119,7 @@ void PinWindow::requestClose(bool destroy, PinCloseSource source) {
     if (closed_) return;
     const auto cfg = settingsStore_ ? settingsStore_->current() : settings_;
     if (viewport_.locked && (source == PinCloseSource::Direct || (cfg.pin_lock_type & lockMask(source)))) {
-        if (cfg.pin_show_lock_tips) showLockTip();
+        if (source != PinCloseSource::Direct && cfg.pin_show_lock_tips) showLockTip();
         return;
     }
 

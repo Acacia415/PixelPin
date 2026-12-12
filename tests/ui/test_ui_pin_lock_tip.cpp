@@ -3,6 +3,7 @@
 #include <QWheelEvent>
 #include <QtTest>
 
+#include "pixelpin/fakes/fake_settings_store.hpp"
 #include "ui/pin/pin_window.hpp"
 
 using namespace pixelpin;
@@ -21,6 +22,35 @@ class PinLockTipTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void movementShortcutsRespectTheIndividualLockFlag() {
+        QImage source(240, 160, QImage::Format_RGB32);
+        source.fill(QColor("#579acf"));
+        fakes::FakeSettingsStore store;
+        auto config = store.current();
+        config.pin_lock_type = 15;
+        QVERIFY(store.save(config, contracts::ShortcutPreferences{{}, R"({"pin.thumbnail":"F8"})"}).ok);
+        ui::PinWindow pin(source, config);
+        pin.bindServices(nullptr, nullptr, nullptr, &store);
+        pin.show();
+        pin.setLocked(true);
+        const auto start = pin.pos();
+        QTest::keyClick(&pin, Qt::Key_Right);
+        QTest::keyClick(&pin, Qt::Key_F8);
+        QCOMPARE(pin.pos(), start);
+        QVERIFY(!pin.isThumbnailCollapsed());
+
+        config.pin_lock_type = 14;
+        QVERIFY(store.save(config).ok);
+        pin.applySettings(config);
+        QTest::keyClick(&pin, Qt::Key_Right);
+        QCOMPARE(pin.pos(), start + QPoint(1, 0));
+        QTest::keyClick(&pin, Qt::Key_F8);
+        QVERIFY(pin.isThumbnailCollapsed());
+        QTest::keyClick(&pin, Qt::Key_Escape);
+        QVERIFY(!pin.isClosed());
+        QVERIFY(pin.isLocked());
+    }
+
     void legacyLockFeedbackAndDragThreshold() {
         QImage source(240, 160, QImage::Format_RGB32);
         source.fill(QColor("#579acf"));
@@ -63,6 +93,9 @@ private slots:
         QCOMPARE(pin.pinOpacityPercent(), opacity);
         QVERIFY(!tip->isVisible());
 
+        pin.requestClose();
+        QVERIFY(!pin.isClosed());
+        QVERIFY(!tip->isVisible());
         QTest::keyClick(&pin, Qt::Key_Escape);
         QVERIFY(!pin.isClosed());
         QVERIFY(tip->isVisible());
