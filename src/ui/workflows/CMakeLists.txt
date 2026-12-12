@@ -23,8 +23,11 @@ add_library(pixelpin_ui_workflows STATIC
     recorder_hud_window.hpp
     recorder_hud_window.cpp
     recorder_hud_layout.cpp
+    recorder_device_menu.cpp
     recorder_output.cpp
+    recorder_preview_windows.hpp
     recorder_region_overlay.cpp
+    recorder_camera_overlay.cpp
     table_markdown_dialog.hpp
     table_markdown_dialog.cpp
 )

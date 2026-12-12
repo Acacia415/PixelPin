@@ -1,4 +1,4 @@
-#include "ui/workflows/recorder_hud_window.hpp"
+#include "ui/workflows/recorder_preview_windows.hpp"
 
 #include <algorithm>
 
@@ -38,12 +38,6 @@ void RecorderRegionOverlay::setCountdown(int remaining) {
     update();
 }
 
-void RecorderRegionOverlay::setCameraPipVisible(bool visible, bool mirrored) {
-    showCameraPip_ = visible;
-    mirrorCamera_ = mirrored;
-    update();
-}
-
 void RecorderRegionOverlay::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
@@ -53,14 +47,6 @@ void RecorderRegionOverlay::paintEvent(QPaintEvent*) {
     painter.setBrush(Qt::NoBrush);
     const QRectF inside = QRectF(rect()).adjusted(2, 2, -2, -2);
     painter.drawRect(inside);
-    if (showCameraPip_ && inside.width() >= 60 && inside.height() >= 60) {
-        const double side = std::min(96.0, std::min(inside.width(), inside.height()) - 24.0);
-        const QRectF camera(inside.right() - side - 10, inside.bottom() - side - 10, side, side);
-        painter.setBrush(QColor(15, 23, 42, 170));
-        painter.setPen(QPen(Qt::white, 1.5));
-        painter.drawEllipse(camera);
-        painter.drawText(camera, Qt::AlignCenter, mirrorCamera_ ? QStringLiteral("摄像头\n镜像") : QStringLiteral("摄像头"));
-    }
     if (countdown_ > 0) {
         const QRectF badge(inside.center() - QPointF(28, 28), QSizeF(56, 56));
         painter.setPen(Qt::NoPen);

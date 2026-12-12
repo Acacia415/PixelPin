@@ -174,6 +174,27 @@ TEST(RecorderTest, DeferredRecordingCanExportAgainAfterCancellationAndChangeForm
     EXPECT_TRUE(recorder->exportRecording(request).outputPath.empty());
 }
 
+TEST(RecorderTest, MissingSelectedAudioDevicesKeepTheVideoExportable) {
+    const QTemporaryDir temp;
+    ASSERT_TRUE(temp.isValid());
+    auto recorder = makeRecorder([](const PixelRect& region) { return coloredFrame(region.width, region.height); });
+    auto config = recording(temp, RecordingFormat::Mp4H264, QStringLiteral("nonexistent-audio.mp4"));
+    config.deferExport = true;
+    config.captureSystemAudio = config.captureMicrophone = true;
+    config.systemAudioDevice = u"pixelpin-test-missing-render-device";
+    config.microphoneDevice = u"pixelpin-test-missing-capture-device";
+    ASSERT_TRUE(recorder->start(config)) << recorder->stats().errorMessage;
+    const auto missing = uint8_t(RecordingAudioSource::System) | uint8_t(RecordingAudioSource::Microphone);
+    ASSERT_TRUE(waitForFrames(*recorder, 3));
+    EXPECT_EQ(recorder->stats().unavailableAudio, missing);
+    EXPECT_EQ(recorder->stop().unavailableAudio, missing);
+
+    const auto output = recorder->exportRecording({config.outputPath, config.format, false});
+    ASSERT_TRUE(output.errorMessage.empty()) << output.errorMessage;
+    ASSERT_GT(output.outputBytes, uint64_t(100));
+    EXPECT_EQ(readFile(output.outputPath).mid(4, 4), "ftyp");
+}
+
 TEST(RecorderTest, InvalidBoundsAndFailedCapturePreserveAnExistingOutput) {
     const QTemporaryDir temp;
     ASSERT_TRUE(temp.isValid());

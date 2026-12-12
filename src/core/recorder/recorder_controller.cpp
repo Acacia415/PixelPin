@@ -1,5 +1,6 @@
 #include "recorder_internal.hpp"
 #include "input_cam_compositor.hpp"
+#include "camera_feed.hpp"
 #include "mf_support.hpp"
 #include "wasapi_audio_mixer.hpp"
 
@@ -11,19 +12,6 @@
 #include "pixelpin/contracts/core_factories.hpp"
 
 namespace pixelpin::core::recorder {
-
-QString qtPath(const std::filesystem::path& path) { return QString::fromStdWString(path.native()); }
-
-Tick clockTicks() {
-    static const auto frequency = [] {
-        LARGE_INTEGER value{};
-        QueryPerformanceFrequency(&value);
-        return value.QuadPart;
-    }();
-    LARGE_INTEGER counter{};
-    QueryPerformanceCounter(&counter);
-    return counter.QuadPart / frequency * ticksPerSecond + (counter.QuadPart % frequency) * ticksPerSecond / frequency;
-}
 
 namespace {
 
@@ -37,32 +25,12 @@ struct Position {
     RecorderState state;
     bool stopping;
     uint64_t revision;
+    RecordingVisuals visuals;
 };
 
 void notify(const IScreenRecorder::StatsCallback& callback, const RecordStats& stats) {
     if (!callback) return;
     try { callback(stats); } catch (...) { /* A consumer callback cannot interrupt the recording. */ }
-}
-
-void validate(RecordConfig& config) {
-    const auto region = config.region;
-    if (!region.isValid() || region.width > 16384 || region.height > 16384 ||
-        int64_t(region.width) * region.height > 32LL * 1024 * 1024 ||
-        int64_t(region.x) + region.width > INT32_MAX || int64_t(region.y) + region.height > INT32_MAX ||
-        config.fps < 1 || config.fps > 120)
-        throw std::runtime_error("Invalid recording region or FPS");
-    if (config.format != RecordingFormat::Mp4H264 && config.format != RecordingFormat::Gif &&
-        config.format != RecordingFormat::Webp) throw std::runtime_error("Unsupported recording format");
-    if (!config.deferExport && (config.outputPath.empty() || !config.outputPath.has_filename()))
-        throw std::runtime_error("A recording output path is required");
-    if (!config.deferExport) {
-        config.outputPath = std::filesystem::absolute(config.outputPath);
-        const auto settings = createSettingsStore();
-        if (!settings->isStoragePathAllowed(config.outputPath, true))
-            throw std::runtime_error("Recording output is outside the permitted storage drive");
-    }
-    config.maxKeyHistory = std::clamp(config.maxKeyHistory, 1, 10);
-    config.keyKeepSeconds = std::clamp(config.keyKeepSeconds, 1, 10);
 }
 
 class Recorder final : public IScreenRecorder {
@@ -81,7 +49,7 @@ public:
         auto config = requested;
         stats_ = {};
         try {
-            validate(config);
+            validateRecordingConfig(config);
             active_ = true;
             initialized_ = false;
             stopping_ = false;
@@ -89,6 +57,8 @@ public:
             recording_.reset();
             elapsed_ = wallStart_ = segmentStart_ = 0;
             revision_ = 0;
+            visuals_ = {config.showKeyBubbles, config.showMouseRipples, config.enableCameraPip,
+                        config.mirrorCamera, config.cameraPipBounds, config.cameraBorder};
             worker_ = std::thread([this, config = std::move(config), callback = std::move(callback)] {
                 RecordStats final;
                 try { final = run(config, callback); }
@@ -195,6 +165,18 @@ public:
         }
     }
 
+    void setCameraPreviewEnabled(bool enabled) override { camera_.setEnabled(enabled); }
+    RecorderCameraPreview cameraPreview() const override { return camera_.latest(); }
+
+    void setRecordingVisuals(const RecordingVisuals& visuals) override {
+        const std::scoped_lock lock(mutex_);
+        visuals_ = visuals;
+    }
+
+    std::vector<RecordingAudioDevice> audioDevices(RecordingAudioSource source) const override {
+        return listAudioDevices(source);
+    }
+
     RecordStats stats() const override {
         const std::scoped_lock lock(mutex_);
         return viewStats();
@@ -213,7 +195,7 @@ private:
 
     Position position() const {
         const std::scoped_lock lock(mutex_);
-        return {wallStart_, segmentStart_, elapsedAt(clockTicks()), stats_.state, stopping_, revision_};
+        return {wallStart_, segmentStart_, elapsedAt(clockTicks()), stats_.state, stopping_, revision_, visuals_};
     }
 
     void wait(const Position& previous, Tick period) {
@@ -240,25 +222,30 @@ private:
         const ComApartment apartment;
         const bool mp4 = config.format == RecordingFormat::Mp4H264;
         std::optional<MediaFoundation> media;
-        if ((mp4 && !config.deferExport) || config.enableCameraPip) media.emplace();
-        WasapiMixer audio(mp4 && config.captureSystemAudio, mp4 && config.captureMicrophone);
+        if (!config.deferExport && (mp4 || config.enableCameraPip)) media.emplace();
+        const bool speakers = mp4 && config.captureSystemAudio, microphone = mp4 && config.captureMicrophone;
+        WasapiMixer audio(speakers, microphone, config.systemAudioDevice, config.microphoneDevice);
         std::shared_ptr<RecordingSpool> recording;
         std::unique_ptr<Encoder> fileEncoder;
         if (config.deferExport) recording = createRecordingSpool(config, audio.available());
         else fileEncoder = mp4 ? mp4Encoder(config, audio.available()) : animatedEncoder(config);
         auto* encoder = recording ? &spoolEncoder(*recording) : fileEncoder.get();
-        MfCamera camera(config.enableCameraPip);
+        MfCamera legacyCamera(!config.deferExport && config.enableCameraPip);
         const auto settings = createSettingsStore();
         const auto loaded = settings->load().ok ? settings->current() : settings->defaults();
         const OverlaySettings overlaySettings{loaded.record_simplify_mouse_animation, loaded.record_keyboard_max_continue_char};
         InputCamCompositor compositor(config, overlaySettings);
         InputPoller input;
         RecordStats progress;
-
+        if (speakers && !audio.available(RecordingAudioSource::System))
+            progress.unavailableAudio |= uint8_t(RecordingAudioSource::System);
+        if (microphone && !audio.available(RecordingAudioSource::Microphone))
+            progress.unavailableAudio |= uint8_t(RecordingAudioSource::Microphone);
         {
             const std::scoped_lock lock(mutex_);
             wallStart_ = clockTicks();
             stats_.state = RecorderState::Recording;
+            stats_.unavailableAudio = progress.unavailableAudio;
             initialized_ = true;
             changed_.notify_all();
         }
@@ -291,7 +278,8 @@ private:
                 continue;
             }
 
-            const auto overlay = input.poll(config.showKeyBubbles, config.showMouseRipples);
+            compositor.setVisuals(pos.visuals);
+            const auto overlay = input.poll(pos.visuals.showKeyBubbles, pos.visuals.showMouseRipples);
             compositor.observe(overlay, pos.elapsed, !transition);
             audio.collect(pos.wallStart, pos.segmentStart, pos.elapsed);
             if (pos.elapsed >= nextSlot * ticksPerSecond / config.fps) {
@@ -303,7 +291,11 @@ private:
                     frame.height() != config.region.height) {
                     ++progress.droppedFrames;
                 } else {
-                    compositor.paint(frame, camera.latest(), pos.elapsed);
+                    const auto preview = pos.visuals.cameraEnabled ? camera_.latest().image : nullptr;
+                    const QImage liveCamera = preview
+                        ? QImage(preview->data(), preview->width(), preview->height(), preview->stride(), QImage::Format_RGBA8888)
+                        : legacyCamera.latest();
+                    compositor.paint(frame, liveCamera, pos.elapsed);
                     if (!pending.empty()) {
                         encoder->video(pending, pendingAt, std::max<Tick>(1, pos.elapsed - pendingAt));
                         lastVideoEnd = pos.elapsed;
@@ -360,6 +352,8 @@ private:
     }
 
     CaptureFrame capture_;
+    CameraFeed camera_;
+    RecordingVisuals visuals_;
     mutable std::mutex mutex_;
     std::condition_variable changed_;
     std::thread worker_;

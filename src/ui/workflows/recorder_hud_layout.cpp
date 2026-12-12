@@ -98,9 +98,9 @@ void RecorderHudWindow::buildLayout() {
     cameraSizeCombo_->addItem(QStringLiteral("大"), 200);
     cameraSizeCombo_->setCurrentIndex(1);
     row->addWidget(cameraSizeCombo_);
-    connect(camPipBtn_, &QPushButton::toggled, this, [this](bool checked) {
-        regionOverlay_->setCameraPipVisible(checked, mirrorCamera_);
-    });
+    connect(camPipBtn_, &QPushButton::toggled, this, &RecorderHudWindow::setCameraPreview);
+    connect(keyMouseBtn_, &QPushButton::toggled, this, &RecorderHudWindow::updateRecordingVisuals);
+    connect(cameraSizeCombo_, &QComboBox::currentIndexChanged, this, &RecorderHudWindow::updateRecordingVisuals);
 
     optionsBtn_ = new QToolButton(this);
     recordingIcon(optionsBtn_, QStringLiteral("more"), QStringLiteral("录制选项"));
@@ -118,11 +118,37 @@ void RecorderHudWindow::buildLayout() {
         connect(action, &QAction::triggered, this, [this, seconds] { countdownSeconds_ = seconds; });
     }
     auto* mirror = options->addAction(QStringLiteral("水平镜像摄像头"));
+    auto* borders = options->addMenu(QStringLiteral("摄像头边框"));
+    auto* borderChoices = new QActionGroup(borders);
+    using contracts::CameraBorder;
+    for (const auto& [style, label] : {
+            std::pair{CameraBorder::Accent, QStringLiteral("双色描边")},
+            std::pair{CameraBorder::White, QStringLiteral("白色描边")},
+            std::pair{CameraBorder::None, QStringLiteral("无边框")}}) {
+        auto* action = borders->addAction(label);
+        borderChoices->addAction(action);
+        action->setCheckable(true);
+        action->setChecked(style == cameraBorder_);
+        connect(action, &QAction::triggered, this, [this, style] {
+            cameraBorder_ = style;
+            updateRecordingVisuals();
+        });
+    }
     mirror->setCheckable(true);
     mirror->setChecked(mirrorCamera_);
     connect(mirror, &QAction::toggled, this, [this](bool enabled) {
         mirrorCamera_ = enabled;
-        regionOverlay_->setCameraPipVisible(camPipBtn_->isChecked(), enabled);
+        updateRecordingVisuals();
+    });
+    systemAudioMenu_ = options->addMenu(QStringLiteral("系统声音设备"));
+    systemAudioMenu_->setObjectName(QStringLiteral("recordSystemAudioDevices"));
+    microphoneMenu_ = options->addMenu(QStringLiteral("麦克风设备"));
+    microphoneMenu_->setObjectName(QStringLiteral("recordMicrophoneDevices"));
+    connect(systemAudioMenu_, &QMenu::aboutToShow, this, [this] {
+        populateAudioMenu(*systemAudioMenu_, contracts::RecordingAudioSource::System);
+    });
+    connect(microphoneMenu_, &QMenu::aboutToShow, this, [this] {
+        populateAudioMenu(*microphoneMenu_, contracts::RecordingAudioSource::Microphone);
     });
     row->addWidget(optionsBtn_);
 
@@ -164,9 +190,11 @@ void RecorderHudWindow::applyStateVisuals(RecorderState nextState) {
     optionsBtn_->setEnabled(editable);
     sysAudioBtn_->setEnabled(editable && hasAudio);
     micBtn_->setEnabled(editable && hasAudio);
-    cameraSizeCombo_->setEnabled(editable);
-    camPipBtn_->setEnabled(editable);
-    keyMouseBtn_->setEnabled(editable);
+    systemAudioMenu_->setEnabled(hasAudio);
+    microphoneMenu_->setEnabled(hasAudio);
+    cameraSizeCombo_->setEnabled(!busy);
+    camPipBtn_->setEnabled(!busy);
+    keyMouseBtn_->setEnabled(!busy);
     startPauseBtn_->setEnabled(!busy);
     if (countdown) recordingIcon(startPauseBtn_, QStringLiteral("cancel"), QStringLiteral("取消倒计时"));
     else if (recording) recordingIcon(startPauseBtn_, QStringLiteral("stop"), QStringLiteral("停止录制"));
@@ -193,6 +221,13 @@ void RecorderHudWindow::updateStats(const contracts::RecordStats& stats) {
     else if (bytes >= 1024) value = QStringLiteral("%1 KiB").arg(double(bytes) / 1024, 0, 'f', 1);
     else value = QStringLiteral("%1 B").arg(bytes);
     sizeLabel_->setText(bytes && !saveCompleted_ ? QStringLiteral("约 %1").arg(value) : value);
+    if (stats.unavailableAudio && reportedAudioWarnings_ != stats.unavailableAudio) {
+        reportedAudioWarnings_ = stats.unavailableAudio;
+        const auto source = stats.unavailableAudio == uint8_t(contracts::RecordingAudioSource::System)
+            ? QStringLiteral("系统声音") : stats.unavailableAudio == uint8_t(contracts::RecordingAudioSource::Microphone)
+            ? QStringLiteral("麦克风") : QStringLiteral("系统声音和麦克风");
+        emit recordingWarning(QStringLiteral("无法录制%1，继续录制画面。").arg(source));
+    }
     emit statsUpdated(stats);
 }
 

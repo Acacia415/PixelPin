@@ -69,6 +69,35 @@ public:
     }
 
     [[nodiscard]] contracts::RecordStats stats() const override { return stats_; }
+    [[nodiscard]] const contracts::RecordConfig& recordingConfig() const noexcept { return config_; }
+
+    [[nodiscard]] std::vector<contracts::RecordingAudioDevice> audioDevices(
+        contracts::RecordingAudioSource source) const override {
+        return source == contracts::RecordingAudioSource::System
+            ? std::vector<contracts::RecordingAudioDevice>{{u"fake-speakers", "Test Speakers"}}
+            : std::vector<contracts::RecordingAudioDevice>{{u"fake-mic", "Test Microphone"}};
+    }
+
+    void setCameraPreviewEnabled(bool enabled) override { cameraEnabled_ = enabled; }
+
+    contracts::RecorderCameraPreview cameraPreview() const override {
+        if (!cameraEnabled_) return {};
+        static const auto image = [] {
+            auto frame = std::make_shared<contracts::ImageBuffer>(48, 32);
+            frame->fillRgba(65, 124, 211);
+            return frame;
+        }();
+        return {contracts::CameraPreviewState::Live, image};
+    }
+
+    void setRecordingVisuals(const contracts::RecordingVisuals& visuals) override {
+        config_.enableCameraPip = visuals.cameraEnabled;
+        config_.cameraBorder = visuals.cameraBorder;
+        config_.mirrorCamera = visuals.mirrorCamera;
+        config_.cameraPipBounds = visuals.cameraBounds;
+        config_.showKeyBubbles = visuals.showKeyBubbles;
+        config_.showMouseRipples = visuals.showMouseRipples;
+    }
 
     void discard() override {
         readyToExport_ = false;
@@ -109,6 +138,7 @@ private:
     contracts::RecordStats stats_{};
     StatsCallback statsCb_;
     std::atomic_bool readyToExport_ = false;
+    bool cameraEnabled_ = false;
 };
 
 }  // namespace pixelpin::fakes

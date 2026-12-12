@@ -7,8 +7,6 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 
-#include "pixelpin/contracts/core_factories.hpp"
-
 namespace pixelpin::core::recorder {
 
 namespace {
@@ -166,12 +164,7 @@ RecordExportResult exportSpool(const RecordingSpool& spool, const RecordExportRe
     if (stop.stop_requested()) return {.cancelled = true};
     auto config = spool.config;
     config.format = request.format;
-    if (request.outputPath.empty() || !request.outputPath.has_filename())
-        throw std::runtime_error("A recording output path is required");
-    const auto target = std::filesystem::absolute(request.outputPath);
-    const auto settings = createSettingsStore();
-    if (!settings->isStoragePathAllowed(target, true))
-        throw std::runtime_error("Recording output is outside the permitted storage drive");
+    const auto target = validatedRecordingPath(request.outputPath);
     const auto suffix = formatSuffix(config.format);
     if (QString::fromStdWString(target.extension().native()).compare(QString::fromWCharArray(suffix), Qt::CaseInsensitive))
         throw std::runtime_error("Recording suffix does not match the selected output format");

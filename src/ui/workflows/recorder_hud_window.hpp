@@ -15,38 +15,16 @@
 #include "pixelpin/contracts/i_settings_store.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
 #include "common/save_filename_template.hpp"
+#include "ui/workflows/recorder_preview_windows.hpp"
 
 class QComboBox;
 class QLabel;
+class QMenu;
 class QProgressBar;
 class QToolButton;
 class QPushButton;
 
 namespace pixelpin::ui {
-
-class RecorderRegionOverlay final : public QWidget {
-    Q_OBJECT
-
-public:
-    explicit RecorderRegionOverlay(const QRect& targetLogicalRect, QWidget* parent = nullptr);
-
-    void setTargetLogicalRect(const QRect& targetLogicalRect);
-    void setRecorderState(contracts::RecorderState state);
-    void setCountdown(int remaining);
-    void setIdleColor(const QColor& accent);
-    void setCameraPipVisible(bool visible, bool mirrored = true);
-    [[nodiscard]] bool isCameraPipVisible() const noexcept { return showCameraPip_; }
-
-protected:
-    void paintEvent(QPaintEvent* event) override;
-
-private:
-    QColor accent_ = QColor(QStringLiteral("#3388ff"));
-    contracts::RecorderState state_ = contracts::RecorderState::Idle;
-    bool showCameraPip_ = false;
-    bool mirrorCamera_ = false;
-    int countdown_ = 0;
-};
 
 class RecorderHudWindow final : public QWidget {
     Q_OBJECT
@@ -97,6 +75,7 @@ signals:
     void statsUpdated(const contracts::RecordStats& stats);
     void recordingSaved(const QString& outputPath, const contracts::RecordStats& finalStats, bool quick);
     void recordingFailed(const QString& reason);
+    void recordingWarning(const QString& message);
     void cancelled();
 
 protected:
@@ -107,7 +86,12 @@ protected:
 private:
     [[nodiscard]] contracts::RecordConfig buildRecordConfig() const;
     void buildLayout();
+    void populateAudioMenu(QMenu& menu, contracts::RecordingAudioSource source);
     void positionControls();
+    [[nodiscard]] contracts::RecordingVisuals currentVisuals() const;
+    void updateRecordingVisuals();
+    void setCameraPreview(bool enabled);
+    void pollCamera();
     void updateStats(const contracts::RecordStats& stats);
     bool beginExport(const QString& path, bool quick);
     void completeExport(const contracts::RecordExportResult& result, bool quick);
@@ -123,6 +107,7 @@ private:
     contracts::ISettingsStore* settingsStore_ = nullptr;
 
     std::unique_ptr<RecorderRegionOverlay> regionOverlay_;
+    RecorderCameraOverlay* cameraOverlay_ = nullptr;
     contracts::RecorderState state_ = contracts::RecorderState::Idle;
     contracts::RecordStats lastStats_{};
     QString explicitOutputPath_;
@@ -131,7 +116,7 @@ private:
     SavePathPicker savePathPicker_;
     QThreadPool exportPool_;
     std::stop_source exportStop_;
-    QTimer countdownTimer_, escapeTimer_;
+    QTimer countdownTimer_, escapeTimer_, cameraTimer_;
     bool hasRecording_ = false;
     bool saveCompleted_ = false;
     bool chooserOpen_ = false;
@@ -147,6 +132,9 @@ private:
     QComboBox* fpsCombo_ = nullptr;
     QComboBox* cameraSizeCombo_ = nullptr;
     bool mirrorCamera_ = false;
+    contracts::CameraBorder cameraBorder_ = contracts::CameraBorder::Accent;
+    std::u16string systemDevice_, microphoneDevice_;
+    uint8_t reportedAudioWarnings_ = 0;
     QPushButton* sysAudioBtn_ = nullptr;
     QPushButton* micBtn_ = nullptr;
     QPushButton* camPipBtn_ = nullptr;
@@ -160,6 +148,8 @@ private:
     QPushButton* cancelEncodeBtn_ = nullptr;
     QLabel* sizeLabel_ = nullptr;
     QToolButton* optionsBtn_ = nullptr;
+    QMenu* systemAudioMenu_ = nullptr;
+    QMenu* microphoneMenu_ = nullptr;
     QProgressBar* encodeProgress_ = nullptr;
 };
 

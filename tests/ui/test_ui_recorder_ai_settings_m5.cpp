@@ -82,7 +82,9 @@ private slots:
         // Toggle circular camera PiP preview on region overlay
         hud.cameraPipButton()->setChecked(true);
         QVERIFY(hud.regionOverlay() != nullptr);
-        QVERIFY(hud.regionOverlay()->isCameraPipVisible());
+        auto* camera = hud.findChild<pixelpin::ui::RecorderCameraOverlay*>();
+        QVERIFY(camera);
+        QVERIFY(camera->hasFrame());
         hud.regionOverlay()->show();
         QVERIFY(!hud.regionOverlay()->grab().isNull());
 

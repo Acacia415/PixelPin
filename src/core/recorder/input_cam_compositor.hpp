@@ -34,6 +34,7 @@ public:
     InputCamCompositor(RecordConfig config, OverlaySettings settings);
     void observe(const OverlayInput& input, Tick now, bool acceptPresses = true);
     void paint(ImageBuffer& frame, const QImage& camera, Tick now);
+    void setVisuals(const RecordingVisuals& visuals);
 
 private:
     struct Bubble { QString label; Tick last; bool plain; };
@@ -52,6 +53,7 @@ public:
     explicit MfCamera(bool enabled);
     ~MfCamera();
     QImage latest();
+    [[nodiscard]] bool isAvailable() const;
 
 private:
     class Reader;

@@ -3,10 +3,12 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <stop_token>
 #include <string>
+#include <vector>
 
-#include "pixelpin/contracts/geometry.hpp"
+#include "pixelpin/contracts/image_buffer.hpp"
 
 namespace pixelpin::contracts {
 
@@ -25,6 +27,30 @@ enum class RecorderState : uint8_t {
     Error = 5
 };
 
+enum class RecordingAudioSource : uint8_t { System = 1, Microphone = 2 };
+
+struct RecordingAudioDevice {
+    std::u16string id;
+    std::string label;
+};
+
+enum class CameraBorder : uint8_t { Accent, White, None };
+enum class CameraPreviewState : uint8_t { Disabled, Opening, Live, Unavailable };
+
+struct RecorderCameraPreview {
+    CameraPreviewState state = CameraPreviewState::Disabled;
+    std::shared_ptr<const ImageBuffer> image;
+};
+
+struct RecordingVisuals {
+    bool showKeyBubbles = true;
+    bool showMouseRipples = true;
+    bool cameraEnabled = false;
+    bool mirrorCamera = false;
+    PixelRect cameraBounds;
+    CameraBorder cameraBorder = CameraBorder::Accent;
+};
+
 struct RecordConfig {
     PixelRect region;
     std::filesystem::path outputPath;
@@ -41,6 +67,9 @@ struct RecordConfig {
     int32_t maxKeyHistory = 3;
     int32_t keyKeepSeconds = 2;
     bool deferExport = false;
+    CameraBorder cameraBorder = CameraBorder::Accent;
+    std::u16string systemAudioDevice{};
+    std::u16string microphoneDevice{};
 };
 
 struct RecordStats {
@@ -51,6 +80,7 @@ struct RecordStats {
     uint64_t outputBytes = 0;
     double effectiveFps = 0.0;
     std::string errorMessage;
+    uint8_t unavailableAudio = 0;
 };
 
 struct RecordExportRequest {
@@ -79,6 +109,10 @@ public:
     virtual RecordStats stop() = 0;
     [[nodiscard]] virtual RecordStats stats() const = 0;
     virtual void discard() = 0;
+    virtual void setCameraPreviewEnabled(bool enabled) = 0;
+    [[nodiscard]] virtual RecorderCameraPreview cameraPreview() const = 0;
+    virtual void setRecordingVisuals(const RecordingVisuals& visuals) = 0;
+    [[nodiscard]] virtual std::vector<RecordingAudioDevice> audioDevices(RecordingAudioSource source) const = 0;
     virtual RecordExportResult exportRecording(const RecordExportRequest& request,
                                                std::stop_token stop = {}, ProgressCallback progress = {}) = 0;
 };

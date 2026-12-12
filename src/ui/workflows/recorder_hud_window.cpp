@@ -67,7 +67,10 @@ RecorderHudWindow::RecorderHudWindow(
     exportPool_.setMaxThreadCount(1);
     regionOverlay_ = std::make_unique<RecorderRegionOverlay>(logicalRegion_);
     regionOverlay_->setIdleColor(QColor(QString::fromStdString(settings_.theme_color)));
+    cameraOverlay_ = new RecorderCameraOverlay(this);
     buildLayout();
+    cameraTimer_.setInterval(33);
+    connect(&cameraTimer_, &QTimer::timeout, this, &RecorderHudWindow::pollCamera);
 
     countdownTimer_.setInterval(1000);
     connect(&countdownTimer_, &QTimer::timeout, this, &RecorderHudWindow::stepCountdownTick);
@@ -82,7 +85,10 @@ RecorderHudWindow::RecorderHudWindow(
 
 RecorderHudWindow::~RecorderHudWindow() {
     exportStop_.request_stop();
-    if (!closed_) recorder_->discard();
+    if (!closed_) {
+        recorder_->setCameraPreviewEnabled(false);
+        recorder_->discard();
+    }
     exportPool_.waitForDone();
 }
 
@@ -95,14 +101,15 @@ contracts::RecordConfig RecorderHudWindow::buildRecordConfig() const {
     cfg.fps = fpsCombo_->currentData().toInt();
     cfg.captureSystemAudio = sysAudioBtn_->isChecked();
     cfg.captureMicrophone = micBtn_->isChecked();
-    cfg.enableCameraPip = camPipBtn_->isChecked();
-    cfg.mirrorCamera = mirrorCamera_;
-    const int desired = cameraSizeCombo_->currentData().toInt();
-    const int side = std::min(desired, std::max(1, std::min(region_.width, region_.height) - 4));
-    const int inset = std::min(10, (std::min(region_.width, region_.height) - side) / 2);
-    cfg.cameraPipBounds = {region_.right() - side - inset, region_.bottom() - side - inset, side, side};
-    cfg.showKeyBubbles = keyMouseBtn_->isChecked();
-    cfg.showMouseRipples = keyMouseBtn_->isChecked();
+    cfg.systemAudioDevice = systemDevice_;
+    cfg.microphoneDevice = microphoneDevice_;
+    const auto visuals = currentVisuals();
+    cfg.enableCameraPip = visuals.cameraEnabled;
+    cfg.mirrorCamera = visuals.mirrorCamera;
+    cfg.cameraPipBounds = visuals.cameraBounds;
+    cfg.cameraBorder = visuals.cameraBorder;
+    cfg.showKeyBubbles = visuals.showKeyBubbles;
+    cfg.showMouseRipples = visuals.showMouseRipples;
     cfg.smoothMouseTrack = settings_.record_smooth_mouse_track;
     cfg.maxKeyHistory = settings_.record_keyboard_max_history;
     cfg.keyKeepSeconds = settings_.record_keyboard_keep_time;
@@ -144,6 +151,7 @@ bool RecorderHudWindow::startRecordingNow() {
     regionOverlay_->setCountdown(0);
     hasRecording_ = false;
     saveCompleted_ = false;
+    reportedAudioWarnings_ = 0;
     updateStats({});
     const auto config = buildRecordConfig();
     if (isVisible()) {
@@ -173,6 +181,7 @@ bool RecorderHudWindow::startRecordingNow() {
         return false;
     }
     applyStateVisuals(RecorderState::Recording);
+    updateStats(recorder_->stats());
     return true;
 }
 
@@ -210,6 +219,7 @@ void RecorderHudWindow::closeEvent(QCloseEvent* event) {
         exportStop_.request_stop();
         countdownTimer_.stop();
         escapeTimer_.stop();
+        setCameraPreview(false);
         regionOverlay_->hide();
         recorder_->discard();
         if (!endedByExport_) emit cancelled();
@@ -241,6 +251,7 @@ void RecorderHudWindow::showSession(const QRect& logicalRegion) {
     if (logicalRegion.isValid()) {
         logicalRegion_ = logicalRegion;
         regionOverlay_->setTargetLogicalRect(logicalRegion);
+        updateRecordingVisuals();
     }
     positionControls();
     setCaptureExcluded(regionOverlay_.get());

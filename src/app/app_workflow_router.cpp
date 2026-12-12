@@ -227,6 +227,8 @@ ui::RecorderHudWindow* AppController::openRecorderHud(const contracts::PixelRect
     connect(hud, &ui::RecorderHudWindow::cancelled, this, release);
     connect(hud, &ui::RecorderHudWindow::recordingFailed, this,
             [this](const QString& reason) { showTrayMessage(reason, QSystemTrayIcon::Warning); });
+    connect(hud, &ui::RecorderHudWindow::recordingWarning, this,
+            [this](const QString& message) { showTrayMessage(message, QSystemTrayIcon::Warning); });
     connect(hud, &ui::RecorderHudWindow::recordingSaved, this,
             [this, hud, release](const QString& path, const contracts::RecordStats&, bool quick) {
                 if (hud->isSessionClosed()) release();

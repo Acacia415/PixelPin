@@ -5,6 +5,10 @@
 #include <mmdeviceapi.h>
 #include <array>
 
+#include <QScopeGuard>
+
+#include <functiondiscoverykeys_devpkey.h>
+
 namespace pixelpin::core::recorder {
 namespace {
 
@@ -15,10 +19,12 @@ struct Endpoint {
 
     ~Endpoint() { if (started) client->Stop(); }
 
-    void open(IMMDeviceEnumerator& devices, EDataFlow flow) {
+    void open(IMMDeviceEnumerator& devices, EDataFlow flow, const std::u16string& id) {
         const bool loopback = flow == eRender;
         ComPtr<IMMDevice> device;
-        if (FAILED(devices.GetDefaultAudioEndpoint(flow, eConsole, device.GetAddressOf())) ||
+        const HRESULT selected = id.empty() ? devices.GetDefaultAudioEndpoint(flow, eConsole, device.GetAddressOf())
+            : devices.GetDevice(QString::fromStdU16String(id).toStdWString().c_str(), device.GetAddressOf());
+        if (FAILED(selected) ||
             FAILED(device->Activate(__uuidof(IAudioClient), CLSCTX_ALL, nullptr,
                                     reinterpret_cast<void**>(client.GetAddressOf())))) return;
 
@@ -65,6 +71,39 @@ struct Endpoint {
 
 }  // namespace
 
+std::vector<RecordingAudioDevice> listAudioDevices(RecordingAudioSource source) {
+    const auto apartment = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) return {};
+    const auto releaseApartment = qScopeGuard([apartment] { if (SUCCEEDED(apartment)) CoUninitialize(); });
+    ComPtr<IMMDeviceEnumerator> enumerator;
+    ComPtr<IMMDeviceCollection> collection;
+    const auto flow = source == RecordingAudioSource::System ? eRender : eCapture;
+    UINT count = 0;
+    if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(enumerator.GetAddressOf()))) ||
+        FAILED(enumerator->EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE, collection.GetAddressOf())) ||
+        FAILED(collection->GetCount(&count))) return {};
+
+    std::vector<RecordingAudioDevice> result;
+    for (UINT index = 0; index < count; ++index) {
+        ComPtr<IMMDevice> endpoint;
+        ComPtr<IPropertyStore> properties;
+        LPWSTR id = nullptr;
+        PROPVARIANT value{};
+        const auto releaseValues = qScopeGuard([&] {
+            PropVariantClear(&value);
+            CoTaskMemFree(id);
+        });
+        if (FAILED(collection->Item(index, endpoint.GetAddressOf())) ||
+            FAILED(endpoint->GetId(&id)) || !id ||
+            FAILED(endpoint->OpenPropertyStore(STGM_READ, properties.GetAddressOf())) ||
+            FAILED(properties->GetValue(PKEY_Device_FriendlyName, &value)) || value.vt != VT_LPWSTR ||
+            !value.pwszVal || !*value.pwszVal) continue;
+        result.push_back({QString::fromWCharArray(id).toStdU16String(),
+                          QString::fromWCharArray(value.pwszVal).toStdString()});
+    }
+    return result;
+}
+
 void TimedPcm::add(std::span<const int16_t> pcm, int64_t startFrame, int64_t first, int64_t last) {
     const auto begin = std::max({startFrame, first, writtenFrames_});
     const auto end = std::min({startFrame + static_cast<int64_t>(pcm.size() / audioChannels),
@@ -106,20 +145,26 @@ public:
     Endpoint microphone;
 };
 
-WasapiMixer::WasapiMixer(bool speakers, bool microphone) {
+WasapiMixer::WasapiMixer(bool speakers, bool microphone, const std::u16string& systemDevice,
+                         const std::u16string& microphoneDevice) {
     if (!speakers && !microphone) return;
     endpoints_ = std::make_unique<Endpoints>();
     ComPtr<IMMDeviceEnumerator> devices;
     if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(devices.GetAddressOf()))))
         return;
-    if (speakers) endpoints_->loopback.open(*devices.Get(), eRender);
-    if (microphone) endpoints_->microphone.open(*devices.Get(), eCapture);
+    if (speakers) endpoints_->loopback.open(*devices.Get(), eRender, systemDevice);
+    if (microphone) endpoints_->microphone.open(*devices.Get(), eCapture, microphoneDevice);
 }
 
 WasapiMixer::~WasapiMixer() = default;
 
 bool WasapiMixer::available() const {
-    return endpoints_ && (endpoints_->loopback.started || endpoints_->microphone.started);
+    return available(RecordingAudioSource::System) || available(RecordingAudioSource::Microphone);
+}
+
+bool WasapiMixer::available(RecordingAudioSource source) const {
+    return endpoints_ && (source == RecordingAudioSource::System ? endpoints_->loopback.started
+                                                                 : endpoints_->microphone.started);
 }
 
 void WasapiMixer::collect(Tick wallStart, Tick recordingStart, Tick recordingEnd) {

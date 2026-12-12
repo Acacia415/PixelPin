@@ -145,6 +145,15 @@ set_tests_properties(UiTranslateAndLongshotM4Suite PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+add_executable(test_ui_recording_devices test_ui_recording_devices.cpp)
+set_target_properties(test_ui_recording_devices PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_recording_devices PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiRecordingDevicesSuite COMMAND test_ui_recording_devices)
+set_tests_properties(UiRecordingDevicesSuite PROPERTIES
+    LABELS "ui;m5"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
 add_executable(test_ui_recorder_ai_settings_m5
     test_ui_recorder_ai_settings_m5.cpp
     "${CMAKE_SOURCE_DIR}/assets/assets.qrc"

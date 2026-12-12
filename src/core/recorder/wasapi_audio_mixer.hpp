@@ -17,11 +17,15 @@ private:
     int64_t writtenFrames_ = 0;
 };
 
+std::vector<RecordingAudioDevice> listAudioDevices(RecordingAudioSource source);
+
 class WasapiMixer {
 public:
-    WasapiMixer(bool speakers, bool microphone);
+    WasapiMixer(bool speakers, bool microphone, const std::u16string& systemDevice = {},
+                const std::u16string& microphoneDevice = {});
     ~WasapiMixer();
     bool available() const;
+    bool available(RecordingAudioSource source) const;
     void collect(Tick wallStart, Tick recordingStart, Tick recordingEnd);
     void discard();
     void trim(Tick end) { pcm_.trim(end); }

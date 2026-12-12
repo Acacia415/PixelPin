@@ -146,6 +146,11 @@ public:
         return true;
     }
 
+    bool available() const {
+        const std::scoped_lock lock(frames_->mutex);
+        return !frames_->failed;
+    }
+
     QImage latest() {
         QImage image;
         bool request = false;
@@ -198,5 +203,7 @@ MfCamera::MfCamera(bool enabled) {
 MfCamera::~MfCamera() = default;
 
 QImage MfCamera::latest() { return reader_ ? reader_->latest() : QImage{}; }
+
+bool MfCamera::isAvailable() const { return reader_ && reader_->available(); }
 
 }  // namespace pixelpin::core::recorder

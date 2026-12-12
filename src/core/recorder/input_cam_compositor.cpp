@@ -37,9 +37,11 @@ void paintCamera(QPainter& painter, const ImageBuffer& frame, const QImage& came
     }
     painter.drawImage(target, camera, source);
     painter.restore();
+    if (config.cameraBorder == CameraBorder::None) return;
     painter.setBrush(Qt::NoBrush);
     painter.setPen(QPen(QColor(255, 255, 255, 235), 2.5));
     painter.drawEllipse(target);
+    if (config.cameraBorder != CameraBorder::Accent) return;
     painter.setPen(QPen(QColor(51, 136, 255), 1.2));
     painter.drawEllipse(target.adjusted(-1.5, -1.5, 1.5, 1.5));
 }
@@ -108,6 +110,15 @@ void InputCamCompositor::observe(const OverlayInput& input, Tick now, bool accep
             if (bubbles_.size() > static_cast<std::size_t>(config_.maxKeyHistory)) bubbles_.pop_front();
         }
     }
+}
+
+void InputCamCompositor::setVisuals(const RecordingVisuals& visuals) {
+    config_.showKeyBubbles = visuals.showKeyBubbles;
+    config_.showMouseRipples = visuals.showMouseRipples;
+    config_.enableCameraPip = visuals.cameraEnabled;
+    config_.mirrorCamera = visuals.mirrorCamera;
+    config_.cameraPipBounds = visuals.cameraBounds;
+    config_.cameraBorder = visuals.cameraBorder;
 }
 
 void InputCamCompositor::paint(ImageBuffer& frame, const QImage& camera, Tick now) {

@@ -26,6 +26,8 @@ inline int64_t audioFrames(Tick ticks) {
 }
 
 QString qtPath(const std::filesystem::path& path);
+void validateRecordingConfig(RecordConfig& config);
+std::filesystem::path validatedRecordingPath(const std::filesystem::path& requested);
 Tick clockTicks();
 
 class Encoder {
