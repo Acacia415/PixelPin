@@ -92,6 +92,38 @@ TEST(AnnotationRenderTest, SmartEraseMatchesPythonAcrossSmoothAndTexturedBackdro
     }
 }
 
+TEST(AnnotationRenderTest, RedactionCannotResampleUnderAnOpaqueLowerRectangle) {
+    auto a = pattern(), b = a;
+    for (int y = 18; y < 72; ++y)
+        for (int x = 24; x < 88; ++x) b.rowPtr(y)[4 * x] ^= 255;
+    AnnotationPrimitive cover;
+    cover.bounds = {18, 12, 76, 66};
+    cover.style.strokeColor = {0, 0, 0, 255};
+    cover.style.fillColor = cover.style.strokeColor;
+    cover.style.filled = true;
+    for (const auto kind : {AnnotationKind::Mosaic, AnnotationKind::GaussianBlur}) {
+        for (const auto shape : {MosaicShape::Rectangle, MosaicShape::Ellipse, MosaicShape::Brush, MosaicShape::Inferred}) {
+            auto engine = createAnnotationEngine();
+            const auto id = engine->addPrimitive(cover);
+            ASSERT_TRUE(std::ranges::equal(engine->rasterize(a).bytes(), engine->rasterize(b).bytes()));
+            AnnotationPrimitive effect;
+            effect.kind = kind;
+            effect.bounds = {27, 23, 50, 38};
+            effect.style.effectStrength = 14;
+            effect.style.mosaicShape = shape;
+            if (shape == MosaicShape::Brush) effect.points = {{29, 32}, {66, 50}};
+            if (shape == MosaicShape::Inferred) effect.mosaicRegions = {effect.bounds};
+            ASSERT_NE(engine->addPrimitive(effect), 0u);
+            const auto protectedA = engine->rasterize(a), protectedB = engine->rasterize(b);
+            EXPECT_TRUE(std::ranges::equal(protectedA.bytes(), protectedB.bytes())) << int(kind) << "/" << int(shape);
+            ASSERT_TRUE(engine->removePrimitive(id));
+            EXPECT_FALSE(std::ranges::equal(engine->rasterize(a).bytes(), engine->rasterize(b).bytes()));
+            ASSERT_TRUE(engine->undo());
+            EXPECT_TRUE(std::ranges::equal(engine->rasterize(b).bytes(), protectedA.bytes()));
+        }
+    }
+}
+
 TEST(AnnotationRenderTest, GroupsPrivacyMasksWithSingleUndoAndPreservesTheGap) {
     auto document = createAnnotationEngine();
     const auto input = pattern();

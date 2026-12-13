@@ -35,7 +35,7 @@ QPainterPath lensAperture(const AnnotationPrimitive& item);
 void drawConfiguredLens(QImage& canvas, const QImage& clean, const AnnotationPrimitive& item);
 std::optional<AnnotationLayer> renderLensOverlay(const AnnotationPrimitive& item, const ImageBuffer& sample, PixelRect viewport);
 QImage prepareMosaicImage(const QImage& source, AnnotationKind kind, int32_t strength);
-void drawConfiguredMosaic(QImage& canvas, const QImage& clean, const AnnotationPrimitive& item, const QPainterPath& path);
+void drawConfiguredMosaic(QImage& canvas, const AnnotationPrimitive& item, const QPainterPath& path);
 std::optional<AnnotationLayer> renderMosaicOverlay(const AnnotationPrimitive& item, const ImageBuffer& filtered, PixelRect viewport);
 void drawGeometry(QPainter& painter, const AnnotationPrimitive& item);
 void drawBrush(QPainter& painter, const AnnotationPrimitive& item);

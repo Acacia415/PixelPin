@@ -33,8 +33,8 @@ QImage prepareMosaicImage(const QImage& source, AnnotationKind kind, int32_t str
         .scaled(input.size(), Qt::IgnoreAspectRatio, Qt::FastTransformation).convertToFormat(QImage::Format_RGBA8888);
 }
 
-void drawConfiguredMosaic(QImage& canvas, const QImage& clean, const AnnotationPrimitive& item, const QPainterPath& path) {
-    const auto filtered = prepareMosaicImage(clean, item.kind, item.style.effectStrength);
+void drawConfiguredMosaic(QImage& canvas, const AnnotationPrimitive& item, const QPainterPath& path) {
+    const auto filtered = prepareMosaicImage(canvas, item.kind, item.style.effectStrength);
     QPainter painter(&canvas);
     paintMosaic(painter, path, filtered, item.kind == AnnotationKind::GaussianBlur);
 }

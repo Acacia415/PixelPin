@@ -202,14 +202,15 @@ void drawEffect(QImage& canvas, const QImage& clean, const AnnotationPrimitive& 
             for (const auto& region : item.mosaicRegions)
                 if (region.isValid()) clip.addRect(box(region).adjusted(-1, -1, 1, 1));
         }
-        if (!drawSmartErase(canvas, clean, clip, clip)) {
+        if (!drawSmartErase(canvas, canvas, clip, clip)) {
             auto fallback = item;
             fallback.kind = AnnotationKind::Mosaic;
-            drawRedaction(canvas, clean, fallback, path);
+            drawRedaction(canvas, canvas, fallback, path);
         }
     } else if (item.kind == AnnotationKind::Mosaic || item.kind == AnnotationKind::GaussianBlur) {
-        if (item.style.mosaicShape != MosaicShape::Inferred) drawConfiguredMosaic(canvas, clean, item, path);
-        else drawRedaction(canvas, clean, item, path);
+        // Sample the layers already drawn, before opening a painter on the destination.
+        if (item.style.mosaicShape != MosaicShape::Inferred) drawConfiguredMosaic(canvas, item, path);
+        else drawRedaction(canvas, canvas, item, path);
     } else if (item.style.lens.magnification > 0) {
         drawConfiguredLens(canvas, clean, item);
     } else {
