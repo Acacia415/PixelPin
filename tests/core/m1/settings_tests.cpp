@@ -149,6 +149,60 @@ TEST_F(SettingsTest, ExportRedactsSecretAndPortableFieldsRoundTrip) {
     EXPECT_EQ(settings_->current().network_proxy.find("proxy-secret"), std::string::npos);
 }
 
+TEST_F(SettingsTest, StagedAppearanceProfilePreservesToolbarLayoutAndLocalExtensions) {
+    writeFile("settings.json", R"({"theme_mode":1,"glass_effect":"acrylic",
+        "mark_toolbar_buttons":"text+mosaic,geometry","capture_function_buttons":"copy:0,save:1,ocr:2",
+        "future_ui":{"option":7}})");
+    ASSERT_TRUE(settings_->load().ok);
+    const auto original = contents("settings.json");
+    const auto before = settings_->current();
+    ASSERT_EQ(before.glass_effect, "acrylic");
+    ASSERT_EQ(before.mark_toolbar_buttons, "text+mosaic,geometry");
+    ASSERT_EQ(before.capture_function_buttons, "copy:0,save:1,ocr:2");
+    writeFile("appearance.pixconf", R"({
+        "Appearance.ThemeMode":{"v":2},"Appearance.ToolBarIconSize":{"v":0},
+        "Appearance.Theme Color":{"v":"2148606515"},"Appearance.ThemeFont#s.win":{"v":"Segoe UI"}
+    })");
+    ASSERT_TRUE(settings_->stageImport(path("appearance.pixconf")).ok);
+    auto expected = before;
+    expected.theme_mode = 2;
+    expected.toolbar_icon_size = 0;
+    expected.theme_color = "#80112233";
+    expected.theme_font = "Segoe UI";
+    EXPECT_EQ(settings_->current(), expected);
+    ASSERT_TRUE(settings_->exportPixconf(path("edited.pixconf")).ok);
+    EXPECT_EQ(contents("settings.json"), original);
+
+    ASSERT_TRUE(settings_->stageImport(path("settings-before-import.json")).ok);
+    EXPECT_EQ(settings_->current(), before);
+    ASSERT_TRUE(settings_->commit().ok);
+    EXPECT_EQ(contents("settings.json"), original);
+    ASSERT_TRUE(settings_->save(settings_->defaults()).ok);
+    ASSERT_TRUE(settings_->importPixconf(path("edited.pixconf")).ok);
+    auto reader = core::createSettingsStore();
+    ASSERT_TRUE(reader->load().ok);
+    EXPECT_EQ(reader->current(), expected);
+    const auto saved = QJsonDocument::fromJson(contents("settings.json")).object();
+    EXPECT_EQ(saved.value("future_ui").toObject().value("option").toInt(), 7);
+}
+
+TEST_F(SettingsTest, InvalidAppearanceImportCannotPartiallyReplaceLiveEdits) {
+    auto live = settings_->defaults();
+    live.theme_mode = 1;
+    live.glass_effect = "solid";
+    live.toolbar_icon_size = 2;
+    ASSERT_TRUE(settings_->stage(live).ok);
+    writeFile("invalid.pixconf", R"({"Appearance.ThemeMode":{"v":0},
+        "Appearance.Theme Color":{"v":"4294967296"},"glass_effect":{"v":"liquid"}})");
+    EXPECT_FALSE(settings_->stageImport(path("invalid.pixconf")).ok);
+    EXPECT_EQ(settings_->current(), live);
+    EXPECT_FALSE(QFile::exists(dir_.filePath("settings-before-import.json")));
+    EXPECT_FALSE(QFile::exists(dir_.filePath("settings.json")));
+    ASSERT_TRUE(settings_->commit().ok);
+    ASSERT_TRUE(settings_->load().ok);
+    EXPECT_EQ(settings_->current(), live);
+}
+
 TEST_F(SettingsTest, LegacyHdrChoiceTransfersWithoutOptingIntoHostSettings) {
     writeFile("hdr.pixconf", R"({
         "Screenshot.HDRScreenshotFilter":{"v":3},
