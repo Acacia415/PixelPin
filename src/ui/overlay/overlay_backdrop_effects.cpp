@@ -34,34 +34,20 @@ bool OverlayCanvasBridge::paintBackdropEffectPreview(
     const PixelRect& viewport, const QImage& clean) const {
     const bool lens = item.style.lens.magnification > 0 &&
         (item.kind == AnnotationKind::Spotlight || item.kind == AnnotationKind::MagnifierLens);
-    const bool mosaic = item.style.mosaicShape != MosaicShape::Inferred &&
-        (item.kind == AnnotationKind::Mosaic || item.kind == AnnotationKind::GaussianBlur);
-    if (!lens && !mosaic) return false;
-    if (!item.visible || (lens && (item.bounds.width < 2 || item.bounds.height < 2))) return true;
+    if (!lens) return false;
+    if (!item.visible || item.bounds.width < 2 || item.bounds.height < 2) return true;
 
     const ImageBuffer empty;
     const ImageBuffer* sample = &empty;
-    if (!clean.isNull() && (mosaic || item.style.lens.magnification > 1.001 || item.style.lens.eraseMarks)) {
+    if (!clean.isNull() && (item.style.lens.magnification > 1.001 || item.style.lens.eraseMarks)) {
         if (previewCleanKey_ != clean.cacheKey()) {
             const auto rgba = clean.convertToFormat(QImage::Format_RGBA8888);
             previewClean_ = ImageBuffer::fromRaw(rgba.constBits(), rgba.width(), rgba.height(), rgba.bytesPerLine());
             previewCleanKey_ = clean.cacheKey();
             lensSamples_.clear();
-            mosaicBackdrops_.clear();
         }
         sample = &previewClean_;
-        if (mosaic) {
-            const auto strength = item.style.effectStrength;
-            auto backdrop = std::ranges::find_if(mosaicBackdrops_, [&](const auto& cached) {
-                return cached.kind == item.kind && cached.strength == strength;
-            });
-            if (backdrop == mosaicBackdrops_.end()) {
-                if (mosaicBackdrops_.size() >= 2) mosaicBackdrops_.erase(mosaicBackdrops_.begin());
-                mosaicBackdrops_.push_back({item.kind, strength, engine_->prepareMosaicBackdrop(previewClean_, item.kind, strength)});
-                backdrop = std::prev(mosaicBackdrops_.end());
-            }
-            sample = &backdrop->pixels;
-        } else if (!item.style.lens.eraseMarks) {
+        if (!item.style.lens.eraseMarks) {
             const auto items = visibleAnnotations();
             const auto until = std::ranges::find(items, item.id, &AnnotationPrimitive::id);
             const auto before = items.first(static_cast<std::size_t>(until - items.begin()));

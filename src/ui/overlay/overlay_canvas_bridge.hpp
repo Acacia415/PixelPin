@@ -72,6 +72,10 @@ public:
     [[nodiscard]] bool canRedo() const noexcept { return engine_->canRedo(); }
 
     void setDesktopBounds(contracts::PixelRect bounds) noexcept { desktopBounds_ = bounds; }
+    void setMosaicSceneProvider(std::function<contracts::ImageBuffer()> provider) {
+        mosaicScene_ = std::move(provider);
+        mosaicPreview_ = {};
+    }
     void resetForSelection(const std::optional<contracts::PixelRect>& selection);
     void anchorDocumentToSelection(const contracts::PixelRect& selection) noexcept;
 
@@ -133,7 +137,7 @@ private:
     [[nodiscard]] contracts::PixelRect selectionInDocument(const contracts::PixelRect& selection) const noexcept;
     [[nodiscard]] contracts::ImageBuffer rasterizeSelectionItems(
         const contracts::ImageBuffer& base, std::span<const contracts::AnnotationPrimitive> items,
-        const contracts::PixelRect& selection) const;
+        const contracts::PixelRect& selection, contracts::ImageBuffer* draftGrid = nullptr) const;
     [[nodiscard]] contracts::PixelPoint toCanvasPoint(
         contracts::PixelPoint worldPoint, const contracts::PixelRect& selection) const noexcept;
     [[nodiscard]] std::optional<uint64_t> probeStrokeOrEdgeContinuation(
@@ -156,8 +160,7 @@ private:
                           const contracts::PixelRect& selection, const contracts::PixelRect& viewport, const QImage& clean) const;
     bool paintVectorPreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
                             contracts::PixelPoint origin, const contracts::PixelRect& viewport) const;
-    bool paintSmartErasePreview(QPainter& painter, const contracts::AnnotationPrimitive& item,
-                                const contracts::PixelRect& selection, const QImage& clean) const;
+    bool paintMosaicPreview(QPainter& painter, const contracts::PixelRect& selection, const QImage& clean) const;
     void openInlineTextEditor(contracts::PixelPoint canvasPt, const contracts::PixelRect& selection,
                               QWidget* overlayHost, std::optional<uint64_t> editing = {});
     void updateInlineTextAppearance();
@@ -187,12 +190,6 @@ private:
     contracts::ISettingsStore* markingStore_ = nullptr;
     mutable std::optional<contracts::AnnotationPrimitive> cachedWatermark_;
     mutable WatermarkStamp watermarkStamp_;
-    struct ErasePreview {
-        contracts::AnnotationPrimitive item;
-        QImage pixels;
-        QPoint offset;
-        QPainterPath clip;
-    };
     struct VectorPreview {
         contracts::AnnotationPrimitive item;
         contracts::PixelRect viewport;
@@ -204,17 +201,21 @@ private:
         std::vector<contracts::AnnotationPrimitive> prior;
         contracts::ImageBuffer pixels;
     };
-    struct MosaicBackdrop {
-        contracts::AnnotationKind kind;
-        int32_t strength;
+    struct MosaicPreview {
+        qint64 sourceKey = 0;
+        contracts::PixelRect selection, scene;
+        contracts::PixelPoint origin;
+        std::optional<uint64_t> focus;
+        std::vector<contracts::AnnotationPrimitive> items;
         contracts::ImageBuffer pixels;
+        int draftStrength = 0;
+        contracts::ImageBuffer draftGrid;
     };
     mutable qint64 previewCleanKey_ = 0;
     mutable contracts::ImageBuffer previewClean_;
     mutable std::vector<LensSample> lensSamples_;
-    mutable std::vector<MosaicBackdrop> mosaicBackdrops_;
-    mutable qint64 erasePreviewKey_ = 0;
-    mutable std::vector<ErasePreview> erasePreviews_;
+    mutable MosaicPreview mosaicPreview_;
+    std::function<contracts::ImageBuffer()> mosaicScene_;
     bool dragging_ = false;
     bool secondaryEditing_ = false;
     bool continuingExistingStroke_ = false;

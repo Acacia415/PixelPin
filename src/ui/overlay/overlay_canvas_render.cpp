@@ -168,18 +168,29 @@ void OverlayCanvasBridge::paintAnnotations(
     QPainter& worldPainter, const contracts::PixelRect& selection, const QImage& cleanSelectionImage,
     std::optional<contracts::PixelRect> annotationBounds, const std::function<void(QPainter&)>& repaintBase) const {
     if (!selection.isValid()) return;
-    std::erase_if(erasePreviews_, [this](const auto& preview) {
-        const auto id = preview.item.id;
-        return id != 0 && !engine_->findById(id);
-    });
     const auto origin = documentOrigin(selection);
     const auto worldBounds = annotationBounds.value_or(selection);
+    const bool composed = paintMosaicPreview(worldPainter, selection, cleanSelectionImage);
+    if (composed && worldBounds == selection) {
+        paintDocumentWatermark(worldPainter, selection);
+        return;
+    }
+    if (composed) {
+        // Unrestricted marking can extend onto the dimmed desktop outside the crop.
+        worldPainter.save();
+        QRegion outside(worldBounds.x, worldBounds.y, worldBounds.width, worldBounds.height);
+        outside -= QRect(selection.x, selection.y, selection.width, selection.height);
+        worldPainter.setClipRegion(outside, Qt::IntersectClip);
+    }
     const contracts::PixelRect viewport{worldBounds.x - origin.x, worldBounds.y - origin.y,
                                         worldBounds.width, worldBounds.height};
     const contracts::PixelPoint cropOffset{origin.x - selection.x, origin.y - selection.y};
     const contracts::PixelRect cropViewport{worldBounds.x - selection.x, worldBounds.y - selection.y,
                                             worldBounds.width, worldBounds.height};
     const auto paintItem = [&](const contracts::AnnotationPrimitive& item) {
+        if (composed && (item.kind == contracts::AnnotationKind::Mosaic ||
+                         item.kind == contracts::AnnotationKind::GaussianBlur ||
+                         item.kind == contracts::AnnotationKind::SmartErase)) return;
         if (item.kind == contracts::AnnotationKind::EraserRectangle) {
             if (!item.visible || !item.bounds.isValid()) return;
             const auto& rect = item.bounds;
@@ -203,8 +214,7 @@ void OverlayCanvasBridge::paintAnnotations(
             moveAnnotation(*shifted, cropOffset);
         }
         const auto& local = shifted ? *shifted : item;
-        if (!paintBackdropEffectPreview(worldPainter, local, selection, cropViewport, cleanSelectionImage) &&
-            !paintSmartErasePreview(worldPainter, local, selection, cleanSelectionImage))
+        if (!paintBackdropEffectPreview(worldPainter, local, selection, cropViewport, cleanSelectionImage))
             paintAnnotationPrimitive(worldPainter, local, selection, cleanSelectionImage);
     };
     for (const auto& item : visibleAnnotations()) {
@@ -213,6 +223,7 @@ void OverlayCanvasBridge::paintAnnotations(
         paintItem(draftPreview_ && draftPreview_->id == item.id ? *draftPreview_ : item);
     }
     if (draftPreview_ && !draftPreview_->id) paintItem(*draftPreview_);
+    if (composed) worldPainter.restore();
     paintDocumentWatermark(worldPainter, selection);
 }
 
@@ -275,13 +286,46 @@ void OverlayCanvasBridge::paintAnnotationGuides(
 
 contracts::ImageBuffer OverlayCanvasBridge::rasterizeSelectionItems(
     const contracts::ImageBuffer& base, std::span<const contracts::AnnotationPrimitive> items,
-    const contracts::PixelRect& selection) const {
+    const contracts::PixelRect& selection, contracts::ImageBuffer* draftGrid) const {
     const auto origin = documentOrigin(selection);
     const contracts::PixelPoint cropOffset{origin.x - selection.x, origin.y - selection.y};
-    if (!cropOffset.x && !cropOffset.y) return engine_->rasterizeItems(base, items);
+    const auto focused = [&](const auto& item) {
+        return item.visible && item.kind == contracts::AnnotationKind::Mosaic &&
+               item.style.mosaicShape != contracts::MosaicShape::Inferred &&
+               (item.id == 0 || item.id == focusedId_);
+    };
+    const bool scene = std::ranges::any_of(items, focused);
+    if (!scene && !cropOffset.x && !cropOffset.y) return engine_->rasterizeItems(base, items);
     std::vector<contracts::AnnotationPrimitive> shifted(items.begin(), items.end());
+    const auto render = [&](const contracts::ImageBuffer& source) {
+        if (draftGrid && !shifted.empty() && shifted.back().mosaicUsesScene) {
+            const auto prior = std::span(shifted).first(shifted.size() - 1);
+            auto lower = prior.empty() ? source : engine_->rasterizeItems(source, prior);
+            *draftGrid = engine_->prepareMosaicBackdrop(lower, shifted.back().kind, shifted.back().style.effectStrength);
+            if (!draftGrid->empty()) return lower;
+        }
+        return engine_->rasterizeItems(source, shifted);
+    };
+    if (scene) {
+        for (auto& item : shifted) item.mosaicUsesScene = focused(item);
+        if (mosaicScene_ && selection != desktopBounds_ && desktopBounds_.intersection(selection) == selection &&
+            base.width() == selection.width && base.height() == selection.height) {
+            auto full = mosaicScene_();
+            if (full.width() == desktopBounds_.width && full.height() == desktopBounds_.height) {
+                const contracts::PixelRect area{selection.x - desktopBounds_.x, selection.y - desktopBounds_.y,
+                                                selection.width, selection.height};
+                // The crop may already contain an in-place translation.
+                for (int y = 0; y < base.height(); ++y)
+                    std::copy_n(base.rowPtr(y), base.width() * 4, full.rowPtr(y + area.y) + area.x * 4);
+                for (auto& item : shifted) moveAnnotation(item, {origin.x - desktopBounds_.x, origin.y - desktopBounds_.y});
+                auto rendered = render(full);
+                if (draftGrid) *draftGrid = draftGrid->crop(area);
+                return rendered.crop(area);
+            }
+        }
+    }
     for (auto& item : shifted) moveAnnotation(item, cropOffset);
-    return engine_->rasterizeItems(base, shifted);
+    return render(base);
 }
 
 contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(
@@ -289,10 +333,7 @@ contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(
     if (cleanSelectionBuffer.empty() || engine_->primitives().empty()) {
         return cleanSelectionBuffer;
     }
-    const auto crop = selectionInDocument(selection);
-    auto output = (crop.x || crop.y)
-        ? rasterizeSelectionItems(cleanSelectionBuffer, engine_->primitives(), selection)
-        : engine_->rasterize(cleanSelectionBuffer);
+    auto output = rasterizeSelectionItems(cleanSelectionBuffer, engine_->primitives(), selection);
     if (!output.empty()) {
         QImage image(output.data(), output.width(), output.height(), output.stride(), QImage::Format_RGBA8888);
         QPainter painter(&image);

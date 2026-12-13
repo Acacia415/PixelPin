@@ -55,6 +55,7 @@ const QImage& CaptureSession::cleanSelectionImage() const {
         return cachedCleanSelection_;
     }
     const contracts::ImageBuffer raw = captureBackend_.composeSelection(snapshot_, *sel);
+    translatedBase_ = {};
     if (raw.empty()) {
         cachedCleanSelection_ = QImage();
     } else {
@@ -63,6 +64,19 @@ const QImage& CaptureSession::cleanSelectionImage() const {
     }
     cachedCleanRect_ = sel;
     return cachedCleanSelection_;
+}
+
+const QImage& CaptureSession::annotationBaseImage() const {
+    const auto& clean = cleanSelectionImage();
+    if (clean.isNull() || !selection_ || !translateLayer_.hasTranslatedBlocks() || !translateLayer_.isVisibleOverlay())
+        return clean;
+    if (translatedBase_.isNull()) {
+        const auto base = contracts::ImageBuffer::fromRaw(clean.constBits(), clean.width(), clean.height(), clean.bytesPerLine());
+        const auto translated = translateLayer_.composeTranslatedSelection(base, *selection_);
+        translatedBase_ = QImage(translated.data(), translated.width(), translated.height(), translated.stride(),
+                                 QImage::Format_RGBA8888).copy();
+    }
+    return translatedBase_;
 }
 
 contracts::ImageBuffer CaptureSession::currentAnnotatedSelectionImage() const {

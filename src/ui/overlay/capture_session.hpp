@@ -73,6 +73,7 @@ public:
     [[nodiscard]] OverlayTranslateLayer& translateLayer() noexcept { return translateLayer_; }
     [[nodiscard]] const OverlayTranslateLayer& translateLayer() const noexcept { return translateLayer_; }
     [[nodiscard]] const QImage& cleanSelectionImage() const;
+    [[nodiscard]] const QImage& annotationBaseImage() const;
     [[nodiscard]] contracts::ImageBuffer currentAnnotatedSelectionImage() const;
     [[nodiscard]] const MeasurementOptions& measurementOptions() const noexcept { return measurementOptions_; }
     [[nodiscard]] const MagnifierOptions& magnifierOptions() const noexcept { return magnifierOptions_; }
@@ -168,6 +169,7 @@ private:
     OverlayTranslateLayer translateLayer_;
     CaptureQrLayer qrLayer_;
     mutable QImage cachedCleanSelection_;
+    mutable QImage translatedBase_;
     mutable std::optional<contracts::PixelRect> cachedCleanRect_;
     MeasurementOptions measurementOptions_;
     MagnifierOptions magnifierOptions_;

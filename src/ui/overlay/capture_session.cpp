@@ -26,6 +26,9 @@ CaptureSession::CaptureSession(
       showAuxiliary_(settings.capture_auxiliary_timing == 2) {
     qRegisterMetaType<contracts::PixelRect>();
     qRegisterMetaType<contracts::ImageBuffer>();
+    canvasBridge_.setMosaicSceneProvider([this] {
+        return captureBackend_.composeSelection(snapshot_, snapshot_.virtualBounds);
+    });
     connect(&hoverTransition_, &HoverTransitionController::changed, this, [this]() {
         refreshAllOverlays(false);
     });
@@ -39,6 +42,7 @@ CaptureSession::CaptureSession(
         syncAllToolbars();
     });
     connect(&translateLayer_, &OverlayTranslateLayer::translationUpdated, this, [this]() {
+        translatedBase_ = {};
         refreshAllOverlays(true);
     });
 }

@@ -36,7 +36,7 @@ add_library(pixelpin_ui_overlay STATIC
     annotation_draft.cpp
     annotation_text_editor.cpp
     annotation_session_preferences.cpp
-    overlay_smart_erase.cpp
+    overlay_mosaic_preview.cpp
     overlay_watermark.cpp
     auto_mosaic_candidates.cpp
     auto_mosaic_layer.cpp

@@ -279,7 +279,7 @@ void OverlayScreenWidget::paintMagnifierSceneLayers(QPainter& painter) const {
         if (flags & MagnifierContent::Annotations) {
             session_->translateLayer().paintInPlaceBlocks(painter, *sel);
             const auto bounds = session_->settings().mark_limit_to_selection ? *sel : session_->virtualBounds();
-            session_->canvasBridge().paintAnnotations(painter, *sel, session_->cleanSelectionImage(), bounds,
+            session_->canvasBridge().paintAnnotations(painter, *sel, session_->annotationBaseImage(), bounds,
                 [&](QPainter& backdrop) { repaintAnnotationBackdrop(backdrop, *sel, polygon, false); });
         }
         if (flags & MagnifierContent::AnnotationGuides) session_->canvasBridge().paintAnnotationGuides(painter, *sel, frame_.display.dpr);
@@ -337,7 +337,7 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
             painter.translate(-frame_.display.physical.x, -frame_.display.physical.y);
         }
         const auto bounds = session_->settings().mark_limit_to_selection ? *dispSel : session_->virtualBounds();
-        session_->canvasBridge().paintAnnotations(painter, *dispSel, session_->cleanSelectionImage(), bounds,
+        session_->canvasBridge().paintAnnotations(painter, *dispSel, session_->annotationBaseImage(), bounds,
             [&](QPainter& backdrop) { repaintAnnotationBackdrop(backdrop, *dispSel, polygon, true); });
         session_->canvasBridge().paintAnnotationGuides(painter, *dispSel, frame_.display.dpr);
         painter.restore();
