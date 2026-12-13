@@ -34,12 +34,12 @@ bool OverlayCanvasBridge::paintBackdropEffectPreview(
     const PixelRect& viewport, const QImage& clean) const {
     const bool lens = item.style.lens.magnification > 0 &&
         (item.kind == AnnotationKind::Spotlight || item.kind == AnnotationKind::MagnifierLens);
-    if (!lens) return false;
-    if (!item.visible || item.bounds.width < 2 || item.bounds.height < 2) return true;
+    if (!lens && !hasIndependentTiles(item)) return false;
+    if (!item.visible || (lens && (item.bounds.width < 2 || item.bounds.height < 2))) return true;
 
     const ImageBuffer empty;
     const ImageBuffer* sample = &empty;
-    if (!clean.isNull() && (item.style.lens.magnification > 1.001 || item.style.lens.eraseMarks)) {
+    if (lens && !clean.isNull() && (item.style.lens.magnification > 1.001 || item.style.lens.eraseMarks)) {
         if (previewCleanKey_ != clean.cacheKey()) {
             const auto rgba = clean.convertToFormat(QImage::Format_RGBA8888);
             previewClean_ = ImageBuffer::fromRaw(rgba.constBits(), rgba.width(), rgba.height(), rgba.bytesPerLine());

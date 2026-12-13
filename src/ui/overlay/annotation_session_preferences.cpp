@@ -109,7 +109,8 @@ void loadSubtools(const QJsonObject& subs, ToolbarUiStyle& style) {
     else if (arrow == QStringLiteral("line")) style.arrowKind = AnnotationKind::Line;
     else if (arrow == QStringLiteral("polyline")) style.arrowKind = AnnotationKind::Polyline;
     const auto mosaic = subs.value("mosaic_mode").toString();
-    if (mosaic == QStringLiteral("pixelate")) style.mosaicKind = AnnotationKind::Mosaic;
+    style.manualIndependentTiles = mosaic == QStringLiteral("independent_tiles");
+    if (mosaic == QStringLiteral("pixelate") || style.manualIndependentTiles) style.mosaicKind = AnnotationKind::Mosaic;
     else if (mosaic == QStringLiteral("blur")) style.mosaicKind = AnnotationKind::GaussianBlur;
     else if (mosaic == QStringLiteral("smart_erase") && style.smartEraseAvailable) style.mosaicKind = AnnotationKind::SmartErase;
     style.eraserRectangle = subs.value("eraser_mode").toString() == QStringLiteral("rect");
@@ -136,7 +137,7 @@ QJsonObject subtools(const ToolbarUiStyle& style) {
         {"pencil_mode", style.pencilKind == AnnotationKind::Highlighter ? "marker" : "pencil"},
         {"arrow_mode", style.arrowKind == AnnotationKind::Polyline ? "polyline"
                        : style.arrowKind == AnnotationKind::Line ? "line" : "arrow"},
-        {"mosaic_mode", style.mosaicKind == AnnotationKind::SmartErase ? "smart_erase"
+        {"mosaic_mode", style.manualIndependentTiles ? "independent_tiles" : style.mosaicKind == AnnotationKind::SmartErase ? "smart_erase"
                         : style.mosaicKind == AnnotationKind::GaussianBlur ? "blur" : "pixelate"},
         {"mosaic_draw_mode", style.automaticMosaic ? "auto" : style.coreStyle.mosaicShape == contracts::MosaicShape::Brush ? "brush"
                              : style.coreStyle.mosaicShape == contracts::MosaicShape::Ellipse ? "ellipse" : "rect"},
@@ -190,8 +191,9 @@ void OverlayCanvasBridge::restoreMarkToolbar(bool pin) {
     if (settings_.mark_remember_toolbar_selection)
         loadSubtools(profile.value("subtool_selections").toObject(), uiStyle_);
     uiStyle_.manualPixelateStrength = std::clamp(profile.value("MarkBar.Mosaic.MosaicStrength").toInt(5), 2, 28);
+    uiStyle_.manualTileSize = std::clamp(profile.value("MarkBar.Mosaic.TileSize").toInt(12), 2, 28);
     uiStyle_.manualBlurStrength = std::clamp(profile.value("MarkBar.Mosaic.BlurStrength").toInt(10), 3, 50);
-    uiStyle_.selectManualMosaic(uiStyle_.mosaicKind);
+    uiStyle_.selectManualMosaic(uiStyle_.mosaicKind, uiStyle_.manualIndependentTiles);
     const auto remembered = profile.value(pin ? "last_pin_tool" : "last_screenshot_tool").toString();
     const auto allowed = parseMarkToolbarSlots(QString::fromStdString(settings_.mark_toolbar_buttons));
     uiStyle_.setQStrokeColor(profileColor(profile.value("shared_color")));
@@ -243,10 +245,12 @@ void OverlayCanvasBridge::saveMarkStyle(const ToolbarUiStyle& before, const Tool
     const auto beforeText = textStyle(before.coreStyle), afterText = textStyle(after.coreStyle);
     const bool textChanged = activeSlot_ == QStringLiteral("text") && !after.watermarkMode && beforeText != afterText;
     const bool pixelateChanged = before.manualPixelateStrength != after.manualPixelateStrength;
+    const bool tileSizeChanged = before.manualTileSize != after.manualTileSize;
     const bool blurChanged = before.manualBlurStrength != after.manualBlurStrength;
-    if (!(colorChanged || modesChanged || returnedToTool || textChanged || pixelateChanged || blurChanged)) return;
+    if (!(colorChanged || modesChanged || returnedToTool || textChanged || pixelateChanged || tileSizeChanged || blurChanged)) return;
     updateProfile(statePath(markingStore_), [&](QJsonObject& profile) {
         if (pixelateChanged) profile.insert("MarkBar.Mosaic.MosaicStrength", after.manualPixelateStrength);
+        if (tileSizeChanged) profile.insert("MarkBar.Mosaic.TileSize", after.manualTileSize);
         if (blurChanged) profile.insert("MarkBar.Mosaic.BlurStrength", after.manualBlurStrength);
         if (colorChanged) {
             const auto color = after.qStrokeColor();

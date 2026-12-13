@@ -34,6 +34,11 @@ struct AutomaticMosaicStyle {
     bool operator==(const AutomaticMosaicStyle&) const = default;
 };
 
+inline bool hasIndependentTiles(const contracts::AnnotationPrimitive& item) {
+    return item.kind == contracts::AnnotationKind::Mosaic && item.style.mosaicShape != contracts::MosaicShape::Inferred
+        && item.style.fillColor.a == 255;
+}
+
 struct ToolbarUiStyle {
     contracts::AnnotationKind geometryKind = contracts::AnnotationKind::Rectangle;
     contracts::AnnotationKind pencilKind = contracts::AnnotationKind::Brush;
@@ -43,7 +48,8 @@ struct ToolbarUiStyle {
     contracts::AnnotationStyle coreStyle{.strokeColor = {239, 68, 68, 255}, .strokeWidth = 4, .fontSize = 20, .effectStrength = 5,
                                          .lens = {.magnification = 2.0}, .mosaicShape = contracts::MosaicShape::Rectangle};
     AutomaticMosaicStyle autoMosaic;
-    int manualPixelateStrength = 5, manualBlurStrength = 10;
+    int manualPixelateStrength = 5, manualBlurStrength = 10, manualTileSize = 12;
+    bool manualIndependentTiles = false;
     WatermarkPreferences watermark;
     bool watermarkMode = false;
     bool eraserRectangle = false;
@@ -52,12 +58,24 @@ struct ToolbarUiStyle {
     int sizeIndex = 1;  // 0 -> 2px, 1 -> 4px, 2 -> 7px
 
     [[nodiscard]] contracts::AnnotationKind activeKindForSlot(const QString& slot) const;
-    void selectManualMosaic(contracts::AnnotationKind kind) {
+    [[nodiscard]] contracts::AnnotationStyle styleFor(contracts::AnnotationKind kind) const {
+        auto style = coreStyle;
+        // Apply the opaque tint to the actual mask only. Other tools share coreStyle.
+        if (kind == contracts::AnnotationKind::Mosaic) {
+            style.fillColor = manualIndependentTiles ? contracts::RgbaColor{43, 54, 65, 255}
+                                                     : contracts::RgbaColor{0, 0, 0, 0};
+        }
+        return style;
+    }
+    void selectManualMosaic(contracts::AnnotationKind kind, bool tiles = false) {
         mosaicKind = kind;
-        coreStyle.effectStrength = kind == contracts::AnnotationKind::GaussianBlur ? manualBlurStrength : manualPixelateStrength;
+        manualIndependentTiles = tiles && kind == contracts::AnnotationKind::Mosaic;
+        coreStyle.effectStrength = manualIndependentTiles ? manualTileSize :
+            kind == contracts::AnnotationKind::GaussianBlur ? manualBlurStrength : manualPixelateStrength;
     }
     void setManualStrength(int value) {
-        if (mosaicKind == contracts::AnnotationKind::GaussianBlur) manualBlurStrength = value;
+        if (manualIndependentTiles) manualTileSize = value;
+        else if (mosaicKind == contracts::AnnotationKind::GaussianBlur) manualBlurStrength = value;
         else if (mosaicKind == contracts::AnnotationKind::Mosaic) manualPixelateStrength = value;
         coreStyle.effectStrength = value;
     }

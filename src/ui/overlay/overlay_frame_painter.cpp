@@ -217,6 +217,11 @@ void paintAnnotationPrimitive(
         case contracts::AnnotationKind::Mosaic:
         case contracts::AnnotationKind::GaussianBlur:
         case contracts::AnnotationKind::SmartErase: {
+            const auto& fill = item.style.fillColor;
+            if (item.kind == contracts::AnnotationKind::Mosaic && fill.a == 255 && item.mosaicRegions.empty()) {
+                painter.fillRect(r, QColor(fill.r, fill.g, fill.b));
+                break;
+            }
             if (baseImg.isNull()) break;
             const int block = std::max(2, item.style.effectStrength);
             const auto method = item.kind == contracts::AnnotationKind::GaussianBlur ? Qt::SmoothTransformation : Qt::FastTransformation;

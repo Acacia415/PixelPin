@@ -57,7 +57,7 @@ contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
     contracts::PixelPoint currentCanvasPt, const contracts::PixelRect& selection, bool shiftPressed, bool altPressed) const {
     contracts::AnnotationPrimitive p;
     p.kind = uiStyle_.activeKindForSlot(activeSlot_);
-    p.style = uiStyle_.coreStyle;
+    p.style = uiStyle_.styleFor(p.kind);
     p.style.roundLineCap = settings_.broken_line_cap_style == 1;
     p.style.roundLineJoin = settings_.broken_line_join_style == 1;
     if (p.kind == contracts::AnnotationKind::EraserRectangle) p.style.cornerRadius = uiStyle_.eraserCornerRadius;

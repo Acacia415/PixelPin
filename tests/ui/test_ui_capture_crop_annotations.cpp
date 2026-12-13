@@ -50,11 +50,27 @@ private slots:
         style.selectManualMosaic(AnnotationKind::GaussianBlur);
         style.setManualStrength(34);
         canvas.setUiStyle(style);
+        style.selectManualMosaic(AnnotationKind::Mosaic, true);
+        style.setManualStrength(22);
+        canvas.setUiStyle(style);
         pixelpin::ui::OverlayCanvasBridge reopened(engine.get(), {});
         reopened.bindMarkingServices(nullptr, &store);
         reopened.restoreMarkToolbar(true);
         QCOMPARE(reopened.uiStyle().coreStyle.effectStrength, 6);
         QCOMPARE(reopened.uiStyle().manualBlurStrength, 34);
+        QCOMPARE(reopened.uiStyle().manualTileSize, 22);
+        QVERIFY(!reopened.uiStyle().manualIndependentTiles);
+        SettingsData remember;
+        remember.mark_remember_toolbar_selection = true;
+        reopened.setSettings(remember);
+        reopened.setActiveToolSlot(QStringLiteral("mosaic"));
+        reopened.setUiStyle(style);
+        pixelpin::ui::OverlayCanvasBridge remembered(engine.get(), remember);
+        remembered.bindMarkingServices(nullptr, &store);
+        remembered.restoreMarkToolbar(false);
+        QVERIFY(remembered.uiStyle().manualIndependentTiles);
+        QCOMPARE(remembered.uiStyle().coreStyle.effectStrength, 22);
+        QCOMPARE(remembered.uiStyle().manualPixelateStrength, 6);
     }
 
     void redactionsFollowDraftEditsLayerOrderAndUndoWithoutRevealingCoveredPixels() {
@@ -115,12 +131,15 @@ private slots:
 
     void focusedMosaicUsesVirtualDesktopAndMatchesCopyAndSavedPng_data() {
         QTest::addColumn<bool>("moveMask");
-        QTest::newRow("draw") << false;
-        QTest::newRow("move") << true;
+        QTest::addColumn<bool>("tiles");
+        QTest::newRow("draw") << false << false;
+        QTest::newRow("move") << true << false;
+        QTest::newRow("independent tiles") << true << true;
     }
 
     void focusedMosaicUsesVirtualDesktopAndMatchesCopyAndSavedPng() {
         QFETCH(bool, moveMask);
+        QFETCH(bool, tiles);
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         pixelpin::fakes::FakeCaptureBackend capture;
@@ -141,6 +160,7 @@ private slots:
             auto& canvas = session.canvasBridge();
             canvas.setActiveToolSlot(QStringLiteral("mosaic"));
             auto style = canvas.uiStyle();
+            style.selectManualMosaic(AnnotationKind::Mosaic, tiles);
             style.setManualStrength(14);
             canvas.setUiStyle(style);
             QVERIFY(canvas.beginPointerInteraction({121, 93}, crop, false, false));
@@ -171,6 +191,7 @@ private slots:
             auto shown = preview(canvas, crop, clean);
             auto full = capture.composeSelection(session.snapshot(), session.virtualBounds());
             auto item = engine->primitives().front();
+            QCOMPARE(pixelpin::ui::hasIndependentTiles(item), tiles);
             QVERIFY(!item.mosaicUsesScene);
             item.mosaicUsesScene = true;
             const auto x = crop.x - session.virtualBounds().x, y = crop.y - session.virtualBounds().y;

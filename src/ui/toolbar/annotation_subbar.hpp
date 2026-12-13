@@ -138,7 +138,7 @@ private:
     SubPillButton* btnArrow_ = nullptr;
     SubPillButton* btnLine_ = nullptr;
     SubPillButton* btnPolyline_ = nullptr;
-    SubPillButton* btnPixelate_ = nullptr;
+    SubPillButton* btnPixelate_ = nullptr, *btnIndependentTiles_ = nullptr;
     SubPillButton* btnBlur_ = nullptr;
     SubPillButton* btnAutoMosaic_ = nullptr, *btnMosaicSync_ = nullptr, *btnSmartErase_ = nullptr;
     QComboBox* autoMosaicMode_ = nullptr;

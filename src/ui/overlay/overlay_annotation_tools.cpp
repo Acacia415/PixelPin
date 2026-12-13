@@ -87,11 +87,12 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
     if (focusedId_.has_value()) {
         if (const auto* existing = engine_->findById(*focusedId_)) {
             contracts::AnnotationPrimitive updated = *existing;
-            updated.style = uiStyle_.coreStyle;
-            if (activeSlot_ == QStringLiteral("mosaic") && !style.automaticMosaic &&
+            const bool manualMosaic = activeSlot_ == QStringLiteral("mosaic") && !style.automaticMosaic &&
                 (existing->kind == contracts::AnnotationKind::Mosaic || existing->kind == contracts::AnnotationKind::GaussianBlur ||
-                 existing->kind == contracts::AnnotationKind::SmartErase)) {
-                updated.kind = style.mosaicKind;
+                 existing->kind == contracts::AnnotationKind::SmartErase);
+            if (manualMosaic) updated.kind = style.mosaicKind;
+            updated.style = uiStyle_.styleFor(updated.kind);
+            if (manualMosaic) {
                 updated.style.smoothBrush = existing->style.smoothBrush;
                 updated.style.strokeWidth = usesMosaicBrush() && uiStyle_.sizeIndex != previousSize
                     ? mosaicBrushWidth() : existing->style.strokeWidth;

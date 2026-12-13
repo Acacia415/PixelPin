@@ -37,7 +37,8 @@ bool OverlayCanvasBridge::paintMosaicPreview(
     // scene-aligned grid independently of that mask, never across different lower layers.
     const bool moving = draftPreview_ && !items.empty() && items.back().id == draftPreview_->id &&
         items.back().kind == AnnotationKind::Mosaic && items.back().style.mosaicShape != MosaicShape::Inferred;
-    const int strength = moving ? items.back().style.effectStrength : 0;
+    const bool tiles = moving && hasIndependentTiles(items.back());
+    const int strength = moving && !tiles ? items.back().style.effectStrength : 0;
     const auto keyItems = moving ? items.first(items.size() - 1) : items;
     if (cached.sourceKey != clean.cacheKey() || cached.selection != selection || cached.origin != origin ||
         cached.scene != desktopBounds_ || cached.focus != focusedId_ || cached.draftStrength != strength ||
@@ -45,7 +46,9 @@ bool OverlayCanvasBridge::paintMosaicPreview(
         const auto rgba = clean.convertToFormat(QImage::Format_RGBA8888);
         const auto base = ImageBuffer::fromRaw(rgba.constBits(), rgba.width(), rgba.height(), rgba.bytesPerLine());
         ImageBuffer grid;
-        auto pixels = rasterizeSelectionItems(base, items, selection, moving ? &grid : nullptr);
+        // Independent tiles are painted over the lower layers without requesting a scene sample.
+        auto pixels = tiles ? rasterizeSelectionItems(base, keyItems, selection)
+                            : rasterizeSelectionItems(base, items, selection, moving ? &grid : nullptr);
         if (pixels.empty()) return false;
         cached = {clean.cacheKey(), selection, desktopBounds_, origin, focusedId_,
                   {keyItems.begin(), keyItems.end()}, std::move(pixels), grid.empty() ? 0 : strength, std::move(grid)};
@@ -55,7 +58,7 @@ bool OverlayCanvasBridge::paintMosaicPreview(
     painter.save();
     painter.setCompositionMode(QPainter::CompositionMode_Source);
     painter.drawImage(QPoint(selection.x, selection.y), view);
-    if (moving && !cached.draftGrid.empty()) {
+    if (moving && (tiles || !cached.draftGrid.empty())) {
         const auto viewport = selectionInDocument(selection);
         auto mask = *draftPreview_;
         mask.bounds.x -= viewport.x;

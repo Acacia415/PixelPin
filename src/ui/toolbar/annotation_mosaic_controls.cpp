@@ -16,6 +16,10 @@ namespace pixelpin::ui {
 void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
     btnAutoMosaic_->setObjectName(QStringLiteral("automaticMosaicButton"));
     btnPixelate_->setObjectName(QStringLiteral("manualPixelateButton"));
+    btnIndependentTiles_ = new SubPillButton(QStringLiteral("独立色块"), this);
+    btnIndependentTiles_->setObjectName(QStringLiteral("manualIndependentTilesButton"));
+    btnIndependentTiles_->setToolTip(QStringLiteral("用不透明深灰色块覆盖选区，不取样原图"));
+    layout_->insertWidget(layout_->indexOf(btnPixelate_) + 1, btnIndependentTiles_);
     btnBlur_->setObjectName(QStringLiteral("manualBlurButton"));
     btnAutoMosaic_->setToolTip(QStringLiteral("自动识别文字与隐私打码  Shift+S"));
     using contracts::AnnotationKind;
@@ -91,6 +95,11 @@ void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
         emitUpdatedStyle(next);
     };
     connect(btnPixelate_, &QAbstractButton::clicked, this, [chooseEffect]() { chooseEffect(AnnotationKind::Mosaic); });
+    connect(btnIndependentTiles_, &QAbstractButton::clicked, this, [this]() {
+        auto next = style_;
+        next.selectManualMosaic(contracts::AnnotationKind::Mosaic, true);
+        emitUpdatedStyle(next);
+    });
     connect(btnBlur_, &QAbstractButton::clicked, this, [chooseEffect]() { chooseEffect(AnnotationKind::GaussianBlur); });
     connect(btnSmartErase_, &QAbstractButton::clicked, this, [chooseEffect]() { chooseEffect(AnnotationKind::SmartErase); });
     connect(autoMosaicMode_, &QComboBox::currentIndexChanged, this, [this](int current) {
@@ -113,7 +122,7 @@ void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
 }
 
 void AnnotationSubBar::scaleMosaicControls() {
-    for (auto* button : {btnSmartErase_, mosaicRect_, mosaicEllipse_, mosaicBrush_, btnMosaicSync_})
+    for (auto* button : {btnSmartErase_, btnIndependentTiles_, mosaicRect_, mosaicEllipse_, mosaicBrush_, btnMosaicSync_})
         button->setIconScale(scale_);
     mosaicDivider_->setIconScale(scale_);
     mosaicSyncDivider_->setIconScale(scale_);
@@ -141,7 +150,9 @@ void AnnotationSubBar::syncAutomaticMosaicControls(bool active) {
     mosaicBrush_->setSelectedState(!automatic && shape == contracts::MosaicShape::Brush);
     mosaicDivider_->setVisible(active);
     btnPixelate_->setVisible(manual);
-    btnPixelate_->setSelectedState(style_.mosaicKind == AnnotationKind::Mosaic);
+    btnIndependentTiles_->setVisible(manual);
+    btnIndependentTiles_->setSelectedState(style_.manualIndependentTiles);
+    btnPixelate_->setSelectedState(style_.mosaicKind == AnnotationKind::Mosaic && !style_.manualIndependentTiles);
     btnBlur_->setVisible(manual);
     btnBlur_->setSelectedState(style_.mosaicKind == AnnotationKind::GaussianBlur);
     btnSmartErase_->setVisible(manual);
@@ -153,8 +164,9 @@ void AnnotationSubBar::syncAutomaticMosaicControls(bool active) {
         const QSignalBlocker blocker(manualMosaicStrength_);
         manualMosaicStrength_->setRange(blur ? 3 : 2, blur ? 50 : 28);
         manualMosaicStrength_->setValue(style_.coreStyle.effectStrength);
-        manualMosaicStrength_->setToolTip((blur ? QStringLiteral("模糊强度：%1") : QStringLiteral("马赛克强度：%1"))
-                                             .arg(manualMosaicStrength_->value()));
+        const auto tip = style_.manualIndependentTiles ? QStringLiteral("色块边长：%1 像素")
+            : blur ? QStringLiteral("模糊强度：%1") : QStringLiteral("马赛克强度：%1");
+        manualMosaicStrength_->setToolTip(tip.arg(manualMosaicStrength_->value()));
     }
     mosaicStrength_->setVisible(automatic && !erase);
     mosaicSyncDivider_->setVisible(automatic);

@@ -302,6 +302,7 @@ contracts::ImageBuffer OverlayCanvasBridge::rasterizeSelectionItems(
     const contracts::PixelPoint cropOffset{origin.x - selection.x, origin.y - selection.y};
     const auto focused = [&](const auto& item) {
         return item.visible && item.kind == contracts::AnnotationKind::Mosaic &&
+               !hasIndependentTiles(item) &&
                item.style.mosaicShape != contracts::MosaicShape::Inferred &&
                (item.id == 0 || item.id == focusedId_);
     };

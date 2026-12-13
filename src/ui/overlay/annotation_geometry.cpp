@@ -71,6 +71,7 @@ const AnnotationPrimitive* OverlayCanvasBridge::movableMosaicAt(PixelPoint world
     const auto hit = engine_->hitTest(toCanvasPoint(world, selection), 0, std::nullopt);
     const auto* item = hit.hit() ? engine_->findById(hit.primitiveId) : nullptr;
     if (!item || item->kind != uiStyle_.mosaicKind || !item->mosaicRegions.empty() ||
+        hasIndependentTiles(*item) != uiStyle_.manualIndependentTiles ||
         item->style.mosaicShape != uiStyle_.coreStyle.mosaicShape || !canEditAnnotation(*item)) return nullptr;
     return item;
 }
@@ -118,15 +119,18 @@ void OverlayCanvasBridge::beginPrimitiveDrag(
     if (primitive.kind == AnnotationKind::EraserRectangle) {
         uiStyle_.eraserCornerRadius = primitive.style.cornerRadius;
     } else if (handle != HandleRole::CornerRadius) {
+        const auto fill = uiStyle_.coreStyle.fillColor;
         uiStyle_.coreStyle = primitive.style;
         if (primitive.kind == AnnotationKind::Spotlight || primitive.kind == AnnotationKind::MagnifierLens)
             uiStyle_.spotlightKind = primitive.kind;
         if (primitive.kind == AnnotationKind::Mosaic || primitive.kind == AnnotationKind::GaussianBlur ||
             primitive.kind == AnnotationKind::SmartErase) {
             uiStyle_.mosaicKind = primitive.kind;
+            uiStyle_.coreStyle.fillColor = fill;
+            uiStyle_.manualIndependentTiles = hasIndependentTiles(primitive);
             uiStyle_.setManualStrength(primitive.style.effectStrength);
         } else {
-            uiStyle_.selectManualMosaic(uiStyle_.mosaicKind);
+            uiStyle_.selectManualMosaic(uiStyle_.mosaicKind, uiStyle_.manualIndependentTiles);
         }
         emit styleSyncedFromFocus(uiStyle_);
     }
@@ -169,7 +173,7 @@ bool OverlayCanvasBridge::addElementMark(const PixelRect& bounds, const PixelRec
     if (bounds.width < 2 || bounds.height < 2) return false;
     AnnotationPrimitive item;
     item.kind = uiStyle_.activeKindForSlot(activeSlot_);
-    item.style = uiStyle_.coreStyle;
+    item.style = uiStyle_.styleFor(item.kind);
     if (activeSlot_ == QStringLiteral("mosaic")) item.style.strokeWidth = mosaicBrushWidth();
     const auto origin = documentOrigin(selection);
     item.bounds = {bounds.x - origin.x, bounds.y - origin.y, bounds.width, bounds.height};

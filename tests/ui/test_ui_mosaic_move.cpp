@@ -37,6 +37,86 @@ class MosaicMoveTest final : public QObject {
     }
 
 private slots:
+    void independentTilesKeepTheSamePixelsAcrossContentFocusAndDrag() {
+        const PixelRect area{-135, 50, 240, 160};
+        const auto base = drawing();
+        auto changed = base.copy();
+        { QPainter p(&changed); p.fillRect(20, 20, 60, 52, Qt::yellow); }
+        for (auto shape : {MosaicShape::Rectangle, MosaicShape::Ellipse, MosaicShape::Brush}) {
+            auto engine = pixelpin::core::createAnnotationEngine();
+            OverlayCanvasBridge canvas(engine.get(), {});
+            canvas.setDesktopBounds({-200, 0, 600, 400});
+            int requests = 0;
+            canvas.setMosaicSceneProvider([&] { ++requests; return ImageBuffer(600, 400); });
+            canvas.setActiveToolSlot(QStringLiteral("mosaic"));
+            auto style = canvas.uiStyle();
+            style.selectManualMosaic(AnnotationKind::Mosaic, true);
+            style.coreStyle.mosaicShape = shape;
+            canvas.setUiStyle(style);
+            QVERIFY(canvas.beginPointerInteraction({-115, 70}, area, false, false));
+            canvas.updatePointerInteraction({-86, 95}, area, false);
+            canvas.updatePointerInteraction({-56, 121}, area, false);
+            const auto draft = render(canvas, area, base, false);
+            QVERIFY(canvas.endPointerInteraction({-56, 121}, area, false));
+            const auto original = engine->primitives().front();
+            QVERIFY(pixelpin::ui::hasIndependentTiles(original));
+            QCOMPARE(original.style.effectStrength, 12);
+            const auto first = render(canvas, area, base, false);
+            QCOMPARE(draft, first);
+            QCOMPARE(first, render(canvas, area, base, true));
+            const auto other = render(canvas, area, changed, false);
+            QCOMPARE(first.copy(44, 41, 10, 8), other.copy(44, 41, 10, 8));
+            if (shape == MosaicShape::Rectangle) QCOMPARE(first, other);
+            QVERIFY(canvas.beginPointerInteraction({-86, 95}, area, false, false));
+            canvas.updatePointerInteraction({14, 115}, area, false);
+            const auto preview = render(canvas, area, base, false);
+            QCOMPARE(preview, render(canvas, area, base, true));
+            QVERIFY(canvas.endPointerInteraction({14, 115}, area, false));
+            QCOMPARE(engine->primitives().size(), 1u);
+            QCOMPARE(preview, render(canvas, area, base, false));
+            QCOMPARE(preview.copy(144, 61, 10, 8), first.copy(44, 41, 10, 8));
+            canvas.dismissMarkTool();
+            QCOMPARE(preview, render(canvas, area, base, false));
+            QVERIFY(canvas.undo());
+            QCOMPARE(first, render(canvas, area, base, false));
+            QVERIFY(canvas.redo());
+            QCOMPARE(preview, render(canvas, area, base, false));
+            QCOMPARE(requests, 0);
+        }
+    }
+
+    void switchingEffectsChangesOnlyTheFocusedMaskAndRetainsBothSizes() {
+        auto engine = pixelpin::core::createAnnotationEngine();
+        OverlayCanvasBridge canvas(engine.get(), {});
+        const PixelRect area{0, 0, 240, 160};
+        const auto base = drawing();
+        canvas.setActiveToolSlot(QStringLiteral("mosaic"));
+        QVERIFY(canvas.addElementMark({20, 20, 60, 40}, area));
+        const auto ordinary = render(canvas, area, base, false);
+        auto style = canvas.uiStyle();
+        style.selectManualMosaic(AnnotationKind::Mosaic, true);
+        canvas.setUiStyle(style);
+        QVERIFY(pixelpin::ui::hasIndependentTiles(engine->primitives().front()));
+        const auto tiled = render(canvas, area, base, false);
+        QVERIFY(tiled != ordinary);
+        QVERIFY(canvas.adjustStyleByWheel(120));
+        QCOMPARE(canvas.uiStyle().manualTileSize, 13);
+        QCOMPARE(canvas.uiStyle().manualPixelateStrength, 5);
+        QVERIFY(render(canvas, area, base, false) != tiled);
+        style = canvas.uiStyle();
+        style.selectManualMosaic(AnnotationKind::Mosaic);
+        canvas.setUiStyle(style);
+        QCOMPARE(render(canvas, area, base, false), ordinary);
+        style.selectManualMosaic(AnnotationKind::Mosaic, true);
+        canvas.setUiStyle(style);
+        QVERIFY(canvas.addElementMark({120, 40, 60, 40}, area));
+        QVERIFY(pixelpin::ui::hasIndependentTiles(engine->primitives().back()));
+        QCOMPARE(engine->primitives().back().style.effectStrength, 13);
+        canvas.setActiveToolSlot(QStringLiteral("geometry"));
+        QVERIFY(canvas.addElementMark({190, 30, 35, 40}, area));
+        QCOMPARE(engine->primitives().back().style.fillColor.a, 0);
+    }
+
     void moveRecomputesTheDestinationAndMakesOneHistoryEntry() {
         auto engine = pixelpin::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});
@@ -192,7 +272,14 @@ private slots:
         QCOMPARE(engine->primitives().front(), original);
     }
 
+    void zoomedPinRoutesMouseToTheMaskInsteadOfMovingTheWindow_data() {
+        QTest::addColumn<bool>("tiles");
+        QTest::newRow("ordinary") << false;
+        QTest::newRow("independent tiles") << true;
+    }
+
     void zoomedPinRoutesMouseToTheMaskInsteadOfMovingTheWindow() {
+        QFETCH(bool, tiles);
         auto engine = pixelpin::core::createAnnotationEngine();
         pixelpin::ui::PinWindow pin(drawing(), {});
         pin.bindServices(nullptr, engine.get(), nullptr, nullptr);
@@ -201,28 +288,38 @@ private slots:
         pin.setMarkupToolbarVisible(true);
         auto& canvas = pin.markup().canvas();
         canvas.setActiveToolSlot(QStringLiteral("mosaic"));
+        auto style = canvas.uiStyle();
+        style.selectManualMosaic(AnnotationKind::Mosaic, tiles);
+        canvas.setUiStyle(style);
         const auto local = [&](int x, int y) { return pin.mapSourceToLocal(QPointF(x, y)).toPoint(); };
+        const auto moveMouse = [&pin](QPoint pos, Qt::MouseButtons buttons) {
+            QMouseEvent event(QEvent::MouseMove, pos, pin.mapToGlobal(pos), Qt::NoButton, buttons, {});
+            QCoreApplication::sendEvent(&pin, &event);
+        };
         QTest::mousePress(&pin, Qt::LeftButton, {}, local(20, 20));
         QTest::mouseRelease(&pin, Qt::LeftButton, {}, local(80, 70));
         QCOMPARE(engine->primitives().size(), 1u);
         const auto original = engine->primitives().front();
         const auto position = pin.pos();
-        QTest::mouseMove(&pin, local(40, 40));
+        QCOMPARE(pixelpin::ui::hasIndependentTiles(original), tiles);
+        QVERIFY(canvas.movableMosaicAt({40, 40}, {0, 0, 240, 160}));
+        moveMouse(local(40, 40), Qt::NoButton);
         QCOMPARE(pin.cursor().shape(), Qt::SizeAllCursor);
         QTest::mousePress(&pin, Qt::LeftButton, {}, local(40, 40));
-        QTest::mouseMove(&pin, local(140, 40));
+        moveMouse(local(140, 40), Qt::LeftButton);
         const auto preview = pin.exportImage(false);
         QTest::mouseRelease(&pin, Qt::LeftButton, {}, local(140, 40));
         QCOMPARE(pin.pos(), position);
         QCOMPARE(engine->primitives().size(), 1u);
         const auto& mask = engine->primitives().front();
+        QCOMPARE(pixelpin::ui::hasIndependentTiles(mask), tiles);
         QCOMPARE(mask.id, original.id);
         QVERIFY(std::abs(mask.bounds.x - original.bounds.x - 100) <= 1);
         QCOMPARE(mask.bounds.width, original.bounds.width);
         QCOMPARE(preview, pin.exportImage(false));
         QVERIFY(preview != pin.exportImage(true));
         QTest::mousePress(&pin, Qt::LeftButton, {}, local(140, 40));
-        QTest::mouseMove(&pin, local(110, 35));
+        moveMouse(local(110, 35), Qt::LeftButton);
         QVERIFY(canvas.editingMosaic());
         QTest::keyClick(&pin, Qt::Key_Escape);
         QVERIFY(!canvas.isAnnotationDragging());

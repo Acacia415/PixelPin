@@ -264,12 +264,24 @@ private slots:
         QCOMPARE(sub->uiStyle().autoMosaic, initial.autoMosaic);
         auto* blur = sub->findChild<SubPillButton*>(QStringLiteral("manualBlurButton"));
         auto* pixelate = sub->findChild<SubPillButton*>(QStringLiteral("manualPixelateButton"));
-        QVERIFY(blur && pixelate);
+        auto* tiles = sub->findChild<SubPillButton*>(QStringLiteral("manualIndependentTilesButton"));
+        QVERIFY(blur && pixelate && tiles);
+        QVERIFY(tiles->isVisible());
+        tiles->click();
+        QCOMPARE(manual->value(), 12);
+        QCOMPARE(manual->minimum(), 2);
+        QCOMPARE(manual->maximum(), 28);
+        manual->setValue(21);
+        QCOMPARE(sub->uiStyle().manualTileSize, 21);
+        QCOMPARE(sub->uiStyle().manualPixelateStrength, 17);
+        QCOMPARE(sub->uiStyle().autoMosaic, initial.autoMosaic);
         blur->click();
         QCOMPARE(manual->minimum(), 3);
         QCOMPARE(manual->maximum(), 50);
         QCOMPARE(manual->value(), 10);
         manual->setValue(36);
+        tiles->click();
+        QCOMPARE(manual->value(), 21);
         pixelate->click();
         QCOMPARE(manual->value(), 17);
         blur->click();
@@ -277,6 +289,7 @@ private slots:
         pixelate->click();
 
         automatic->click();
+        QVERIFY(tiles->isHidden());
         QVERIFY(manual->isHidden());
         QVERIFY(mode->isVisible() && strength->isVisible());
         QCOMPARE(mode->currentText(), QStringLiteral("像素格"));
