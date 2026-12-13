@@ -8,6 +8,49 @@
 namespace pixelpin::core::annotations {
 namespace {
 
+// The pattern depends only on positions within the mask, never on covered pixels.
+quint32 tileIndex(quint32 x, quint32 y) {
+    quint32 v = (x + 1) * 0x9e3779b1u ^ (y + 1) * 0x85ebca77u;
+    v = (v ^ (v >> 16)) * 0x7feb352du;
+    v = (v ^ (v >> 15)) * 0x846ca68bu;
+    return (v ^ (v >> 16)) & 3;
+}
+
+void paintIndependentTiles(QPainter& painter, const QPainterPath& path, QRect viewport, const AnnotationStyle& style) {
+    const int pitch = std::clamp(style.effectStrength, 2, 28);
+    const auto bounds = path.boundingRect().toAlignedRect();
+    const auto visible = bounds.intersected(viewport);
+    if (visible.isEmpty()) return;
+    // Keep the original grid origin even when a crop cuts through the first tile.
+    const auto offset = visible.topLeft() - bounds.topLeft();
+    const QPoint start(offset.x() / pitch * pitch, offset.y() / pitch * pitch);
+    const auto origin = bounds.topLeft() + start;
+    const auto tint = style.fillColor;
+    const auto tone = [tint](int red, int greenBlue) {
+        return qRgb(std::clamp(tint.r + red, 0, 255), std::clamp(tint.g + greenBlue, 0, 255),
+                    std::clamp(tint.b + greenBlue, 0, 255));
+    };
+    const QRgb palette[]{tone(0, 0), tone(8, 9), tone(-5, -6), tone(5, 5)};
+    QImage cells((visible.right() - origin.x()) / pitch + 1,
+                 (visible.bottom() - origin.y()) / pitch + 1, QImage::Format_RGB32);
+    for (int y = 0; y < cells.height(); ++y) {
+        auto* row = reinterpret_cast<QRgb*>(cells.scanLine(y));
+        for (int x = 0; x < cells.width(); ++x)
+            row[x] = palette[tileIndex(start.x() + x * pitch, start.y() + y * pitch)];
+    }
+    // Binary coverage prevents partially transparent edges from mixing in the source.
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    if (cells.isNull()) {
+        painter.fillPath(path, QColor::fromRgb(palette[0]));
+        return;
+    }
+    QBrush brush(cells);
+    brush.setTransform(QTransform::fromTranslate(origin.x(), origin.y()).scale(pitch, pitch));
+    painter.fillPath(path, brush);
+}
+
 QImage areaTexture(const QImage& source, QRect region, int block) {
     // The source may be a view into a larger, padded image. Keep the original pitch.
     const auto* first = source.constScanLine(region.y()) + region.x() * 4;
@@ -98,6 +141,11 @@ QImage prepareMosaicImage(const QImage& source, AnnotationKind kind, int32_t str
 
 void drawConfiguredMosaic(QImage& canvas, const AnnotationPrimitive& item, const QPainterPath& path) {
     if (item.kind == AnnotationKind::Mosaic) {
+        if (item.style.fillColor.a == 255) {
+            QPainter painter(&canvas);
+            paintIndependentTiles(painter, path, canvas.rect(), item.style);
+            return;
+        }
         drawPixelGrid(canvas, path, std::clamp(item.style.effectStrength, 2, 28), item.mosaicUsesScene);
         return;
     }
@@ -110,17 +158,23 @@ std::optional<AnnotationLayer> renderMosaicOverlay(
     const AnnotationPrimitive& item, const ImageBuffer& filtered, PixelRect viewport) {
     if (item.style.mosaicShape == MosaicShape::Inferred ||
         (item.kind != AnnotationKind::Mosaic && item.kind != AnnotationKind::GaussianBlur)) return std::nullopt;
-    if (!item.visible || filtered.empty()) return AnnotationLayer{};
+    const bool tiles = item.kind == AnnotationKind::Mosaic && item.style.fillColor.a == 255;
+    if (!item.visible || (!tiles && filtered.empty())) return AnnotationLayer{};
     const auto path = effectPath(item);
-    const auto area = path.boundingRect().intersected(box(viewport))
-        .intersected(QRectF(0, 0, filtered.width(), filtered.height())).toAlignedRect();
+    auto clip = box(viewport);
+    if (!tiles) clip = clip.intersected(QRectF(0, 0, filtered.width(), filtered.height()));
+    const auto area = path.boundingRect().intersected(clip).toAlignedRect();
     if (area.isEmpty()) return AnnotationLayer{};
     AnnotationLayer layer{{area.x(), area.y(), area.width(), area.height()}, ImageBuffer(area.width(), area.height())};
-    const QImage source(filtered.data(), filtered.width(), filtered.height(), filtered.stride(), QImage::Format_RGBA8888);
     QImage target(layer.pixels.data(), area.width(), area.height(), layer.pixels.stride(), QImage::Format_RGBA8888);
     QPainter painter(&target);
     painter.translate(-area.topLeft());
-    paintMosaic(painter, path, source, item.kind == AnnotationKind::GaussianBlur);
+    if (tiles) {
+        paintIndependentTiles(painter, path, area, item.style);
+    } else {
+        const QImage source(filtered.data(), filtered.width(), filtered.height(), filtered.stride(), QImage::Format_RGBA8888);
+        paintMosaic(painter, path, source, item.kind == AnnotationKind::GaussianBlur);
+    }
     painter.end();
     return layer;
 }

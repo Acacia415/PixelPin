@@ -159,6 +159,79 @@ TEST(AnnotationRenderTest, PixelGridUsesAreaWeightsAndARepeatingTextureAtTheSamp
     EXPECT_EQ(rgba(engine->rasterizePrimitive(input, item), 9, 5)[0], 255);
 }
 
+TEST(AnnotationRenderTest, OpaqueMosaicFillIgnoresSourceAndUsesOnlyItsPalette) {
+    auto engine = createAnnotationEngine();
+    const auto base = pattern();
+    ImageBuffer other(base.width(), base.height());
+    other.fillRgba(255, 0, 255, 41);
+    AnnotationPrimitive item;
+    item.kind = AnnotationKind::Mosaic;
+    item.bounds = {13, 7, 82, 73};
+    item.style.fillColor = {43, 54, 65, 255};
+    item.style.effectStrength = 12;
+    item.style.strokeWidth = 17;
+    using Color = std::array<uint8_t, 4>;
+    constexpr std::array<Color, 4> palette{{{43, 54, 65, 255}, {51, 63, 74, 255},
+                                            {38, 48, 59, 255}, {48, 59, 70, 255}}};
+    for (auto shape : {MosaicShape::Rectangle, MosaicShape::Ellipse, MosaicShape::Brush}) {
+        item.style.mosaicShape = shape;
+        if (shape == MosaicShape::Brush) item.points = {{18, 18}, {48, 60}, {92, 34}};
+        item.mosaicUsesScene = false;
+        const auto first = engine->rasterizePrimitive(base, item);
+        item.mosaicUsesScene = true;
+        const auto second = engine->rasterizePrimitive(other, item);
+        const auto layer = engine->rasterizeBackdropEffect(item, {}, {0, 0, base.width(), base.height()});
+        ASSERT_TRUE(layer && !layer->pixels.empty());
+        int covered = 0;
+        for (int y = 0; y < base.height(); ++y) {
+            for (int x = 0; x < base.width(); ++x) {
+                const auto pixel = rgba(first, x, y);
+                const auto& area = layer->bounds;
+                const Color overlay = area.contains({x, y}) ? rgba(layer->pixels, x - area.x, y - area.y) : Color{};
+                if (overlay[3] == 0) {
+                    ASSERT_EQ(pixel, rgba(base, x, y));
+                    ASSERT_EQ(rgba(second, x, y), rgba(other, x, y));
+                    continue;
+                }
+                ASSERT_EQ(overlay, pixel);
+                ASSERT_EQ(pixel, rgba(second, x, y));
+                ASSERT_NE(std::ranges::find(palette, pixel), palette.end());
+                ++covered;
+            }
+        }
+        EXPECT_GT(covered, 500);
+        if (shape == MosaicShape::Rectangle) EXPECT_EQ(covered, 82 * 73);
+    }
+}
+
+TEST(AnnotationRenderTest, FilledMosaicKeepsItsTileOriginWhenCroppedOrMoved) {
+    auto engine = createAnnotationEngine();
+    const auto base = pattern();
+    AnnotationPrimitive item;
+    item.kind = AnnotationKind::Mosaic;
+    item.style.mosaicShape = MosaicShape::Rectangle;
+    item.style.fillColor = {43, 54, 65, 255};
+    item.bounds = {7, 11, 75, 68};
+    for (int pitch : {2, 12, 28}) {
+        item.style.effectStrength = pitch;
+        const auto original = engine->rasterizePrimitive(base, item);
+        auto shifted = item;
+        shifted.bounds.x -= 20;
+        shifted.bounds.y -= 15;
+        const auto moved = engine->rasterizePrimitive(base, shifted);
+        for (int y = 0; y < shifted.bounds.bottom(); ++y) {
+            for (int x = 0; x < shifted.bounds.right(); ++x) {
+                const auto value = rgba(moved, x, y);
+                ASSERT_EQ(value, rgba(original, x + 20, y + 15));
+                ASSERT_EQ(value, rgba(original, 7 + (x + 13) / pitch * pitch, 11 + (y + 4) / pitch * pitch));
+            }
+        }
+        auto tinted = item;
+        tinted.style.fillColor = {160, 100, 30, 255};
+        EXPECT_NE(rgba(engine->rasterizePrimitive(base, tinted), 10, 13), rgba(original, 10, 13));
+    }
+}
+
 TEST(AnnotationRenderTest, GroupsPrivacyMasksWithSingleUndoAndPreservesTheGap) {
     auto document = createAnnotationEngine();
     const auto input = pattern();
