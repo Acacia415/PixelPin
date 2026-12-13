@@ -86,6 +86,10 @@ QMenu::item:selected {background:__SELECTED_BG__; color:__SEL_FG__;}
 QMenu::item:disabled {color:__DIS_FG__;}
 QCheckBox, QRadioButton {background:transparent; spacing:7px;}
 QCheckBox:disabled, QRadioButton:disabled {color:__DIS_FG__;}
+QRadioButton::indicator {width:14px; height:14px; border-radius:8px; border:1.5px solid __CHK_BORDER__; background:__CHK_BG__;}
+QRadioButton::indicator:hover {border-color:__FOCUS__;}
+QRadioButton::indicator:checked {width:8px; height:8px; border-radius:8px; border:4.5px solid __FOCUS__; background:__RADIO_DOT__;}
+QRadioButton::indicator:disabled {border-color:__DIS_BORDER__; background:__DIS_BG__;}
 QScrollArea, QStackedWidget {background:transparent; border:0;}
 QScrollArea > QWidget > QWidget {background:transparent;}
 QScrollBar:vertical {background:transparent; width:8px; margin:2px;}
@@ -128,6 +132,9 @@ QPushButton#restoreSettings:focus {border:1px solid __FOCUS__;}
         .replace(QStringLiteral("__CHEVRON__"), chevron)
         .replace(QStringLiteral("__SPIN_UP__"), spinUp)
         .replace(QStringLiteral("__SPIN_DOWN__"), spinDown)
+        .replace(QStringLiteral("__CHK_BG__"), colorToCssRgba(t.checkUncheckedBg))
+        .replace(QStringLiteral("__CHK_BORDER__"), colorToCssRgba(t.checkUncheckedBorder))
+        .replace(QStringLiteral("__RADIO_DOT__"), t.dark ? QStringLiteral("#101a27") : QStringLiteral("#ffffff"))
         .replace(QStringLiteral("__RESTORE_BG__"), colorToCssRgba(t.dangerBg))
         .replace(QStringLiteral("__RESTORE_HOVER__"), colorToCssRgba(t.dangerHoverBg))
         .replace(QStringLiteral("__RESTORE_PRESSED__"), colorToCssRgba(t.dangerPressedBg))
