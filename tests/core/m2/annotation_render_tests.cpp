@@ -249,6 +249,48 @@ TEST(AnnotationRenderTest, IndependentMosaicKeepsItsTileOriginWhenCroppedOrMoved
     }
 }
 
+TEST(AnnotationRenderTest, SamplingAboveMovedIndependentTilesNeverExposesTheCoveredSource) {
+    const auto base = pattern();
+    auto changed = base;
+    // The edited pixels stay under the tiles at both positions, including after undo.
+    for (int y = 26; y < 60; ++y)
+        for (int x = 32; x < 75; ++x) changed.rowPtr(y)[x * 4] ^= 255;
+    AnnotationPrimitive tiles;
+    tiles.kind = AnnotationKind::Mosaic;
+    tiles.style.mosaicShape = MosaicShape::Rectangle;
+    tiles.style.independentMosaic = true;
+    tiles.style.effectStrength = 12;
+    tiles.bounds = {11, 8, 72, 60};
+
+    for (const bool scene : {false, true}) {
+        auto engine = createAnnotationEngine();
+        const auto id = engine->addPrimitive(tiles);
+        ASSERT_NE(id, 0u);
+        auto overlay = tiles;
+        overlay.style.independentMosaic = false;
+        overlay.style.effectStrength = 5;
+        overlay.mosaicUsesScene = scene;
+        overlay.bounds = {18, 12, 78, 64};
+        ASSERT_NE(engine->addPrimitive(overlay), 0u);
+        const auto check = [&](const AnnotationPrimitive& mask) {
+            const auto lower = engine->rasterizePrimitive(base, mask);
+            const auto expected = engine->rasterizePrimitive(lower, overlay);
+            EXPECT_FALSE(std::ranges::equal(lower.bytes(), expected.bytes()));
+            EXPECT_TRUE(std::ranges::equal(engine->rasterize(base).bytes(), expected.bytes()));
+            EXPECT_TRUE(std::ranges::equal(engine->rasterize(changed).bytes(), expected.bytes()));
+        };
+        check(tiles);
+        auto moved = tiles;
+        moved.bounds = {28, 21, 72, 60};
+        ASSERT_TRUE(engine->updatePrimitive(id, moved));
+        check(moved);
+        ASSERT_TRUE(engine->undo());
+        check(tiles);
+        ASSERT_TRUE(engine->redo());
+        check(moved);
+    }
+}
+
 TEST(AnnotationRenderTest, GroupsPrivacyMasksWithSingleUndoAndPreservesTheGap) {
     auto document = createAnnotationEngine();
     const auto input = pattern();
