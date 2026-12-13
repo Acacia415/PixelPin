@@ -14,34 +14,50 @@
 #include <QScrollBar>
 #include <QVBoxLayout>
 
+#include "ui/foundation/glass_caption_bar.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
 namespace pixelpin::ui {
 
 ToolbarCustomizerDialog::ToolbarCustomizerDialog(
-    const QString& initialValue, QWidget* parent, const QString& effect, const QColor& accentColor, bool confirmChanges)
-    : GlassDialog(parent, effect, accentColor),
+    const QString& initialValue, QWidget* parent, const QString& effect, const QColor& accentColor,
+    bool confirmChanges, std::optional<bool> dark)
+    : GlassDialog(parent, effect, accentColor, dark),
       entries_(parseCaptureFunctionButtons(initialValue)) {
     setThemedCaption(true);
     setObjectName(QStringLiteral("EditButtonsDialog"));
     setWindowTitle(QStringLiteral("自定义截图工具栏"));
+    setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     setWindowFlag(Qt::WindowStaysOnTopHint, true);
     setMinimumWidth(490);
 
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(16, 16, 16, 14);
+    auto* root = new QVBoxLayout();
+    if (needsGlassCaption()) {
+        captionBar_ = new GlassCaptionBar(this, false);
+        enableGlassWindowFrame(captionBar_, false);
+        auto* frame = new QVBoxLayout(this);
+        frame->setContentsMargins(0, 0, 0, 0);
+        frame->setSpacing(0);
+        frame->addWidget(captionBar_);
+        root->setContentsMargins(16, 10, 16, 14);
+        frame->addLayout(root, 1);
+    } else {
+        setLayout(root);
+        root->setContentsMargins(16, 16, 16, 14);
+    }
     root->setSpacing(10);
 
-    auto* card = new GlassCard(this, effect);
-    card->setObjectName(QStringLiteral("ActionItemsContainer"));
-    auto* cardLayout = new QVBoxLayout(card);
+    card_ = new GlassCard(this, effect, dark);
+    card_->setObjectName(QStringLiteral("ActionItemsContainer"));
+    auto* cardLayout = new QVBoxLayout(card_);
     cardLayout->setContentsMargins(8, 8, 8, 8);
     cardLayout->setSpacing(4);
 
-    scrollArea_ = new QScrollArea(card);
+    scrollArea_ = new QScrollArea(card_);
     scrollArea_->setFrameShape(QFrame::NoFrame);
     scrollArea_->setWidgetResizable(true);
     scrollArea_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scrollArea_->setAutoFillBackground(false);
     // White-screen guard: force non-opaque viewport over translucent GlassDialog
     scrollArea_->setStyleSheet(QStringLiteral("QScrollArea, QScrollArea > QWidget, QScrollArea > QWidget > QWidget { background: transparent; }"));
     scrollArea_->viewport()->setAutoFillBackground(false);
@@ -53,11 +69,12 @@ ToolbarCustomizerDialog::ToolbarCustomizerDialog(
     rowsLayout_->setSpacing(4);
     scrollArea_->setWidget(rowsHost_);
     cardLayout->addWidget(scrollArea_);
-    root->addWidget(card);
+    root->addWidget(card_);
 
     tipsLabel_ = new QLabel(QStringLiteral("拖动调整顺序。选择主工具栏、更多功能或隐藏。"), this);
-    tipsLabel_->setStyleSheet(QStringLiteral("color: %1; font-size: 12px;")
-                                  .arg(colorToCssRgba(resolveWidgetSurfaceTokens(this, std::nullopt, effect, accentColor).textSecondary)));
+    tipsLabel_->setAutoFillBackground(false);
+    tipsLabel_->setStyleSheet(QStringLiteral("color: %1; font-size: 12px; background: transparent;")
+                                  .arg(colorToCssRgba(resolveWidgetSurfaceTokens(this, explicitDark(), effect, accentColor).textSecondary)));
     root->addWidget(tipsLabel_);
 
     auto* footer = new QHBoxLayout();
@@ -177,7 +194,7 @@ void ToolbarCustomizerDialog::onRowDragStarted(CustomizerActionRow* row, const Q
     draggedRow_ = row;
     dragOriginIndex_ = idx;
     dragPlaceholderIndex_ = idx;
-    const auto tokens = resolveWidgetSurfaceTokens(this, std::nullopt, glassEffect());
+    const auto tokens = resolveWidgetSurfaceTokens(this, explicitDark(), glassEffect(), glassAccentColor());
     row->setStyleSheet(QStringLiteral("QFrame#%1 { background-color: %2; border: 1px solid %3; border-radius: 6px; }")
                            .arg(row->objectName(), colorToCssRgba(tokens.selectedBg), colorToCssRgba(tokens.selectedBorder)));
 }
@@ -214,13 +231,26 @@ void ToolbarCustomizerDialog::onRowDragFinished(CustomizerActionRow* row) {
     }
 }
 
+void ToolbarCustomizerDialog::syncThemeVisuals() {
+    if (card_) card_->setGlassAppearance(glassEffect(), explicitDark());
+    if (captionBar_) captionBar_->syncTheme();
+    const auto tokens = resolveWidgetSurfaceTokens(this, explicitDark(), glassEffect(), glassAccentColor());
+    if (tipsLabel_) {
+        tipsLabel_->setStyleSheet(QStringLiteral("color: %1; font-size: 12px; background: transparent;")
+                                      .arg(colorToCssRgba(tokens.textSecondary)));
+    }
+    for (auto* row : rowWidgets_) row->refreshThemeVisuals();
+}
+
+void ToolbarCustomizerDialog::onGlassAppearanceChanged() {
+    syncThemeVisuals();
+}
+
 void ToolbarCustomizerDialog::changeEvent(QEvent* event) {
     GlassDialog::changeEvent(event);
     if (!event) return;
     if (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange) {
-        const auto tokens = resolveWidgetSurfaceTokens(this, std::nullopt, glassEffect());
-        if (tipsLabel_) tipsLabel_->setStyleSheet(QStringLiteral("color: %1; font-size: 12px;").arg(colorToCssRgba(tokens.textSecondary)));
-        for (auto* row : rowWidgets_) row->refreshThemeVisuals();
+        syncThemeVisuals();
     }
 }
 

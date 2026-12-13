@@ -46,7 +46,8 @@ void SettingsDialogShell::addCaptureButtonsRow(SettingsRows* rows) {
     connect(button, &QPushButton::clicked, this, [this]() {
         if (!activeCaptureToolbarDlg_) {
             auto* dialog = new ToolbarCustomizerDialog(QString::fromStdString(data_.capture_function_buttons), this,
-                QString::fromStdString(data_.glass_effect), QColor(QString::fromStdString(data_.theme_color)));
+                QString::fromStdString(data_.glass_effect), QColor(QString::fromStdString(data_.theme_color)),
+                false, resolveEffectiveDarkMode(data_.theme_mode));
             dialog->setAttribute(Qt::WA_DeleteOnClose);
             activeCaptureToolbarDlg_ = dialog;
             connect(dialog, &ToolbarCustomizerDialog::buttonsConfigChanged, this, [this, dialog](const QString& value) {
@@ -108,7 +109,10 @@ void SettingsDialogShell::addMagnifierFormatsRow(SettingsRows* rows) {
     };
     syncUiCallbacks_.push_back(refreshFormats);
     connect(button, &QPushButton::clicked, this, [this, refreshFormats]() {
-        GlassDialog dialog(this, QString::fromStdString(data_.glass_effect));
+        GlassDialog dialog(this, QString::fromStdString(data_.glass_effect),
+                           QColor(QString::fromStdString(data_.theme_color)),
+                           resolveEffectiveDarkMode(data_.theme_mode));
+        dialog.setThemedCaption(true);
         dialog.setWindowTitle(QStringLiteral("管理取色格式"));
         dialog.resize(550, 350);
         auto* layout = new QVBoxLayout(&dialog);

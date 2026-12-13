@@ -74,6 +74,8 @@ public:
     void setGlassEffect(const QString& effect);
     void setGlassAppearance(const QString& effect, const QColor& accent, std::optional<bool> dark);
     [[nodiscard]] const QString& glassEffect() const noexcept { return effect_; }
+    [[nodiscard]] const QColor& glassAccentColor() const noexcept { return accentColor_; }
+    [[nodiscard]] std::optional<bool> explicitDark() const noexcept { return dark_; }
     [[nodiscard]] bool isNativeBackdropEnabled() const noexcept { return nativeBackdropEnabled_; }
 
     void setThemedCaption(bool enabled) noexcept { themedCaption_ = enabled; }
@@ -88,6 +90,7 @@ protected:
     void showEvent(QShowEvent* event) override;
     void changeEvent(QEvent* event) override;
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
+    virtual void onGlassAppearanceChanged() {}
     void refreshNativeBackdrop();
 
 private:

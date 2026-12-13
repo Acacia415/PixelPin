@@ -4,6 +4,7 @@
 #include <QComboBox>
 #include <QImage>
 #include <QPainter>
+#include <QScrollArea>
 #include <QSlider>
 #include <QtTest>
 
@@ -207,6 +208,38 @@ private slots:
         const QImage markImg = markDlg.grab().toImage();
         QVERIFY(averageLuminance(custImg, custImg.rect().adjusted(8, 8, -8, -8)) < 0.25);
         QVERIFY(averageLuminance(markImg, markImg.rect().adjusted(8, 8, -8, -8)) < 0.25);
+
+        // B6: both customizer dialogs keep pixelpinGlassDialog property despite custom objectName
+        // and non-opaque scroll viewports / row hosts, and support live theme + material switches.
+        QVERIFY(customizer.property("pixelpinGlassDialog").toBool());
+        QVERIFY(markDlg.property("pixelpinGlassDialog").toBool());
+        auto* scroll = customizer.findChild<QScrollArea*>();
+        QVERIFY(scroll && !scroll->autoFillBackground() && !scroll->viewport()->autoFillBackground());
+        for (auto* row : customizer.rowWidgets()) {
+            QVERIFY(!row->autoFillBackground());
+        }
+        auto* cols = markDlg.findChild<QWidget*>(QStringLiteral("ColumnsContainer"));
+        auto* recycle = markDlg.findChild<QWidget*>(QStringLiteral("RecycleIconsWidget"));
+        QVERIFY(cols && !cols->autoFillBackground());
+        QVERIFY(recycle && !recycle->autoFillBackground());
+
+        // Live theme switch dark -> light updates both dialogs cleanly without stale dark cards
+        applyTestTheme(0, "#ff3388ff", "liquid");
+        customizer.setGlassAppearance(QStringLiteral("liquid"), QColor(QStringLiteral("#ff3388ff")), false);
+        markDlg.setGlassAppearance(QStringLiteral("liquid"), QColor(QStringLiteral("#ff3388ff")), false);
+        QCoreApplication::processEvents();
+        const QImage custLight = customizer.grab().toImage();
+        const QImage markLight = markDlg.grab().toImage();
+        QVERIFY(averageLuminance(custLight, custLight.rect().adjusted(8, 8, -8, -8)) > 0.70);
+        QVERIFY(averageLuminance(markLight, markLight.rect().adjusted(8, 8, -8, -8)) > 0.70);
+
+        // Preserve drag reorder, visibility, and restore defaults behavior
+        const QString before = customizer.serializedValue();
+        QVERIFY(customizer.moveActionByDelta(QStringLiteral("pin"), -1));
+        QVERIFY(customizer.setActionVisibility(QStringLiteral("pin"), 2));
+        QVERIFY(customizer.serializedValue() != before);
+        customizer.restoreDefaults();
+        QCOMPARE(customizer.serializedValue(), QLatin1StringView(kDefaultCaptureFunctionButtons));
     }
 };
 

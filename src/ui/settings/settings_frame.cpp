@@ -13,6 +13,8 @@
 #include "settings_widgets.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
+#include "ui/toolbar/mark_toolbar_options.hpp"
+#include "ui/toolbar/toolbar_customizer_dialog.hpp"
 
 namespace pixelpin::ui {
 namespace {
@@ -144,6 +146,8 @@ void SettingsDialogShell::refreshAppearance() {
     if (pages_->styleSheet() != controlStyle) pages_->setStyleSheet(controlStyle);
     for (auto* card : findChildren<GlassCard*>()) card->setGlassAppearance(effect, dark);
     if (clientCaption_) clientCaption_->syncTheme();
+    if (activeCaptureToolbarDlg_) activeCaptureToolbarDlg_->setGlassAppearance(effect, accent, dark);
+    if (activeMarkToolbarDlg_) activeMarkToolbarDlg_->setGlassAppearance(effect, accent, dark);
     updateChangedLabels();
 
     if (!appearanceChanged) return;

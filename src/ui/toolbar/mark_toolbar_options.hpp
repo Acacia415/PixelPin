@@ -11,6 +11,8 @@ class QPushButton;
 
 namespace pixelpin::ui {
 
+class GlassCaptionBar;
+
 class MarkToolbarOptionsDialog final : public GlassDialog {
     Q_OBJECT
 
@@ -27,6 +29,7 @@ signals:
 protected:
     void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
+    void onGlassAppearanceChanged() override;
 
 private:
     void moveColumn(int source, int target);
@@ -37,6 +40,9 @@ private:
     void rebuild();
 
     std::vector<QStringList> columns_;
+    GlassCaptionBar* captionBar_ = nullptr;
+    GlassCard* activeCard_ = nullptr;
+    GlassCard* recycleCard_ = nullptr;
     QLabel *activeTitle_ = nullptr, *recycleTitle_ = nullptr;
     QWidget* visibleHost_ = nullptr;
     QWidget* recycleHost_ = nullptr;

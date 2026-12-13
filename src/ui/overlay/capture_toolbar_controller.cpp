@@ -6,6 +6,7 @@
 #include <QPainter>
 #include <QScreen>
 
+#include "ui/foundation/theme_manager.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
@@ -226,7 +227,9 @@ ToolbarCustomizerDialog* CaptureSession::openToolbarCustomizer(OverlayScreenWidg
         QString::fromStdString(settings_.capture_function_buttons),
         host,
         QString::fromStdString(settings_.glass_effect),
-        accent.isValid() ? accent : QColor(QStringLiteral("#ff3388ff")), true);
+        accent.isValid() ? accent : QColor(QStringLiteral("#ff3388ff")),
+        true,
+        resolveEffectiveDarkMode(settings_.theme_mode));
     const auto initial = dlg->serializedValue();
     customizerDialog_ = dlg;
     refreshAllOverlays(true);

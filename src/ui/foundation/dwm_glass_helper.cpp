@@ -233,6 +233,7 @@ void GlassDialog::setGlassAppearance(const QString& effect, const QColor& accent
     accentColor_ = accent;
     dark_ = dark;
     setStyleSheet(buildGlassStylesheet(accentColor_, dark_, effect_));
+    onGlassAppearanceChanged();
     if (isVisible() && backdropChanged) refreshNativeBackdrop();
     update();
 }

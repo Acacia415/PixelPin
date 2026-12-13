@@ -59,6 +59,8 @@ CustomizerActionRow::CustomizerActionRow(
     const QString& action, ToolbarCustomizerDialog* dialogOwner, QWidget* parent)
     : QFrame(parent), action_(action) {
     setObjectName(QStringLiteral("ActionItemWidget_%1").arg(action_));
+    setFrameShape(QFrame::NoFrame);
+    setAutoFillBackground(false);
     auto* rowLayout = new QHBoxLayout(this);
     rowLayout->setContentsMargins(8, 4, 8, 4);
     rowLayout->setSpacing(8);
@@ -68,11 +70,13 @@ CustomizerActionRow::CustomizerActionRow(
     iconLabel_ = new QLabel(this);
     iconLabel_->setFixedSize(24, 24);
     iconLabel_->setAlignment(Qt::AlignCenter);
+    iconLabel_->setAutoFillBackground(false);
     refreshThemeVisuals();
     rowLayout->addWidget(iconLabel_);
 
     const CaptureFunctionSpec spec = findCaptureFunctionSpec(action_);
     auto* nameLabel = new QLabel(spec.label, this);
+    nameLabel->setAutoFillBackground(false);
     rowLayout->addWidget(nameLabel, 1);
 
     upButton_ = new QPushButton(QStringLiteral("↑"), this);
@@ -114,7 +118,11 @@ void CustomizerActionRow::syncEntry(int visibility, int index, int total) {
 
 void CustomizerActionRow::refreshThemeVisuals() {
     if (!iconLabel_) return;
-    const auto tokens = resolveWidgetSurfaceTokens(this);
+    const auto* dlg = qobject_cast<const GlassDialog*>(window());
+    const auto tokens = resolveWidgetSurfaceTokens(
+        this, dlg ? dlg->explicitDark() : std::nullopt,
+        dlg ? dlg->glassEffect() : QStringLiteral("liquid"),
+        dlg ? dlg->glassAccentColor() : QColor{});
     iconLabel_->setPixmap(renderCaptureActionPixmap(action_, 20, true, tokens.iconPrimary));
 }
 

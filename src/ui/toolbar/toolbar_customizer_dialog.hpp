@@ -20,6 +20,7 @@ class QVBoxLayout;
 
 namespace pixelpin::ui {
 
+class GlassCaptionBar;
 class ToolbarCustomizerDialog;
 
 class CustomizerActionRow final : public QFrame {
@@ -65,7 +66,8 @@ public:
         QWidget* parent = nullptr,
         const QString& effect = QStringLiteral("liquid"),
         const QColor& accentColor = QColor(QStringLiteral("#ff3388ff")),
-        bool confirmChanges = false);
+        bool confirmChanges = false,
+        std::optional<bool> dark = std::nullopt);
 
     [[nodiscard]] QString serializedValue() const;
     [[nodiscard]] const std::vector<std::pair<QString, int>>& entries() const noexcept { return entries_; }
@@ -86,8 +88,10 @@ signals:
 protected:
     void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
+    void onGlassAppearanceChanged() override;
 
 private:
+    void syncThemeVisuals();
     void syncRowOrderAndVisuals();
     void cleanupDragHighlight();
     void onRowDragStarted(CustomizerActionRow* row, const QPoint& globalPos);
@@ -100,6 +104,8 @@ private:
     int dragOriginIndex_ = -1;
     int dragPlaceholderIndex_ = -1;
 
+    GlassCaptionBar* captionBar_ = nullptr;
+    GlassCard* card_ = nullptr;
     QScrollArea* scrollArea_ = nullptr;
     QWidget* rowsHost_ = nullptr;
     QVBoxLayout* rowsLayout_ = nullptr;

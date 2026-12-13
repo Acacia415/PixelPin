@@ -10,6 +10,9 @@
 #include <QSet>
 #include <QVBoxLayout>
 
+#include "ui/foundation/glass_caption_bar.hpp"
+#include "ui/foundation/theme_manager.hpp"
+
 #ifdef _WIN32
 #include <windows.h>
 #include <tlhelp32.h>
@@ -40,6 +43,9 @@ QStringList parseProcesses(const QString& text) {
 
 QStringList runningProcesses() {
     QStringList names;
+#include "ui/foundation/glass_caption_bar.hpp"
+#include "ui/foundation/theme_manager.hpp"
+
 #ifdef _WIN32
     const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return names;
@@ -84,14 +90,28 @@ void populate(QListWidget& list, const QStringList& selected) {
     }
 }
 
-std::optional<QString> editProcesses(QWidget* parent, const QStringList& selected, const QString& effect) {
-    GlassDialog dialog(parent, effect);
+std::optional<QString> editProcesses(
+    QWidget* parent, const QStringList& selected, const QString& effect,
+    const QColor& accent, bool dark) {
+    GlassDialog dialog(parent, effect, accent, dark);
     dialog.setThemedCaption(true);
     dialog.setObjectName(QStringLiteral("processIgnoreListDialog"));
     dialog.setWindowTitle(QStringLiteral("忽略进程列表"));
     dialog.setMinimumSize(440, 420);
-    auto* root = new QVBoxLayout(&dialog);
-    root->setContentsMargins(16, 14, 16, 14);
+    auto* root = new QVBoxLayout();
+    if (needsGlassCaption()) {
+        auto* caption = new GlassCaptionBar(&dialog, false);
+        dialog.enableGlassWindowFrame(caption, true);
+        auto* frame = new QVBoxLayout(&dialog);
+        frame->setContentsMargins(0, 0, 0, 0);
+        frame->setSpacing(0);
+        frame->addWidget(caption);
+        root->setContentsMargins(16, 10, 16, 14);
+        frame->addLayout(root, 1);
+    } else {
+        dialog.setLayout(root);
+        root->setContentsMargins(16, 14, 16, 14);
+    }
     root->setSpacing(10);
     auto* hint = new QLabel(QStringLiteral("勾选当前运行中的程序或手动输入进程文件名（如 acad.exe），在其处于前台时禁用全局鼠标截图："));
     hint->setWordWrap(true);
@@ -171,7 +191,9 @@ void SettingsDialogShell::bindIgnoredProcesses(SettingsRows* rows) {
     rows->addRow(QStringLiteral("忽略进程列表"), editor);
     connect(button, &QPushButton::clicked, this, [this, editor, sync]() {
         const auto selected = parseProcesses(QString::fromStdString(data_.global_mouse_ignore_processes));
-        const auto edited = editProcesses(this, selected, glassEffect());
+        const auto edited = editProcesses(
+            this, selected, glassEffect(), QColor(QString::fromStdString(data_.theme_color)),
+            resolveEffectiveDarkMode(data_.theme_mode));
         if (!edited || *edited == selected.join(u',')) return;
         data_.global_mouse_ignore_processes = edited->toStdString();
         editor->setProperty("settingsValue", *edited);
