@@ -77,11 +77,17 @@ public:
     [[nodiscard]] bool isNativeBackdropEnabled() const noexcept { return nativeBackdropEnabled_; }
 
     void setThemedCaption(bool enabled) noexcept { themedCaption_ = enabled; }
+    void enableGlassWindowFrame(QWidget* captionBar, bool resizable = true);
+    [[nodiscard]] bool hasGlassWindowFrame() const noexcept { return captionBar_ != nullptr; }
+    [[nodiscard]] QWidget* glassCaptionBar() const noexcept { return captionBar_; }
+    [[nodiscard]] bool usesDirectNativeGlass() const noexcept;
     [[nodiscard]] virtual qreal glassCornerRadius() const noexcept;
 
 protected:
     void paintEvent(QPaintEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void changeEvent(QEvent* event) override;
+    bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
     void refreshNativeBackdrop();
 
 private:
@@ -90,6 +96,9 @@ private:
     std::optional<bool> dark_;
     bool themedCaption_ = false;
     bool nativeBackdropEnabled_ = false;
+    bool resizableFrame_ = true;
+    bool frameStyled_ = false;
+    QWidget* captionBar_ = nullptr;
 };
 
 class GlassCard : public QFrame {

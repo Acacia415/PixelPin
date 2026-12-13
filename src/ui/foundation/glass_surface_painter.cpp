@@ -46,7 +46,7 @@ QString buildGlassStylesheet(const QColor& accentColor, std::optional<bool> dark
     const QColor dangerText = t.highContrast ? t.textPrimary : (t.dark ? QColor(QStringLiteral("#ff7b72")) : QColor(QStringLiteral("#d93025")));
 
     QString tmpl = QStringLiteral(R"(
-QDialog#glassDialog {background:transparent;}
+QDialog[pixelpinGlassDialog="true"] {background:transparent;}
 QWidget {color:__FG__; font-size:14px;}
 QLabel {background:transparent;}
 QLabel[settingsMuted="true"] {color:__MUTED__; font-size:12px; background:transparent;}
@@ -58,11 +58,11 @@ QComboBox {padding-right:24px;}
 QComboBox::drop-down {border:0; width:24px; background:transparent;}
 QComboBox::down-arrow {image:url("__CHEVRON__"); width:12px; height:12px;}
 /* Align the Qt 6.8 spin editor's text with the original two-pixel inset. */
-QDialog#glassDialog QSpinBox {padding-left:-1px; padding-right:24px;}
-QDialog#glassDialog QSpinBox::up-button {subcontrol-origin:border; subcontrol-position:top right; width:18px; margin:1px 1px 0 0; border:0; background:transparent;}
-QDialog#glassDialog QSpinBox::down-button {subcontrol-origin:border; subcontrol-position:bottom right; width:18px; margin:0 1px 1px 0; border:0; background:transparent;}
-QDialog#glassDialog QSpinBox::up-arrow {image:url("__SPIN_UP__"); width:8px; height:5px;}
-QDialog#glassDialog QSpinBox::down-arrow {image:url("__SPIN_DOWN__"); width:8px; height:5px;}
+QDialog[pixelpinGlassDialog="true"] QSpinBox {padding-left:-1px; padding-right:24px;}
+QDialog[pixelpinGlassDialog="true"] QSpinBox::up-button {subcontrol-origin:border; subcontrol-position:top right; width:18px; margin:1px 1px 0 0; border:0; background:transparent;}
+QDialog[pixelpinGlassDialog="true"] QSpinBox::down-button {subcontrol-origin:border; subcontrol-position:bottom right; width:18px; margin:0 1px 1px 0; border:0; background:transparent;}
+QDialog[pixelpinGlassDialog="true"] QSpinBox::up-arrow {image:url("__SPIN_UP__"); width:8px; height:5px;}
+QDialog[pixelpinGlassDialog="true"] QSpinBox::down-arrow {image:url("__SPIN_DOWN__"); width:8px; height:5px;}
 QPushButton, QToolButton {background:__CTRL_BG__; color:__FG__; border:1px solid __CTRL_BORDER__; border-radius:6px; padding:6px 12px;}
 QPushButton:hover, QToolButton:hover {background:__CTRL_HOVER_BG__; border-color:__CTRL_HOVER_BORDER__;}
 QPushButton:pressed, QToolButton:pressed {background:__CTRL_PRESSED_BG__; border-color:__FOCUS__;}

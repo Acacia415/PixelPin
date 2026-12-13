@@ -10,11 +10,6 @@
 #include <QStackedWidget>
 #include <QVBoxLayout>
 
-#ifdef _WIN32
-#include <windows.h>
-#include <windowsx.h>
-#endif
-
 #include "settings_widgets.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
@@ -148,6 +143,7 @@ void SettingsDialogShell::refreshAppearance() {
     const auto controlStyle = isFrostedGlassEffect(effect) ? glassControlStyle(dark, accent) : QString{};
     if (pages_->styleSheet() != controlStyle) pages_->setStyleSheet(controlStyle);
     for (auto* card : findChildren<GlassCard*>()) card->setGlassAppearance(effect, dark);
+    if (clientCaption_) clientCaption_->syncTheme();
     updateChangedLabels();
 
     if (!appearanceChanged) return;
@@ -167,25 +163,6 @@ void SettingsDialogShell::changeEvent(QEvent* event) {
 }
 
 bool SettingsDialogShell::nativeEvent(const QByteArray& type, void* message, qintptr* result) {
-#ifdef _WIN32
-    if (clientCaption_ && type == "windows_generic_MSG" && !isMaximized()) {
-        const auto& msg = *static_cast<const MSG*>(message);
-        if (msg.message == WM_NCHITTEST) {
-            POINT point{GET_X_LPARAM(msg.lParam), GET_Y_LPARAM(msg.lParam)};
-            RECT client{};
-            if (ScreenToClient(msg.hwnd, &point) && GetClientRect(msg.hwnd, &client)
-                && PtInRect(&client, point)) {
-                const int border = SettingsCaption::resizeBorder(devicePixelRatioF());
-                const bool left = point.x < border;
-                const bool right = point.x >= client.right - border;
-                if (point.y < border) *result = left ? HTTOPLEFT : right ? HTTOPRIGHT : HTTOP;
-                else if (point.y >= client.bottom - border) *result = left ? HTBOTTOMLEFT : right ? HTBOTTOMRIGHT : HTBOTTOM;
-                else *result = left ? HTLEFT : right ? HTRIGHT : HTCLIENT;
-                if (*result != HTCLIENT) return true;
-            }
-        }
-    }
-#endif
     return GlassDialog::nativeEvent(type, message, result);
 }
 

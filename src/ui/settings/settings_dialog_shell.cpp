@@ -64,8 +64,8 @@ SettingsDialogShell::SettingsDialogShell(
 
     auto* root = new QHBoxLayout();
     if (needsSettingsCaption()) {
-        setWindowFlag(Qt::FramelessWindowHint, true);
         clientCaption_ = new SettingsCaption(this);
+        enableGlassWindowFrame(clientCaption_, true);
         auto* frame = new QVBoxLayout(this);
         frame->setContentsMargins(0, 0, 0, 0);
         frame->setSpacing(0);

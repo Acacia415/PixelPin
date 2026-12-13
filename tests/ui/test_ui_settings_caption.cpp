@@ -1,9 +1,20 @@
+#include <QApplication>
+#include <QImage>
 #include <QToolButton>
 #include <QtTest>
 
+#include "ui/foundation/dwm_glass_helper.hpp"
+#include "ui/foundation/glass_caption_bar.hpp"
+#include "ui/foundation/theme_manager.hpp"
 #include "ui/settings/settings_widgets.hpp"
 
+using pixelpin::contracts::SettingsData;
+using pixelpin::ui::GlassCaptionBar;
+using pixelpin::ui::GlassDialog;
 using pixelpin::ui::SettingsCaption;
+using pixelpin::ui::applyTheme;
+using pixelpin::ui::buildGlassStylesheet;
+using pixelpin::ui::needsGlassCaptionForPlatform;
 
 class SettingsCaptionTest final : public QObject {
     Q_OBJECT
@@ -20,6 +31,7 @@ private slots:
             const auto* button = buttons[i];
             QCOMPARE(button->size(), QSize(46, 34));
             QCOMPARE(button->iconSize(), QSize(12, 12));
+            QCOMPARE(button->focusPolicy(), Qt::NoFocus);
             QCOMPARE(button->toolTip(), labels[i]);
             QCOMPARE(button->accessibleName(), labels[i]);
             QCOMPARE(button->styleSheet(), buttons.front()->styleSheet());
@@ -34,6 +46,50 @@ private slots:
         QCOMPARE(SettingsCaption::resizeBorder(1.75), 10);
         QCOMPARE(SettingsCaption::resizeBorder(2.0), 12);
         QCOMPARE(SettingsCaption::resizeBorder(2.75), 16);
+    }
+
+    void captionPlatformDecisionCoversWindows10Windows11AndOffscreen() {
+        QVERIFY(needsGlassCaptionForPlatform(QStringLiteral("windows"), 19045));
+        QVERIFY(needsGlassCaptionForPlatform(QStringLiteral("windows"), 22000));
+        QVERIFY(needsGlassCaptionForPlatform(QStringLiteral("windows"), 26300));
+        QVERIFY(!needsGlassCaptionForPlatform(QStringLiteral("windows"), 0));
+        QVERIFY(!needsGlassCaptionForPlatform(QStringLiteral("offscreen"), 26300));
+        QVERIFY(!needsGlassCaptionForPlatform(QStringLiteral("offscreen"), 19045));
+    }
+
+    void captionIconsAdaptToLightAndDarkThemesAndGlassDialogKeepsPropertySelector() {
+        auto* app = qobject_cast<QApplication*>(QCoreApplication::instance());
+        QVERIFY(app != nullptr);
+
+        SettingsData lightCfg;
+        lightCfg.theme_mode = 0;
+        applyTheme(*app, lightCfg);
+
+        GlassDialog dlg(nullptr, QStringLiteral("liquid"), QColor(QStringLiteral("#3388ff")), false);
+        dlg.setObjectName(QStringLiteral("CustomNamedGlassDialog"));
+        QVERIFY(dlg.property("pixelpinGlassDialog").toBool());
+        QVERIFY(buildGlassStylesheet(QColor(QStringLiteral("#3388ff")), false, QStringLiteral("liquid"))
+                    .contains(QStringLiteral("QDialog[pixelpinGlassDialog=\"true\"] {background:transparent;}")));
+
+        SettingsCaption caption(&dlg);
+        const QImage lightClose = caption.findChildren<QToolButton*>().last()->icon().pixmap(12, 12).toImage();
+
+        SettingsData darkCfg;
+        darkCfg.theme_mode = 1;
+        applyTheme(*app, darkCfg);
+        dlg.setGlassAppearance(QStringLiteral("liquid"), QColor(QStringLiteral("#3388ff")), true);
+        caption.syncTheme();
+        const QImage darkClose = caption.findChildren<QToolButton*>().last()->icon().pixmap(12, 12).toImage();
+        QVERIFY(!lightClose.isNull() && !darkClose.isNull());
+        QVERIFY(lightClose != darkClose);
+
+        GlassCaptionBar closeOnlyBar(&dlg, false);
+        QCOMPARE(closeOnlyBar.height(), 34);
+        QCOMPARE(closeOnlyBar.findChildren<QToolButton*>().size(), 1);
+        QCOMPARE(closeOnlyBar.findChildren<QToolButton*>().first()->toolTip(), QStringLiteral("关闭"));
+        dlg.enableGlassWindowFrame(&closeOnlyBar, false);
+        QVERIFY(dlg.hasGlassWindowFrame());
+        QVERIFY(dlg.windowFlags().testFlag(Qt::FramelessWindowHint));
     }
 };
 

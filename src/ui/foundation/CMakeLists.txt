@@ -6,6 +6,8 @@ add_library(pixelpin_ui_foundation STATIC
     ui_accessibility_theme.cpp
     dwm_glass_helper.hpp
     dwm_glass_helper.cpp
+    glass_caption_bar.hpp
+    glass_caption_bar.cpp
     glass_surface_painter.cpp
     watermark.cpp
     watermark_text_dialog.cpp

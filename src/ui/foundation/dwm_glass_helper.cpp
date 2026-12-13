@@ -6,10 +6,14 @@
 #include <random>
 
 #include <QApplication>
+#include <QEvent>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QRadialGradient>
 
+#include "ui/foundation/glass_caption_bar.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
@@ -22,6 +26,9 @@ namespace pixelpin::ui {
 namespace {
 
 #ifdef _WIN32
+constexpr DWORD kDwmColorNone = 0xFFFFFFFEu;
+constexpr DWORD kDwmColorDefault = 0xFFFFFFFFu;
+
 struct Win32AccentPolicy { int accentState; uint32_t accentFlags; uint32_t gradientColor; int animationId; };
 struct Win32CompositionAttribData { int attrib; void* pvData; std::size_t cbData; };
 
@@ -37,12 +44,13 @@ bool applyWin32AccentBlur(HWND hwnd, bool enabled, bool isDark, int osBuild) noe
         Win32CompositionAttribData data{19, &policy, sizeof(policy)};
         return setter(hwnd, &data) != FALSE;
     }
-    const uint32_t tint = isDark ? 0x3836281EU : 0x22FCFBF9U;
     if (osBuild < 22000) {
         Win32AccentPolicy policy{3, 2, 0, 0};
         Win32CompositionAttribData data{19, &policy, sizeof(policy)};
         return setter(hwnd, &data) != FALSE;
     }
+    // ABGR tint for Windows 11 ACCENT_ENABLE_ACRYLICBLURBEHIND (state 4)
+    const uint32_t tint = isDark ? 0x4436281Eu : 0x3CFDFBF8u;
     for (const int state : {4, 3}) {
         Win32AccentPolicy policy{state, 2, state == 4 ? tint : 0U, 0};
         Win32CompositionAttribData data{19, &policy, sizeof(policy)};
@@ -127,43 +135,66 @@ bool applyNativeBackdrop(QWidget* widget, const QString& effect, std::optional<b
     const bool isDark = isEffectiveAppDark(dark);
     const bool frosted = isFrostedGlassEffect(effect) && !isSystemHighContrastEnabled();
     const int osBuild = queryWindowsBuildNumber();
+    const bool isFrameless = widget->windowFlags().testFlag(Qt::FramelessWindowHint);
 
-    const int cornerRound = 2;
-    ::DwmSetWindowAttribute(hwnd, 33, &cornerRound, sizeof(cornerRound));
+    const int cornerPref = widget->isMaximized() ? 1 : 2;
+    ::DwmSetWindowAttribute(hwnd, 33, &cornerPref, sizeof(cornerPref));
     const BOOL darkAttr = isDark ? TRUE : FALSE;
     ::DwmSetWindowAttribute(hwnd, 20, &darkAttr, sizeof(darkAttr));
 
-    const bool isFrameless = widget->windowFlags().testFlag(Qt::FramelessWindowHint);
-    if (themedCaption && !isFrameless) {
-        const UiSurfaceTokens capTokens = deriveSurfaceTokens({}, isDark, false);
-        const QColor capBg = capTokens.windowSolid;
-        const QColor capFg = capTokens.textPrimary;
-        const COLORREF bgRef = RGB(capBg.red(), capBg.green(), capBg.blue());
-        const COLORREF fgRef = RGB(capFg.red(), capFg.green(), capFg.blue());
-        if (SUCCEEDED(::DwmSetWindowAttribute(hwnd, 35, &bgRef, sizeof(bgRef)))) {
-            ::DwmSetWindowAttribute(hwnd, 36, &fgRef, sizeof(fgRef));
+    if (isFrameless) {
+        const MARGINS zeroMargins{0, 0, 0, 0};
+        ::DwmExtendFrameIntoClientArea(hwnd, &zeroMargins);
+        if (!frosted) {
+            applyWin32AccentBlur(hwnd, false, isDark, osBuild);
+            return true;
         }
+        return applyWin32AccentBlur(hwnd, true, isDark, osBuild);
     }
 
+    // Standard non-frameless windows:
+    // On Windows 10 (<22000), never activate ACCENT_ENABLE_BLURBEHIND on a GDI titlebar
+    // window because DefWindowProc paints an opaque white box behind the title text.
+    if (osBuild < 22000) {
+        applyWin32AccentBlur(hwnd, false, isDark, osBuild);
+        const MARGINS zeroMargins{0, 0, 0, 0};
+        ::DwmExtendFrameIntoClientArea(hwnd, &zeroMargins);
+        return false;
+    }
+
+    const UiSurfaceTokens capTokens = deriveSurfaceTokens({}, isDark, false);
     if (!frosted) {
         applyWin32AccentBlur(hwnd, false, isDark, osBuild);
         const MARGINS zeroMargins{0, 0, 0, 0};
         ::DwmExtendFrameIntoClientArea(hwnd, &zeroMargins);
         const int noneBackdrop = 1;
         ::DwmSetWindowAttribute(hwnd, 38, &noneBackdrop, sizeof(noneBackdrop));
+        if (themedCaption) {
+            const COLORREF bgRef = RGB(capTokens.windowSolid.red(), capTokens.windowSolid.green(), capTokens.windowSolid.blue());
+            const COLORREF fgRef = RGB(capTokens.textPrimary.red(), capTokens.textPrimary.green(), capTokens.textPrimary.blue());
+            if (SUCCEEDED(::DwmSetWindowAttribute(hwnd, 35, &bgRef, sizeof(bgRef)))) {
+                ::DwmSetWindowAttribute(hwnd, 36, &fgRef, sizeof(fgRef));
+            }
+        } else {
+            ::DwmSetWindowAttribute(hwnd, 35, &kDwmColorDefault, sizeof(kDwmColorDefault));
+            ::DwmSetWindowAttribute(hwnd, 36, &kDwmColorDefault, sizeof(kDwmColorDefault));
+        }
         return true;
     }
-    if (!isFrameless) {
-        applyWin32AccentBlur(hwnd, false, isDark, osBuild);
-        const int acrylicBackdrop = 3;
-        if (osBuild >= 22000 && SUCCEEDED(::DwmSetWindowAttribute(hwnd, 38, &acrylicBackdrop, sizeof(acrylicBackdrop)))) {
-            const MARGINS fullSheet{-1, -1, -1, -1};
-            ::DwmExtendFrameIntoClientArea(hwnd, &fullSheet);
-            return true;
-        }
-        const MARGINS zeroMargins{0, 0, 0, 0};
-        ::DwmExtendFrameIntoClientArea(hwnd, &zeroMargins);
+
+    applyWin32AccentBlur(hwnd, false, isDark, osBuild);
+    const int acrylicBackdrop = 3;
+    if (SUCCEEDED(::DwmSetWindowAttribute(hwnd, 38, &acrylicBackdrop, sizeof(acrylicBackdrop)))) {
+        // Clear opaque caption color so Win11 Acrylic flows through the native titlebar.
+        ::DwmSetWindowAttribute(hwnd, 35, &kDwmColorNone, sizeof(kDwmColorNone));
+        const COLORREF fgRef = RGB(capTokens.textPrimary.red(), capTokens.textPrimary.green(), capTokens.textPrimary.blue());
+        ::DwmSetWindowAttribute(hwnd, 36, &fgRef, sizeof(fgRef));
+        const MARGINS fullSheet{-1, -1, -1, -1};
+        ::DwmExtendFrameIntoClientArea(hwnd, &fullSheet);
+        return true;
     }
+    const MARGINS zeroMargins{0, 0, 0, 0};
+    ::DwmExtendFrameIntoClientArea(hwnd, &zeroMargins);
     return applyWin32AccentBlur(hwnd, true, isDark, osBuild);
 #else
     (void)effect; (void)dark; (void)themedCaption;
@@ -174,10 +205,21 @@ bool applyNativeBackdrop(QWidget* widget, const QString& effect, std::optional<b
 GlassDialog::GlassDialog(QWidget* parent, QString effect, QColor accentColor, std::optional<bool> dark)
     : QDialog(parent), effect_(std::move(effect)), accentColor_(accentColor), dark_(dark) {
     setObjectName(QStringLiteral("glassDialog"));
+    setProperty("pixelpinGlassDialog", true);
     if (QApplication::instance() && QGuiApplication::platformName() != QStringLiteral("offscreen")) {
         setAttribute(Qt::WA_TranslucentBackground, true);
     }
     setStyleSheet(buildGlassStylesheet(accentColor_, dark_, effect_));
+}
+
+void GlassDialog::enableGlassWindowFrame(QWidget* captionBar, bool resizable) {
+    captionBar_ = captionBar;
+    resizableFrame_ = resizable;
+    frameStyled_ = false;
+    setThemedCaption(true);
+    if (captionBar_) {
+        setWindowFlag(Qt::FramelessWindowHint, true);
+    }
 }
 
 void GlassDialog::setGlassEffect(const QString& effect) {
@@ -195,12 +237,48 @@ void GlassDialog::setGlassAppearance(const QString& effect, const QColor& accent
     update();
 }
 
+bool GlassDialog::usesDirectNativeGlass() const noexcept {
+    return nativeBackdropEnabled_
+        && windowFlags().testFlag(Qt::FramelessWindowHint)
+        && QApplication::instance()
+        && QGuiApplication::platformName() != QStringLiteral("offscreen")
+        && queryWindowsBuildNumber() >= 22000
+        && isFrostedGlassEffect(effect_)
+        && !isSystemHighContrastEnabled();
+}
+
 qreal GlassDialog::glassCornerRadius() const noexcept {
+    if (isMaximized() || queryWindowsBuildNumber() >= 22000) return 0.0;
     return windowFlags().testFlag(Qt::FramelessWindowHint) ? 12.0 : 0.0;
 }
 
 void GlassDialog::paintEvent(QPaintEvent* /*event*/) {
     QPainter painter(this);
+    if (usesDirectNativeGlass()) {
+        const bool isDark = isEffectiveAppDark(dark_);
+        const UiSurfaceTokens t = deriveSurfaceTokens(accentColor_, isDark, true);
+        QColor top = t.windowTop;
+        QColor bottom = t.windowBottom;
+        top.setAlpha(isDark ? 168 : 162);
+        bottom.setAlpha(isDark ? 158 : 150);
+        const QRectF area(rect());
+        QLinearGradient base(area.topLeft(), area.bottomRight());
+        base.setColorAt(0.0, top);
+        base.setColorAt(1.0, bottom);
+        painter.fillRect(area, base);
+        if (t.windowGlow.alpha() > 0) {
+            QColor glow = t.windowGlow;
+            glow.setAlpha(std::min(glow.alpha(), isDark ? 72 : 76));
+            const QPointF center(area.left() + area.width() * (isDark ? 0.86 : 0.78),
+                                 area.top() + area.height() * (isDark ? 1.08 : 1.22));
+            QRadialGradient wash(center, std::max(area.width(), area.height()) * 0.72);
+            wash.setColorAt(0.0, glow);
+            wash.setColorAt(1.0, QColor(glow.red(), glow.green(), glow.blue(), 0));
+            painter.fillRect(area, wash);
+        }
+        return;
+    }
+
     const bool legacyFrosted = QApplication::instance()
         && QGuiApplication::platformName() != QStringLiteral("offscreen")
         && queryWindowsBuildNumber() > 0 && queryWindowsBuildNumber() < 22000
@@ -222,7 +300,24 @@ void GlassDialog::paintEvent(QPaintEvent* /*event*/) {
 
 void GlassDialog::showEvent(QShowEvent* event) {
     QDialog::showEvent(event);
+    if (captionBar_ && !frameStyled_) {
+        frameStyled_ = applyGlassFrameWindowStyle(this, resizableFrame_);
+    }
     refreshNativeBackdrop();
+}
+
+void GlassDialog::changeEvent(QEvent* event) {
+    QDialog::changeEvent(event);
+    if (event && event->type() == QEvent::WindowStateChange && captionBar_ && isVisible()) {
+        refreshNativeBackdrop();
+    }
+}
+
+bool GlassDialog::nativeEvent(const QByteArray& eventType, void* message, qintptr* result) {
+    if (captionBar_ && handleGlassFrameNativeEvent(this, captionBar_, resizableFrame_, eventType, message, result)) {
+        return true;
+    }
+    return QDialog::nativeEvent(eventType, message, result);
 }
 
 void GlassDialog::refreshNativeBackdrop() {

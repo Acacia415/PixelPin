@@ -74,13 +74,17 @@ public:
     explicit SettingsCaption(QWidget* window);
     [[nodiscard]] static int resizeBorder(qreal dpr) noexcept;
     void syncMaximizeButton();
+    void syncTheme();
 protected:
+    void changeEvent(QEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseDoubleClickEvent(QMouseEvent* event) override;
 private:
     void toggleMaximize();
     QWidget* window_;
+    QToolButton* minimize_;
     QToolButton* maximize_;
+    QToolButton* close_;
 };
 
 [[nodiscard]] QIcon settingsNavigationIcon(const QString& name, const QColor& accent, bool dark);

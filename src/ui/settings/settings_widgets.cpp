@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QApplication>
 #include <QCursor>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -22,6 +23,7 @@
 #include <QWindow>
 
 #include "ui/foundation/dwm_glass_helper.hpp"
+#include "ui/foundation/glass_caption_bar.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
@@ -214,61 +216,81 @@ void SettingsFlagsCombo::hidePopup() {
 void SettingsFlagsCombo::wheelEvent(QWheelEvent* event) { event->ignore(); }
 
 bool needsSettingsCaption() noexcept {
-    const int build = queryWindowsBuildNumber();
-    return QGuiApplication::platformName() == QStringLiteral("windows") && build > 0 && build < 22000;
+    return needsGlassCaption();
 }
 
 int SettingsCaption::resizeBorder(qreal dpr) noexcept {
-    // Python round() uses ties to even, including 10.5 physical pixels at 175%.
-    return std::max(1, static_cast<int>(std::nearbyint(dpr * 6)));
+    return glassCaptionResizeBorder(dpr);
 }
 
 SettingsCaption::SettingsCaption(QWidget* window) : QWidget(window), window_(window) {
     setObjectName(QStringLiteral("settingsCaption"));
     setFixedHeight(34);
+    setAutoFillBackground(false);
     auto* row = new QHBoxLayout(this);
     row->setContentsMargins(10, 0, 0, 0);
     row->setSpacing(0);
     auto* icon = new QLabel(this);
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
-    auto setIcon = [this, icon](const QIcon& value) { icon->setPixmap(value.pixmap(QSize(16, 16), devicePixelRatioF())); };
+    icon->setStyleSheet(QStringLiteral("background:transparent;"));
+    auto setIcon = [this, icon](const QIcon& value) {
+        const QIcon effective = value.isNull() ? QApplication::windowIcon() : value;
+        icon->setPixmap(effective.pixmap(QSize(16, 16), devicePixelRatioF()));
+    };
     setIcon(window_->windowIcon());
     connect(window_, &QWidget::windowIconChanged, this, setIcon);
     row->addWidget(icon);
     row->addSpacing(7);
     auto* title = new QLabel(window_->windowTitle(), this);
     title->setAttribute(Qt::WA_TransparentForMouseEvents);
+    title->setStyleSheet(QStringLiteral("background:transparent; font-size:13px;"));
     connect(window_, &QWidget::windowTitleChanged, title, &QLabel::setText);
     row->addWidget(title);
     row->addStretch();
 
-    const auto button = [this, row](const QString& title, QStyle::StandardPixmap icon) {
+    const auto button = [this, row](const QString& label) {
         auto* tool = new QToolButton(this);
         tool->setFixedSize(46, height());
         tool->setIconSize(QSize(12, 12));
-        tool->setIcon(style()->standardIcon(icon));
-        tool->setToolTip(title);
-        tool->setAccessibleName(title);
+        tool->setFocusPolicy(Qt::NoFocus);
+        tool->setToolTip(label);
+        tool->setAccessibleName(label);
         tool->setStyleSheet(QStringLiteral(
             "QToolButton { background:transparent; border:0; }"
             "QToolButton:hover, QToolButton:focus { background:rgba(120,128,140,45); }"));
         row->addWidget(tool);
         return tool;
     };
-    auto* minimize = button(QStringLiteral("最小化"), QStyle::SP_TitleBarMinButton);
-    maximize_ = button(QStringLiteral("最大化"), QStyle::SP_TitleBarMaxButton);
-    auto* close = button(QStringLiteral("关闭"), QStyle::SP_TitleBarCloseButton);
-    connect(minimize, &QToolButton::clicked, window_, &QWidget::showMinimized);
+    minimize_ = button(QStringLiteral("最小化"));
+    maximize_ = button(QStringLiteral("最大化"));
+    close_ = button(QStringLiteral("关闭"));
+    connect(minimize_, &QToolButton::clicked, window_, &QWidget::showMinimized);
     connect(maximize_, &QToolButton::clicked, this, &SettingsCaption::toggleMaximize);
-    connect(close, &QToolButton::clicked, window_, &QWidget::close);
+    connect(close_, &QToolButton::clicked, window_, &QWidget::close);
+    syncTheme();
 }
 
 void SettingsCaption::syncMaximizeButton() {
     const bool maximized = window_->isMaximized();
     const auto label = maximized ? QStringLiteral("还原") : QStringLiteral("最大化");
-    maximize_->setIcon(style()->standardIcon(maximized ? QStyle::SP_TitleBarNormalButton : QStyle::SP_TitleBarMaxButton));
+    const auto tokens = resolveWidgetSurfaceTokens(this);
+    maximize_->setIcon(buildGlassCaptionIcon(maximized ? QStringLiteral("restore") : QStringLiteral("max"), tokens.iconPrimary));
     maximize_->setToolTip(label);
     maximize_->setAccessibleName(label);
+}
+
+void SettingsCaption::syncTheme() {
+    const auto tokens = resolveWidgetSurfaceTokens(this);
+    minimize_->setIcon(buildGlassCaptionIcon(QStringLiteral("min"), tokens.iconPrimary));
+    close_->setIcon(buildGlassCaptionIcon(QStringLiteral("close"), tokens.iconPrimary));
+    syncMaximizeButton();
+}
+
+void SettingsCaption::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (event && (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange)) {
+        syncTheme();
+    }
 }
 
 void SettingsCaption::toggleMaximize() {
@@ -277,6 +299,11 @@ void SettingsCaption::toggleMaximize() {
 }
 
 void SettingsCaption::mousePressEvent(QMouseEvent* event) {
+    if (event->button() == Qt::RightButton) {
+        showNativeWindowSystemMenu(window_, event->globalPosition().toPoint());
+        event->accept();
+        return;
+    }
     auto* handle = window_->windowHandle();
     if (event->button() == Qt::LeftButton && handle && handle->startSystemMove()) event->accept();
     else QWidget::mousePressEvent(event);
