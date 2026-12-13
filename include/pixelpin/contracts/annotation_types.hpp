@@ -66,6 +66,8 @@ struct AnnotationStyle {
     RgbaColor textBackgroundColor{24, 24, 27, 153};
     AnnotationLensStyle lens;
     MosaicShape mosaicShape = MosaicShape::Inferred;
+    // Manual mosaic only. Generate opaque tiles without sampling the image.
+    bool independentMosaic = false;
     bool operator==(const AnnotationStyle&) const = default;
 };
 
