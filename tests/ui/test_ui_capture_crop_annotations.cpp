@@ -240,6 +240,31 @@ private slots:
         QCOMPARE(imageOf(canvas.composeAnnotatedSelection(base, crop)), third);
     }
 
+    void switchingBetweenBrushAndRectangleKeepsThePreviousMask() {
+        auto engine = pixelpin::core::createAnnotationEngine();
+        pixelpin::ui::OverlayCanvasBridge canvas(engine.get(), {});
+        const PixelRect crop{0, 0, 120, 90};
+        canvas.setActiveToolSlot(QStringLiteral("mosaic"));
+        QVERIFY(canvas.beginPointerInteraction({10, 12}, crop, false, false));
+        QVERIFY(canvas.endPointerInteraction({58, 60}, crop, false));
+        const auto rectangle = engine->primitives().front();
+        auto style = canvas.uiStyle();
+        style.coreStyle.mosaicShape = MosaicShape::Brush;
+        canvas.setUiStyle(style);
+        QCOMPARE(engine->primitives().front(), rectangle);
+        QVERIFY(canvas.beginPointerInteraction({70, 30}, crop, false, false));
+        canvas.updatePointerInteraction({86, 42}, crop, false);
+        QVERIFY(canvas.endPointerInteraction({95, 18}, crop, false));
+        auto stroke = engine->primitives().back();
+        style.setManualStrength(23);
+        canvas.setUiStyle(style);
+        stroke.style.effectStrength = 23;
+        QCOMPARE(engine->primitives().back(), stroke);
+        style.coreStyle.mosaicShape = MosaicShape::Rectangle;
+        canvas.setUiStyle(style);
+        QCOMPARE(engine->primitives().back(), stroke);
+    }
+
     void movingAndResizingTheCropPreservesDesktopCoordinates_data() {
         QTest::addColumn<bool>("limitToCrop");
         QTest::newRow("clipped marks") << true;

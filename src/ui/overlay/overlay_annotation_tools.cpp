@@ -68,6 +68,10 @@ bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
 
 void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
     const auto previousSize = uiStyle_.sizeIndex;
+    // A painted stroke and a bounded shape have incompatible geometry. Starting the
+    // other tool must not turn a filled rectangle into an empty stroke (or vice versa).
+    if (activeSlot_ == QStringLiteral("mosaic") && usesMosaicBrush() !=
+        (style.coreStyle.mosaicShape == contracts::MosaicShape::Brush)) focusedId_.reset();
     saveMarkStyle(uiStyle_, style);
     if (style.autoMosaic != uiStyle_.autoMosaic) {
         autoMosaic_.save(style.autoMosaic);
@@ -88,6 +92,7 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
                 (existing->kind == contracts::AnnotationKind::Mosaic || existing->kind == contracts::AnnotationKind::GaussianBlur ||
                  existing->kind == contracts::AnnotationKind::SmartErase)) {
                 updated.kind = style.mosaicKind;
+                updated.style.smoothBrush = existing->style.smoothBrush;
                 updated.style.strokeWidth = usesMosaicBrush() && uiStyle_.sizeIndex != previousSize
                     ? mosaicBrushWidth() : existing->style.strokeWidth;
             }
