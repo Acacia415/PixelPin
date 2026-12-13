@@ -66,6 +66,8 @@ struct UiSurfaceTokens {
     QColor selectedHoverBorder;
 
     QColor navSelectedBg;
+    QColor navSelectedHoverBg;
+    QColor navSelectedPressedBg;
     QColor navSelectedFg;
 
     QColor controlTop;

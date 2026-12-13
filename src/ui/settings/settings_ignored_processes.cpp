@@ -84,8 +84,9 @@ void populate(QListWidget& list, const QStringList& selected) {
     }
 }
 
-std::optional<QString> editProcesses(QWidget* parent, const QStringList& selected) {
-    QDialog dialog(parent);
+std::optional<QString> editProcesses(QWidget* parent, const QStringList& selected, const QString& effect) {
+    GlassDialog dialog(parent, effect);
+    dialog.setThemedCaption(true);
     dialog.setObjectName(QStringLiteral("processIgnoreListDialog"));
     dialog.setWindowTitle(QStringLiteral("忽略进程列表"));
     dialog.setMinimumSize(440, 420);
@@ -156,7 +157,6 @@ void SettingsDialogShell::bindIgnoredProcesses(SettingsRows* rows) {
     auto* button = new QPushButton(editor);
     button->setObjectName(QStringLiteral("AddAction"));
     button->setProperty("DangerButton", true);
-    button->setStyleSheet(QStringLiteral("color: #e63f32;"));
     layout->addWidget(button);
     layout->addStretch(1);
     const auto sync = [this, button, editor]() {
@@ -171,7 +171,7 @@ void SettingsDialogShell::bindIgnoredProcesses(SettingsRows* rows) {
     rows->addRow(QStringLiteral("忽略进程列表"), editor);
     connect(button, &QPushButton::clicked, this, [this, editor, sync]() {
         const auto selected = parseProcesses(QString::fromStdString(data_.global_mouse_ignore_processes));
-        const auto edited = editProcesses(editor, selected);
+        const auto edited = editProcesses(this, selected, glassEffect());
         if (!edited || *edited == selected.join(u',')) return;
         data_.global_mouse_ignore_processes = edited->toStdString();
         editor->setProperty("settingsValue", *edited);

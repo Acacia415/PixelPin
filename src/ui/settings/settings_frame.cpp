@@ -17,36 +17,44 @@
 
 #include "settings_widgets.hpp"
 #include "ui/foundation/theme_manager.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
 
 namespace pixelpin::ui {
 namespace {
 
 QString glassControlStyle(bool dark, const QColor& accent) {
-    // The card already supplies the blurred backdrop. Keep the controls
-    // translucent, including the editable part of compound selectors.
-    return QStringLiteral(R"(
+    // The card already supplies the blurred backdrop. Keep controls translucent
+    // from the same UiSurfaceTokens derivation used by buildGlassStylesheet.
+    const UiSurfaceTokens t = deriveSurfaceTokens(accent, dark, true);
+    QString qss = QStringLiteral(R"(
         QComboBox, QSpinBox, QLineEdit, QPushButton, QToolButton {
-            background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 %1,stop:1 %2);
-            border-color: %3;
+            background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 __TOP__,stop:1 __BOT__);
+            border-color: __BORDER__;
         }
-        QComboBox { padding-right: 5px; }
-        QComboBox:hover, QSpinBox:hover, QPushButton:hover, QToolButton:hover {
-            background: %4; border-color: %5;
+        QComboBox { padding-right: 24px; }
+        QComboBox:hover, QSpinBox:hover, QLineEdit:hover, QPushButton:hover, QToolButton:hover {
+            background: __HOVER__; border-color: __HOVER_BORDER__;
         }
-        QComboBox:focus, QSpinBox:focus, QLineEdit:focus, QPushButton:focus, QToolButton:focus {
-            border-color: %5;
+        QComboBox:focus, QSpinBox:focus, QLineEdit:focus, QPushButton:focus, QToolButton:focus, QComboBox:on {
+            border-color: __FOCUS__;
         }
-        QPushButton:pressed, QToolButton:pressed, QComboBox:on { background: %6; }
+        QPushButton:pressed, QToolButton:pressed, QComboBox:on { background: __PRESSED__; }
         QComboBox:disabled, QSpinBox:disabled, QLineEdit:disabled, QPushButton:disabled, QToolButton:disabled {
-            background: %7; border-color: %3;
+            background: __DIS_BG__; border-color: __DIS_BORDER__; color: __DIS_FG__;
         }
         QComboBox QLineEdit, QSpinBox QLineEdit { background: transparent; border: none; }
-    )").arg(dark ? QStringLiteral("rgba(255,255,255,26)") : QStringLiteral("rgba(255,255,255,90)"),
-             dark ? QStringLiteral("rgba(255,255,255,11)") : QStringLiteral("rgba(95,125,160,16)"),
-             dark ? QStringLiteral("rgba(255,255,255,44)") : QStringLiteral("rgba(44,60,78,45)"),
-             dark ? QStringLiteral("rgba(255,255,255,36)") : QStringLiteral("rgba(255,255,255,125)"),
-             accent.name(), QStringLiteral("rgba(%1,%2,%3,42)").arg(accent.red()).arg(accent.green()).arg(accent.blue()),
-             dark ? QStringLiteral("rgba(0,0,0,22)") : QStringLiteral("rgba(120,130,145,13)"));
+    )");
+    qss.replace(QStringLiteral("__TOP__"), colorToCssRgba(t.controlTop))
+        .replace(QStringLiteral("__BOT__"), colorToCssRgba(t.controlBottom))
+        .replace(QStringLiteral("__BORDER__"), colorToCssRgba(t.controlBorder))
+        .replace(QStringLiteral("__HOVER__"), colorToCssRgba(t.controlHoverBg))
+        .replace(QStringLiteral("__HOVER_BORDER__"), colorToCssRgba(t.controlHoverBorder))
+        .replace(QStringLiteral("__FOCUS__"), colorToCssRgba(t.focusRing))
+        .replace(QStringLiteral("__PRESSED__"), colorToCssRgba(t.controlPressedBg))
+        .replace(QStringLiteral("__DIS_BG__"), colorToCssRgba(t.controlDisabledBg))
+        .replace(QStringLiteral("__DIS_BORDER__"), colorToCssRgba(t.controlDisabledBorder))
+        .replace(QStringLiteral("__DIS_FG__"), colorToCssRgba(t.textDisabled));
+    return qss;
 }
 
 QVariant displayedValue(QWidget* widget) {
@@ -106,7 +114,8 @@ QVBoxLayout* SettingsDialogShell::addNavigationPage(const QString& title) {
 
 SettingsRows* SettingsDialogShell::addSectionCard(QVBoxLayout* page, const QString& title) {
     auto* heading = new QLabel(title);
-    heading->setStyleSheet(QStringLiteral("font-size:20px; font-weight:400; padding:0;"));
+    heading->setObjectName(QStringLiteral("settingsSectionHeading"));
+    heading->setStyleSheet(QStringLiteral("font-size:18px; font-weight:600; padding:0;"));
     page->addWidget(heading);
     auto* card = new GlassCard(nullptr, QString::fromStdString(data_.glass_effect), resolveEffectiveDarkMode(data_.theme_mode));
     auto* body = new QVBoxLayout(card);
@@ -129,16 +138,19 @@ void SettingsDialogShell::refreshAppearance() {
         currentFont.setFamily(family);
         setFont(currentFont);
     }
+    const bool appearanceChanged = !property("effectiveDarkMode").isValid()
+        || property("effectiveDarkMode").toBool() != dark
+        || property("themeAccent").value<QColor>() != accent;
+    setProperty("effectiveDarkMode", dark);
+    setProperty("themeAccent", accent);
+    setProperty("glassEffect", effect);
     setGlassAppearance(effect, accent, dark);
     const auto controlStyle = isFrostedGlassEffect(effect) ? glassControlStyle(dark, accent) : QString{};
     if (pages_->styleSheet() != controlStyle) pages_->setStyleSheet(controlStyle);
     for (auto* card : findChildren<GlassCard*>()) card->setGlassAppearance(effect, dark);
     updateChangedLabels();
 
-    if (property("effectiveDarkMode").isValid() && property("effectiveDarkMode").toBool() == dark
-        && property("themeAccent").value<QColor>() == accent) return;
-    setProperty("effectiveDarkMode", dark);
-    setProperty("themeAccent", accent);
+    if (!appearanceChanged) return;
     for (int i = 0; i < navigation_->count(); ++i) {
         auto* item = navigation_->item(i);
         item->setIcon(settingsNavigationIcon(item->text(), accent, dark));

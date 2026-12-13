@@ -91,11 +91,8 @@ int queryPersonalizeDword(const wchar_t* valueName) noexcept {
 
 QPixmap overlayDisabledShortcutBadge(const QPixmap& base) {
     QPixmap result(base);
-    const int w = result.width();
-    const int h = result.height();
-    if (w <= 0 || h <= 0) {
-        return result;
-    }
+    const int w = result.width(), h = result.height();
+    if (w <= 0 || h <= 0) return result;
     const int bx = w / 2;
     const int by = h / 2;
     const int bw = std::max(1, w - bx);
@@ -173,7 +170,8 @@ QPushButton:pressed { background: __PRESSED_BG__; border-color: __FOCUS__; }
 QPushButton:focus { border-color: __FOCUS__; }
 QPushButton:disabled { color: __DIS_FG__; background: __DIS_BG__; border-color: __DIS_BORDER__; }
 QPushButton#primary { background: __PRIMARY_BG__; color: __PRIMARY_FG__; border-color: __PRIMARY_BG__; }
-QPushButton#primary:hover { background: __PRIMARY_HOVER__; }
+QPushButton#primary:hover { background: __PRIMARY_HOVER__; color: __PRIMARY_FG__; border-color: __PRIMARY_HOVER__; }
+QPushButton#primary:pressed { background: __PRIMARY_PRESSED__; color: __PRIMARY_FG__; border-color: __FOCUS__; }
 QLineEdit, QComboBox, QSpinBox, QTextBrowser { background: __CTRL_BG__; color: __FG__;
     border: 1px solid __CTRL_BORDER__; border-radius: 6px; padding: 5px 8px;
     selection-background-color: __SELECTED_BG__; selection-color: __SEL_FG__; }
@@ -182,10 +180,10 @@ QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: __FOCUS__; }
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { color: __DIS_FG__; background: __DIS_BG__; border-color: __DIS_BORDER__; }
 QComboBox { padding-right: 24px; }
 QComboBox::drop-down { border: 0; width: 24px; background: transparent; }
-QComboBox::down-arrow { image: url(":/pixelpin/ui/icons/chevron-down.svg"); width: 12px; height: 12px; }
-QComboBox QAbstractItemView { background: __POPUP_BG__; color: __FG__; border: 1px solid __POPUP_BORDER__;
-    selection-background-color: __SELECTED_BG__; selection-color: __SEL_FG__; outline: 0; }
-QCheckBox { spacing: 7px; background: transparent; }
+QComboBox::down-arrow { image: url("__CHEVRON__"); width: 12px; height: 12px; }
+QComboBox QAbstractItemView { background: __POPUP_BG__; color: __FG__; border: 1px solid __POPUP_BORDER__; border-radius: 8px; padding: 3px; selection-background-color: __SELECTED_BG__; selection-color: __SEL_FG__; outline: 0; }
+QComboBox QAbstractItemView::item { padding: 4px 8px; border-radius: 4px; }
+QCheckBox, QRadioButton { spacing: 7px; background: transparent; }
 QMenu { background: __POPUP_BG__; color: __FG__; padding: 5px; border: 1px solid __POPUP_BORDER__; border-radius: 8px; }
 QMenu::item { padding: 8px 22px; border-radius: 5px; }
 QMenu::item:selected { background: __SELECTED_BG__; color: __SEL_FG__; }
@@ -212,7 +210,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
         .replace(QStringLiteral("__FOCUS__"), colorToCssRgba(t.focusRing))
         .replace(QStringLiteral("__PRIMARY_BG__"), colorToCssRgba(t.navSelectedBg))
         .replace(QStringLiteral("__PRIMARY_FG__"), colorToCssRgba(t.navSelectedFg))
-        .replace(QStringLiteral("__PRIMARY_HOVER__"), colorToCssRgba(t.accentHover))
+        .replace(QStringLiteral("__PRIMARY_HOVER__"), colorToCssRgba(t.navSelectedHoverBg))
+        .replace(QStringLiteral("__PRIMARY_PRESSED__"), colorToCssRgba(t.navSelectedPressedBg))
         .replace(QStringLiteral("__SELECTED_BG__"), colorToCssRgba(t.selectedBg))
         .replace(QStringLiteral("__SEL_FG__"), colorToCssRgba(t.selectedFg))
         .replace(QStringLiteral("__DIS_FG__"), colorToCssRgba(t.textDisabled))
@@ -220,6 +219,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
         .replace(QStringLiteral("__DIS_BORDER__"), colorToCssRgba(t.controlDisabledBorder))
         .replace(QStringLiteral("__POPUP_BG__"), colorToCssRgba(t.popupBg))
         .replace(QStringLiteral("__POPUP_BORDER__"), colorToCssRgba(t.popupBorder))
+        .replace(QStringLiteral("__CHEVRON__"), t.dark ? QStringLiteral(":/pixelpin/ui/icons/chevron-down-light.svg") : QStringLiteral(":/pixelpin/ui/icons/chevron-down.svg"))
         .replace(QStringLiteral("__SCROLL_BG__"), colorToCssRgba(t.scrollHandle));
     return tmpl;
 }
@@ -254,7 +254,7 @@ void applyTheme(QApplication& app, const contracts::SettingsData& settings) {
     palette.setColor(QPalette::Text, tokens.textPrimary);
     palette.setColor(QPalette::Button, tokens.controlTop);
     palette.setColor(QPalette::ButtonText, tokens.textPrimary);
-    palette.setColor(QPalette::Highlight, tokens.accent);
+    palette.setColor(QPalette::Highlight, tokens.navSelectedBg);
 #ifdef _WIN32
     if (app.platformName() == QStringLiteral("windows")) {
         const auto controlAccent = windowsControlAccent(app.styleHints()->colorScheme());

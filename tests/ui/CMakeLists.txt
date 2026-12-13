@@ -43,6 +43,20 @@ set_tests_properties(UiFluentToolbarB2Suite PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+add_executable(test_ui_fluent_settings_b3 test_ui_fluent_settings_b3.cpp)
+set_target_properties(test_ui_fluent_settings_b3 PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_fluent_settings_b3 PRIVATE
+    pixelpin_ui_settings
+    pixelpin_ui_foundation
+    pixelpin_fakes
+    Qt6::Test
+)
+add_test(NAME UiFluentSettingsB3Suite COMMAND test_ui_fluent_settings_b3)
+set_tests_properties(UiFluentSettingsB3Suite PROPERTIES
+    LABELS "ui;m5;fluent"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
 add_executable(test_ui_overlay_m1
     test_ui_overlay_m1.cpp
     "${CMAKE_SOURCE_DIR}/assets/assets.qrc"

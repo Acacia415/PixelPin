@@ -7,6 +7,8 @@
 #include <QSignalBlocker>
 #include <QStyle>
 
+#include "ui/foundation/ui_theme_tokens.hpp"
+
 namespace pixelpin::ui {
 namespace {
 
@@ -17,7 +19,7 @@ public:
 protected:
     void paintEvent(QPaintEvent*) override {
         QPainter painter(this);
-        painter.setPen(QColor(214, 220, 228, 180));
+        painter.setPen(resolveWidgetSurfaceTokens(this).rowSeparator);
         painter.drawLine(0, 0, 0, height() - 1);
     }
 };

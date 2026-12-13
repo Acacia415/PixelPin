@@ -19,6 +19,7 @@
 #include <QVBoxLayout>
 
 #include "common/save_filename_template.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
 
 namespace pixelpin::ui {
 namespace {
@@ -85,7 +86,7 @@ void SettingsDialogShell::buildSaving() {
     const auto enableGroup = [this, page](SettingsRows* card, const char* key, const QString& title, bool& field) {
         page->itemAt(page->count() - 2)->widget()->hide();
         auto* toggle = new SettingsCheckBox(title);
-        toggle->setStyleSheet(QStringLiteral("font-size:20px;"));
+        toggle->setStyleSheet(QStringLiteral("font-size:18px; font-weight:600;"));
         page->insertWidget(page->count() - 2, toggle);
         auto* frame = card->parentWidget();
         const auto sync = [toggle, frame, &field]() { toggle->setChecked(field); frame->setEnabled(field); };
@@ -174,7 +175,9 @@ void SettingsDialogShell::buildSaving() {
             const bool valid = error.isEmpty();
             preview->setText(valid ? (manual ? target.fileName() : QDir::toNativeSeparators(target.filePath())) : error);
             preview->setToolTip(valid ? QDir::toNativeSeparators(target.filePath()) : error);
-            preview->setStyleSheet(valid ? QString{} : QStringLiteral("color:#d84a2f;"));
+            const QString errColor = resolveWidgetSurfaceTokens(preview).dark
+                ? QStringLiteral("#f87171") : QStringLiteral("#c5221f");
+            preview->setStyleSheet(valid ? QString{} : QStringLiteral("color:%1;").arg(errColor));
             if (open) open->setEnabled(valid && QFileInfo(target.absolutePath()).isDir());
         };
         refresh();

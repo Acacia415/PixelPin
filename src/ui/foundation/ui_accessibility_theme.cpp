@@ -71,6 +71,8 @@ UiSurfaceTokens buildHighContrastSurfaceTokens(const QPalette& pal, bool dark) {
     t.selectedHoverBorder = hiText;
 
     t.navSelectedBg = hi;
+    t.navSelectedHoverBg = hi;
+    t.navSelectedPressedBg = hi;
     t.navSelectedFg = hiText;
 
     t.controlTop = btn;
@@ -146,16 +148,25 @@ int resolveTransitionDurationMs(
 UiSurfaceTokens resolveWidgetSurfaceTokens(
     const QWidget* widget, std::optional<bool> darkOverride,
     const QString& effectOverride, const QColor& accentOverride) {
+    const auto findWidgetProp = [widget](const char* name) -> QVariant {
+        for (const QWidget* cur = widget; cur; cur = cur->parentWidget()) {
+            const QVariant prop = cur->property(name);
+            if (prop.isValid()) return prop;
+        }
+        return {};
+    };
     std::optional<bool> effectiveDark = darkOverride;
-    if (!effectiveDark.has_value() && widget) {
-        if (const QWidget* win = widget->window()) {
-            const QVariant prop = win->property("effectiveDarkMode");
-            if (prop.isValid()) effectiveDark = prop.toBool();
+    if (!effectiveDark.has_value()) {
+        if (const QVariant prop = findWidgetProp("effectiveDarkMode"); prop.isValid()) {
+            effectiveDark = prop.toBool();
         }
     }
     const bool dark = isEffectiveAppDark(effectiveDark);
 
     QString effect = effectOverride.trimmed();
+    if (effect.isEmpty()) {
+        effect = findWidgetProp("glassEffect").toString().trimmed();
+    }
     if (effect.isEmpty() && QApplication::instance()) {
         effect = QApplication::instance()->property("glassEffect").toString().trimmed();
     }
@@ -163,10 +174,9 @@ UiSurfaceTokens resolveWidgetSurfaceTokens(
     const bool frosted = isFrostedGlassEffect(effect);
 
     QColor accent = accentOverride;
-    if (!accent.isValid() && widget) {
-        if (const QWidget* win = widget->window()) {
-            const QVariant prop = win->property("themeAccent");
-            if (prop.isValid()) accent = prop.value<QColor>();
+    if (!accent.isValid()) {
+        if (const QVariant prop = findWidgetProp("themeAccent"); prop.isValid()) {
+            accent = prop.value<QColor>();
         }
     }
     if (!accent.isValid()) {

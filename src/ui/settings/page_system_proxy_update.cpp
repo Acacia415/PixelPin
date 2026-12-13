@@ -17,6 +17,7 @@
 #include <QVBoxLayout>
 
 #include "ui/foundation/theme_manager.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
 
 namespace pixelpin::ui {
 
@@ -51,7 +52,7 @@ ReleaseUpdateProgressDialog::ReleaseUpdateProgressDialog(
             : QString::fromStdString(release_.releaseNotes),
         this);
     notes->setWordWrap(true);
-    notes->setStyleSheet(QStringLiteral("color: #475569; font-size: 12px;"));
+    notes->setProperty("settingsMuted", true);
     root->addWidget(notes);
 
     progressBar_ = new QProgressBar(this);
@@ -62,7 +63,8 @@ ReleaseUpdateProgressDialog::ReleaseUpdateProgressDialog(
     auto* badgeRow = new QHBoxLayout();
     statusLabel_ = new QLabel(QStringLiteral("等待下载安装包..."), this);
     sha256Badge_ = new QLabel(QStringLiteral("SHA-256 待校验"), this);
-    sha256Badge_->setStyleSheet(QStringLiteral("color: #64748b; font-size: 11px; font-weight: 600;"));
+    sha256Badge_->setProperty("settingsMuted", true);
+    sha256Badge_->setFont(labelFont(9.0, true));
     badgeRow->addWidget(statusLabel_, 1);
     badgeRow->addWidget(sha256Badge_);
     root->addLayout(badgeRow);
@@ -101,8 +103,10 @@ bool ReleaseUpdateProgressDialog::runDownloadAndStage(const QString& destination
                                       ? QStringLiteral("已下载 %1%").arg(pct)
                                       : QString::fromStdString(prog.statusText));
             if (shaVerified_) {
+                const bool dark = resolveWidgetSurfaceTokens(this).dark;
                 sha256Badge_->setText(QStringLiteral("SHA-256 校验通过"));
-                sha256Badge_->setStyleSheet(QStringLiteral("color: #15803d; font-size: 11px; font-weight: 700;"));
+                sha256Badge_->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-weight: 700;")
+                                                .arg(dark ? QStringLiteral("#4ade80") : QStringLiteral("#15803d")));
             }
         });
 
@@ -233,12 +237,14 @@ contracts::ReleaseInfo SettingsDialogShell::triggerUpdateCheck(const QString& cu
     const bool includePre = data_.upgrade_type != 0;
     const contracts::ReleaseInfo info = updater_->checkForUpdates(currentVersion.toStdString(), includePre);
     if (updateStatusLbl_) {
+        const auto tokens = resolveWidgetSurfaceTokens(this);
         SettingsRows::setRowVisible(updateStatusLbl_, true);
         if (info.updateAvailable) {
-            updateStatusLbl_->setStyleSheet(QStringLiteral("color: #1677ff; font-weight: 600;"));
+            updateStatusLbl_->setStyleSheet(QStringLiteral("color: %1; font-weight: 600;").arg(colorToCssRgba(tokens.selectedFg)));
             updateStatusLbl_->setText(QStringLiteral("发现新版本 v%1").arg(QString::fromStdString(info.latestVersion)));
         } else {
-            updateStatusLbl_->setStyleSheet(QStringLiteral("color: #15803d; font-weight: 600;"));
+            updateStatusLbl_->setStyleSheet(QStringLiteral("color: %1; font-weight: 600;")
+                                                .arg(tokens.dark ? QStringLiteral("#4ade80") : QStringLiteral("#15803d")));
             updateStatusLbl_->setText(QStringLiteral("已是最新版本 (%1)").arg(currentVersion));
         }
     }
@@ -248,9 +254,11 @@ contracts::ReleaseInfo SettingsDialogShell::triggerUpdateCheck(const QString& cu
 
 void SettingsDialogShell::showUpdateStatus(const QString& message, bool success) {
     if (!updateStatusLbl_) return;
+    const bool dark = resolveWidgetSurfaceTokens(this).dark;
     SettingsRows::setRowVisible(updateStatusLbl_, true);
-    updateStatusLbl_->setStyleSheet(success ? QStringLiteral("color:#15803d;font-weight:600;")
-                                            : QStringLiteral("color:#dc2626;font-weight:600;"));
+    updateStatusLbl_->setStyleSheet(QStringLiteral("color:%1;font-weight:600;")
+                                        .arg(success ? (dark ? QStringLiteral("#4ade80") : QStringLiteral("#15803d"))
+                                                     : (dark ? QStringLiteral("#f87171") : QStringLiteral("#c5221f"))));
     updateStatusLbl_->setText(message);
 }
 

@@ -74,6 +74,7 @@ void SettingsHotkeyEdit::keyReleaseEvent(QKeyEvent* event) {
 void SettingsDialogShell::addHint(SettingsRows* rows, const QString& text) {
     auto* note = new QLabel(text);
     note->setWordWrap(true);
+    note->setProperty("settingsMuted", true);
     rows->addRow(note);
 }
 

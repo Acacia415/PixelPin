@@ -1,0 +1,193 @@
+#include <QApplication>
+#include <QComboBox>
+#include <QImage>
+#include <QListWidget>
+#include <QSpinBox>
+#include <QStackedWidget>
+#include <QWheelEvent>
+#include <QtTest>
+
+#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "ui/foundation/theme_manager.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
+#include "ui/settings/settings_dialog_shell.hpp"
+#include "ui/settings/settings_widgets.hpp"
+
+namespace {
+
+using namespace pixelpin::contracts;
+using namespace pixelpin::ui;
+
+double averageLuminance(const QImage& image, const QRect& rect) {
+    const QRect clamped = rect.intersected(image.rect());
+    if (clamped.isEmpty()) return 0.0;
+    double sum = 0.0;
+    int count = 0;
+    for (int y = clamped.top(); y <= clamped.bottom(); y += 4) {
+        for (int x = clamped.left(); x <= clamped.right(); x += 4) {
+            sum += relativeLuminance(image.pixelColor(x, y));
+            ++count;
+        }
+    }
+    return count > 0 ? sum / count : 0.0;
+}
+
+int countBrightWhitePixels(const QImage& image, const QRect& rect) {
+    const QRect clamped = rect.intersected(image.rect());
+    int count = 0;
+    for (int y = clamped.top(); y <= clamped.bottom(); y += 2) {
+        for (int x = clamped.left(); x <= clamped.right(); x += 2) {
+            const QColor c = image.pixelColor(x, y);
+            if (c.red() >= 242 && c.green() >= 242 && c.blue() >= 242) ++count;
+        }
+    }
+    return count;
+}
+
+class FluentSettingsB3Test final : public QObject {
+    Q_OBJECT
+
+private slots:
+    void cleanup() {
+        SettingsData light{};
+        light.theme_mode = 0;
+        light.glass_effect = "liquid";
+        applyTheme(*qApp, light);
+    }
+
+    void allNinePagesRenderWithoutOpaqueWhitePatchesInDarkModeAcrossSizes() {
+        SettingsData dark{};
+        dark.theme_mode = 1;
+        dark.glass_effect = "liquid";
+        dark.ocr_confirmation = 3;  // 截图 + 复制选定文本
+        applyTheme(*qApp, dark);
+
+        SettingsDialogShell dialog(dark);
+        QCOMPARE(dialog.pageCount(), 9);
+        for (const QSize size : {QSize(768, 600), QSize(883, 795)}) {
+            dialog.resize(size);
+            dialog.show();
+            QCoreApplication::processEvents();
+            for (int page = 0; page < dialog.pageCount(); ++page) {
+                dialog.setCurrentPageIndex(page);
+                QCoreApplication::processEvents();
+                const QImage snap = dialog.grab().toImage();
+                const QRect inner = snap.rect().adjusted(8, 8, -8, -8);
+                const double lum = averageLuminance(snap, inner);
+                const int whiteSamples = countBrightWhitePixels(snap, inner);
+                const int totalSamples = (inner.width() / 2) * (inner.height() / 2);
+                QVERIFY2(lum < 0.16, qPrintable(QStringLiteral("Dark settings page %1 too bright: %2").arg(page).arg(lum)));
+                QVERIFY2(whiteSamples < totalSamples / 20,
+                         qPrintable(QStringLiteral("Dark settings page %1 leaked opaque white area").arg(page)));
+            }
+        }
+    }
+
+    void liveThemeSwitchAppliesImmediatelyAndOnlyCommitsOnClose() {
+        SettingsData initial{};
+        initial.theme_mode = 0;
+        initial.glass_effect = "liquid";
+        pixelpin::fakes::FakeSettingsStore store;
+        QVERIFY(store.save(initial).ok);
+
+        SettingsDialogShell dialog(initial, &store);
+        dialog.show();
+        dialog.setCurrentPageIndex(1);  // 外观
+        QCoreApplication::processEvents();
+
+        auto* modeCombo = dialog.fieldControl<QComboBox>("theme_mode");
+        auto* materialCombo = dialog.fieldControl<QComboBox>("glass_effect");
+        QVERIFY(modeCombo && materialCombo);
+        QCOMPARE(store.saveCount(), 1);  // Only the initial setup save
+
+        const int darkIdx = modeCombo->findData(1);
+        QVERIFY(darkIdx >= 0);
+        modeCombo->setCurrentIndex(darkIdx);
+        QCoreApplication::processEvents();
+
+        QCOMPARE(dialog.property("effectiveDarkMode").toBool(), true);
+        QVERIFY(dialog.styleSheet().contains(QStringLiteral("chevron-down-light.svg")));
+        QVERIFY(dialog.styleSheet().contains(QStringLiteral("spin-down-light.svg")));
+        QVERIFY(dialog.pagesStack()->styleSheet().contains(QStringLiteral("padding-right: 24px")));
+        const QImage darkSnap = dialog.grab().toImage();
+        QVERIFY(averageLuminance(darkSnap, darkSnap.rect().adjusted(10, 10, -10, -10)) < 0.16);
+        // Live preview staged without persisting to disk yet
+        QCOMPARE(store.saveCount(), 1);
+
+        const int solidIdx = materialCombo->findData(QStringLiteral("solid"));
+        QVERIFY(solidIdx >= 0);
+        materialCombo->setCurrentIndex(solidIdx);
+        QCoreApplication::processEvents();
+        QVERIFY(dialog.pagesStack()->styleSheet().isEmpty());
+        QCOMPARE(store.saveCount(), 1);
+
+        QVERIFY(dialog.close());
+        QCOMPARE(store.saveCount(), 2);
+        QCOMPARE(store.current().theme_mode, 1);
+        QCOMPARE(store.current().glass_effect, std::string("solid"));
+    }
+
+    void wheelNeverMutatesCombosOrSpinBoxesAndOcrSummaryStaysIntact() {
+        SettingsData cfg{};
+        cfg.theme_mode = 1;
+        cfg.ocr_confirmation = 3;
+        applyTheme(*qApp, cfg);
+
+        SettingsDialogShell dialog(cfg);
+        dialog.show();
+        dialog.setCurrentPageIndex(0);
+        QCoreApplication::processEvents();
+
+        auto* langCombo = dialog.fieldControl<QComboBox>("app_language");
+        auto* ocrConfirm = dynamic_cast<SettingsFlagsCombo*>(dialog.findFieldWidget("ocr_confirmation"));
+        QVERIFY(langCombo && ocrConfirm);
+        QCOMPARE(ocrConfirm->accessibleDescription(), QStringLiteral("截图;复制选定文本"));
+
+        const int beforeLang = langCombo->currentIndex();
+        langCombo->setFocus();
+        QWheelEvent wheel(QPointF(10, 10), langCombo->mapToGlobal(QPoint(10, 10)), QPoint(), QPoint(0, -120),
+                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(langCombo, &wheel);
+        QCOMPARE(langCombo->currentIndex(), beforeLang);
+
+        dialog.setCurrentPageIndex(2);
+        QCoreApplication::processEvents();
+        auto* spin = dialog.fieldControl<QSpinBox>("magnifier_power");
+        QVERIFY(spin);
+        const int beforeSpin = spin->value();
+        spin->setFocus();
+        QWheelEvent spinWheel(QPointF(10, 10), spin->mapToGlobal(QPoint(10, 10)), QPoint(), QPoint(0, -120),
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(spin, &spinWheel);
+        QCOMPARE(spin->value(), beforeSpin);
+    }
+
+    void navigationIconsUseContrastMatchedInkForLightAndDarkSelections() {
+        const QIcon lightIcon = settingsNavigationIcon(QStringLiteral("系统"), QColor(QStringLiteral("#3388ff")), false);
+        const QIcon darkIcon = settingsNavigationIcon(QStringLiteral("系统"), QColor(QStringLiteral("#3388ff")), true);
+        const QImage lightSel = lightIcon.pixmap(QSize(24, 24), QIcon::Selected).toImage();
+        const QImage darkSel = darkIcon.pixmap(QSize(24, 24), QIcon::Selected).toImage();
+
+        auto avgOpaqueLum = [](const QImage& img) {
+            double sum = 0.0;
+            int n = 0;
+            for (int y = 0; y < img.height(); ++y) {
+                for (int x = 0; x < img.width(); ++x) {
+                    const QColor c = img.pixelColor(x, y);
+                    if (c.alpha() > 200) { sum += relativeLuminance(c); ++n; }
+                }
+            }
+            return n > 0 ? sum / n : -1.0;
+        };
+        // Light selected icon sits on soft #DCEBFF pill -> ink must be dark blue, not white!
+        const double lightLum = avgOpaqueLum(lightSel);
+        const double darkLum = avgOpaqueLum(darkSel);
+        QVERIFY2(lightLum >= 0.0 && lightLum < 0.30, "Light selected nav icon should use deep ink on soft blue pill");
+        QVERIFY2(darkLum > 0.45, "Dark selected nav icon should use crisp light ink on deep blue pill");
+    }
+};
+
+}  // namespace
+
+QTEST_MAIN(FluentSettingsB3Test)
+#include "test_ui_fluent_settings_b3.moc"

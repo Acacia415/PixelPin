@@ -34,30 +34,64 @@ QString buildGlassStylesheet(const QColor& accentColor, std::optional<bool> dark
               .arg(colorToCssRgba(t.controlTop), colorToCssRgba(t.controlBottom))
         : colorToCssRgba(t.controlTop);
 
+    const QString chevron = t.dark
+        ? QStringLiteral(":/pixelpin/ui/icons/chevron-down-light.svg")
+        : QStringLiteral(":/pixelpin/ui/icons/chevron-down.svg");
+    const QString spinUp = t.dark
+        ? QStringLiteral(":/pixelpin/ui/icons/spin-up-light.svg")
+        : QStringLiteral(":/pixelpin/ui/icons/spin-up.svg");
+    const QString spinDown = t.dark
+        ? QStringLiteral(":/pixelpin/ui/icons/spin-down-light.svg")
+        : QStringLiteral(":/pixelpin/ui/icons/spin-down.svg");
+    const QColor dangerText = t.highContrast ? t.textPrimary : (t.dark ? QColor(QStringLiteral("#ff7b72")) : QColor(QStringLiteral("#d93025")));
+
     QString tmpl = QStringLiteral(R"(
 QDialog#glassDialog {background:transparent;}
 QWidget {color:__FG__; font-size:14px;}
 QLabel {background:transparent;}
+QLabel[settingsMuted="true"] {color:__MUTED__; font-size:12px; background:transparent;}
 QLineEdit, QComboBox, QSpinBox, QTextBrowser {background:__CTRL_BG__; color:__FG__; border:1px solid __CTRL_BORDER__; border-radius:6px; padding:5px 8px; selection-background-color:__SELECTED_BG__; selection-color:__SEL_FG__;}
 QLineEdit:hover, QComboBox:hover, QSpinBox:hover {background:__CTRL_HOVER_BG__; border-color:__CTRL_HOVER_BORDER__;}
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus {border-color:__FOCUS__;}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QComboBox:on {border-color:__FOCUS__;}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {color:__DIS_FG__; background:__DIS_BG__; border-color:__DIS_BORDER__;}
 QComboBox {padding-right:24px;}
+QComboBox::drop-down {border:0; width:24px; background:transparent;}
+QComboBox::down-arrow {image:url("__CHEVRON__"); width:12px; height:12px;}
 /* Align the Qt 6.8 spin editor's text with the original two-pixel inset. */
 QDialog#glassDialog QSpinBox {padding-left:-1px; padding-right:24px;}
 QDialog#glassDialog QSpinBox::up-button {subcontrol-origin:border; subcontrol-position:top right; width:18px; margin:1px 1px 0 0; border:0; background:transparent;}
 QDialog#glassDialog QSpinBox::down-button {subcontrol-origin:border; subcontrol-position:bottom right; width:18px; margin:0 1px 1px 0; border:0; background:transparent;}
-QDialog#glassDialog QSpinBox::up-arrow {image:url(":/pixelpin/ui/icons/spin-up.svg"); width:8px; height:5px;}
-QDialog#glassDialog QSpinBox::down-arrow {image:url(":/pixelpin/ui/icons/spin-down.svg"); width:8px; height:5px;}
-QPushButton {background:__CTRL_BG__; color:__FG__; border:1px solid __CTRL_BORDER__; border-radius:6px; padding:6px 12px;}
-QPushButton:hover {background:__CTRL_HOVER_BG__; border-color:__CTRL_HOVER_BORDER__;}
-QPushButton:pressed {background:__CTRL_PRESSED_BG__; border-color:__FOCUS__;}
-QPushButton:focus {border-color:__FOCUS__;}
-QPushButton:disabled {color:__DIS_FG__; background:__DIS_BG__; border-color:__DIS_BORDER__;}
-QComboBox QAbstractItemView {background:__POPUP_BG__; color:__FG__; border:1px solid __POPUP_BORDER__; selection-background-color:__SELECTED_BG__; selection-color:__SEL_FG__; outline:0;}
-QCheckBox {background:transparent; spacing:7px;}
+QDialog#glassDialog QSpinBox::up-arrow {image:url("__SPIN_UP__"); width:8px; height:5px;}
+QDialog#glassDialog QSpinBox::down-arrow {image:url("__SPIN_DOWN__"); width:8px; height:5px;}
+QPushButton, QToolButton {background:__CTRL_BG__; color:__FG__; border:1px solid __CTRL_BORDER__; border-radius:6px; padding:6px 12px;}
+QPushButton:hover, QToolButton:hover {background:__CTRL_HOVER_BG__; border-color:__CTRL_HOVER_BORDER__;}
+QPushButton:pressed, QToolButton:pressed {background:__CTRL_PRESSED_BG__; border-color:__FOCUS__;}
+QPushButton:focus, QToolButton:focus {border-color:__FOCUS__;}
+QPushButton:disabled, QToolButton:disabled {color:__DIS_FG__; background:__DIS_BG__; border-color:__DIS_BORDER__;}
+QPushButton[DangerButton="true"] {color:__DANGER_TEXT__;}
+QComboBox QAbstractItemView {background:__POPUP_BG__; color:__FG__; border:1px solid __POPUP_BORDER__; border-radius:8px; padding:3px; selection-background-color:__SELECTED_BG__; selection-color:__SEL_FG__; outline:0;}
+QComboBox QAbstractItemView::item {padding:5px 8px; border-radius:4px;}
+QComboBox QAbstractItemView::item:hover {background:__BTN_HOVER_BG__; color:__FG__;}
+QComboBox QAbstractItemView::item:selected {background:__SELECTED_BG__; color:__SEL_FG__;}
+QComboBox QAbstractItemView::item:disabled {color:__DIS_FG__;}
+QListWidget, QTableWidget {background:__POPUP_BG__; color:__FG__; border:1px solid __CTRL_BORDER__; border-radius:6px; outline:0; selection-background-color:__SELECTED_BG__; selection-color:__SEL_FG__;}
+QHeaderView::section {background:__CARD_BG__; color:__FG__; border:0; border-bottom:1px solid __SEP_BG__; padding:5px 8px;}
+QTabWidget::pane {background:transparent; border:1px solid __SEP_BG__; border-radius:6px; padding:4px;}
+QTabBar::tab {background:transparent; color:__MUTED__; border:1px solid transparent; border-radius:6px; padding:5px 12px; margin-right:4px;}
+QTabBar::tab:hover {background:__BTN_HOVER_BG__; color:__FG__;}
+QTabBar::tab:selected {background:__SELECTED_BG__; color:__SEL_FG__; border-color:__FOCUS__; font-weight:600;}
+QMenu {background:__POPUP_BG__; color:__FG__; border:1px solid __POPUP_BORDER__; border-radius:8px; padding:4px;}
+QMenu::item {padding:6px 18px; border-radius:5px;}
+QMenu::item:selected {background:__SELECTED_BG__; color:__SEL_FG__;}
+QMenu::item:disabled {color:__DIS_FG__;}
+QCheckBox, QRadioButton {background:transparent; spacing:7px;}
+QCheckBox:disabled, QRadioButton:disabled {color:__DIS_FG__;}
 QScrollArea, QStackedWidget {background:transparent; border:0;}
 QScrollArea > QWidget > QWidget {background:transparent;}
+QScrollBar:vertical {background:transparent; width:8px; margin:2px;}
+QScrollBar::handle:vertical {background:__SCROLL_BG__; border-radius:3px; min-height:28px;}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:transparent;}
 QListWidget#settingsNavigation {background:__NAV_BG__; border:0; outline:0; padding:0;}
 QListWidget#settingsNavigation::item {padding:8px 7px; border-radius:6px; margin:3px 0 3px 6px; color:__FG__;}
 QListWidget#settingsNavigation::item:hover {background:__BTN_HOVER_BG__;}
@@ -71,6 +105,7 @@ QPushButton#restoreSettings:focus {border:1px solid __FOCUS__;}
 )");
 
     tmpl.replace(QStringLiteral("__FG__"), colorToCssRgba(t.textPrimary))
+        .replace(QStringLiteral("__MUTED__"), colorToCssRgba(t.textSecondary))
         .replace(QStringLiteral("__CTRL_BG__"), ctrlBg)
         .replace(QStringLiteral("__CTRL_BORDER__"), colorToCssRgba(t.controlBorder))
         .replace(QStringLiteral("__CTRL_HOVER_BG__"), colorToCssRgba(t.controlHoverBg))
@@ -87,6 +122,12 @@ QPushButton#restoreSettings:focus {border:1px solid __FOCUS__;}
         .replace(QStringLiteral("__DIS_BORDER__"), colorToCssRgba(t.controlDisabledBorder))
         .replace(QStringLiteral("__POPUP_BG__"), colorToCssRgba(t.popupBg))
         .replace(QStringLiteral("__POPUP_BORDER__"), colorToCssRgba(t.popupBorder))
+        .replace(QStringLiteral("__CARD_BG__"), colorToCssRgba(t.cardTop))
+        .replace(QStringLiteral("__SCROLL_BG__"), colorToCssRgba(t.scrollHandle))
+        .replace(QStringLiteral("__DANGER_TEXT__"), colorToCssRgba(dangerText))
+        .replace(QStringLiteral("__CHEVRON__"), chevron)
+        .replace(QStringLiteral("__SPIN_UP__"), spinUp)
+        .replace(QStringLiteral("__SPIN_DOWN__"), spinDown)
         .replace(QStringLiteral("__RESTORE_BG__"), colorToCssRgba(t.dangerBg))
         .replace(QStringLiteral("__RESTORE_HOVER__"), colorToCssRgba(t.dangerHoverBg))
         .replace(QStringLiteral("__RESTORE_PRESSED__"), colorToCssRgba(t.dangerPressedBg))
