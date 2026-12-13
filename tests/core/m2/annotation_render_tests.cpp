@@ -159,7 +159,27 @@ TEST(AnnotationRenderTest, PixelGridUsesAreaWeightsAndARepeatingTextureAtTheSamp
     EXPECT_EQ(rgba(engine->rasterizePrimitive(input, item), 9, 5)[0], 255);
 }
 
-TEST(AnnotationRenderTest, OpaqueMosaicFillIgnoresSourceAndUsesOnlyItsPalette) {
+TEST(AnnotationRenderTest, OnlyTheExplicitTileModeDisablesImageSampling) {
+    const auto engine = createAnnotationEngine();
+    AnnotationPrimitive item;
+    item.kind = AnnotationKind::Mosaic;
+    item.bounds = {3, 5, 88, 77};
+    item.style.mosaicShape = MosaicShape::Rectangle;
+    const auto base = pattern();
+    ASSERT_FALSE(item.style.independentMosaic);
+    const auto ordinary = engine->rasterizePrimitive(base, item);
+    item.style.fillColor = {43, 54, 65, 255};
+    EXPECT_TRUE(std::ranges::equal(ordinary.bytes(), engine->rasterizePrimitive(base, item).bytes()));
+    item.style.independentMosaic = true;
+    const auto tiles = engine->rasterizePrimitive(base, item);
+    EXPECT_FALSE(std::ranges::equal(ordinary.bytes(), tiles.bytes()));
+    item.style.fillColor = {255, 0, 128, 0};
+    EXPECT_TRUE(std::ranges::equal(tiles.bytes(), engine->rasterizePrimitive(base, item).bytes()));
+    item.style.mosaicShape = MosaicShape::Inferred;
+    EXPECT_TRUE(std::ranges::equal(tiles.bytes(), engine->rasterizePrimitive(base, item).bytes()));
+}
+
+TEST(AnnotationRenderTest, IndependentMosaicIgnoresSourceAndUsesOnlyItsPalette) {
     auto engine = createAnnotationEngine();
     const auto base = pattern();
     ImageBuffer other(base.width(), base.height());
@@ -167,7 +187,7 @@ TEST(AnnotationRenderTest, OpaqueMosaicFillIgnoresSourceAndUsesOnlyItsPalette) {
     AnnotationPrimitive item;
     item.kind = AnnotationKind::Mosaic;
     item.bounds = {13, 7, 82, 73};
-    item.style.fillColor = {43, 54, 65, 255};
+    item.style.independentMosaic = true;
     item.style.effectStrength = 12;
     item.style.strokeWidth = 17;
     using Color = std::array<uint8_t, 4>;
@@ -204,13 +224,13 @@ TEST(AnnotationRenderTest, OpaqueMosaicFillIgnoresSourceAndUsesOnlyItsPalette) {
     }
 }
 
-TEST(AnnotationRenderTest, FilledMosaicKeepsItsTileOriginWhenCroppedOrMoved) {
+TEST(AnnotationRenderTest, IndependentMosaicKeepsItsTileOriginWhenCroppedOrMoved) {
     auto engine = createAnnotationEngine();
     const auto base = pattern();
     AnnotationPrimitive item;
     item.kind = AnnotationKind::Mosaic;
     item.style.mosaicShape = MosaicShape::Rectangle;
-    item.style.fillColor = {43, 54, 65, 255};
+    item.style.independentMosaic = true;
     item.bounds = {7, 11, 75, 68};
     for (int pitch : {2, 12, 28}) {
         item.style.effectStrength = pitch;
@@ -226,9 +246,6 @@ TEST(AnnotationRenderTest, FilledMosaicKeepsItsTileOriginWhenCroppedOrMoved) {
                 ASSERT_EQ(value, rgba(original, 7 + (x + 13) / pitch * pitch, 11 + (y + 4) / pitch * pitch));
             }
         }
-        auto tinted = item;
-        tinted.style.fillColor = {160, 100, 30, 255};
-        EXPECT_NE(rgba(engine->rasterizePrimitive(base, tinted), 10, 13), rgba(original, 10, 13));
     }
 }
 
