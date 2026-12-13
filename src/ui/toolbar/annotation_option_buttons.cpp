@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QComboBox>
 #include <QFontMetrics>
 #include <QPainter>
 #include <QPen>
+#include <QSlider>
 
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
@@ -24,7 +26,10 @@ SubPillButton::SubPillButton(const QString& label, QWidget* parent, bool checkab
 }
 
 void SubPillButton::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
+    const double clamped = std::clamp(scale, 0.7, 1.5);
+    if (sizedOnce_ && std::abs(scale_ - clamped) < 1e-6) return;
+    scale_ = clamped;
+    sizedOnce_ = true;
     const QFont baseFont = labelFont(std::max(8.0, std::round(9.0 * scale_)));
     setFont(baseFont);
     QFont selectedFont = baseFont;
@@ -42,6 +47,7 @@ void SubPillButton::setLabel(const QString& label) {
     label_ = label;
     setText(label_);
     setAccessibleName(label_);
+    sizedOnce_ = false;
     setIconScale(scale_);
 }
 
@@ -79,7 +85,9 @@ SizeDotButton::SizeDotButton(int index, double dotRadius, const QString& tip, QW
 }
 
 void SizeDotButton::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
+    const double clamped = std::clamp(scale, 0.7, 1.5);
+    if (std::abs(scale_ - clamped) < 1e-6) return;
+    scale_ = clamped;
     const int side = static_cast<int>(std::lround(24.0 * scale_));
     setFixedSize(side, side);
     update();
@@ -111,7 +119,9 @@ ColorSwatchButton::ColorSwatchButton(const QColor& color, QWidget* parent)
 }
 
 void ColorSwatchButton::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
+    const double clamped = std::clamp(scale, 0.7, 1.5);
+    if (std::abs(scale_ - clamped) < 1e-6) return;
+    scale_ = clamped;
     setFixedSize(static_cast<int>(std::lround(22.0 * scale_)), static_cast<int>(std::lround(24.0 * scale_)));
     update();
 }
@@ -154,6 +164,77 @@ void ColorSwatchButton::paintEvent(QPaintEvent* /*event*/) {
     painter.setPen(QPen(border, 1.0));
     painter.setBrush(color_);
     painter.drawEllipse(c, 6.6 * scale_, 6.6 * scale_);
+}
+
+void AnnotationSubBar::setGlassEffect(const QString& effect) {
+    const QString trimmed = effect.trimmed();
+    const QString normalized = trimmed.isEmpty() ? QStringLiteral("liquid") : trimmed;
+    if (effect_ == normalized) return;
+    effect_ = normalized;
+    themeStyleKey_.clear();
+    if (hasStyledControls_ || isVisible() || !activeSlot_.isEmpty()) {
+        ensureControlStyles(false);
+    }
+    update();
+}
+
+void AnnotationSubBar::ensureControlStyles(bool activeOnly) {
+    const bool isText = activeSlot_ == QStringLiteral("text");
+    const bool isMosaic = activeSlot_ == QStringLiteral("mosaic");
+    const bool isSpot = activeSlot_ == QStringLiteral("spotlight");
+    const bool erase = (style_.automaticMosaic ? style_.autoMosaic.kind : style_.mosaicKind)
+        == contracts::AnnotationKind::SmartErase;
+    const auto need = [&](QWidget* ctrl, bool activeTarget) {
+        if (!ctrl) return false;
+        if (activeTarget) return true;
+        if (activeOnly) return false;
+        return !ctrl->property("pixelpinSubbarStyleKey").toString().isEmpty()
+            || (isVisible() && ctrl->isVisibleTo(this));
+    };
+
+    const std::array<std::pair<QWidget*, bool>, 5> combos{{
+        {comboTextFont_, isText && !style_.watermarkMode},
+        {comboTextSize_, isText && !style_.watermarkMode},
+        {watermarkPosition_, isText && style_.watermarkMode},
+        {autoMosaicMode_, isMosaic && style_.automaticMosaic},
+        {spotlightMagnification_, isSpot},
+    }};
+    const std::array<std::pair<QWidget*, bool>, 2> sliders{{
+        {manualMosaicStrength_, isMosaic && !style_.automaticMosaic && !erase},
+        {mosaicStrength_, isMosaic && style_.automaticMosaic && !erase},
+    }};
+
+    bool anyNeeded = false;
+    for (const auto& [c, active] : combos) anyNeeded = anyNeeded || need(c, active);
+    for (const auto& [s, active] : sliders) anyNeeded = anyNeeded || need(s, active);
+    if (!anyNeeded) return;
+
+    const auto tokens = resolveWidgetSurfaceTokens(this, std::nullopt, effect_);
+    const QString key = QStringLiteral("%1|%2|%3|%4")
+        .arg(tokens.dark ? 1 : 0)
+        .arg(tokens.frosted ? 1 : 0)
+        .arg(tokens.highContrast ? 1 : 0)
+        .arg(tokens.accent.rgba(), 8, 16, QLatin1Char('0'));
+    themeStyleKey_ = key;
+
+    const auto applyGroup = [&](const auto& group, auto buildQss) {
+        QString qss;
+        for (const auto& [w, active] : group) {
+            if (!need(w, active)) continue;
+            if (w->property("pixelpinSubbarStyleKey").toString() == key && !w->styleSheet().isEmpty()) continue;
+            if (qss.isEmpty()) qss = buildQss(tokens);
+            w->setProperty("pixelpinSubbarStyleKey", key);
+            hasStyledControls_ = true;
+            if (w->styleSheet() != qss) w->setStyleSheet(qss);
+        }
+    };
+    applyGroup(combos, subbarComboStylesheet);
+    applyGroup(sliders, subbarSliderStylesheet);
+}
+
+void AnnotationSubBar::refreshThemeStyles() {
+    ensureControlStyles(false);
+    update();
 }
 
 }  // namespace pixelpin::ui

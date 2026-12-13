@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <map>
 
 #include <QApplication>
 #include <QComboBox>
+#include <QEvent>
 #include <QImage>
 #include <QPainter>
 #include <QScrollArea>
@@ -240,6 +242,85 @@ private slots:
         QVERIFY(customizer.serializedValue() != before);
         customizer.restoreDefaults();
         QCOMPARE(customizer.serializedValue(), QLatin1StringView(kDefaultCaptureFunctionButtons));
+    }
+
+    void toolbarInitAvoidsDuplicateStyleEventsAndPreservesLazyHotSwitch() {
+        struct SubbarStyleCounter final : public QObject {
+            int total = 0;
+            int duplicateSame = 0;
+            std::map<QObject*, QString> lastQss;
+            bool eventFilter(QObject* obj, QEvent* ev) override {
+                if (ev->type() == QEvent::StyleChange) {
+                    if (auto* w = qobject_cast<QWidget*>(obj)) {
+                        if (qobject_cast<QComboBox*>(w) || qobject_cast<QSlider*>(w)) {
+                            const QString qss = w->styleSheet();
+                            auto it = lastQss.find(obj);
+                            if (it != lastQss.end() && it->second == qss) ++duplicateSame;
+                            lastQss[obj] = qss;
+                            ++total;
+                        }
+                    }
+                }
+                return false;
+            }
+        };
+
+        for (int mode : {0, 1}) {
+            for (const char* effect : {"liquid", "solid"}) {
+                applyTestTheme(mode, "#ff3388ff", effect);
+                SubbarStyleCounter counter;
+                qApp->installEventFilter(&counter);
+                QWidget host;
+                const QString eff = QString::fromLatin1(effect);
+                CaptureMainToolbar toolbar(&host, 1, CaptureMainToolbar::Mode::Capture, eff);
+                toolbar.setGlassEffect(eff);
+                toolbar.setVisibleToolSlots(QLatin1StringView(kDefaultMarkToolbarButtons));
+                toolbar.setFunctionButtonsConfig(QLatin1StringView(kDefaultCaptureFunctionButtons), true);
+                AnnotationSubBar standalone(&host, eff);
+                standalone.setGlassEffect(eff);
+                CaptureMainToolbar pinBar(&host, 1, CaptureMainToolbar::Mode::PinMarkup, eff);
+                pinBar.setGlassEffect(eff);
+                qApp->removeEventFilter(&counter);
+                QCOMPARE(counter.total, 0);
+                QCOMPARE(counter.duplicateSame, 0);
+            }
+        }
+
+        // Lazy activation styles only the needed tool controls once and still hot-switches cleanly
+        applyTestTheme(1, "#ff3388ff", "solid");
+        QWidget host;
+        CaptureMainToolbar toolbar(&host, 1, CaptureMainToolbar::Mode::Capture, QStringLiteral("solid"));
+        auto* sub = toolbar.subBar();
+        QCOMPARE(sub->fontFamilyCombo()->count(), 0);
+        QVERIFY(sub->fontFamilyCombo()->styleSheet().isEmpty());
+
+        SubbarStyleCounter activateCounter;
+        qApp->installEventFilter(&activateCounter);
+        ToolbarUiStyle style;
+        toolbar.syncAnnotationState(QStringLiteral("text"), style, false);
+        const QString darkSolidQss = sub->fontFamilyCombo()->styleSheet();
+        QVERIFY(!darkSolidQss.isEmpty());
+        QVERIFY(darkSolidQss.contains(QStringLiteral("spin-down-light.svg")));
+        QVERIFY(sub->fontFamilyCombo()->count() >= 8);
+        // Repeated identical sync & setGlassEffect must trigger zero additional StyleChange events
+        const int eventsAfterFirstSync = activateCounter.total;
+        QVERIFY(eventsAfterFirstSync > 0);
+        toolbar.syncAnnotationState(QStringLiteral("text"), style, false);
+        toolbar.setGlassEffect(QStringLiteral("solid"));
+        QCOMPARE(activateCounter.total, eventsAfterFirstSync);
+
+        applyTestTheme(0, "#ff3388ff", "liquid");
+        toolbar.setGlassEffect(QStringLiteral("liquid"));
+        QCoreApplication::processEvents();
+        const QString lightLiquidQss = sub->fontFamilyCombo()->styleSheet();
+        QVERIFY(lightLiquidQss != darkSolidQss);
+        QVERIFY(lightLiquidQss.contains(QStringLiteral("spin-down.svg")));
+        const int eventsAfterHotSwitch = activateCounter.total;
+        QVERIFY(eventsAfterHotSwitch > eventsAfterFirstSync);
+        toolbar.setGlassEffect(QStringLiteral("liquid"));
+        toolbar.syncAnnotationState(QStringLiteral("text"), style, false);
+        QCOMPARE(activateCounter.total, eventsAfterHotSwitch);
+        qApp->removeEventFilter(&activateCounter);
     }
 };
 

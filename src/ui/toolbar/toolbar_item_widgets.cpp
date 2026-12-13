@@ -22,7 +22,9 @@ ToolbarDividerWidget::ToolbarDividerWidget(QWidget* parent, int baseHeight) : QW
 }
 
 void ToolbarDividerWidget::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
+    const double clamped = std::clamp(scale, 0.7, 1.5);
+    if (std::abs(scale_ - clamped) < 1e-6) return;
+    scale_ = clamped;
     setFixedSize(std::max(5, static_cast<int>(std::lround(9.0 * scale_))), static_cast<int>(std::lround(baseHeight_ * scale_)));
     update();
 }
@@ -46,7 +48,9 @@ ToolbarGripWidget::ToolbarGripWidget(QWidget* toolbarOwner) : QWidget(toolbarOwn
 }
 
 void ToolbarGripWidget::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
+    const double clamped = std::clamp(scale, 0.7, 1.5);
+    if (std::abs(scale_ - clamped) < 1e-6) return;
+    scale_ = clamped;
     setFixedWidth(static_cast<int>(std::lround(20.0 * scale_)));
     setMinimumHeight(static_cast<int>(std::lround(28.0 * scale_)));
     update();
@@ -114,7 +118,9 @@ CaptureActionButton::CaptureActionButton(
 }
 
 void CaptureActionButton::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
+    const double clamped = std::clamp(scale, 0.7, 1.5);
+    if (std::abs(scale_ - clamped) < 1e-6) return;
+    scale_ = clamped;
     setFixedSize(static_cast<int>(std::lround(35.0 * scale_)), static_cast<int>(std::lround(34.0 * scale_)));
     update();
 }
@@ -157,7 +163,9 @@ void AnnotationToolButton::setGrouped(bool grouped) {
 }
 
 void AnnotationToolButton::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
+    const double clamped = std::clamp(scale, 0.7, 1.5);
+    if (std::abs(scale_ - clamped) < 1e-6) return;
+    scale_ = clamped;
     setFixedSize(static_cast<int>(std::lround(35.0 * scale_)), static_cast<int>(std::lround(34.0 * scale_)));
     update();
 }
@@ -215,11 +223,18 @@ CaptureSecondaryBar::CaptureSecondaryBar(QWidget* parent) : QWidget(parent) {
     layout_->setSizeConstraint(QLayout::SetFixedSize);
 }
 
-void CaptureSecondaryBar::setGlassEffect(const QString& effect) { effect_ = effect; update(); }
+void CaptureSecondaryBar::setGlassEffect(const QString& effect) {
+    const QString normalized = effect.trimmed().isEmpty() ? QStringLiteral("liquid") : effect;
+    if (effect_ == normalized) return;
+    effect_ = normalized;
+    update();
+}
 void CaptureSecondaryBar::setBackdropImage(const QImage& backdrop) { backdrop_ = backdrop; update(); }
 
 void CaptureSecondaryBar::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
+    const double clamped = std::clamp(scale, 0.7, 1.5);
+    if (std::abs(scale_ - clamped) < 1e-6) return;
+    scale_ = clamped;
     layout_->setContentsMargins(static_cast<int>(std::lround(6.0 * scale_)), static_cast<int>(std::lround(3.0 * scale_)),
                                 static_cast<int>(std::lround(6.0 * scale_)), static_cast<int>(std::lround(3.0 * scale_)));
     adjustSize();

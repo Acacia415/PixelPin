@@ -39,8 +39,8 @@ OverlayScreenWidget::OverlayScreenWidget(CaptureSession* session, const contract
     connect(infoOptions_, &InformationOptionsPanel::cancelCaptureRequested, session_, &CaptureSession::cancel);
 
     const auto& cfg = session_->settings();
-    toolbar_ = new CaptureMainToolbar(this, cfg.toolbar_icon_size);
-    toolbar_->setGlassEffect(QString::fromStdString(cfg.glass_effect));
+    toolbar_ = new CaptureMainToolbar(
+        this, cfg.toolbar_icon_size, CaptureMainToolbar::Mode::Capture, QString::fromStdString(cfg.glass_effect));
     toolbar_->setVisibleToolSlots(QString::fromStdString(cfg.mark_toolbar_buttons));
     toolbar_->setFunctionButtonsConfig(QString::fromStdString(cfg.capture_function_buttons), cfg.capture_display_secondary_buttons);
     toolbar_->setBackdropImage(backdropImage_);

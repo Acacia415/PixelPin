@@ -18,8 +18,10 @@
 
 namespace pixelpin::ui {
 
-CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel, Mode mode)
-    : QWidget(parent), mode_(mode) {
+CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel, Mode mode, const QString& glassEffect)
+    : QWidget(parent),
+      effect_(glassEffect.trimmed().isEmpty() ? QStringLiteral("liquid") : glassEffect.trimmed()),
+      mode_(mode) {
     const bool capture = mode_ == Mode::Capture;
     setObjectName(QStringLiteral("captureToolbar"));
     setFocusPolicy(Qt::NoFocus);
@@ -62,7 +64,6 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel, Mode 
         });
         connect(btn, &AnnotationToolButton::submodeCycleRequested, this, &CaptureMainToolbar::cycleToolSubmode);
         toolButtons_[slot] = btn;
-        mainRow_->addWidget(btn);
     }
 
     divLeft_ = new ToolbarDividerWidget(this);
@@ -111,7 +112,7 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel, Mode 
     subRow->setSpacing(6);
     root->addLayout(subRow);
 
-    subBar_ = new AnnotationSubBar(this);
+    subBar_ = new AnnotationSubBar(this, effect_);
     subBar_->hide();
     connect(subBar_, &AnnotationSubBar::styleChanged, this, [this](const ToolbarUiStyle& s) {
         style_ = s;
@@ -123,6 +124,7 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel, Mode 
     subRow->addStretch(1);
 
     secondaryBar_ = new CaptureSecondaryBar(this);
+    secondaryBar_->setGlassEffect(effect_);
     secondaryBar_->hide();
     subRow->addWidget(secondaryBar_, 0, Qt::AlignRight);
 
@@ -132,9 +134,11 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel, Mode 
 }
 
 void CaptureMainToolbar::setGlassEffect(const QString& effect) {
-    effect_ = effect;
-    subBar_->setGlassEffect(effect);
-    secondaryBar_->setGlassEffect(effect);
+    const QString normalized = effect.trimmed().isEmpty() ? QStringLiteral("liquid") : effect.trimmed();
+    if (effect_ == normalized) return;
+    effect_ = normalized;
+    subBar_->setGlassEffect(effect_);
+    secondaryBar_->setGlassEffect(effect_);
     update();
 }
 
@@ -146,7 +150,9 @@ void CaptureMainToolbar::setBackdropImage(const QImage& backdrop) {
 }
 
 void CaptureMainToolbar::setIconSizeLevel(int level) {
-    iconSizeLevel_ = (level >= 0 && level <= 2) ? level : 1;
+    const int normalized = (level >= 0 && level <= 2) ? level : 1;
+    if (normalized == iconSizeLevel_) return;
+    iconSizeLevel_ = normalized;
     iconScale_ = toolbarIconScale(iconSizeLevel_);
     const int mx = static_cast<int>(std::lround(6.0 * iconScale_));
     const int my = static_cast<int>(std::lround(4.0 * iconScale_));
@@ -167,7 +173,10 @@ void CaptureMainToolbar::setIconSizeLevel(int level) {
 
 void CaptureMainToolbar::setFunctionButtonsConfig(const QString& functionButtonsCsv, bool displaySecondary) {
     if (mode_ != Mode::Capture) return;
-    functionConfigRaw_ = formatCaptureFunctionButtons(parseCaptureFunctionButtons(functionButtonsCsv));
+    const QString normalized = formatCaptureFunctionButtons(parseCaptureFunctionButtons(functionButtonsCsv));
+    if (functionConfigApplied_ && normalized == functionConfigRaw_ && displaySecondary_ == displaySecondary) return;
+    functionConfigApplied_ = true;
+    functionConfigRaw_ = normalized;
     displaySecondary_ = displaySecondary;
     const auto part = partitionCaptureFunctionButtons(functionConfigRaw_);
     alwaysShowActions_ = part.alwaysShow;

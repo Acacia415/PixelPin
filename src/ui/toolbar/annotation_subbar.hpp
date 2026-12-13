@@ -38,6 +38,7 @@ private:
     double scale_ = 1.0;
     bool selected_ = false;
     bool checkablePill_ = true;
+    bool sizedOnce_ = false;
 };
 
 class SizeDotButton final : public QAbstractButton {
@@ -85,7 +86,7 @@ class AnnotationSubBar final : public QWidget {
     Q_OBJECT
 
 public:
-    explicit AnnotationSubBar(QWidget* parent = nullptr);
+    explicit AnnotationSubBar(QWidget* parent = nullptr, const QString& glassEffect = QStringLiteral("liquid"));
 
     void setGlassEffect(const QString& effect);
     void setBackdropImage(const QImage& backdrop);
@@ -107,19 +108,22 @@ signals:
 
 protected:
     void changeEvent(QEvent* event) override;
+    void showEvent(QShowEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 
 private:
+    void ensureFontFamiliesLoaded();
+    void ensureControlStyles(bool activeOnly);
     void emitUpdatedStyle(const ToolbarUiStyle& next);
-    void buildAutomaticMosaicControls(const QString& comboStyle);
+    void buildAutomaticMosaicControls();
     void syncAutomaticMosaicControls(bool active);
     void scaleMosaicControls();
     void buildEraserControls();
     void syncEraserControls(bool active);
-    void buildSpotlightControls(const QString& comboStyle);
+    void buildSpotlightControls();
     void syncSpotlightControls(bool active);
     void scaleSpotlightControls();
-    void buildWatermarkControls(const QString& comboStyle);
+    void buildWatermarkControls();
     void syncWatermarkControls(bool active);
     void scaleWatermarkControls();
     void openWatermarkStyle();
@@ -127,6 +131,8 @@ private:
 
     QString effect_ = QStringLiteral("liquid");
     QString themeStyleKey_;
+    bool fontFamiliesLoaded_ = false;
+    bool hasStyledControls_ = false;
     QImage backdrop_;
     QString activeSlot_;
     ToolbarUiStyle style_{};

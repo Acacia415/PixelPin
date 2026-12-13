@@ -14,7 +14,7 @@
 
 namespace pixelpin::ui {
 
-void AnnotationSubBar::buildSpotlightControls(const QString& comboStyle) {
+void AnnotationSubBar::buildSpotlightControls() {
     btnMagnify_->setToolTip(QStringLiteral("局部放大镜：放大框内画面"));
     btnSpotlight_->setToolTip(QStringLiteral("聚光灯：压暗选区外围突出焦点"));
     spotlightModeDivider_ = new ToolbarDividerWidget(this, 24);
@@ -29,7 +29,8 @@ void AnnotationSubBar::buildSpotlightControls(const QString& comboStyle) {
     spotlightMagnification_->setObjectName(QStringLiteral("spotlightMagnificationCombo"));
     spotlightMagnification_->setFocusPolicy(Qt::NoFocus);
     spotlightMagnification_->setToolTip(QStringLiteral("局部放大倍率"));
-    spotlightMagnification_->setStyleSheet(comboStyle);
+    spotlightMagnification_->setFont(labelFont(9));
+    spotlightMagnification_->setFixedHeight(24);
     constexpr std::array levels{1.0, 1.5, 2.0, 3.0, 4.0};
     for (const auto value : levels) spotlightMagnification_->addItem(QString::number(value, 'f', 1) + u'x', value);
     auto index = layout_->indexOf(btnSpotlight_);
@@ -65,7 +66,6 @@ void AnnotationSubBar::buildSpotlightControls(const QString& comboStyle) {
         next.coreStyle.lens.magnification = spotlightMagnification_->itemData(index).toDouble();
         emitUpdatedStyle(next);
     });
-    scaleSpotlightControls();
 }
 
 void AnnotationSubBar::syncSpotlightControls(bool active) {

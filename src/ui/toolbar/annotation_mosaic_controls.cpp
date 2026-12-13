@@ -13,7 +13,7 @@
 
 namespace pixelpin::ui {
 
-void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
+void AnnotationSubBar::buildAutomaticMosaicControls() {
     btnAutoMosaic_->setObjectName(QStringLiteral("automaticMosaicButton"));
     btnPixelate_->setObjectName(QStringLiteral("manualPixelateButton"));
     btnIndependentTiles_ = new SubPillButton(QStringLiteral("独立色块"), this);
@@ -58,6 +58,8 @@ void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
     manualMosaicStrength_ = new QSlider(Qt::Horizontal, this);
     manualMosaicStrength_->setObjectName(QStringLiteral("manualMosaicStrength"));
     manualMosaicStrength_->setFocusPolicy(Qt::NoFocus);
+    manualMosaicStrength_->setMinimumWidth(120);
+    manualMosaicStrength_->setFixedHeight(24);
     layout_->insertWidget(index++, manualMosaicStrength_);
     connect(manualMosaicStrength_, &QSlider::valueChanged, this, [this](int value) {
         auto next = style_;
@@ -69,7 +71,8 @@ void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
     autoMosaicMode_->setObjectName(QStringLiteral("AutoMosaicModeComboBox"));
     autoMosaicMode_->setFocusPolicy(Qt::NoFocus);
     autoMosaicMode_->setToolTip(QStringLiteral("马赛克模式"));
-    autoMosaicMode_->setStyleSheet(comboStyle);
+    autoMosaicMode_->setFont(labelFont(9));
+    autoMosaicMode_->setFixedHeight(24);
     autoMosaicMode_->addItem(QStringLiteral("像素格"), int(AnnotationKind::Mosaic));
     autoMosaicMode_->addItem(QStringLiteral("模糊"), int(AnnotationKind::GaussianBlur));
     autoMosaicMode_->addItem(QStringLiteral("智能擦除"), int(AnnotationKind::SmartErase));
@@ -79,11 +82,12 @@ void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
     mosaicStrength_->setObjectName(QStringLiteral("automaticMosaicStrength"));
     mosaicStrength_->setToolTip(QStringLiteral("马赛克强度"));
     mosaicStrength_->setFocusPolicy(Qt::NoFocus);
+    mosaicStrength_->setMinimumWidth(120);
+    mosaicStrength_->setFixedHeight(24);
     layout_->insertWidget(index++, mosaicStrength_);
     mosaicSyncDivider_ = new ToolbarDividerWidget(this, 24);
     layout_->insertWidget(index++, mosaicSyncDivider_);
     layout_->insertWidget(index, btnMosaicSync_);
-    scaleMosaicControls();
     connect(btnAutoMosaic_, &QAbstractButton::clicked, this, [this]() {
         auto next = style_;
         next.automaticMosaic = true;

@@ -44,8 +44,9 @@ PinMarkupFloatingBar::PinMarkupFloatingBar(const contracts::SettingsData& settin
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSizeConstraint(QLayout::SetFixedSize);
 
-    toolbar_ = new CaptureMainToolbar(this, settings.toolbar_icon_size, CaptureMainToolbar::Mode::PinMarkup);
-    toolbar_->setGlassEffect(QString::fromStdString(settings.glass_effect));
+    toolbar_ = new CaptureMainToolbar(
+        this, settings.toolbar_icon_size, CaptureMainToolbar::Mode::PinMarkup,
+        QString::fromStdString(settings.glass_effect));
     toolbar_->setVisibleToolSlots(QString::fromStdString(settings.mark_toolbar_buttons));
     layout->addWidget(toolbar_);
 }

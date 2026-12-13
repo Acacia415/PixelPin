@@ -18,7 +18,7 @@
 
 namespace pixelpin::ui {
 
-void AnnotationSubBar::buildWatermarkControls(const QString& comboStyle) {
+void AnnotationSubBar::buildWatermarkControls() {
     btnPlainText_ = new SubPillButton(QStringLiteral("文字"), this);
     btnWatermark_ = new SubPillButton(QStringLiteral("水印"), this);
     btnWatermark_->setToolTip(QStringLiteral("水印 Shift+J"));
@@ -32,7 +32,8 @@ void AnnotationSubBar::buildWatermarkControls(const QString& comboStyle) {
     watermarkPosition_ = new QComboBox(this);
     watermarkPosition_->setFocusPolicy(Qt::NoFocus);
     watermarkPosition_->setToolTip(QStringLiteral("水印位置"));
-    watermarkPosition_->setStyleSheet(comboStyle);
+    watermarkPosition_->setFont(labelFont(9));
+    watermarkPosition_->setFixedHeight(24);
     const QStringList positions{QStringLiteral("平铺"), QStringLiteral("右下"), QStringLiteral("左下"),
                                 QStringLiteral("右上"), QStringLiteral("左上"), QStringLiteral("顶部居中"),
                                 QStringLiteral("底部居中"), QStringLiteral("居中")};

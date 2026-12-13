@@ -21,7 +21,9 @@ class CaptureMainToolbar final : public QWidget {
 
 public:
     enum class Mode { Capture, PinMarkup };
-    explicit CaptureMainToolbar(QWidget* parent = nullptr, int iconSizeLevel = 1, Mode mode = Mode::Capture);
+    explicit CaptureMainToolbar(
+        QWidget* parent = nullptr, int iconSizeLevel = 1, Mode mode = Mode::Capture,
+        const QString& glassEffect = QStringLiteral("liquid"));
 
     void setGlassEffect(const QString& effect);
     void setBackdropImage(const QImage& backdrop);
@@ -80,6 +82,7 @@ private:
     int iconSizeLevel_ = 1;
     double iconScale_ = 1.0;
     bool displaySecondary_ = true;
+    bool functionConfigApplied_ = false;
     Mode mode_ = Mode::Capture;
 
     QHBoxLayout* mainRow_ = nullptr;

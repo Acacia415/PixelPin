@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
+#include <utility>
 
 #include <QAbstractItemView>
 #include <QComboBox>
@@ -37,7 +39,8 @@ bool visibleFontName(const QString& family) {
 
 class FontFamilyCombo final : public QComboBox {
 public:
-    explicit FontFamilyCombo(QWidget* parent) : QComboBox(parent) {
+    FontFamilyCombo(QWidget* parent, std::function<void()> beforePopup)
+        : QComboBox(parent), beforePopup_(std::move(beforePopup)) {
         setFixedHeight(24);
         connect(this, &QComboBox::currentTextChanged, this, &FontFamilyCombo::updateField);
     }
@@ -50,6 +53,7 @@ public:
     }
 
     void showPopup() override {
+        if (beforePopup_) beforePopup_();
         auto* list = view();
         list->ensurePolished();
         const auto metrics = list->fontMetrics();
@@ -61,11 +65,20 @@ public:
         list->setMinimumWidth(std::clamp(longest + scroll + 36, width(), std::max(width(), room)));
         QComboBox::showPopup();
     }
+
+private:
+    std::function<void()> beforePopup_;
 };
+
+QString normalizeEffect(const QString& effect) {
+    const QString trimmed = effect.trimmed();
+    return trimmed.isEmpty() ? QStringLiteral("liquid") : trimmed;
+}
 
 }  // namespace
 
-AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
+AnnotationSubBar::AnnotationSubBar(QWidget* parent, const QString& glassEffect)
+    : QWidget(parent), effect_(normalizeEffect(glassEffect)) {
     setObjectName(QStringLiteral("annotationSubBar"));
     setFocusPolicy(Qt::NoFocus);
     setFixedHeight(36);
@@ -106,34 +119,21 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     }
     layout_->insertWidget(layout_->indexOf(btnClear_), eraserDivider_);
 
-    const QString comboQss = subbarComboStylesheet(resolveWidgetSurfaceTokens(this, std::nullopt, effect_));
-    buildAutomaticMosaicControls(comboQss);
-    buildWatermarkControls(comboQss);
-    buildSpotlightControls(comboQss);
-    comboTextFont_ = new FontFamilyCombo(this);
+    buildAutomaticMosaicControls();
+    buildWatermarkControls();
+    buildSpotlightControls();
+    const QFont comboFont = labelFont(9);
+    comboTextFont_ = new FontFamilyCombo(this, [this]() { ensureFontFamiliesLoaded(); });
     comboTextFont_->setObjectName(QStringLiteral("textAnnotationFontCombo"));
     comboTextFont_->setFocusPolicy(Qt::NoFocus);
-    comboTextFont_->setStyleSheet(comboQss);
-    QStringList fonts{QStringLiteral("Microsoft YaHei UI"), QStringLiteral("Microsoft YaHei"),
-                      QStringLiteral("SimHei"), QStringLiteral("SimSun"), QStringLiteral("KaiTi"),
-                      QStringLiteral("Segoe UI"), QStringLiteral("Consolas"), QStringLiteral("Arial")};
-    auto installedFonts = QFontDatabase::families();
-    installedFonts.sort();
-    for (const auto& entry : installedFonts) {
-        const auto family = entry.trimmed();
-        if (!visibleFontName(family) || fonts.contains(family)) continue;
-        fonts.push_back(family);
-    }
-    for (const QString& fam : fonts) {
-        comboTextFont_->addItem(fam, fam);
-        comboTextFont_->setItemData(comboTextFont_->count() - 1, fam, Qt::ToolTipRole);
-    }
+    comboTextFont_->setFont(comboFont);
+    static_cast<FontFamilyCombo*>(comboTextFont_)->updateField();
     layout_->insertWidget(layout_->indexOf(btnTextBold_), comboTextFont_);
 
     comboTextSize_ = new QComboBox(this);
     comboTextSize_->setObjectName(QStringLiteral("textAnnotationSizeCombo"));
     comboTextSize_->setFocusPolicy(Qt::NoFocus);
-    comboTextSize_->setStyleSheet(comboQss);
+    comboTextSize_->setFont(comboFont);
     comboTextSize_->setToolTip(QStringLiteral("文字大小（点击展开选择，画布滚轮亦可微调）"));
     comboTextSize_->setFixedSize(72, 24);
     for (int sz : kTextSizePresets) comboTextSize_->addItem(QString::number(sz), sz);
@@ -191,39 +191,34 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     connect(comboTextSize_, &QComboBox::currentIndexChanged, this, [this](int idx) {
         if (idx >= 0) { auto n = style_; n.coreStyle.fontSize = comboTextSize_->itemData(idx).toInt(); emitUpdatedStyle(n); }
     });
-    refreshThemeStyles();
 }
 
-void AnnotationSubBar::setGlassEffect(const QString& effect) {
-    effect_ = effect;
-    refreshThemeStyles();
-    update();
+void AnnotationSubBar::ensureFontFamiliesLoaded() {
+    if (fontFamiliesLoaded_) return;
+    fontFamiliesLoaded_ = true;
+    const QSignalBlocker blocker(comboTextFont_);
+    QStringList fonts{QStringLiteral("Microsoft YaHei UI"), QStringLiteral("Microsoft YaHei"),
+                      QStringLiteral("SimHei"), QStringLiteral("SimSun"), QStringLiteral("KaiTi"),
+                      QStringLiteral("Segoe UI"), QStringLiteral("Consolas"), QStringLiteral("Arial")};
+    auto installedFonts = QFontDatabase::families();
+    installedFonts.sort();
+    for (const auto& entry : installedFonts) {
+        const auto family = entry.trimmed();
+        if (!visibleFontName(family) || fonts.contains(family)) continue;
+        fonts.push_back(family);
+    }
+    for (const QString& fam : fonts) {
+        comboTextFont_->addItem(fam, fam);
+        comboTextFont_->setItemData(comboTextFont_->count() - 1, fam, Qt::ToolTipRole);
+    }
 }
 
 void AnnotationSubBar::setBackdropImage(const QImage& backdrop) { backdrop_ = backdrop; update(); }
 
-void AnnotationSubBar::refreshThemeStyles() {
-    const auto tokens = resolveWidgetSurfaceTokens(this, std::nullopt, effect_);
-    const QString key = QStringLiteral("%1|%2|%3|%4")
-        .arg(tokens.dark ? 1 : 0)
-        .arg(tokens.frosted ? 1 : 0)
-        .arg(tokens.highContrast ? 1 : 0)
-        .arg(tokens.accent.rgba(), 8, 16, QLatin1Char('0'));
-    if (key == themeStyleKey_) return;
-    themeStyleKey_ = key;
-    const QString comboQss = subbarComboStylesheet(tokens);
-    const QString sliderQss = subbarSliderStylesheet(tokens);
-    for (auto* combo : {comboTextFont_, comboTextSize_, autoMosaicMode_, watermarkPosition_, spotlightMagnification_}) {
-        if (combo) combo->setStyleSheet(comboQss);
-    }
-    for (auto* slider : {manualMosaicStrength_, mosaicStrength_}) {
-        if (slider) slider->setStyleSheet(sliderQss);
-    }
-    update();
-}
-
 void AnnotationSubBar::setIconScale(double scale) {
-    scale_ = std::clamp(scale, 0.7, 1.5);
+    const double clamped = std::clamp(scale, 0.7, 1.5);
+    if (std::abs(scale_ - clamped) < 1e-6) return;
+    scale_ = clamped;
     setFixedHeight(static_cast<int>(std::lround(36.0 * scale_)));
     const int marginX = qRound(8.0 * scale_), marginY = qRound(6.0 * scale_);
     layout_->setContentsMargins(marginX, marginY, marginX, marginY);
@@ -252,7 +247,6 @@ void AnnotationSubBar::setIconScale(double scale) {
 }
 
 void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle& style) {
-    refreshThemeStyles();
     activeSlot_ = activeSlot;
     style_ = style;
 
@@ -288,6 +282,7 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     comboTextSize_->setVisible(plain);
 
     if (plain) {
+        ensureFontFamiliesLoaded();
         const QSignalBlocker bf(comboTextFont_), bs(comboTextSize_);
         const auto family = QString::fromStdString(style_.coreStyle.fontFamily).trimmed();
         int fIdx = comboTextFont_->findData(family);
@@ -320,6 +315,7 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
         sw->setSelectedState(sw->swatchColor().rgb() == activeColor.rgb());
     }
 
+    ensureControlStyles(true);
     layout_->activate();
     adjustSize();
     update();
@@ -332,12 +328,17 @@ void AnnotationSubBar::emitUpdatedStyle(const ToolbarUiStyle& next) {
     }
 }
 
+void AnnotationSubBar::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    ensureControlStyles(false);
+}
+
 void AnnotationSubBar::changeEvent(QEvent* event) {
     QWidget::changeEvent(event);
     if (!event) return;
     const auto type = event->type();
-    if (type == QEvent::ApplicationPaletteChange || type == QEvent::PaletteChange || type == QEvent::StyleChange) {
-        themeStyleKey_.clear();
+    if ((type == QEvent::ApplicationPaletteChange || type == QEvent::PaletteChange || type == QEvent::StyleChange)
+        && (hasStyledControls_ || isVisible() || !activeSlot_.isEmpty())) {
         refreshThemeStyles();
     }
 }
