@@ -40,9 +40,10 @@ struct ToolbarUiStyle {
     contracts::AnnotationKind arrowKind = contracts::AnnotationKind::Arrow;
     contracts::AnnotationKind mosaicKind = contracts::AnnotationKind::Mosaic;
     contracts::AnnotationKind spotlightKind = contracts::AnnotationKind::MagnifierLens;
-    contracts::AnnotationStyle coreStyle{.strokeColor = {239, 68, 68, 255}, .strokeWidth = 4, .fontSize = 20, .effectStrength = 14,
+    contracts::AnnotationStyle coreStyle{.strokeColor = {239, 68, 68, 255}, .strokeWidth = 4, .fontSize = 20, .effectStrength = 5,
                                          .lens = {.magnification = 2.0}, .mosaicShape = contracts::MosaicShape::Rectangle};
     AutomaticMosaicStyle autoMosaic;
+    int manualPixelateStrength = 5, manualBlurStrength = 10;
     WatermarkPreferences watermark;
     bool watermarkMode = false;
     bool eraserRectangle = false;
@@ -51,6 +52,15 @@ struct ToolbarUiStyle {
     int sizeIndex = 1;  // 0 -> 2px, 1 -> 4px, 2 -> 7px
 
     [[nodiscard]] contracts::AnnotationKind activeKindForSlot(const QString& slot) const;
+    void selectManualMosaic(contracts::AnnotationKind kind) {
+        mosaicKind = kind;
+        coreStyle.effectStrength = kind == contracts::AnnotationKind::GaussianBlur ? manualBlurStrength : manualPixelateStrength;
+    }
+    void setManualStrength(int value) {
+        if (mosaicKind == contracts::AnnotationKind::GaussianBlur) manualBlurStrength = value;
+        else if (mosaicKind == contracts::AnnotationKind::Mosaic) manualPixelateStrength = value;
+        coreStyle.effectStrength = value;
+    }
     [[nodiscard]] QColor qStrokeColor() const noexcept {
         return QColor(coreStyle.strokeColor.r, coreStyle.strokeColor.g, coreStyle.strokeColor.b, coreStyle.strokeColor.a);
     }

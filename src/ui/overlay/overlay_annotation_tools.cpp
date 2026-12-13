@@ -67,6 +67,7 @@ bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
 }
 
 void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
+    const auto previousSize = uiStyle_.sizeIndex;
     saveMarkStyle(uiStyle_, style);
     if (style.autoMosaic != uiStyle_.autoMosaic) {
         autoMosaic_.save(style.autoMosaic);
@@ -83,6 +84,13 @@ void OverlayCanvasBridge::setUiStyle(const ToolbarUiStyle& style) {
         if (const auto* existing = engine_->findById(*focusedId_)) {
             contracts::AnnotationPrimitive updated = *existing;
             updated.style = uiStyle_.coreStyle;
+            if (activeSlot_ == QStringLiteral("mosaic") && !style.automaticMosaic &&
+                (existing->kind == contracts::AnnotationKind::Mosaic || existing->kind == contracts::AnnotationKind::GaussianBlur ||
+                 existing->kind == contracts::AnnotationKind::SmartErase)) {
+                updated.kind = style.mosaicKind;
+                updated.style.strokeWidth = usesMosaicBrush() && uiStyle_.sizeIndex != previousSize
+                    ? mosaicBrushWidth() : existing->style.strokeWidth;
+            }
             if (existing->kind == contracts::AnnotationKind::FeatheredText) updated.style.filled = false;
             if (existing->kind == contracts::AnnotationKind::Rectangle)
                 updated.style.cornerRadius = existing->style.cornerRadius;

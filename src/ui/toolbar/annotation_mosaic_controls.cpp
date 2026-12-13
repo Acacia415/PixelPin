@@ -15,6 +15,8 @@ namespace pixelpin::ui {
 
 void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
     btnAutoMosaic_->setObjectName(QStringLiteral("automaticMosaicButton"));
+    btnPixelate_->setObjectName(QStringLiteral("manualPixelateButton"));
+    btnBlur_->setObjectName(QStringLiteral("manualBlurButton"));
     btnAutoMosaic_->setToolTip(QStringLiteral("自动识别文字与隐私打码  Shift+S"));
     using contracts::AnnotationKind;
     using contracts::MosaicShape;
@@ -49,6 +51,16 @@ void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
     index = layout_->indexOf(btnBlur_) + 1;
     layout_->insertWidget(index++, btnSmartErase_);
 
+    manualMosaicStrength_ = new QSlider(Qt::Horizontal, this);
+    manualMosaicStrength_->setObjectName(QStringLiteral("manualMosaicStrength"));
+    manualMosaicStrength_->setFocusPolicy(Qt::NoFocus);
+    layout_->insertWidget(index++, manualMosaicStrength_);
+    connect(manualMosaicStrength_, &QSlider::valueChanged, this, [this](int value) {
+        auto next = style_;
+        next.setManualStrength(value);
+        emitUpdatedStyle(next);
+    });
+
     autoMosaicMode_ = new QComboBox(this);
     autoMosaicMode_->setObjectName(QStringLiteral("AutoMosaicModeComboBox"));
     autoMosaicMode_->setFocusPolicy(Qt::NoFocus);
@@ -75,7 +87,7 @@ void AnnotationSubBar::buildAutomaticMosaicControls(const QString& comboStyle) {
     });
     const auto chooseEffect = [this](AnnotationKind kind) {
         auto next = style_;
-        next.mosaicKind = kind;
+        next.selectManualMosaic(kind);
         emitUpdatedStyle(next);
     };
     connect(btnPixelate_, &QAbstractButton::clicked, this, [chooseEffect]() { chooseEffect(AnnotationKind::Mosaic); });
@@ -109,6 +121,8 @@ void AnnotationSubBar::scaleMosaicControls() {
     autoMosaicMode_->setFixedHeight(qRound(24 * scale_));
     mosaicStrength_->setMinimumWidth(qRound(120 * scale_));
     mosaicStrength_->setFixedHeight(qRound(24 * scale_));
+    manualMosaicStrength_->setMinimumWidth(qRound(120 * scale_));
+    manualMosaicStrength_->setFixedHeight(qRound(32 * scale_));
 }
 
 void AnnotationSubBar::syncAutomaticMosaicControls(bool active) {
@@ -134,6 +148,14 @@ void AnnotationSubBar::syncAutomaticMosaicControls(bool active) {
     btnSmartErase_->setEnabled(style_.smartEraseAvailable);
     btnSmartErase_->setSelectedState(style_.mosaicKind == AnnotationKind::SmartErase);
     autoMosaicMode_->setVisible(automatic);
+    manualMosaicStrength_->setVisible(manual && !erase);
+    if (manual && !erase) {
+        const QSignalBlocker blocker(manualMosaicStrength_);
+        manualMosaicStrength_->setRange(blur ? 3 : 2, blur ? 50 : 28);
+        manualMosaicStrength_->setValue(style_.coreStyle.effectStrength);
+        manualMosaicStrength_->setToolTip((blur ? QStringLiteral("模糊强度：%1") : QStringLiteral("马赛克强度：%1"))
+                                             .arg(manualMosaicStrength_->value()));
+    }
     mosaicStrength_->setVisible(automatic && !erase);
     mosaicSyncDivider_->setVisible(automatic);
     btnMosaicSync_->setVisible(automatic);

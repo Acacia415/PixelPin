@@ -157,7 +157,6 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
             auto next = style_;
             next.sizeIndex = i;
             next.coreStyle.strokeWidth = kStrokeWidthPresets[static_cast<std::size_t>(i)];
-            next.coreStyle.effectStrength = std::array{8, 14, 22}[static_cast<std::size_t>(i)];
             emitUpdatedStyle(next);
         });
     }
@@ -245,7 +244,8 @@ void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle
     const bool isMosaic = (activeSlot == QStringLiteral("mosaic"));
     const bool isEraser = (activeSlot == QStringLiteral("eraser"));
     const bool isSpot = (activeSlot == QStringLiteral("spotlight"));
-    const bool showSizeDots = !activeSlot.isEmpty() && !isText && !(isMosaic && style_.automaticMosaic);
+    const bool brushWidth = isMosaic && !style_.automaticMosaic && style_.coreStyle.mosaicShape == contracts::MosaicShape::Brush;
+    const bool showSizeDots = !activeSlot.isEmpty() && !isText && (!isMosaic || brushWidth);
     const bool showColors = isGeom || isPencil || isArrow || isText || isSpot || activeSlot == QStringLiteral("serial");
 
     btnRect_->setVisible(isGeom); btnRect_->setSelectedState(style_.geometryKind == contracts::AnnotationKind::Rectangle);

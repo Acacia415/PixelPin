@@ -143,6 +143,7 @@ private:
     SubPillButton* btnAutoMosaic_ = nullptr, *btnMosaicSync_ = nullptr, *btnSmartErase_ = nullptr;
     QComboBox* autoMosaicMode_ = nullptr;
     QSlider* mosaicStrength_ = nullptr;
+    QSlider* manualMosaicStrength_ = nullptr;
     ToolbarDividerWidget* mosaicDivider_ = nullptr, *mosaicSyncDivider_ = nullptr;
     SubPillButton* mosaicRect_ = nullptr;
     SubPillButton* mosaicEllipse_ = nullptr;
