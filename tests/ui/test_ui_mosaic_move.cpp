@@ -114,6 +114,7 @@ private slots:
         QCOMPARE(engine->primitives().back().style.effectStrength, 13);
         canvas.setActiveToolSlot(QStringLiteral("geometry"));
         QVERIFY(canvas.addElementMark({190, 30, 35, 40}, area));
+        QVERIFY(!engine->primitives().back().style.independentMosaic);
         QCOMPARE(engine->primitives().back().style.fillColor.a, 0);
     }
 

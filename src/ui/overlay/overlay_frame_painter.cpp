@@ -217,9 +217,8 @@ void paintAnnotationPrimitive(
         case contracts::AnnotationKind::Mosaic:
         case contracts::AnnotationKind::GaussianBlur:
         case contracts::AnnotationKind::SmartErase: {
-            const auto& fill = item.style.fillColor;
-            if (item.kind == contracts::AnnotationKind::Mosaic && fill.a == 255 && item.mosaicRegions.empty()) {
-                painter.fillRect(r, QColor(fill.r, fill.g, fill.b));
+            if (item.kind == contracts::AnnotationKind::Mosaic && item.style.independentMosaic) {
+                painter.fillRect(r, QColor(43, 54, 65));
                 break;
             }
             if (baseImg.isNull()) break;

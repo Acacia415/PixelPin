@@ -35,8 +35,7 @@ struct AutomaticMosaicStyle {
 };
 
 inline bool hasIndependentTiles(const contracts::AnnotationPrimitive& item) {
-    return item.kind == contracts::AnnotationKind::Mosaic && item.style.mosaicShape != contracts::MosaicShape::Inferred
-        && item.style.fillColor.a == 255;
+    return item.kind == contracts::AnnotationKind::Mosaic && item.style.independentMosaic;
 }
 
 struct ToolbarUiStyle {
@@ -60,11 +59,7 @@ struct ToolbarUiStyle {
     [[nodiscard]] contracts::AnnotationKind activeKindForSlot(const QString& slot) const;
     [[nodiscard]] contracts::AnnotationStyle styleFor(contracts::AnnotationKind kind) const {
         auto style = coreStyle;
-        // Apply the opaque tint to the actual mask only. Other tools share coreStyle.
-        if (kind == contracts::AnnotationKind::Mosaic) {
-            style.fillColor = manualIndependentTiles ? contracts::RgbaColor{43, 54, 65, 255}
-                                                     : contracts::RgbaColor{0, 0, 0, 0};
-        }
+        style.independentMosaic = kind == contracts::AnnotationKind::Mosaic && manualIndependentTiles;
         return style;
     }
     void selectManualMosaic(contracts::AnnotationKind kind, bool tiles = false) {

@@ -119,14 +119,13 @@ void OverlayCanvasBridge::beginPrimitiveDrag(
     if (primitive.kind == AnnotationKind::EraserRectangle) {
         uiStyle_.eraserCornerRadius = primitive.style.cornerRadius;
     } else if (handle != HandleRole::CornerRadius) {
-        const auto fill = uiStyle_.coreStyle.fillColor;
         uiStyle_.coreStyle = primitive.style;
+        uiStyle_.coreStyle.independentMosaic = false;
         if (primitive.kind == AnnotationKind::Spotlight || primitive.kind == AnnotationKind::MagnifierLens)
             uiStyle_.spotlightKind = primitive.kind;
         if (primitive.kind == AnnotationKind::Mosaic || primitive.kind == AnnotationKind::GaussianBlur ||
             primitive.kind == AnnotationKind::SmartErase) {
             uiStyle_.mosaicKind = primitive.kind;
-            uiStyle_.coreStyle.fillColor = fill;
             uiStyle_.manualIndependentTiles = hasIndependentTiles(primitive);
             uiStyle_.setManualStrength(primitive.style.effectStrength);
         } else {
