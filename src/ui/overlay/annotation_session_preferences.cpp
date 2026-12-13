@@ -189,6 +189,9 @@ void OverlayCanvasBridge::restoreMarkToolbar(bool pin) {
     uiStyle_.watermarkMode = uiStyle_.automaticMosaic = false;
     if (settings_.mark_remember_toolbar_selection)
         loadSubtools(profile.value("subtool_selections").toObject(), uiStyle_);
+    uiStyle_.manualPixelateStrength = std::clamp(profile.value("MarkBar.Mosaic.MosaicStrength").toInt(5), 2, 28);
+    uiStyle_.manualBlurStrength = std::clamp(profile.value("MarkBar.Mosaic.BlurStrength").toInt(10), 3, 50);
+    uiStyle_.selectManualMosaic(uiStyle_.mosaicKind);
     const auto remembered = profile.value(pin ? "last_pin_tool" : "last_screenshot_tool").toString();
     const auto allowed = parseMarkToolbarSlots(QString::fromStdString(settings_.mark_toolbar_buttons));
     uiStyle_.setQStrokeColor(profileColor(profile.value("shared_color")));
@@ -239,8 +242,12 @@ void OverlayCanvasBridge::saveMarkStyle(const ToolbarUiStyle& before, const Tool
     const bool returnedToTool = specialTool(activeSlot_, before) && !specialTool(activeSlot_, after);
     const auto beforeText = textStyle(before.coreStyle), afterText = textStyle(after.coreStyle);
     const bool textChanged = activeSlot_ == QStringLiteral("text") && !after.watermarkMode && beforeText != afterText;
-    if (!(colorChanged || modesChanged || returnedToTool || textChanged)) return;
+    const bool pixelateChanged = before.manualPixelateStrength != after.manualPixelateStrength;
+    const bool blurChanged = before.manualBlurStrength != after.manualBlurStrength;
+    if (!(colorChanged || modesChanged || returnedToTool || textChanged || pixelateChanged || blurChanged)) return;
     updateProfile(statePath(markingStore_), [&](QJsonObject& profile) {
+        if (pixelateChanged) profile.insert("MarkBar.Mosaic.MosaicStrength", after.manualPixelateStrength);
+        if (blurChanged) profile.insert("MarkBar.Mosaic.BlurStrength", after.manualBlurStrength);
         if (colorChanged) {
             const auto color = after.qStrokeColor();
             const auto name = color.name(color.alpha() == 255 ? QColor::HexRgb : QColor::HexArgb);

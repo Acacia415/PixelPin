@@ -124,8 +124,10 @@ bool OverlayCanvasBridge::adjustStyleByWheel(int delta) {
     } else if (activeSlot_ == QStringLiteral("eraser")) {
         next.sizeIndex = std::clamp(next.sizeIndex + step, 0, 2);
     } else if (activeSlot_ == QStringLiteral("mosaic")) {
-        next.sizeIndex = std::clamp(next.sizeIndex + step, 0, 2);
-        next.coreStyle.effectStrength = std::array{8, 14, 22}[next.sizeIndex];
+        if (isAutoMosaicActive()) return adjustAutoMosaicStrength(delta);
+        if (next.mosaicKind == contracts::AnnotationKind::SmartErase) return false;
+        const bool blur = next.mosaicKind == contracts::AnnotationKind::GaussianBlur;
+        next.setManualStrength(std::clamp(next.coreStyle.effectStrength + step, blur ? 3 : 2, blur ? 50 : 28));
     } else {
         if (activeSlot_ == QStringLiteral("pencil") && uiStyle_.pencilKind == contracts::AnnotationKind::Highlighter) {
             if ((step < 0 && pencilWidth() == 1) || (step > 0 && pencilWidth() == 999)) return false;
