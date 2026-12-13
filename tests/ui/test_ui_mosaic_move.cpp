@@ -328,6 +328,112 @@ private slots:
         QCOMPARE(canvas.activeToolSlot(), QStringLiteral("mosaic"));
         QCOMPARE(pin.exportImage(false), preview);
     }
+
+    void curvedMosaicDragPreviewMatchesCompositeBitForBit() {
+        QImage fullScene(520, 340, QImage::Format_RGBA8888);
+        for (int y = 0; y < fullScene.height(); ++y) {
+            auto* row = fullScene.scanLine(y);
+            for (int x = 0; x < fullScene.width(); ++x) {
+                row[4 * x + 0] = static_cast<uchar>((x * 7 + y * 3) & 255);
+                row[4 * x + 1] = static_cast<uchar>((x * 13 + y * 11 + 40) & 255);
+                row[4 * x + 2] = static_cast<uchar>((x * 5 + y * 19 + 90) & 255);
+                row[4 * x + 3] = 255;
+            }
+        }
+        {
+            QPainter p(&fullScene);
+            p.fillRect(60, 40, 140, 90, QColor(245, 248, 252));
+            p.fillRect(210, 70, 120, 100, QColor(18, 24, 33));
+            p.fillRect(140, 150, 170, 80, QColor(220, 60, 40));
+        }
+        const PixelRect area{41, 31, 420, 255};
+        const QImage clean = fullScene.copy(area.x, area.y, area.width, area.height);
+        const auto fullBuf = ImageBuffer::fromRaw(
+            fullScene.constBits(), fullScene.width(), fullScene.height(), fullScene.bytesPerLine());
+
+        // Covers exact 11x66 drag.json geometry, wide/tall ellipses, 7-point smooth brush,
+        // occlusion below/above, strengths 2..28, and undo/redo across both crop and scene paths.
+        for (const bool withScene : {false, true}) {
+            for (const auto shape : {MosaicShape::Ellipse, MosaicShape::Brush}) {
+                for (const int strength : {2, 5, 12, 28}) {
+                    auto engine = pixelpin::core::createAnnotationEngine();
+                    OverlayCanvasBridge canvas(engine.get(), {});
+                    if (withScene) {
+                        canvas.setDesktopBounds({0, 0, fullScene.width(), fullScene.height()});
+                        canvas.setMosaicSceneProvider([&] { return fullBuf; });
+                    }
+                    // Lower annotation beneath mosaic must stay occluded and sampled consistently
+                    AnnotationPrimitive under;
+                    under.kind = AnnotationKind::Rectangle;
+                    under.style.filled = true;
+                    under.style.strokeColor = {240, 190, 40, 255};
+                    under.bounds = {area.x + 150, area.y + 45, 90, 80};
+                    QVERIFY(engine->addPrimitive(under));
+
+                    canvas.setActiveToolSlot(QStringLiteral("mosaic"));
+                    auto style = canvas.uiStyle();
+                    style.selectManualMosaic(AnnotationKind::Mosaic, false);
+                    style.coreStyle.mosaicShape = shape;
+                    style.setManualStrength(strength);
+                    canvas.setUiStyle(style);
+
+                    const int x0 = area.x + 169 - 90;
+                    const int y0 = area.y + 60;
+                    const int w = (shape == MosaicShape::Ellipse) ? 11 : 76;
+                    const int h = 66;
+                    QVERIFY(canvas.beginPointerInteraction({x0, y0}, area, false, false));
+                    if (shape == MosaicShape::Brush) {
+                        for (int step = 1; step <= 6; ++step) {
+                            canvas.updatePointerInteraction(
+                                {x0 + (w * step) / 6, y0 + (step % 2 ? h / 3 : h)}, area, false);
+                        }
+                    } else {
+                        canvas.updatePointerInteraction({x0 + w, y0 + h}, area, false);
+                    }
+                    QVERIFY(canvas.endPointerInteraction({x0 + w, y0 + h}, area, false));
+
+                    const PixelPoint grab = (shape == MosaicShape::Brush)
+                        ? PixelPoint{x0 + w / 6, y0 + h / 3}
+                        : PixelPoint{x0 + w / 2, y0 + h / 2};
+                    QVERIFY(canvas.beginPointerInteraction(grab, area, false, false));
+                    canvas.updatePointerInteraction({grab.x + 90, grab.y}, area, false);
+
+                    const QImage dragPreview = render(canvas, area, clean, false);
+                    const QImage dragComposite = render(canvas, area, clean, true);
+                    QCOMPARE(dragPreview, dragComposite);
+
+                    // Scaled painter (zoom/DPR) must match scaled composite too
+                    QImage scaledPreview(area.width * 2, area.height * 2, QImage::Format_RGBA8888);
+                    scaledPreview.fill(Qt::transparent);
+                    {
+                        QPainter sp(&scaledPreview);
+                        sp.scale(2.0, 2.0);
+                        sp.translate(-area.x, -area.y);
+                        canvas.paintAnnotations(sp, area, clean);
+                    }
+                    QImage scaledExpected(area.width * 2, area.height * 2, QImage::Format_RGBA8888);
+                    scaledExpected.fill(Qt::transparent);
+                    {
+                        QPainter ep(&scaledExpected);
+                        ep.scale(2.0, 2.0);
+                        ep.drawImage(0, 0, dragComposite);
+                    }
+                    QCOMPARE(scaledPreview, scaledExpected);
+
+                    QVERIFY(canvas.endPointerInteraction({grab.x + 90, grab.y}, area, false));
+                    const QImage finalPreview = render(canvas, area, clean, false);
+                    const QImage finalComposite = render(canvas, area, clean, true);
+                    QCOMPARE(dragPreview, finalPreview);
+                    QCOMPARE(finalPreview, finalComposite);
+
+                    QVERIFY(canvas.undo());
+                    QCOMPARE(render(canvas, area, clean, false), render(canvas, area, clean, true));
+                    QVERIFY(canvas.redo());
+                    QCOMPARE(render(canvas, area, clean, false), render(canvas, area, clean, true));
+                }
+            }
+        }
+    }
 };
 
 QTEST_MAIN(MosaicMoveTest)

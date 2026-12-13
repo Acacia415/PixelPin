@@ -1,10 +1,64 @@
 #include "overlay_canvas_bridge.hpp"
 
 #include <algorithm>
+#include <vector>
 
 #include <QPainter>
+#include <QPainterPath>
+#include <QPainterPathStroker>
 
 namespace pixelpin::ui {
+
+namespace {
+
+QPainterPath buildManualMosaicMaskPath(const contracts::AnnotationPrimitive& item) {
+    using namespace contracts;
+    if (item.style.mosaicShape == MosaicShape::Ellipse) {
+        QPainterPath path;
+        if (item.bounds.isValid()) {
+            path.addEllipse(QRectF(item.bounds.x, item.bounds.y, item.bounds.width, item.bounds.height));
+        }
+        return path;
+    }
+    if (item.style.mosaicShape == MosaicShape::Rectangle) {
+        QPainterPath path;
+        if (item.bounds.isValid()) {
+            path.addRect(QRectF(item.bounds.x, item.bounds.y, item.bounds.width, item.bounds.height));
+        }
+        return path;
+    }
+    if (item.style.mosaicShape == MosaicShape::Brush && !item.points.empty()) {
+        const auto toPt = [](const PixelPoint& pt) { return QPointF(pt.x + 0.5, pt.y + 0.5); };
+        QPainterPath stroke(toPt(item.points.front()));
+        if (item.points.size() < 6 || !item.style.smoothBrush) {
+            for (const auto& pt : item.points) stroke.lineTo(toPt(pt));
+        } else {
+            std::vector<QPointF> smoothed;
+            smoothed.reserve(item.points.size() + 1);
+            for (const auto& pt : item.points) smoothed.push_back(toPt(pt));
+            smoothed.push_back(smoothed.back());
+            for (int pass = 0; pass < 3; ++pass) {
+                for (std::size_t i = 1; i + 1 < smoothed.size(); ++i) {
+                    smoothed[i] = (smoothed[i] + smoothed[i + 1]) * 0.5;
+                }
+                smoothed.pop_back();
+            }
+            for (std::size_t i = 1; i + 2 < smoothed.size(); ++i) {
+                stroke.quadTo(smoothed[i], (smoothed[i] + smoothed[i + 1]) * 0.5);
+            }
+            stroke.quadTo(smoothed[smoothed.size() - 2], smoothed.back());
+        }
+        if (stroke.isEmpty()) stroke.lineTo(toPt(item.points.front()) + QPointF(0.01, 0.0));
+        QPainterPathStroker stroker;
+        stroker.setWidth(std::clamp(item.style.strokeWidth, 1, 999));
+        stroker.setCapStyle(Qt::RoundCap);
+        stroker.setJoinStyle(Qt::RoundJoin);
+        return stroker.createStroke(stroke);
+    }
+    return {};
+}
+
+}  // namespace
 
 bool OverlayCanvasBridge::paintMosaicPreview(
     QPainter& painter, const contracts::PixelRect& selection, const QImage& clean) const {
@@ -57,6 +111,47 @@ bool OverlayCanvasBridge::paintMosaicPreview(
     QImage view(image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
     painter.save();
     painter.setCompositionMode(QPainter::CompositionMode_Source);
+    if (moving && !tiles && !cached.draftGrid.empty()) {
+        const auto viewport = selectionInDocument(selection);
+        auto mask = *draftPreview_;
+        mask.bounds.x -= viewport.x;
+        mask.bounds.y -= viewport.y;
+        for (auto& point : mask.points) {
+            point.x -= viewport.x;
+            point.y -= viewport.y;
+        }
+        const QPainterPath path = buildManualMosaicMaskPath(mask);
+        const QRect area = path.boundingRect()
+            .intersected(QRectF(0, 0, selection.width, selection.height))
+            .toAlignedRect();
+        const QImage grid(cached.draftGrid.data(), cached.draftGrid.width(), cached.draftGrid.height(),
+                          cached.draftGrid.stride(), QImage::Format_RGBA8888);
+        if (!area.isEmpty() && !grid.isNull()) {
+            // Match drawPixelGrid's single-pass antialiased fillPath directly onto opaque RGBA8888
+            // so curved ellipse/brush edges avoid transparent unpremultiplied double-blend rounding.
+            if (painter.transform().isScaling()) {
+                QImage composed = view.copy();
+                QPainter cp(&composed);
+                cp.setRenderHint(QPainter::Antialiasing);
+                cp.fillPath(path, QBrush(grid));
+                cp.end();
+                painter.drawImage(QPoint(selection.x, selection.y), composed);
+            } else {
+                painter.drawImage(QPoint(selection.x, selection.y), view);
+                QImage patch = view.copy(area);
+                QPainter pp(&patch);
+                pp.setRenderHint(QPainter::Antialiasing);
+                pp.translate(-area.topLeft());
+                pp.fillPath(path, QBrush(grid));
+                pp.end();
+                painter.drawImage(QPoint(selection.x + area.x(), selection.y + area.y()), patch);
+            }
+        } else {
+            painter.drawImage(QPoint(selection.x, selection.y), view);
+        }
+        painter.restore();
+        return true;
+    }
     painter.drawImage(QPoint(selection.x, selection.y), view);
     if (moving && (tiles || !cached.draftGrid.empty())) {
         const auto viewport = selectionInDocument(selection);
