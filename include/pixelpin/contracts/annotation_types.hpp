@@ -90,6 +90,8 @@ struct AnnotationPrimitive {
     std::vector<PixelRect> mosaicRegions{};
     AnnotationWatermarkPlacement watermark{};
     int32_t textWrapMode = 4, textWrapWidth = -1;
+    // Set only on a render copy while the mosaic item has focus.
+    bool mosaicUsesScene = false;
     bool operator==(const AnnotationPrimitive&) const = default;
 };
 
