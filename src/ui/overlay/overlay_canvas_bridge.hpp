@@ -65,6 +65,7 @@ public:
     [[nodiscard]] const ToolbarUiStyle& uiStyle() const noexcept { return uiStyle_; }
 
     [[nodiscard]] bool isAnnotationDragging() const noexcept { return dragging_; }
+    [[nodiscard]] bool editingMosaic() const;
     [[nodiscard]] bool hasInlineTextEditor() const noexcept { return !textEditor_.isNull(); }
     [[nodiscard]] QPlainTextEdit* inlineTextEditor() const noexcept { return textEditor_.data(); }
     [[nodiscard]] std::optional<uint64_t> focusedPrimitiveId() const noexcept { return focusedId_; }
@@ -100,6 +101,7 @@ public:
     bool editAnnotationTextAt(contracts::PixelPoint world, const contracts::PixelRect& selection, QWidget* host);
     void hoverAnnotationControls(contracts::PixelPoint world, const contracts::PixelRect& selection);
     bool isCornerHandleAt(contracts::PixelPoint world, const contracts::PixelRect& selection, bool alt) const;
+    const contracts::AnnotationPrimitive* movableMosaicAt(contracts::PixelPoint world, const contracts::PixelRect& selection) const;
     bool supportsElementMark() const;
     bool addElementMark(const contracts::PixelRect& bounds, const contracts::PixelRect& selection);
     bool resetArrowCurveAt(contracts::PixelPoint world, const contracts::PixelRect& selection);
@@ -170,6 +172,7 @@ private:
     const contracts::AnnotationPrimitive* focusedRectangle() const;
     bool beginEraserRectangleEdit(contracts::PixelPoint point, bool alt);
     void updateEraserRectangleEdit(contracts::PixelPoint point, const contracts::PixelRect& selection);
+    void updateMosaicEdit(contracts::PixelPoint point, const contracts::PixelRect& selection);
     void paintEraserGuides(QPainter& painter, contracts::PixelPoint origin) const;
     void rememberEraserRadius(int radius);
     void beginPrimitiveDrag(const contracts::AnnotationPrimitive& primitive, contracts::HandleRole handle,
@@ -235,6 +238,8 @@ private:
     contracts::PixelPoint startCanvasPt_{0, 0};
     std::vector<contracts::PixelPoint> draftPoints_;
     std::optional<contracts::AnnotationPrimitive> draftPreview_;
+    struct MosaicEditState { std::optional<uint64_t> focus; ToolbarUiStyle style; };
+    MosaicEditState beforeMosaicEdit_;
     std::optional<uint64_t> focusedId_;
     std::optional<contracts::PixelPoint> annotationHover_;
     std::optional<uint64_t> activeEditId_;

@@ -33,7 +33,10 @@ void OverlayScreenWidget::refreshSurfaceCursor(contracts::PixelPoint physicalPoi
     }
     if (session_->selection().has_value() && !session_->canvasBridge().activeToolSlot().isEmpty()
         && (session_->selection()->contains(physicalPoint) || !session_->settings().mark_limit_to_selection)) {
-        setCursor(session_->canvasBridge().markToolCursor(1.0 / crossDpr_));
+        const auto& canvas = session_->canvasBridge();
+        const bool move = (canvas.isAnnotationDragging() || (!session_->isShiftDown() && !session_->isAltDown()))
+            && canvas.movableMosaicAt(physicalPoint, *session_->selection());
+        setCursor(move ? QCursor(Qt::SizeAllCursor) : canvas.markToolCursor(1.0 / crossDpr_));
         return;
     }
     const SelectionHandle handle = session_->selectionHandleAt(physicalPoint);

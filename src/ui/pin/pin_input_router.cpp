@@ -206,6 +206,12 @@ void PinWindow::mouseMoveEvent(QMouseEvent* event) {
             setCursor(Qt::PointingHandCursor);
             return;
         }
+        if (source && !alt && !event->modifiers().testFlag(Qt::ShiftModifier) &&
+            markup_->canvas().movableMosaicAt({qRound(source->x()), qRound(source->y())},
+                {0, 0, transformedImage_.width(), transformedImage_.height()})) {
+            setCursor(Qt::SizeAllCursor);
+            return;
+        }
     }
     if (markup_->hasActiveTool() && QRectF(contentRect()).contains(local)) {
         setCursor(markup_->canvas().markToolCursor(viewport_.zoom / std::max(0.1, dpr_)));

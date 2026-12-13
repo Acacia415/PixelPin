@@ -108,6 +108,12 @@ bool OverlayCanvasBridge::beginPointerInteraction(
         return true;
     }
 
+    if (!dragging_ && !altPressed && !shiftPressed) {
+        if (const auto* mask = movableMosaicAt(worldPoint, selection)) {
+            beginPrimitiveDrag(*mask, contracts::HandleRole::Body, canvasPt);
+            return true;
+        }
+    }
     const bool allowSecondary = activeSlot_.isEmpty() || (altPressed && activeSlot_ != QStringLiteral("eraser"));
     const bool allowArrowBend = activeSlot_ == QStringLiteral("arrow") && !settings_.arrow_disable_curve_control_point;
     if (allowSecondary || allowArrowBend) {
@@ -233,6 +239,11 @@ void OverlayCanvasBridge::updatePointerInteraction(
     }
 
     if (secondaryEditing_ && activeEditId_.has_value()) {
+        if (editingMosaic()) {
+            updateMosaicEdit(canvasPt, selection);
+            emit canvasChanged();
+            return;
+        }
         if (editOriginalPrimitive_.kind == contracts::AnnotationKind::EraserRectangle) {
             updateEraserRectangleEdit(canvasPt, selection);
             emit canvasChanged();

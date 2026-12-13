@@ -113,7 +113,14 @@ private slots:
         compare();
     }
 
+    void focusedMosaicUsesVirtualDesktopAndMatchesCopyAndSavedPng_data() {
+        QTest::addColumn<bool>("moveMask");
+        QTest::newRow("draw") << false;
+        QTest::newRow("move") << true;
+    }
+
     void focusedMosaicUsesVirtualDesktopAndMatchesCopyAndSavedPng() {
+        QFETCH(bool, moveMask);
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
         pixelpin::fakes::FakeCaptureBackend capture;
@@ -140,6 +147,27 @@ private slots:
             QVERIFY(canvas.endPointerInteraction({271, 202}, crop, false));
             QVERIFY(canvas.focusedPrimitiveId());
             const auto& clean = session.cleanSelectionImage();
+            if (moveMask) {
+                auto* screen = session.screenWindows().front().get();
+                const auto start = engine->primitives().front();
+                const auto mouseMove = [screen](QPoint pos, Qt::MouseButtons buttons) {
+                    QMouseEvent event(QEvent::MouseMove, pos, screen->mapToGlobal(pos), Qt::NoButton, buttons, {});
+                    QCoreApplication::sendEvent(screen, &event);
+                };
+                QVERIFY(canvas.movableMosaicAt({160, 130}, crop));
+                mouseMove({160, 130}, Qt::NoButton);
+                QCOMPARE(screen->cursor().shape(), Qt::SizeAllCursor);
+                QTest::mousePress(screen, Qt::LeftButton, {}, QPoint(160, 130));
+                mouseMove({180, 145}, Qt::LeftButton);
+                const auto drag = preview(canvas, crop, clean);
+                QCOMPARE(drag, imageOf(session.currentAnnotatedSelectionImage()));
+                QTest::mouseRelease(screen, Qt::LeftButton, {}, QPoint(180, 145));
+                QCOMPARE(engine->primitives().size(), 1u);
+                QCOMPARE(engine->primitives().front().id, start.id);
+                QCOMPARE(engine->primitives().front().bounds.x, start.bounds.x + 20);
+                QCOMPARE(engine->primitives().front().bounds.y, start.bounds.y + 15);
+                QCOMPARE(drag, preview(canvas, crop, clean));
+            }
             auto shown = preview(canvas, crop, clean);
             auto full = capture.composeSelection(session.snapshot(), session.virtualBounds());
             auto item = engine->primitives().front();

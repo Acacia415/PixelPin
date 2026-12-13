@@ -55,13 +55,66 @@ bool OverlayCanvasBridge::isCornerHandleAt(PixelPoint world, const PixelRect& se
     });
 }
 
+bool OverlayCanvasBridge::editingMosaic() const {
+    const auto kind = editOriginalPrimitive_.kind;
+    return secondaryEditing_ && activeEditId_ && (kind == AnnotationKind::Mosaic ||
+        kind == AnnotationKind::GaussianBlur || kind == AnnotationKind::SmartErase);
+}
+
+const AnnotationPrimitive* OverlayCanvasBridge::movableMosaicAt(PixelPoint world, const PixelRect& selection) const {
+    if (dragging_) return editingMosaic() && activeEditHandle_ == HandleRole::Body ? &editOriginalPrimitive_ : nullptr;
+    if (activeSlot_ != QStringLiteral("mosaic") || isAutoMosaicActive() || !selection.isValid() ||
+        (settings_.mark_limit_to_selection && !selection.contains(world))) return nullptr;
+
+    // Only the exposed shape can be grabbed. A padded hit or a kind filter can
+    // pick a mask through another mark, or steal a new stroke beside it.
+    const auto hit = engine_->hitTest(toCanvasPoint(world, selection), 0, std::nullopt);
+    const auto* item = hit.hit() ? engine_->findById(hit.primitiveId) : nullptr;
+    if (!item || item->kind != uiStyle_.mosaicKind || !item->mosaicRegions.empty() ||
+        item->style.mosaicShape != uiStyle_.coreStyle.mosaicShape || !canEditAnnotation(*item)) return nullptr;
+    return item;
+}
+
+void OverlayCanvasBridge::updateMosaicEdit(PixelPoint point, const PixelRect& selection) {
+    // Preserve the document and Z order until release. Every preview starts
+    // from the original shape, even after the pointer crosses the crop edge.
+    draftPreview_ = editOriginalPrimitive_;
+    auto& box = draftPreview_->bounds;
+    const auto area = localAnnotationBounds(selection);
+    const auto role = activeEditHandle_;
+    const auto dx = point.x - startCanvasPt_.x;
+    const auto dy = point.y - startCanvasPt_.y;
+    if (role == HandleRole::Body || !draftPreview_->points.empty()) {
+        // A crop can have been resized around an existing mask. Permit zero
+        // displacement so grabbing a partially visible mask never snaps it.
+        const int pad = draftPreview_->points.empty() ? 0 : draftPreview_->style.strokeWidth / 2;
+        const auto x = std::clamp(dx, std::min(0, area.x + pad - box.x), std::max(0, area.right() - pad - box.right()));
+        const auto y = std::clamp(dy, std::min(0, area.y + pad - box.y), std::max(0, area.bottom() - pad - box.bottom()));
+        box.x += x;
+        box.y += y;
+        for (auto& vertex : draftPreview_->points) {
+            vertex.x += x;
+            vertex.y += y;
+        }
+        return;
+    }
+    PixelPoint first{box.x, box.y}, last{box.right() - 1, box.bottom() - 1};
+    if (role == HandleRole::Left || role == HandleRole::TopLeft || role == HandleRole::BottomLeft) first.x += dx;
+    if (role == HandleRole::Top || role == HandleRole::TopLeft || role == HandleRole::TopRight) first.y += dy;
+    if (role == HandleRole::Right || role == HandleRole::TopRight || role == HandleRole::BottomRight) last.x += dx;
+    if (role == HandleRole::Bottom || role == HandleRole::BottomLeft || role == HandleRole::BottomRight) last.y += dy;
+    box = PixelRect::fromDrag(first, last);
+}
+
 void OverlayCanvasBridge::beginPrimitiveDrag(
     const AnnotationPrimitive& primitive, HandleRole handle, PixelPoint point) {
-    focusedId_ = activeEditId_ = primitive.id;
+    activeEditId_ = primitive.id;
     activeEditHandle_ = handle;
     editOriginalPrimitive_ = primitive;
     startCanvasPt_ = point;
     secondaryEditing_ = dragging_ = true;
+    if (editingMosaic()) beforeMosaicEdit_ = {focusedId_, uiStyle_};
+    focusedId_ = primitive.id;
     if (primitive.kind == AnnotationKind::EraserRectangle) {
         uiStyle_.eraserCornerRadius = primitive.style.cornerRadius;
     } else if (handle != HandleRole::CornerRadius) {

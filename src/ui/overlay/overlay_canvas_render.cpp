@@ -51,11 +51,18 @@ bool OverlayCanvasBridge::handleRightClick(const contracts::PixelRect& /*selecti
 
 bool OverlayCanvasBridge::cancelPointerInteraction() {
     if (!dragging_) return false;
+    // Focus changes the sampling grid. Restore it together with the tool on cancellation.
+    const bool restore = editingMosaic();
+    if (restore) {
+        focusedId_ = beforeMosaicEdit_.focus;
+        uiStyle_ = std::move(beforeMosaicEdit_.style);
+    }
     dragging_ = secondaryEditing_ = continuingExistingStroke_ = false;
     activeEditId_.reset();
     eraserStroke_.reset();
     draftPoints_.clear();
     draftPreview_.reset();
+    if (restore) emit styleSyncedFromFocus(uiStyle_);
     emit canvasChanged();
     return true;
 }
@@ -87,6 +94,7 @@ bool OverlayCanvasBridge::prepareForDoubleClickCommit() {
 }
 
 bool OverlayCanvasBridge::undo() {
+    if (editingMosaic()) return cancelPointerInteraction();
     if (eraserStroke_) cancelPointerInteraction();
     const bool ok = engine_->undo();
     if (ok) { focusedId_.reset(); emit canvasChanged(); }
@@ -94,6 +102,7 @@ bool OverlayCanvasBridge::undo() {
 }
 
 bool OverlayCanvasBridge::redo() {
+    if (editingMosaic()) return cancelPointerInteraction();
     if (eraserStroke_) cancelPointerInteraction();
     const bool ok = engine_->redo();
     if (ok) { focusedId_.reset(); emit canvasChanged(); }
@@ -101,7 +110,7 @@ bool OverlayCanvasBridge::redo() {
 }
 
 void OverlayCanvasBridge::clearAll() {
-    if (eraserStroke_) cancelPointerInteraction();
+    if (eraserStroke_ || editingMosaic()) cancelPointerInteraction();
     engine_->clear();
     focusedId_.reset();
     emit canvasChanged();
@@ -109,14 +118,16 @@ void OverlayCanvasBridge::clearAll() {
 
 bool OverlayCanvasBridge::deleteFocusedPrimitive() {
     if (!focusedId_.has_value()) return false;
-    const bool ok = engine_->removePrimitive(*focusedId_, settings_.serial_auto_update_on_delete);
+    const auto id = *focusedId_;
+    if (editingMosaic()) cancelPointerInteraction();
+    const bool ok = engine_->removePrimitive(id, settings_.serial_auto_update_on_delete);
     focusedId_.reset();
     if (ok) emit canvasChanged();
     return ok;
 }
 
 bool OverlayCanvasBridge::adjustStyleByWheel(int delta) {
-    if (delta == 0 || settings_.mark_disable_wheel_adjust || activeSlot_.isEmpty()) return false;
+    if (delta == 0 || settings_.mark_disable_wheel_adjust || activeSlot_.isEmpty() || editingMosaic()) return false;
     const int step = (delta > 0) ? 1 : -1;
     ToolbarUiStyle next = uiStyle_;
     if (activeSlot_ == QStringLiteral("text")) {
@@ -333,7 +344,14 @@ contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(
     if (cleanSelectionBuffer.empty() || engine_->primitives().empty()) {
         return cleanSelectionBuffer;
     }
-    auto output = rasterizeSelectionItems(cleanSelectionBuffer, engine_->primitives(), selection);
+    auto items = engine_->primitives();
+    std::vector<contracts::AnnotationPrimitive> edits;
+    if (editingMosaic() && draftPreview_) {
+        edits.assign(items.begin(), items.end());
+        for (auto& item : edits) if (item.id == activeEditId_) item = *draftPreview_;
+        items = edits;
+    }
+    auto output = rasterizeSelectionItems(cleanSelectionBuffer, items, selection);
     if (!output.empty()) {
         QImage image(output.data(), output.width(), output.height(), output.stride(), QImage::Format_RGBA8888);
         QPainter painter(&image);

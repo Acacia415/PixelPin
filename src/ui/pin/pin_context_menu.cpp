@@ -250,7 +250,9 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     const auto id = matchBuiltinKey(*event, contracts::ShortcutPin, settingsStore_, settings_.shortcuts_mix_keypad);
     const bool moveLocked = viewport_.locked && (settings_.pin_lock_type & 1);
     if (id == "pin.close") {
-        if (markup_->isToolbarVisible()) {
+        if (canvas.editingMosaic() && canvas.cancelPointerInteraction()) {
+            update();
+        } else if (markup_->isToolbarVisible()) {
             if (markup_->hasActiveTool()) canvas.setActiveToolSlot({});
             else setMarkupToolbarVisible(false);
         } else if (ocrLayer_.hasSelection()) {
