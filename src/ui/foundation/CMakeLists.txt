@@ -1,8 +1,12 @@
 add_library(pixelpin_ui_foundation STATIC
     theme_manager.hpp
     theme_manager.cpp
+    ui_theme_tokens.hpp
+    ui_theme_tokens.cpp
+    ui_accessibility_theme.cpp
     dwm_glass_helper.hpp
     dwm_glass_helper.cpp
+    glass_surface_painter.cpp
     watermark.cpp
     watermark_text_dialog.cpp
     builtin_key_router.cpp

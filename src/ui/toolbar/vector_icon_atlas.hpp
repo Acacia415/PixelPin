@@ -124,9 +124,11 @@ void paintAnnotationToolVectorIcon(
     const ToolbarUiStyle& style,
     const QColor& fg);
 
-[[nodiscard]] QPixmap renderCaptureActionPixmap(const QString& action, int size = 20, bool transparent = true);
+[[nodiscard]] QPixmap renderCaptureActionPixmap(
+    const QString& action, int size = 20, bool transparent = true, const QColor& fg = {});
 void setCaptureButtonIcon(QAbstractButton& button, const QString& action, const QString& label);
 [[nodiscard]] QPixmap renderAnnotationToolPixmap(
-    const QString& slot, const ToolbarUiStyle& style = {}, bool active = false, int size = 20);
+    const QString& slot, const ToolbarUiStyle& style = {}, bool active = false, int size = 20,
+    bool transparent = false, const QColor& fg = {});
 
 }  // namespace pixelpin::ui

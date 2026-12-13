@@ -1,6 +1,8 @@
 add_library(pixelpin_ui_toolbar STATIC
     vector_icon_atlas.hpp
     vector_icon_atlas.cpp
+    toolbar_fluent_style.hpp
+    toolbar_fluent_style.cpp
     annotation_subbar.hpp
     annotation_subbar.cpp
     annotation_option_buttons.cpp
@@ -17,6 +19,7 @@ add_library(pixelpin_ui_toolbar STATIC
     mark_toolbar_options.hpp
     mark_toolbar_options.cpp
     toolbar_customizer_dialog.hpp
+    customizer_action_row.cpp
     toolbar_customizer_dialog.cpp
 )
 

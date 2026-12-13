@@ -68,12 +68,12 @@ private slots:
         pixelpin::ui::applyTheme(*app, cfg);
         QCOMPARE(app->property("effectiveDarkMode").toBool(), false);
         QCOMPARE(app->property("toolbarIconSizeScale").toDouble(), 1.2);
-        QCOMPARE(app->palette().color(QPalette::Window), QColor(QStringLiteral("#f3f3f3")));
+        QCOMPARE(app->palette().color(QPalette::Window), QColor(QStringLiteral("#eef3f9")));
 
         cfg.theme_mode = 1;
         pixelpin::ui::applyTheme(*app, cfg);
         QCOMPARE(app->property("effectiveDarkMode").toBool(), true);
-        QCOMPARE(app->palette().color(QPalette::Window), QColor(QStringLiteral("#1e1e20")));
+        QCOMPARE(app->palette().color(QPalette::Window), QColor(QStringLiteral("#1b2533")));
 
         QVERIFY(!pixelpin::ui::officialBrandPixmap().isNull());
         QVERIFY(pixelpin::ui::buildTrayIcon(QStringLiteral("hide")).isNull());

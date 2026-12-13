@@ -5,6 +5,7 @@
 
 #include <QAbstractItemView>
 #include <QComboBox>
+#include <QEvent>
 #include <QFontDatabase>
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -12,10 +13,13 @@
 #include <QPainter>
 #include <QScreen>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QStyle>
 
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/theme_manager.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
+#include "ui/toolbar/toolbar_fluent_style.hpp"
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 
 namespace pixelpin::ui {
@@ -58,18 +62,6 @@ public:
         QComboBox::showPopup();
     }
 };
-
-QString subbarComboStylesheet() {
-    ensureFoundationIconsInitialized();
-    return QStringLiteral(R"(
-        QComboBox { background:#ffffff; color:#303133; border:1px solid #e5e7eb; border-radius:5px; padding:1px 18px 1px 7px; }
-        QComboBox:hover { background:#f8fbff; border-color:#bfd7ff; }
-        QComboBox::drop-down { subcontrol-origin:padding; subcontrol-position:top right; width:16px; border:0; }
-        QComboBox::down-arrow { image:url(":/pixelpin/ui/icons/spin-down.svg"); width:8px; height:5px; }
-        QComboBox QAbstractItemView { background:#ffffff; color:#303133; border:1px solid #dcdfe6; border-radius:5px;
-            selection-background-color:#e8f2ff; selection-color:#1677ff; outline:0; padding:2px; }
-    )");
-}
 
 }  // namespace
 
@@ -114,7 +106,7 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     }
     layout_->insertWidget(layout_->indexOf(btnClear_), eraserDivider_);
 
-    const QString comboQss = subbarComboStylesheet();
+    const QString comboQss = subbarComboStylesheet(resolveWidgetSurfaceTokens(this, std::nullopt, effect_));
     buildAutomaticMosaicControls(comboQss);
     buildWatermarkControls(comboQss);
     buildSpotlightControls(comboQss);
@@ -199,10 +191,36 @@ AnnotationSubBar::AnnotationSubBar(QWidget* parent) : QWidget(parent) {
     connect(comboTextSize_, &QComboBox::currentIndexChanged, this, [this](int idx) {
         if (idx >= 0) { auto n = style_; n.coreStyle.fontSize = comboTextSize_->itemData(idx).toInt(); emitUpdatedStyle(n); }
     });
+    refreshThemeStyles();
 }
 
-void AnnotationSubBar::setGlassEffect(const QString& effect) { effect_ = effect; update(); }
+void AnnotationSubBar::setGlassEffect(const QString& effect) {
+    effect_ = effect;
+    refreshThemeStyles();
+    update();
+}
+
 void AnnotationSubBar::setBackdropImage(const QImage& backdrop) { backdrop_ = backdrop; update(); }
+
+void AnnotationSubBar::refreshThemeStyles() {
+    const auto tokens = resolveWidgetSurfaceTokens(this, std::nullopt, effect_);
+    const QString key = QStringLiteral("%1|%2|%3|%4")
+        .arg(tokens.dark ? 1 : 0)
+        .arg(tokens.frosted ? 1 : 0)
+        .arg(tokens.highContrast ? 1 : 0)
+        .arg(tokens.accent.rgba(), 8, 16, QLatin1Char('0'));
+    if (key == themeStyleKey_) return;
+    themeStyleKey_ = key;
+    const QString comboQss = subbarComboStylesheet(tokens);
+    const QString sliderQss = subbarSliderStylesheet(tokens);
+    for (auto* combo : {comboTextFont_, comboTextSize_, autoMosaicMode_, watermarkPosition_, spotlightMagnification_}) {
+        if (combo) combo->setStyleSheet(comboQss);
+    }
+    for (auto* slider : {manualMosaicStrength_, mosaicStrength_}) {
+        if (slider) slider->setStyleSheet(sliderQss);
+    }
+    update();
+}
 
 void AnnotationSubBar::setIconScale(double scale) {
     scale_ = std::clamp(scale, 0.7, 1.5);
@@ -234,6 +252,7 @@ void AnnotationSubBar::setIconScale(double scale) {
 }
 
 void AnnotationSubBar::syncState(const QString& activeSlot, const ToolbarUiStyle& style) {
+    refreshThemeStyles();
     activeSlot_ = activeSlot;
     style_ = style;
 
@@ -313,10 +332,20 @@ void AnnotationSubBar::emitUpdatedStyle(const ToolbarUiStyle& next) {
     }
 }
 
+void AnnotationSubBar::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (!event) return;
+    const auto type = event->type();
+    if (type == QEvent::ApplicationPaletteChange || type == QEvent::PaletteChange || type == QEvent::StyleChange) {
+        themeStyleKey_.clear();
+        refreshThemeStyles();
+    }
+}
+
 void AnnotationSubBar::paintEvent(QPaintEvent* /*event*/) {
     QPainter painter(this);
     const QRect srcRect = parentWidget() ? geometry().translated(parentWidget()->pos()) : rect();
-    paintFrostedOverlayPanel(painter, backdrop_, srcRect, QRectF(rect()), effect_, 8.0, false);
+    paintFrostedOverlayPanel(painter, backdrop_, srcRect, QRectF(rect()), effect_, 8.0);
 }
 
 }  // namespace pixelpin::ui

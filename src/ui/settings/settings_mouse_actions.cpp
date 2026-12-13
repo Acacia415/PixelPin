@@ -1,10 +1,13 @@
 #include "settings_dialog_shell.hpp"
 #include "settings_widgets.hpp"
 
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPalette>
 #include <QSignalBlocker>
+
+#include "ui/foundation/ui_theme_tokens.hpp"
 
 namespace pixelpin::ui {
 namespace {
@@ -71,6 +74,16 @@ public:
 
     std::function<void(int)> valueChanged;
 
+protected:
+    void changeEvent(QEvent* event) override {
+        QWidget::changeEvent(event);
+        if (event && (event->type() == QEvent::ApplicationPaletteChange || event->type() == QEvent::PaletteChange
+                      || event->type() == QEvent::StyleChange)) {
+            badge_->setProperty("statusKind", QString{});
+            refreshPeers();
+        }
+    }
+
 private:
     [[nodiscard]] int rawValue() const {
         const int trigger = trigger_->currentData().toInt();
@@ -96,14 +109,17 @@ private:
     }
 
     void refreshBadge(const QList<MouseActionSelector*>& peers) {
+        const auto tokens = resolveWidgetSurfaceTokens(this);
+        const bool dark = tokens.dark;
         const int raw = rawValue();
         if (!raw) {
-            showBadge(QStringLiteral("none"), QStringLiteral("○"), QColor("#999999"), QStringLiteral("未设置"));
+            showBadge(QStringLiteral("none"), QStringLiteral("○"), tokens.textSecondary, QStringLiteral("未设置"));
             return;
         }
         const auto error = invalidReason(raw);
         if (!error.isEmpty()) {
-            showBadge(QStringLiteral("error"), QStringLiteral("!"), QColor("#d93025"), error);
+            showBadge(QStringLiteral("error"), QStringLiteral("!"),
+                      QColor(dark ? QStringLiteral("#f87171") : QStringLiteral("#d93025")), error);
             return;
         }
         QStringList conflicts;
@@ -114,7 +130,8 @@ private:
                 conflicts.push_back(peer->title_);
         }
         if (!conflicts.isEmpty()) {
-            showBadge(QStringLiteral("conflict"), QStringLiteral("⚠"), QColor("#e37400"),
+            showBadge(QStringLiteral("conflict"), QStringLiteral("⚠"),
+                      QColor(dark ? QStringLiteral("#fbbf24") : QStringLiteral("#e37400")),
                       QStringLiteral("与「%1」冲突").arg(conflicts.join(QStringLiteral("、"))));
             return;
         }
@@ -123,7 +140,9 @@ private:
             if (raw & bit) parts.push_back(caption);
         }
         parts.push_back(trigger_->currentText());
-        showBadge(QStringLiteral("ok"), QStringLiteral("✓"), QColor("#1e8e3e"), parts.join(QStringLiteral(" + ")));
+        showBadge(QStringLiteral("ok"), QStringLiteral("✓"),
+                  QColor(dark ? QStringLiteral("#4ade80") : QStringLiteral("#1e8e3e")),
+                  parts.join(QStringLiteral(" + ")));
     }
 
     void showBadge(const QString& state, const QString& glyph, const QColor& color, const QString& tip) {

@@ -17,6 +17,7 @@
 #include <QRegularExpression>
 #include <QVBoxLayout>
 
+#include "ui/foundation/ui_theme_tokens.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
 namespace pixelpin::ui {
@@ -52,7 +53,7 @@ protected:
         QPainter painter(this);
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(QStringLiteral("#8c939d")));
+        painter.setBrush(resolveWidgetSurfaceTokens(this).iconMuted);
         for (const qreal x : {7.0, 12.0, 17.0})
             for (const qreal y : {7.0, 13.0})
                 painter.drawEllipse(QPointF(x, y), 1.35, 1.35);
@@ -101,7 +102,7 @@ private:
     std::optional<QPoint> press_;
 };
 
-MarkDragFrame* toolChip(const QString& slot, QWidget* parent, bool recycled, bool primary) {
+MarkDragFrame* toolChip(const QString& slot, QWidget* parent, bool recycled, bool primary, const UiSurfaceTokens& tokens) {
     auto* chip = new MarkDragFrame(parent, kSlotMime, slot.toUtf8());
     chip->setObjectName((recycled ? QStringLiteral("recycleSlot_") : QStringLiteral("activeSlot_")) + slot);
     chip->setFixedSize(recycled ? 52 : 50, recycled ? 44 : 46);
@@ -110,23 +111,26 @@ MarkDragFrame* toolChip(const QString& slot, QWidget* parent, bool recycled, boo
     chip->setToolTip(toolLabel(slot) + (recycled
         ? QStringLiteral("\n点击恢复至工具栏，或直接拖动到上方任意列")
         : QStringLiteral("\n可拖动到其他列合并、拖到右侧 + 号新建独立列，或拖入下方回收区隐藏")));
-    const QString border = primary ? QStringLiteral("#bfd7ff") : QStringLiteral("#e5e7eb");
-    const QString background = primary ? QStringLiteral("#f8fbff") : QStringLiteral("#ffffff");
+    const QString border = colorToCssRgba(primary ? tokens.selectedBorder : tokens.controlBorder);
+    const QString bg = colorToCssRgba(primary ? tokens.selectedBg : tokens.controlTop);
     chip->setStyleSheet(QStringLiteral("QFrame#%1{background:%2;border:1px solid %3;border-radius:6px;}"
-                                      "QFrame#%1:hover{border-color:#3b82f6;background:#eff6ff;}")
-                            .arg(chip->objectName(), background, border));
+                                       "QFrame#%1:hover{border-color:%4;background:%5;}")
+                            .arg(chip->objectName(), bg, border,
+                                 colorToCssRgba(tokens.accentHover), colorToCssRgba(tokens.buttonHoverBg)));
     auto* layout = new QVBoxLayout(chip);
     layout->setContentsMargins(2, 3, 2, 2);
     layout->setSpacing(1);
     auto* icon = new QLabel(chip);
     icon->setAlignment(Qt::AlignCenter);
-    icon->setPixmap(renderAnnotationToolPixmap(slot, ToolbarUiStyle{}, false, 18));
+    icon->setPixmap(renderAnnotationToolPixmap(slot, ToolbarUiStyle{}, false, 18, true,
+                                               primary ? tokens.selectedFg : tokens.iconPrimary));
     icon->setAttribute(Qt::WA_TransparentForMouseEvents);
     layout->addWidget(icon);
     auto* label = new QLabel(toolLabel(slot).section(u'/', 0, 0).trimmed().left(4), chip);
     label->setAlignment(Qt::AlignCenter);
     label->setAttribute(Qt::WA_TransparentForMouseEvents);
-    label->setStyleSheet(QStringLiteral("font-size:10px;color:#374151;"));
+    label->setStyleSheet(QStringLiteral("font-size:10px;color:%1;background:transparent;")
+                             .arg(colorToCssRgba(primary ? tokens.selectedFg : tokens.textPrimary)));
     layout->addWidget(label);
     return chip;
 }
@@ -159,9 +163,8 @@ MarkToolbarOptionsDialog::MarkToolbarOptionsDialog(const QString& raw, QWidget* 
     auto* activeLayout = new QVBoxLayout(active);
     activeLayout->setContentsMargins(12, 10, 12, 12);
     activeLayout->setSpacing(8);
-    auto* title = new QLabel(QStringLiteral("工具栏显示列（拖住列顶手柄调整列序；拖动图标可合并同列折叠组或拖至右侧 + 新建列）"), active);
-    title->setStyleSheet(QStringLiteral("color:#4b5563;font-size:12px;"));
-    activeLayout->addWidget(title);
+    activeTitle_ = new QLabel(QStringLiteral("工具栏显示列（拖住列顶手柄调整列序；拖动图标可合并同列折叠组或拖至右侧 + 新建列）"), active);
+    activeLayout->addWidget(activeTitle_);
     visibleHost_ = new QWidget(active);
     visibleHost_->setObjectName(QStringLiteral("ColumnsContainer"));
     visibleLayout_ = new QHBoxLayout(visibleHost_);
@@ -178,9 +181,8 @@ MarkToolbarOptionsDialog::MarkToolbarOptionsDialog(const QString& raw, QWidget* 
     auto* recycleLayout = new QVBoxLayout(recycle);
     recycleLayout->setContentsMargins(12, 10, 12, 12);
     recycleLayout->setSpacing(8);
-    auto* recycleTitle = new QLabel(QStringLiteral("隐藏按钮（回收区：将上方图标拖入此处隐藏，点击或拖回上方恢复）"), recycle);
-    recycleTitle->setStyleSheet(QStringLiteral("color:#4b5563;font-size:12px;"));
-    recycleLayout->addWidget(recycleTitle);
+    recycleTitle_ = new QLabel(QStringLiteral("隐藏按钮（回收区：将上方图标拖入此处隐藏，点击或拖回上方恢复）"), recycle);
+    recycleLayout->addWidget(recycleTitle_);
     recycleHost_ = new QWidget(recycle);
     recycleHost_->setObjectName(QStringLiteral("RecycleIconsWidget"));
     recycleLayout_ = new QHBoxLayout(recycleHost_);
@@ -260,6 +262,11 @@ void MarkToolbarOptionsDialog::commitColumns(std::vector<QStringList> columns) {
     emit buttonsChanged(value());
 }
 
+void MarkToolbarOptionsDialog::changeEvent(QEvent* event) {
+    GlassDialog::changeEvent(event);
+    if (visibleLayout_ && recycleLayout_ && event && event->type() == QEvent::ApplicationPaletteChange) rebuild();
+}
+
 bool MarkToolbarOptionsDialog::eventFilter(QObject* watched, QEvent* event) {
     const auto type = event->type();
     if (type != QEvent::DragEnter && type != QEvent::DragMove && type != QEvent::Drop)
@@ -296,6 +303,10 @@ bool MarkToolbarOptionsDialog::eventFilter(QObject* watched, QEvent* event) {
 }
 
 void MarkToolbarOptionsDialog::rebuild() {
+    const auto tokens = resolveWidgetSurfaceTokens(this, std::nullopt, glassEffect());
+    const QString hintQss = QStringLiteral("color:%1;font-size:12px;background:transparent;").arg(colorToCssRgba(tokens.textSecondary));
+    if (activeTitle_) activeTitle_->setStyleSheet(hintQss);
+    if (recycleTitle_) recycleTitle_->setStyleSheet(hintQss);
     clearWidgets(visibleLayout_);
     clearWidgets(recycleLayout_);
     QStringList visible;
@@ -304,8 +315,8 @@ void MarkToolbarOptionsDialog::rebuild() {
         column->setObjectName(QStringLiteral("EditItemColumn"));
         column->setProperty("columnIndex", static_cast<int>(index));
         column->setFixedWidth(60);
-        column->setStyleSheet(QStringLiteral("#EditItemColumn{background:rgba(243,244,246,191);"
-                                            "border:1px solid #e5e7eb;border-radius:8px;}"));
+        column->setStyleSheet(QStringLiteral("#EditItemColumn{background:%1;border:1px solid %2;border-radius:8px;}")
+                                  .arg(colorToCssRgba(tokens.cardTop), colorToCssRgba(tokens.cardBorder)));
         column->setAcceptDrops(true);
         column->installEventFilter(this);
         auto* layout = new QVBoxLayout(column);
@@ -320,16 +331,16 @@ void MarkToolbarOptionsDialog::rebuild() {
         layout->addWidget(handle, 0, Qt::AlignHCenter);
         const auto& tools = columns_[index];
         for (const auto& slot : tools) {
-            auto* chip = toolChip(slot, column, false, tools.front() == slot);
+            auto* chip = toolChip(slot, column, false, tools.front() == slot, tokens);
             auto* hide = new QPushButton(QStringLiteral("×"), chip);
             hide->setObjectName(QStringLiteral("btnHide_") + slot);
             hide->setFixedSize(14, 14);
             hide->move(chip->width() - 15, 1);
             hide->setCursor(Qt::PointingHandCursor);
             hide->setToolTip(QStringLiteral("移入回收区：") + toolLabel(slot));
-            hide->setStyleSheet(QStringLiteral("QPushButton{background:transparent;border:0;color:#9ca3af;"
-                                              "font-size:11px;font-weight:bold;padding:0;}"
-                                              "QPushButton:hover{color:#ef4444;background:#fee2e2;border-radius:7px;}"));
+            hide->setStyleSheet(QStringLiteral("QPushButton{background:transparent;border:0;color:%1;font-size:11px;font-weight:bold;padding:0;}"
+                                               "QPushButton:hover{color:%2;background:%3;border-radius:7px;}")
+                                    .arg(colorToCssRgba(tokens.iconMuted), colorToCssRgba(tokens.dangerFg), colorToCssRgba(tokens.dangerBg)));
             connect(hide, &QPushButton::clicked, this, [this, slot] { hideTool(slot); });
             layout->addWidget(chip, 0, Qt::AlignHCenter);
         }
@@ -340,8 +351,8 @@ void MarkToolbarOptionsDialog::rebuild() {
     newColumn->setObjectName(QStringLiteral("NewEditItemColumn"));
     newColumn->setFixedWidth(56);
     newColumn->setMinimumHeight(82);
-    newColumn->setStyleSheet(QStringLiteral("#NewEditItemColumn{background:rgba(249,250,251,153);"
-                                           "border:1px dashed #cbd5e1;border-radius:8px;}"));
+    newColumn->setStyleSheet(QStringLiteral("#NewEditItemColumn{background:%1;border:1px dashed %2;border-radius:8px;}")
+                                 .arg(colorToCssRgba(tokens.cardBottom), colorToCssRgba(tokens.controlBorder)));
     newColumn->setToolTip(QStringLiteral("将标注工具图标拖放到此处，拆分为独立新列"));
     newColumn->setAcceptDrops(true);
     newColumn->installEventFilter(this);
@@ -353,19 +364,19 @@ void MarkToolbarOptionsDialog::rebuild() {
     plus->setObjectName(QStringLiteral("PlusIconLabel"));
     plus->setAlignment(Qt::AlignCenter);
     plus->setFixedSize(24, 24);
-    plus->setStyleSheet(QStringLiteral("font-size:20px;font-weight:600;color:#64748b;"));
+    plus->setStyleSheet(QStringLiteral("font-size:20px;font-weight:600;color:%1;background:transparent;").arg(colorToCssRgba(tokens.iconMuted)));
     newColumnLayout->addWidget(plus, 1, Qt::AlignCenter);
     visibleLayout_->addWidget(newColumn);
     visibleLayout_->addStretch();
     for (const auto& slot : knownTools()) {
         if (visible.contains(slot)) continue;
-        auto* chip = toolChip(slot, recycleHost_, true, false);
+        auto* chip = toolChip(slot, recycleHost_, true, false, tokens);
         chip->clicked = [this, slot] { appendTool(slot); };
         recycleLayout_->addWidget(chip);
     }
     if (recycleLayout_->count() == 0) {
         auto* empty = new QLabel(QStringLiteral("暂无隐藏按钮"), recycleHost_);
-        empty->setStyleSheet(QStringLiteral("color:#6b7280;"));
+        empty->setStyleSheet(QStringLiteral("color:%1;background:transparent;").arg(colorToCssRgba(tokens.textSecondary)));
         recycleLayout_->addWidget(empty);
     }
     recycleLayout_->addStretch();

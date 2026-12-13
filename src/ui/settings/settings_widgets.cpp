@@ -23,6 +23,7 @@
 
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/theme_manager.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
 
 namespace pixelpin::ui {
 
@@ -111,6 +112,7 @@ void SettingsRows::add(const QString& label, QWidget* field) {
 SettingsFlagsCombo::SettingsFlagsCombo(const Choices& choices, int initial, QWidget* parent)
     : QComboBox(parent), list_(new QListWidget(this)) {
     setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    list_->setFrameShape(QFrame::NoFrame);
     list_->installEventFilter(this);
     for (const auto& [label, flag] : choices) {
         auto* item = new QListWidgetItem(list_);
@@ -176,13 +178,14 @@ void SettingsFlagsCombo::changeEvent(QEvent* event) {
 }
 
 void SettingsFlagsCombo::paintEvent(QPaintEvent*) {
+    const auto tokens = resolveWidgetSurfaceTokens(this);
     QStylePainter painter(this);
     QStyleOptionComboBox option;
     initStyleOption(&option);
     painter.drawComplexControl(QStyle::CC_ComboBox, option);
     const QRect textRect = rect().adjusted(10, 3, -32, -3);
-    painter.drawItemText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWrapAnywhere,
-                         option.palette, isEnabled(), summary_, QPalette::ButtonText);
+    painter.setPen(isEnabled() ? tokens.textPrimary : tokens.textDisabled);
+    painter.drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWrapAnywhere, summary_);
 }
 
 bool SettingsFlagsCombo::eventFilter(QObject* watched, QEvent* event) {
@@ -287,6 +290,7 @@ void SettingsCaption::mouseDoubleClickEvent(QMouseEvent* event) {
 }
 
 QIcon settingsNavigationIcon(const QString& name, const QColor& accent, bool dark) {
+    const auto tokens = deriveSurfaceTokens(accent, dark, true);
     QIcon icon;
     for (const auto mode : {QIcon::Normal, QIcon::Selected}) {
         QPixmap pixmap(48, 48);
@@ -294,12 +298,12 @@ QIcon settingsNavigationIcon(const QString& name, const QColor& accent, bool dar
         pixmap.fill(Qt::transparent);
         QPainter p(&pixmap);
         p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(QPen(QColor(mode == QIcon::Selected ? "#ffffff" : (dark ? "#d0d4dc" : "#555555")),
+        p.setPen(QPen(mode == QIcon::Selected ? tokens.navSelectedFg : tokens.iconPrimary,
                       1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         if (name == QStringLiteral("系统")) {
             for (const auto& knob : {QPoint(9, 6), QPoint(16, 12), QPoint(8, 18)}) {
                 p.drawLine(3, knob.y(), 21, knob.y());
-                p.setBrush(mode == QIcon::Selected ? accent : QColor(dark ? "#242528" : "white"));
+                p.setBrush(mode == QIcon::Selected ? tokens.navSelectedBg : tokens.sidebarBg);
                 p.drawEllipse(QPointF(knob), 2, 2);
             }
         } else if (name == QStringLiteral("外观")) {

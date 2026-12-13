@@ -17,7 +17,7 @@ void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
     const auto addServiceNote = [](SettingsRows* rows, const QString& text) {
         auto* note = new QLabel(text);
         note->setWordWrap(true);
-        note->setStyleSheet(QStringLiteral("color:#888888;font-size:12px;"));
+        note->setProperty("settingsMuted", true);
         rows->addRow(note);
     };
     auto* translation = addSectionCard(page, QStringLiteral("翻译"));
