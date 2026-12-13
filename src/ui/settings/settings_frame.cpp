@@ -117,8 +117,7 @@ void SettingsDialogShell::refreshAppearance() {
     const bool firstRun = !property("effectiveDarkMode").isValid();
     const bool visualChanged = firstRun || currentAppearanceKey_ != fullKey;
 
-    if (!visualChanged) {
-        if (property("glassEffect").toString() != effect) setProperty("glassEffect", effect);
+    if (!visualChanged && glassEffect() == effect) {
         updateChangedLabels();
         return;
     }
@@ -134,6 +133,14 @@ void SettingsDialogShell::refreshAppearance() {
     setProperty("glassEffect", effect);
     currentAppearanceKey_ = fullKey;
 
+    // Liquid and acrylic share a stylesheet, but dialogs must retain the selected material.
+    setGlassAppearance(effect, accent, dark);
+    for (auto* card : findChildren<GlassCard*>()) card->setGlassAppearance(effect, dark);
+    if (activeCaptureToolbarDlg_) activeCaptureToolbarDlg_->setGlassAppearance(effect, accent, dark);
+    if (activeMarkToolbarDlg_) activeMarkToolbarDlg_->setGlassAppearance(effect, accent, dark);
+    updateChangedLabels();
+    if (!visualChanged) return;
+
     if (!family.isEmpty()) {
         auto currentFont = font();
         if (currentFont.family() != family || currentFont.pixelSize() != 14) {
@@ -143,7 +150,6 @@ void SettingsDialogShell::refreshAppearance() {
         }
     }
 
-    setGlassAppearance(effect, accent, dark);
     cachedGlassStylesheet_ = buildGlassStylesheet(accent, dark, effect);
     if (sidebar_ && sidebar_->styleSheet() != cachedGlassStylesheet_) {
         sidebar_->setStyleSheet(cachedGlassStylesheet_);
@@ -153,11 +159,7 @@ void SettingsDialogShell::refreshAppearance() {
         const auto tokens = deriveSurfaceTokens(accent, dark, frosted);
         status_->setStyleSheet(QStringLiteral("color:%1; background:transparent;").arg(colorToCssRgba(tokens.textPrimary)));
     }
-    for (auto* card : findChildren<GlassCard*>()) card->setGlassAppearance(effect, dark);
     if (clientCaption_) clientCaption_->syncTheme();
-    if (activeCaptureToolbarDlg_) activeCaptureToolbarDlg_->setGlassAppearance(effect, accent, dark);
-    if (activeMarkToolbarDlg_) activeMarkToolbarDlg_->setGlassAppearance(effect, accent, dark);
-    updateChangedLabels();
 
     if (!iconAppearanceChanged) return;
     for (int i = 0; i < navigation_->count(); ++i) {

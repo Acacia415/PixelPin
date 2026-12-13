@@ -4,6 +4,7 @@
 #include <QListWidget>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStyleOptionComboBox>
 #include <QWheelEvent>
 #include <QtTest>
 
@@ -80,6 +81,56 @@ private slots:
                 QVERIFY2(whiteSamples < totalSamples / 20,
                          qPrintable(QStringLiteral("Dark settings page %1 leaked opaque white area").arg(page)));
             }
+        }
+    }
+
+    void firstVisitFitsLongLabelsAfterThePageIsStyled() {
+        SettingsData cfg{};
+        applyTheme(*qApp, cfg);
+        SettingsDialogShell dialog(cfg);
+        dialog.setSystemPreferencesManagedExternally(true);
+        dialog.resize(768, 600);
+        dialog.show();
+        for (int page : {3, 7}) {
+            dialog.setCurrentPageIndex(page);
+            QCoreApplication::processEvents();
+            const QString label = page == 3 ? QStringLiteral("词边界或任意位置自动换行")
+                                            : QStringLiteral("侧键后退单击");
+            int checked = 0;
+            for (auto* combo : dialog.pagesStack()->currentWidget()->findChildren<QComboBox*>()) {
+                if (!combo->isVisible() || combo->findText(label) < 0) continue;
+                QStyleOptionComboBox option;
+                option.initFrom(combo);
+                const auto field = combo->style()->subControlRect(
+                    QStyle::CC_ComboBox, &option, QStyle::SC_ComboBoxEditField, combo);
+                const int needed = combo->fontMetrics().horizontalAdvance(label);
+                QVERIFY2(field.width() >= needed, qPrintable(QStringLiteral("%1: %2 < %3")
+                    .arg(label).arg(field.width()).arg(needed)));
+                ++checked;
+            }
+            QVERIFY(checked > 0);
+        }
+    }
+
+    void equivalentMaterialsKeepWindowAndCardsInSync() {
+        SettingsData cfg{};
+        cfg.theme_mode = 0;
+        cfg.glass_effect = "liquid";
+        applyTheme(*qApp, cfg);
+        SettingsDialogShell dialog(cfg);
+        dialog.setSystemPreferencesManagedExternally(true);
+        dialog.show();
+        const auto cards = dialog.findChildren<GlassCard*>();
+        QVERIFY(!cards.empty());
+        for (const char* name : {"acrylic", "liquid"}) {
+            cfg.glass_effect = name;
+            applyTheme(*qApp, cfg);
+            dialog.applyExternalSettings(cfg);
+            QCoreApplication::processEvents();
+            const auto expected = QString::fromLatin1(name);
+            QCOMPARE(dialog.property("glassEffect").toString(), expected);
+            QCOMPARE(dialog.glassEffect(), expected);
+            for (const auto* card : cards) QCOMPARE(card->glassEffect(), expected);
         }
     }
 

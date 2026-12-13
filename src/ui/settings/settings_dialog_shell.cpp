@@ -165,7 +165,8 @@ void SettingsDialogShell::done(int result) {
 bool SettingsDialogShell::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::Show) {
         if (auto* choice = qobject_cast<QComboBox*>(watched)) fitSettingsChoice(choice);
-    } else if (event->type() == QEvent::FontChange) {
+    } else if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) {
+        // A page can receive its stylesheet after the first Show, changing the edit field width.
         if (auto* choice = qobject_cast<QComboBox*>(watched); choice && choice->isVisible()) {
             fitSettingsChoice(choice);
         }
