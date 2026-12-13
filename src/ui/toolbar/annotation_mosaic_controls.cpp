@@ -131,7 +131,7 @@ void AnnotationSubBar::scaleMosaicControls() {
     mosaicStrength_->setMinimumWidth(qRound(120 * scale_));
     mosaicStrength_->setFixedHeight(qRound(24 * scale_));
     manualMosaicStrength_->setMinimumWidth(qRound(120 * scale_));
-    manualMosaicStrength_->setFixedHeight(qRound(32 * scale_));
+    manualMosaicStrength_->setFixedHeight(qRound(24 * scale_));
 }
 
 void AnnotationSubBar::syncAutomaticMosaicControls(bool active) {

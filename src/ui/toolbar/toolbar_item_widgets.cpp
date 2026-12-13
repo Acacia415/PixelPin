@@ -11,31 +11,10 @@
 #include <QPen>
 
 #include "ui/foundation/dwm_glass_helper.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
+#include "ui/toolbar/toolbar_fluent_style.hpp"
 
 namespace pixelpin::ui {
-
-namespace {
-
-void paintMainBarHoverFeedback(QPainter& painter, const QAbstractButton* btn) {
-    if (!btn->isEnabled() || !(btn->isDown() || btn->underMouse())) return;
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(36, 36, 36, btn->isDown() ? 18 : 10));
-    painter.drawRoundedRect(QRectF(btn->rect()).adjusted(2.0, 2.0, -2.0, -2.0), 5.0, 5.0);
-}
-
-QColor paintButtonCard(QPainter& painter, const QAbstractButton& button, bool active) {
-    QColor background(Qt::white);
-    const bool highlighted = active && button.isEnabled();
-    if (highlighted) background = QColor(QStringLiteral("#e8f2ff"));
-    else if (button.isEnabled() && button.isDown()) background = QColor(QStringLiteral("#dedede"));
-    else if (button.isEnabled() && button.underMouse()) background = QColor(QStringLiteral("#f0f0f0"));
-    painter.setPen(highlighted ? QPen(QColor(QStringLiteral("#bfd7ff")), 1.0) : QPen(Qt::NoPen));
-    painter.setBrush(background);
-    painter.drawRoundedRect(QRectF(button.rect()).adjusted(2, 2, -2, -2), 5.0, 5.0);
-    return background;
-}
-
-}  // namespace
 
 ToolbarDividerWidget::ToolbarDividerWidget(QWidget* parent, int baseHeight) : QWidget(parent), baseHeight_(baseHeight) {
     setFixedSize(9, baseHeight_);
@@ -49,8 +28,9 @@ void ToolbarDividerWidget::setIconScale(double scale) {
 }
 
 void ToolbarDividerWidget::paintEvent(QPaintEvent* /*event*/) {
+    const auto tokens = resolveWidgetSurfaceTokens(this);
     QPainter p(this);
-    p.setPen(QPen(QColor(QStringLiteral("#e4e6eb")), 1.0));
+    p.setPen(QPen(tokens.toolbarSeparator, 1.0));
     const int x = width() / 2;
     const int pad = static_cast<int>(std::lround((baseHeight_ >= 30 ? 8.0 : 5.0) * scale_));
     p.drawLine(x, pad, x, std::max(pad, height() - pad));
@@ -73,10 +53,13 @@ void ToolbarGripWidget::setIconScale(double scale) {
 }
 
 void ToolbarGripWidget::paintEvent(QPaintEvent* /*event*/) {
+    const auto tokens = resolveWidgetSurfaceTokens(this);
+    QColor dot = tokens.iconMuted;
+    dot.setAlpha(tokens.highContrast ? 255 : 165);
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setPen(Qt::NoPen);
-    p.setBrush(QColor(QStringLiteral("#bcbcbc")));
+    p.setBrush(dot);
     const qreal cx = width() * 0.5, cy = height() * 0.5;
     for (qreal dx : {-3.0 * scale_, 3.0 * scale_}) {
         for (qreal dy : {-6.0 * scale_, 0.0, 6.0 * scale_}) {
@@ -125,6 +108,7 @@ CaptureActionButton::CaptureActionButton(
     setAccessibleName(label);
     setToolTip(hint.isEmpty() ? label : QStringLiteral("%1  %2").arg(label, hint));
     setFocusPolicy(Qt::NoFocus);
+    setAttribute(Qt::WA_Hover, true);
     setCursor(Qt::ArrowCursor);
     setFixedSize(35, 34);
 }
@@ -139,21 +123,14 @@ void CaptureActionButton::setInMainBar(bool inMainBar) { if (inMainBar_ != inMai
 void CaptureActionButton::setActiveState(bool active) { if (active_ != active) { active_ = active; update(); } }
 
 void CaptureActionButton::paintEvent(QPaintEvent* /*event*/) {
+    const auto tokens = resolveWidgetSurfaceTokens(this);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    QColor cardBg(Qt::white);
-    const bool onGlass = inMainBar_ || qobject_cast<CaptureSecondaryBar*>(parentWidget());
-    if (onGlass) {
-        paintMainBarHoverFeedback(painter, this);
-    } else {
-        cardBg = paintButtonCard(painter, *this, active_);
-    }
+    const QColor fg = paintToolbarButtonState(painter, *this, active_, tokens);
     const qreal span = 18.0 * scale_;
     painter.translate((width() - span) * 0.5, (height() - span) * 0.5);
     painter.scale(scale_, scale_);
-    const QColor fg = !isEnabled() ? QColor(QStringLiteral("#c0c4cc"))
-        : (active_ ? QColor{QLatin1StringView(kToolbarAccentBlueHex)} : QColor(QStringLiteral("#242424")));
-    paintCaptureActionVectorIcon(painter, action_, fg, onGlass, cardBg);
+    paintCaptureActionVectorIcon(painter, action_, fg, true);
 }
 
 AnnotationToolButton::AnnotationToolButton(
@@ -163,6 +140,7 @@ AnnotationToolButton::AnnotationToolButton(
     setAccessibleName(label);
     setToolTip(QStringLiteral("%1  %2").arg(label, hint));
     setFocusPolicy(Qt::NoFocus);
+    setAttribute(Qt::WA_Hover, true);
     setCursor(Qt::ArrowCursor);
     setFixedSize(35, 34);
 }
@@ -198,14 +176,15 @@ void AnnotationToolButton::mousePressEvent(QMouseEvent* event) {
 }
 
 void AnnotationToolButton::paintEvent(QPaintEvent* /*event*/) {
+    const auto tokens = resolveWidgetSurfaceTokens(this);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    if (mainBarStyle_) paintMainBarHoverFeedback(painter, this);
-    else paintButtonCard(painter, *this, active_);
+    const QColor fg = paintToolbarButtonState(painter, *this, active_, tokens);
+    const QColor caretColor = !isEnabled() ? tokens.iconDisabled : (active_ ? tokens.selectedFg : tokens.iconMuted);
 
     if (hasCaret_ && mainBarStyle_) {
         const QPointF c = caretHitRect().center();
-        painter.setPen(QPen(QColor(QStringLiteral("#727984")), 1.35 * scale_, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        painter.setPen(QPen(caretColor, 1.35 * scale_, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
         painter.setBrush(Qt::NoBrush);
         QPainterPath vPath(QPointF(c.x() - 2.7 * scale_, c.y() - 1.5 * scale_));
         vPath.lineTo(c.x(), c.y() + 1.5 * scale_);
@@ -214,7 +193,7 @@ void AnnotationToolButton::paintEvent(QPaintEvent* /*event*/) {
     } else if (hasCaret_) {
         const qreal x = width() - 6.0 * scale_, y = height() - 5.5 * scale_;
         painter.setPen(Qt::NoPen);
-        painter.setBrush(active_ ? QColor{QLatin1StringView(kToolbarAccentBlueHex)} : QColor(QStringLiteral("#8c939d")));
+        painter.setBrush(caretColor);
         painter.drawPolygon(QPolygonF{{x - 2.4 * scale_, y - 1.5 * scale_},
                                       {x + 2.4 * scale_, y - 1.5 * scale_},
                                       {x, y + 1.8 * scale_}});
@@ -224,7 +203,6 @@ void AnnotationToolButton::paintEvent(QPaintEvent* /*event*/) {
     const qreal iconX = (width() - span) * 0.5 - (hasCaret_ && mainBarStyle_ ? 3.5 * scale_ : 0.0);
     painter.translate(iconX, (height() - span) * 0.5);
     painter.scale(scale_, scale_);
-    const QColor fg = active_ ? QColor{QLatin1StringView(kToolbarAccentBlueHex)} : QColor(QStringLiteral("#242424"));
     paintAnnotationToolVectorIcon(painter, slot_, style_, fg);
 }
 
@@ -263,7 +241,7 @@ void CaptureSecondaryBar::setButtons(const std::vector<CaptureActionButton*>& bu
 void CaptureSecondaryBar::paintEvent(QPaintEvent* /*event*/) {
     QPainter painter(this);
     const QRect srcRect = parentWidget() ? geometry().translated(parentWidget()->pos()) : rect();
-    paintFrostedOverlayPanel(painter, backdrop_, srcRect, QRectF(rect()), effect_, 8.0, false);
+    paintFrostedOverlayPanel(painter, backdrop_, srcRect, QRectF(rect()), effect_, 8.0);
 }
 
 }  // namespace pixelpin::ui

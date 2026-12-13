@@ -6,6 +6,7 @@
 #include <vector>
 
 class QHBoxLayout;
+class QLabel;
 class QPushButton;
 
 namespace pixelpin::ui {
@@ -24,6 +25,7 @@ signals:
     void buttonsChanged(const QString& value);
 
 protected:
+    void changeEvent(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
 
 private:
@@ -35,6 +37,7 @@ private:
     void rebuild();
 
     std::vector<QStringList> columns_;
+    QLabel *activeTitle_ = nullptr, *recycleTitle_ = nullptr;
     QWidget* visibleHost_ = nullptr;
     QWidget* recycleHost_ = nullptr;
     QHBoxLayout* visibleLayout_ = nullptr;

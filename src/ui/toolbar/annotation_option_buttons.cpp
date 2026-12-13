@@ -3,10 +3,13 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QFontMetrics>
 #include <QPainter>
 #include <QPen>
 
 #include "ui/foundation/theme_manager.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
+#include "ui/toolbar/toolbar_fluent_style.hpp"
 
 namespace pixelpin::ui {
 
@@ -15,15 +18,21 @@ SubPillButton::SubPillButton(const QString& label, QWidget* parent, bool checkab
     setText(label_);
     setAccessibleName(label_);
     setFocusPolicy(Qt::NoFocus);
+    setAttribute(Qt::WA_Hover, true);
     setCursor(Qt::ArrowCursor);
     setIconScale(1.0);
 }
 
 void SubPillButton::setIconScale(double scale) {
     scale_ = std::clamp(scale, 0.7, 1.5);
-    setFont(labelFont(std::max(8.0, std::round(9.0 * scale_))));
+    const QFont baseFont = labelFont(std::max(8.0, std::round(9.0 * scale_)));
+    setFont(baseFont);
+    QFont selectedFont = baseFont;
+    selectedFont.setWeight(QFont::DemiBold);
+    const int textW = std::max(QFontMetrics(baseFont).horizontalAdvance(label_),
+                               QFontMetrics(selectedFont).horizontalAdvance(label_));
     const int w = std::max(static_cast<int>(std::lround(38.0 * scale_)),
-                           fontMetrics().horizontalAdvance(label_) + static_cast<int>(std::lround(14.0 * scale_)));
+                           textW + static_cast<int>(std::lround(14.0 * scale_)));
     setFixedSize(w, static_cast<int>(std::lround(24.0 * scale_)));
     update();
 }
@@ -44,23 +53,19 @@ void SubPillButton::setSelectedState(bool selected) {
 }
 
 void SubPillButton::paintEvent(QPaintEvent* /*event*/) {
+    const auto tokens = resolveWidgetSurfaceTokens(this);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-    QColor fg;
-    if (checkablePill_ && selected_) {
-        painter.setPen(QPen(QColor(QStringLiteral("#bfd7ff")), 1.0));
-        painter.setBrush(QColor(QStringLiteral("#e8f2ff")));
-        fg = QColor(QLatin1StringView(kToolbarAccentBlueHex));
-    } else {
-        painter.setPen(QPen(QColor(QStringLiteral("#e5e7eb")), 1.0));
-        painter.setBrush(QColor(underMouse() ? QStringLiteral("#f3f4f6") : QStringLiteral("#ffffff")));
-        fg = QColor(QStringLiteral("#303133"));
-    }
-    painter.drawRoundedRect(r, 5.0, 5.0);
-    painter.setFont(font());
-    painter.setPen(fg);
-    painter.drawText(r, Qt::AlignCenter, label_);
+
+    const bool active = checkablePill_ && selected_;
+    const QColor fg = paintToolbarButtonState(painter, *this, active, tokens, 0.5, 6.0);
+    const QColor textFg = !isEnabled() ? tokens.textDisabled : (active ? fg : tokens.textPrimary);
+
+    QFont drawFont = font();
+    if (active && isEnabled()) drawFont.setWeight(QFont::DemiBold);
+    painter.setFont(drawFont);
+    painter.setPen(textFg);
+    painter.drawText(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), Qt::AlignCenter, label_);
 }
 
 SizeDotButton::SizeDotButton(int index, double dotRadius, const QString& tip, QWidget* parent)
@@ -68,6 +73,7 @@ SizeDotButton::SizeDotButton(int index, double dotRadius, const QString& tip, QW
     setToolTip(tip);
     setAccessibleName(tip);
     setFocusPolicy(Qt::NoFocus);
+    setAttribute(Qt::WA_Hover, true);
     setCursor(Qt::ArrowCursor);
     setFixedSize(24, 24);
 }
@@ -84,19 +90,12 @@ void SizeDotButton::setSelectedState(bool selected) {
 }
 
 void SizeDotButton::paintEvent(QPaintEvent* /*event*/) {
+    const auto tokens = resolveWidgetSurfaceTokens(this);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
-    if (selected_) {
-        painter.setPen(QPen(QColor(QStringLiteral("#bfd7ff")), 1.0));
-        painter.setBrush(QColor(QStringLiteral("#e8f2ff")));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0), 5.0, 5.0);
-    } else if (underMouse()) {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(QStringLiteral("#f2f3f5")));
-        painter.drawRoundedRect(QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0), 5.0, 5.0);
-    }
+    const QColor fg = paintToolbarButtonState(painter, *this, selected_, tokens, 1.0, 6.0);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(selected_ ? QColor{QLatin1StringView(kToolbarAccentBlueHex)} : QColor(QStringLiteral("#595959")));
+    painter.setBrush(fg);
     const qreal r = dotRadius_ * scale_;
     painter.drawEllipse(QPointF(width() * 0.5, height() * 0.5), r, r);
 }
@@ -106,6 +105,7 @@ ColorSwatchButton::ColorSwatchButton(const QColor& color, QWidget* parent)
     setToolTip(QStringLiteral("颜色 %1").arg(color_.name()));
     setAccessibleName(toolTip());
     setFocusPolicy(Qt::NoFocus);
+    setAttribute(Qt::WA_Hover, true);
     setCursor(Qt::ArrowCursor);
     setFixedSize(22, 24);
 }
@@ -121,15 +121,36 @@ void ColorSwatchButton::setSelectedState(bool selected) {
 }
 
 void ColorSwatchButton::paintEvent(QPaintEvent* /*event*/) {
+    const auto tokens = resolveWidgetSurfaceTokens(this);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing, true);
     const QPointF c(width() * 0.5, height() * 0.5);
+
+    if (isEnabled() && !selected_ && (underMouse() || isDown())) {
+        painter.setPen(QPen(tokens.buttonHoverBorder, 1.0));
+        painter.setBrush(isDown() ? tokens.buttonPressedBg : tokens.buttonHoverBg);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0), 6.0, 6.0);
+    }
+
     if (selected_) {
-        painter.setPen(QPen(QColor{QLatin1StringView(kToolbarAccentBlueHex)}, 1.6));
+        painter.setPen(QPen(tokens.focusRing, 1.7));
         painter.setBrush(Qt::NoBrush);
         painter.drawEllipse(c, 9.2 * scale_, 9.2 * scale_);
+    } else if (isEnabled() && hasFocus()) {
+        painter.setPen(QPen(tokens.focusRing, 1.4));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(1.0, 1.0, -1.0, -1.0), 6.0, 6.0);
     }
-    const QColor border = (color_.lightnessF() > 0.85f) ? QColor(QStringLiteral("#c0c4cc")) : color_.darker(115);
+
+    const double lum = relativeLuminance(color_);
+    QColor border = color_.darker(118);
+    if (!tokens.dark && lum > 0.72) {
+        border = QColor(115, 130, 150, 170);
+    } else if (tokens.dark && lum < 0.14) {
+        border = QColor(220, 234, 252, 150);
+    } else if (tokens.dark && lum > 0.72) {
+        border = QColor(255, 255, 255, 190);
+    }
     painter.setPen(QPen(border, 1.0));
     painter.setBrush(color_);
     painter.drawEllipse(c, 6.6 * scale_, 6.6 * scale_);

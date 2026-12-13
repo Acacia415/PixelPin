@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <QContextMenuEvent>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QLayout>
 #include <QMouseEvent>
@@ -283,15 +284,26 @@ CaptureActionButton* CaptureMainToolbar::actionButton(const QString& action) con
     return (it != actionButtons_.end()) ? it->second : nullptr;
 }
 
+void CaptureMainToolbar::changeEvent(QEvent* event) {
+    QWidget::changeEvent(event);
+    if (!event) return;
+    const auto type = event->type();
+    if (type == QEvent::ApplicationPaletteChange || type == QEvent::PaletteChange || type == QEvent::StyleChange) {
+        if (subBar_) subBar_->refreshThemeStyles();
+        if (secondaryBar_) secondaryBar_->update();
+        update();
+    }
+}
+
 void CaptureMainToolbar::paintEvent(QPaintEvent* /*event*/) {
     QPainter painter(this);
     const QRectF bar = mainBarRect();
     if (mode_ == Mode::PinMarkup) {
-        paintGlass(painter, bar, effect_, 9.0, true, false);
+        paintGlassSurface(painter, bar, GlassSurfaceRole::OverlayPanel, effect_, 9.0);
         return;
     }
     const QRect srcRect(pos().x(), pos().y(), static_cast<int>(std::lround(bar.width())), static_cast<int>(std::lround(bar.height())));
-    paintFrostedOverlayPanel(painter, backdrop_, srcRect, bar, effect_, 9.0, false);
+    paintFrostedOverlayPanel(painter, backdrop_, srcRect, bar, effect_, 9.0);
 }
 
 void CaptureMainToolbar::mousePressEvent(QMouseEvent* event) { containsLocalPoint(event->position()) ? event->accept() : event->ignore(); }

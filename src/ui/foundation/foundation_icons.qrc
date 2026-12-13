@@ -1,7 +1,10 @@
 <RCC>
     <qresource prefix="/pixelpin/ui/icons">
         <file alias="chevron-down.svg">icons/chevron-down.svg</file>
+        <file alias="chevron-down-light.svg">icons/chevron-down-light.svg</file>
         <file alias="spin-up.svg">icons/spin-up.svg</file>
+        <file alias="spin-up-light.svg">icons/spin-up-light.svg</file>
         <file alias="spin-down.svg">icons/spin-down.svg</file>
+        <file alias="spin-down-light.svg">icons/spin-down-light.svg</file>
     </qresource>
 </RCC>

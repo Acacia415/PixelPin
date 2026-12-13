@@ -11,6 +11,8 @@
 #include <QPen>
 #include <QPolygonF>
 
+#include "ui/foundation/ui_theme_tokens.hpp"
+
 namespace pixelpin::ui {
 
 contracts::AnnotationKind ToolbarUiStyle::activeKindForSlot(const QString& slot) const {
@@ -329,7 +331,7 @@ void paintCaptureActionVectorIcon(
     painter.restore();
 }
 
-QPixmap renderCaptureActionPixmap(const QString& action, int size, bool transparent) {
+QPixmap renderCaptureActionPixmap(const QString& action, int size, bool transparent, const QColor& fg) {
     const int s = std::max(transparent ? 12 : 16, size);
     QPixmap pix(s, s);
     pix.fill(transparent ? Qt::transparent : Qt::white);
@@ -337,7 +339,10 @@ QPixmap renderCaptureActionPixmap(const QString& action, int size, bool transpar
     p.setRenderHint(QPainter::Antialiasing, true);
     if (transparent) p.scale(s / 18.0, s / 18.0);
     else p.translate(4.5, 4.0);
-    paintCaptureActionVectorIcon(p, action, QColor(QStringLiteral("#242424")), transparent);
+    const QColor ink = fg.isValid()
+        ? fg
+        : (transparent ? resolveWidgetSurfaceTokens().iconPrimary : QColor(QStringLiteral("#242424")));
+    paintCaptureActionVectorIcon(p, action, ink, transparent);
     return pix;
 }
 
@@ -347,7 +352,7 @@ void setCaptureButtonIcon(QAbstractButton& button, const QString& action, const 
     QPainter painter(&icon);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.translate(1.5, 1);
-    paintCaptureActionVectorIcon(painter, action, QColor(QStringLiteral("#242424")), true);
+    paintCaptureActionVectorIcon(painter, action, resolveWidgetSurfaceTokens(&button).iconPrimary, true);
     painter.end();
     button.setIcon(QIcon(icon));
     button.setIconSize(icon.size());
@@ -355,16 +360,21 @@ void setCaptureButtonIcon(QAbstractButton& button, const QString& action, const 
     button.setAccessibleName(label);
 }
 
-QPixmap renderAnnotationToolPixmap(const QString& slot, const ToolbarUiStyle& style, bool active, int size) {
+QPixmap renderAnnotationToolPixmap(
+    const QString& slot, const ToolbarUiStyle& style, bool active, int size, bool transparent, const QColor& fg) {
     const int s = std::max(16, size);
     QPixmap pix(s, s);
-    pix.fill(Qt::white);
+    pix.fill(transparent ? Qt::transparent : Qt::white);
     QPainter p(&pix);
     p.setRenderHint(QPainter::Antialiasing, true);
-    // The editor uses the crop starting four pixels inside a 35-by-34 button.
-    p.translate(4.5, 4.0);
-    const QColor fg(active ? QLatin1StringView(kToolbarAccentBlueHex) : QStringLiteral("#242424"));
-    paintAnnotationToolVectorIcon(p, slot, style, fg);
+    if (transparent) p.scale(s / 18.0, s / 18.0);
+    else p.translate(4.5, 4.0);
+    const auto tokens = resolveWidgetSurfaceTokens();
+    const QColor ink = fg.isValid()
+        ? fg
+        : (transparent ? (active ? tokens.selectedFg : tokens.iconPrimary)
+                       : QColor(active ? QLatin1StringView(kToolbarAccentBlueHex) : QStringLiteral("#242424")));
+    paintAnnotationToolVectorIcon(p, slot, style, ink);
     return pix;
 }
 

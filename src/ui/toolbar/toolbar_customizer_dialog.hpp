@@ -13,6 +13,7 @@
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
 class QComboBox;
+class QLabel;
 class QPushButton;
 class QScrollArea;
 class QVBoxLayout;
@@ -32,6 +33,7 @@ public:
     [[nodiscard]] QPushButton* moveUpButton() const noexcept { return upButton_; }
     [[nodiscard]] QPushButton* moveDownButton() const noexcept { return downButton_; }
     void syncEntry(int visibility, int index, int total);
+    void refreshThemeVisuals();
 
 signals:
     void dragStarted(CustomizerActionRow* row, const QPoint& globalPos);
@@ -48,6 +50,7 @@ private:
     QPoint pressGlobal_;
     bool hasPress_ = false;
     bool dragging_ = false;
+    QLabel* iconLabel_ = nullptr;
     QPushButton* upButton_ = nullptr;
     QPushButton* downButton_ = nullptr;
     QComboBox* combo_ = nullptr;
@@ -81,6 +84,7 @@ signals:
     void buttonsConfigChanged(const QString& serialized);
 
 protected:
+    void changeEvent(QEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
 
 private:
@@ -99,6 +103,7 @@ private:
     QScrollArea* scrollArea_ = nullptr;
     QWidget* rowsHost_ = nullptr;
     QVBoxLayout* rowsLayout_ = nullptr;
+    QLabel* tipsLabel_ = nullptr;
     QPushButton* restoreButton_ = nullptr;
     QPushButton* doneButton_ = nullptr;
 };

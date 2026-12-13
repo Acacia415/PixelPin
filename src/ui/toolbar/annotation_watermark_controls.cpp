@@ -12,6 +12,8 @@
 #include <QSlider>
 
 #include "ui/foundation/theme_manager.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
+#include "ui/toolbar/toolbar_fluent_style.hpp"
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 
 namespace pixelpin::ui {
@@ -109,9 +111,7 @@ void AnnotationSubBar::openWatermarkStyle() {
     auto* popup = new QWidget(this, Qt::Popup | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     popup->setAttribute(Qt::WA_DeleteOnClose);
     popup->setObjectName(QStringLiteral("watermarkStylePopup"));
-    popup->setStyleSheet(QStringLiteral(
-        "QWidget#watermarkStylePopup { background:#ffffff; border:1px solid #dcdfe6; border-radius:8px; }"
-        "QLabel { color:#303133; font-size:12px; }"));
+    popup->setStyleSheet(watermarkPopupStylesheet(resolveWidgetSurfaceTokens(this, std::nullopt, effect_)));
     auto* grid = new QGridLayout(popup);
     grid->setContentsMargins(12, 10, 12, 10);
     grid->setHorizontalSpacing(8);
