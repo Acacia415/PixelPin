@@ -18,6 +18,18 @@ set_tests_properties(UiFoundationAndDesktopSuite PROPERTIES
     ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
 )
 
+add_executable(test_ui_fluent_theme_b1 test_ui_fluent_theme_b1.cpp)
+set_target_properties(test_ui_fluent_theme_b1 PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_fluent_theme_b1 PRIVATE
+    pixelpin_ui_foundation
+    Qt6::Test
+)
+add_test(NAME UiFluentThemeB1Suite COMMAND test_ui_fluent_theme_b1)
+set_tests_properties(UiFluentThemeB1Suite PROPERTIES
+    LABELS "ui;m1;fluent"
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+)
+
 add_executable(test_ui_overlay_m1
     test_ui_overlay_m1.cpp
     "${CMAKE_SOURCE_DIR}/assets/assets.qrc"

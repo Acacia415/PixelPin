@@ -3,39 +3,56 @@
 #include <QPainter>
 #include <QPainterPath>
 
-#include "ui/foundation/dwm_glass_helper.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
 
 namespace pixelpin::ui {
 
 SettingsCheckBox::SettingsCheckBox(const QString& label, QWidget* parent) : QCheckBox(label, parent) {}
+
 QSize SettingsCheckBox::sizeHint() const {
     return {fontMetrics().horizontalAdvance(text()) + 24, qMax(22, fontMetrics().height())};
 }
 
 void SettingsCheckBox::paintEvent(QPaintEvent*) {
-    const auto theme = window()->property("effectiveDarkMode");
-    const bool dark = theme.isValid() ? theme.toBool() : isEffectiveAppDark();
-    const auto enabled = isEnabled();
-    const QColor blue(enabled ? "#3388ff" : (dark ? "#3b5984" : "#b4cbee"));
+    const UiSurfaceTokens t = resolveWidgetSurfaceTokens(this);
+    const bool enabled = isEnabled();
+    const bool checked = isChecked();
+    const bool hovered = enabled && underMouse();
+
+    QColor checkedFill = t.navSelectedBg;
+    if (!enabled) {
+        checkedFill = compositeColorOver(QColor(t.accent.red(), t.accent.green(), t.accent.blue(), 110), t.windowSolid);
+    } else if (hovered) {
+        checkedFill = t.accentHover;
+    }
+
     QPainter p(this);
-    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::Antialiasing, true);
     const qreal y = (height() - 15) / 2.0;
-    p.setPen(QPen(isChecked() ? blue : QColor(dark ? "#5f6368" : "#c7c7c7"), 1));
-    p.setBrush(isChecked() ? blue : QColor(dark ? "#2c2d31" : "white"));
-    p.drawRoundedRect(QRectF(.5, y, 15, 15), 2, 2);
-    if (isChecked()) {
+    const QRectF box(0.5, y, 15.0, 15.0);
+    if (checked) {
+        p.setPen(QPen(checkedFill, 1.0));
+        p.setBrush(checkedFill);
+    } else {
+        p.setPen(QPen(enabled ? (hovered ? t.controlHoverBorder : t.checkUncheckedBorder) : t.controlDisabledBorder, 1.0));
+        p.setBrush(enabled ? (hovered ? t.controlHoverBg : t.checkUncheckedBg) : t.controlDisabledBg);
+    }
+    p.drawRoundedRect(box, 3.5, 3.5);
+
+    if (checked) {
         QPainterPath tick(QPointF(3.5, y + 7.5));
-        tick.lineTo(6.5, y + 11);
-        tick.lineTo(12, y + 4);
-        p.setPen(QPen(Qt::white, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        tick.lineTo(6.5, y + 11.0);
+        tick.lineTo(12.0, y + 4.0);
+        p.setPen(QPen(enabled ? t.navSelectedFg : t.textDisabled, 1.7, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
         p.drawPath(tick);
     }
     if (hasFocus()) {
         p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(QColor("#3388ff"), 1, Qt::DotLine));
-        p.drawRoundedRect(QRectF(0, y - 2, 18, 19), 3, 3);
+        p.setPen(QPen(t.focusRing, 1.4));
+        p.drawRoundedRect(QRectF(0.5, y - 2.0, 17.5, 19.0), 4.5, 4.5);
     }
-    p.setPen(QColor(dark ? (enabled ? "#e8eaed" : "#757980") : (enabled ? "#202020" : "#999999")));
+    p.setPen(enabled ? t.textPrimary : t.textDisabled);
     p.drawText(QRectF(24, 0, width() - 24, height()), Qt::AlignLeft | Qt::AlignVCenter, text());
 }
 

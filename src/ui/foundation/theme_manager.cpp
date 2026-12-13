@@ -16,6 +16,8 @@
 #include <QScopeGuard>
 #include <QStyleHints>
 
+#include "ui/foundation/ui_theme_tokens.hpp"
+
 #ifdef _WIN32
 #include <windows.h>
 #include <roapi.h>
@@ -125,22 +127,22 @@ double toolbarIconScale(int level) noexcept {
 }
 
 AccentTokens deriveAccentTokens(const QColor& accentColor, bool dark) {
-    const QColor base = accentColor.isValid() ? accentColor : QColor(QLatin1StringView(kDefaultAccentHex));
-    const QColor opaque(base.red(), base.green(), base.blue());
+    const UiSurfaceTokens t = deriveSurfaceTokens(accentColor, dark, false);
+    const QColor base = t.accent;
     if (dark) {
         return {
-            opaque.name(),
-            blendWithBase(opaque, 40, 41, 44, 0.22),
-            blendWithBase(opaque, 40, 41, 44, 0.34),
-            blendWithBase(opaque, 40, 41, 44, 0.28),
-            opaque.lighter(118).name()};
+            base.name(),
+            blendWithBase(base, t.windowSolid.red(), t.windowSolid.green(), t.windowSolid.blue(), 0.24),
+            blendWithBase(base, t.windowSolid.red(), t.windowSolid.green(), t.windowSolid.blue(), 0.38),
+            t.selectedBg.name(),
+            t.accentHover.name()};
     }
     return {
-        opaque.name(),
-        blendWithBase(opaque, 255, 255, 255, 0.08),
-        blendWithBase(opaque, 255, 255, 255, 0.16),
-        blendWithBase(opaque, 255, 255, 255, 0.12),
-        opaque.lighter(115).name()};
+        base.name(),
+        blendWithBase(base, 255, 255, 255, 0.10),
+        blendWithBase(base, 255, 255, 255, 0.18),
+        t.selectedBg.name(),
+        t.accentHover.name()};
 }
 
 int detectSystemAppsLightMode() noexcept { return queryPersonalizeDword(L"AppsUseLightTheme"); }
@@ -156,7 +158,7 @@ bool resolveEffectiveDarkMode(int themeMode, std::optional<int> systemModeOverri
 
 QString buildAppStylesheet(const QString& fontFamily, const QColor& accentColor, bool dark) {
     ensureFoundationIconsInitialized();
-    const AccentTokens tokens = deriveAccentTokens(accentColor, dark);
+    const UiSurfaceTokens t = deriveSurfaceTokens(accentColor, dark, false);
     const QString effectiveFont = fontFamily.trimmed().isEmpty()
         ? QStringLiteral("Microsoft YaHei UI") : fontFamily.trimmed();
 
@@ -164,27 +166,31 @@ QString buildAppStylesheet(const QString& fontFamily, const QColor& accentColor,
 QWidget { color: __FG__; font-family: '__FONT__'; font-size: 14px; }
 QMainWindow, QDialog { background: __WIN_BG__; }
 QLabel { background: transparent; }
-QFrame#card { background: __CARD_BG__; border: 1px solid __CARD_BORDER__; border-radius: 8px; }
-QPushButton { background: __BTN_BG__; border: 1px solid __CTRL_BORDER__; border-radius: 5px; padding: 6px 12px; color: __FG__; }
-QPushButton:hover { background: __HOVER_BG__; border-color: __ACCENT__; }
-QPushButton:pressed { background: __PRESSED_BG__; }
+QFrame#card { background: __CARD_BG__; border: 1px solid __CARD_BORDER__; border-radius: 12px; }
+QPushButton { background: __BTN_BG__; border: 1px solid __CTRL_BORDER__; border-radius: 6px; padding: 6px 12px; color: __FG__; }
+QPushButton:hover { background: __HOVER_BG__; border-color: __HOVER_BORDER__; }
+QPushButton:pressed { background: __PRESSED_BG__; border-color: __FOCUS__; }
+QPushButton:focus { border-color: __FOCUS__; }
 QPushButton:disabled { color: __DIS_FG__; background: __DIS_BG__; border-color: __DIS_BORDER__; }
-QPushButton#primary { background: __ACCENT__; color: white; border-color: __ACCENT__; }
+QPushButton#primary { background: __PRIMARY_BG__; color: __PRIMARY_FG__; border-color: __PRIMARY_BG__; }
 QPushButton#primary:hover { background: __PRIMARY_HOVER__; }
-QLineEdit, QComboBox, QSpinBox, QTextBrowser { background: __CARD_BG__; color: __FG__;
-    border: 1px solid __CTRL_BORDER__; border-radius: 4px; padding: 5px 8px;
-    selection-background-color: __ACCENT__; selection-color: white; }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: __ACCENT__; }
+QLineEdit, QComboBox, QSpinBox, QTextBrowser { background: __CTRL_BG__; color: __FG__;
+    border: 1px solid __CTRL_BORDER__; border-radius: 6px; padding: 5px 8px;
+    selection-background-color: __SELECTED_BG__; selection-color: __SEL_FG__; }
+QLineEdit:hover, QComboBox:hover, QSpinBox:hover { background: __HOVER_BG__; border-color: __HOVER_BORDER__; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border-color: __FOCUS__; }
+QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled { color: __DIS_FG__; background: __DIS_BG__; border-color: __DIS_BORDER__; }
 QComboBox { padding-right: 24px; }
 QComboBox::drop-down { border: 0; width: 24px; background: transparent; }
 QComboBox::down-arrow { image: url(":/pixelpin/ui/icons/chevron-down.svg"); width: 12px; height: 12px; }
-QComboBox QAbstractItemView { background: __CARD_BG__; color: __FG__; selection-background-color: __SELECTED_BG__; selection-color: __SEL_FG__; }
+QComboBox QAbstractItemView { background: __POPUP_BG__; color: __FG__; border: 1px solid __POPUP_BORDER__;
+    selection-background-color: __SELECTED_BG__; selection-color: __SEL_FG__; outline: 0; }
 QCheckBox { spacing: 7px; background: transparent; }
-QMenu { background: __CARD_BG__; color: __FG__; padding: 5px; border: 1px solid __MENU_BORDER__; }
-QMenu::item { padding: 8px 22px; }
-QMenu::item:selected { background: __SELECTED_BG__; }
+QMenu { background: __POPUP_BG__; color: __FG__; padding: 5px; border: 1px solid __POPUP_BORDER__; border-radius: 8px; }
+QMenu::item { padding: 8px 22px; border-radius: 5px; }
+QMenu::item:selected { background: __SELECTED_BG__; color: __SEL_FG__; }
 QMenu::item:disabled { color: __DIS_FG__; }
-QToolTip { color: __FG__; background: __CARD_BG__; border: 1px solid __CTRL_BORDER__; padding: 5px; }
+QToolTip { color: __FG__; background: __POPUP_BG__; border: 1px solid __POPUP_BORDER__; padding: 5px; }
 QScrollArea, QStackedWidget { border: 0; background: transparent; }
 QScrollBar:vertical { background: transparent; width: 8px; margin: 2px; }
 QScrollBar::handle:vertical { background: __SCROLL_BG__; border-radius: 3px; min-height: 30px; }
@@ -193,23 +199,28 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
 )");
 
     tmpl.replace(QStringLiteral("__FONT__"), effectiveFont)
-        .replace(QStringLiteral("__ACCENT__"), tokens.accent)
-        .replace(QStringLiteral("__HOVER_BG__"), tokens.hoverBg)
-        .replace(QStringLiteral("__PRESSED_BG__"), tokens.pressedBg)
-        .replace(QStringLiteral("__SELECTED_BG__"), tokens.selectedBg)
-        .replace(QStringLiteral("__PRIMARY_HOVER__"), tokens.primaryHover)
-        .replace(QStringLiteral("__FG__"), dark ? QStringLiteral("#e8eaed") : QStringLiteral("#202020"))
-        .replace(QStringLiteral("__WIN_BG__"), dark ? QStringLiteral("#1e1e20") : QStringLiteral("#f3f3f3"))
-        .replace(QStringLiteral("__CARD_BG__"), dark ? QStringLiteral("#28292c") : QStringLiteral("white"))
-        .replace(QStringLiteral("__CARD_BORDER__"), dark ? QStringLiteral("#3c4043") : QStringLiteral("#e6e6e6"))
-        .replace(QStringLiteral("__BTN_BG__"), dark ? QStringLiteral("#2d2e32") : QStringLiteral("white"))
-        .replace(QStringLiteral("__CTRL_BORDER__"), dark ? QStringLiteral("#44474e") : QStringLiteral("#dcdcdc"))
-        .replace(QStringLiteral("__DIS_FG__"), dark ? QStringLiteral("#757980") : QStringLiteral("#999"))
-        .replace(QStringLiteral("__DIS_BG__"), dark ? QStringLiteral("#252629") : QStringLiteral("#f7f7f7"))
-        .replace(QStringLiteral("__DIS_BORDER__"), dark ? QStringLiteral("#35383d") : QStringLiteral("#e8e8e8"))
-        .replace(QStringLiteral("__SEL_FG__"), dark ? QStringLiteral("#ffffff") : QStringLiteral("#202020"))
-        .replace(QStringLiteral("__MENU_BORDER__"), dark ? QStringLiteral("#3c4043") : QStringLiteral("#dedede"))
-        .replace(QStringLiteral("__SCROLL_BG__"), dark ? QStringLiteral("#5f6368") : QStringLiteral("#c6c6c6"));
+        .replace(QStringLiteral("__FG__"), colorToCssRgba(t.textPrimary))
+        .replace(QStringLiteral("__WIN_BG__"), colorToCssRgba(t.windowSolid))
+        .replace(QStringLiteral("__CARD_BG__"), colorToCssRgba(t.cardTop))
+        .replace(QStringLiteral("__CARD_BORDER__"), colorToCssRgba(t.cardBorder))
+        .replace(QStringLiteral("__BTN_BG__"), colorToCssRgba(t.controlTop))
+        .replace(QStringLiteral("__CTRL_BG__"), colorToCssRgba(t.controlTop))
+        .replace(QStringLiteral("__CTRL_BORDER__"), colorToCssRgba(t.controlBorder))
+        .replace(QStringLiteral("__HOVER_BG__"), colorToCssRgba(t.controlHoverBg))
+        .replace(QStringLiteral("__HOVER_BORDER__"), colorToCssRgba(t.controlHoverBorder))
+        .replace(QStringLiteral("__PRESSED_BG__"), colorToCssRgba(t.controlPressedBg))
+        .replace(QStringLiteral("__FOCUS__"), colorToCssRgba(t.focusRing))
+        .replace(QStringLiteral("__PRIMARY_BG__"), colorToCssRgba(t.navSelectedBg))
+        .replace(QStringLiteral("__PRIMARY_FG__"), colorToCssRgba(t.navSelectedFg))
+        .replace(QStringLiteral("__PRIMARY_HOVER__"), colorToCssRgba(t.accentHover))
+        .replace(QStringLiteral("__SELECTED_BG__"), colorToCssRgba(t.selectedBg))
+        .replace(QStringLiteral("__SEL_FG__"), colorToCssRgba(t.selectedFg))
+        .replace(QStringLiteral("__DIS_FG__"), colorToCssRgba(t.textDisabled))
+        .replace(QStringLiteral("__DIS_BG__"), colorToCssRgba(t.controlDisabledBg))
+        .replace(QStringLiteral("__DIS_BORDER__"), colorToCssRgba(t.controlDisabledBorder))
+        .replace(QStringLiteral("__POPUP_BG__"), colorToCssRgba(t.popupBg))
+        .replace(QStringLiteral("__POPUP_BORDER__"), colorToCssRgba(t.popupBorder))
+        .replace(QStringLiteral("__SCROLL_BG__"), colorToCssRgba(t.scrollHandle));
     return tmpl;
 }
 
@@ -234,30 +245,34 @@ void applyTheme(QApplication& app, const contracts::SettingsData& settings) {
     const QString fontFamily = settings.theme_font.empty()
         ? QStringLiteral("Microsoft YaHei UI") : QString::fromStdString(settings.theme_font);
 
+    const UiSurfaceTokens tokens = deriveSurfaceTokens(accentColor, isDark, false);
     QPalette palette;
-    palette.setColor(QPalette::Window, QColor(isDark ? QStringLiteral("#1e1e20") : QStringLiteral("#f3f3f3")));
-    palette.setColor(QPalette::WindowText, QColor(isDark ? QStringLiteral("#e8eaed") : QStringLiteral("#202020")));
-    palette.setColor(QPalette::Base, QColor(isDark ? QStringLiteral("#28292c") : QStringLiteral("#ffffff")));
-    palette.setColor(QPalette::AlternateBase, QColor(isDark ? QStringLiteral("#222326") : QStringLiteral("#f7f7f7")));
-    palette.setColor(QPalette::Text, QColor(isDark ? QStringLiteral("#e8eaed") : QStringLiteral("#202020")));
-    palette.setColor(QPalette::Button, QColor(isDark ? QStringLiteral("#2d2e32") : QStringLiteral("#ffffff")));
-    palette.setColor(QPalette::ButtonText, QColor(isDark ? QStringLiteral("#e8eaed") : QStringLiteral("#202020")));
-    palette.setColor(QPalette::Highlight, accentColor);
+    palette.setColor(QPalette::Window, tokens.windowSolid);
+    palette.setColor(QPalette::WindowText, tokens.textPrimary);
+    palette.setColor(QPalette::Base, tokens.cardTop);
+    palette.setColor(QPalette::AlternateBase, tokens.cardBottom);
+    palette.setColor(QPalette::Text, tokens.textPrimary);
+    palette.setColor(QPalette::Button, tokens.controlTop);
+    palette.setColor(QPalette::ButtonText, tokens.textPrimary);
+    palette.setColor(QPalette::Highlight, tokens.accent);
 #ifdef _WIN32
     if (app.platformName() == QStringLiteral("windows")) {
         const auto controlAccent = windowsControlAccent(app.styleHints()->colorScheme());
         if (controlAccent.isValid()) palette.setColor(QPalette::Accent, controlAccent);
     }
 #endif
-    palette.setColor(QPalette::HighlightedText, QColor(QStringLiteral("#ffffff")));
-    palette.setColor(QPalette::PlaceholderText, QColor(isDark ? QStringLiteral("#9aa0a6") : QStringLiteral("#888888")));
-    const QColor disFg(isDark ? QStringLiteral("#757980") : QStringLiteral("#999999"));
-    palette.setColor(QPalette::Disabled, QPalette::Text, disFg);
-    palette.setColor(QPalette::Disabled, QPalette::ButtonText, disFg);
+    palette.setColor(QPalette::HighlightedText, tokens.navSelectedFg);
+    palette.setColor(QPalette::PlaceholderText, tokens.textSecondary);
+    palette.setColor(QPalette::Disabled, QPalette::Text, tokens.textDisabled);
+    palette.setColor(QPalette::Disabled, QPalette::ButtonText, tokens.textDisabled);
 
     const int iconLevel = (settings.toolbar_icon_size >= 0 && settings.toolbar_icon_size <= 2) ? settings.toolbar_icon_size : 1;
+    const QString glassEffect = settings.glass_effect.empty()
+        ? QStringLiteral("liquid") : QString::fromStdString(settings.glass_effect);
     app.setProperty("themeMode", normalizedMode);
     app.setProperty("effectiveDarkMode", isDark);
+    app.setProperty("themeAccentColor", tokens.accent);
+    app.setProperty("glassEffect", glassEffect);
     app.setProperty("toolbarIconSizeLevel", iconLevel);
     app.setProperty("toolbarIconSizeScale", toolbarIconScale(iconLevel));
     app.setPalette(palette);

@@ -9,6 +9,8 @@
 #include <QRectF>
 #include <QString>
 
+#include "ui/foundation/ui_theme_tokens.hpp"
+
 class QPainter;
 class QWidget;
 
@@ -24,6 +26,15 @@ namespace pixelpin::ui {
     const QColor& accentColor = {},
     std::optional<bool> dark = std::nullopt,
     const QString& effect = QStringLiteral("liquid"));
+
+void paintGlassSurface(
+    QPainter& painter,
+    const QRectF& rect,
+    GlassSurfaceRole role,
+    const QString& effect = QStringLiteral("liquid"),
+    qreal radius = 12.0,
+    std::optional<bool> dark = std::nullopt,
+    const QColor& accentColor = {});
 
 void paintGlass(
     QPainter& painter,
