@@ -124,6 +124,41 @@ TEST(AnnotationRenderTest, RedactionCannotResampleUnderAnOpaqueLowerRectangle) {
     }
 }
 
+TEST(AnnotationRenderTest, PixelGridUsesAreaWeightsAndARepeatingTextureAtTheSamplingOrigin) {
+    const auto engine = createAnnotationEngine();
+    ImageBuffer input(42, 28, 192);
+    input.fillRgba(0, 0, 0);
+    for (int y = 0; y < 28; ++y) input.rowPtr(y)[9 * 4] = 255;
+    AnnotationPrimitive item;
+    item.kind = AnnotationKind::Mosaic;
+    item.bounds = {7, 4, 14, 14};
+    item.style.mosaicShape = MosaicShape::Rectangle;
+    item.style.effectStrength = 14;
+    auto local = engine->rasterizePrimitive(input, item);
+    // One white-channel column in a 14 px cell. PixVision ResizeImage(..., 3) gives 18.
+    EXPECT_EQ(rgba(local, 7, 4)[0], 18);
+    EXPECT_EQ(rgba(local, 20, 17)[0], 18);
+    EXPECT_EQ(rgba(local, 21, 17), rgba(input, 21, 17));
+    item.mosaicUsesScene = true;
+    auto whole = engine->rasterizePrimitive(input, item);
+    EXPECT_EQ(rgba(whole, 13, 16)[0], 18);
+    EXPECT_EQ(rgba(whole, 14, 16)[0], 0);
+
+    item.mosaicUsesScene = false;
+    item.bounds = {7, 4, 26, 11};
+    item.style.effectStrength = 5;
+    local = engine->rasterizePrimitive(input, item);
+    // 26 / 5 rounds to 5 texels, each integrating 5.2 columns, painted at exactly 5 px.
+    EXPECT_EQ(rgba(local, 11, 5)[0], 49);
+    EXPECT_EQ(rgba(local, 12, 5)[0], 0);
+    EXPECT_EQ(rgba(local, 31, 5)[0], 0);
+    EXPECT_EQ(rgba(local, 32, 5)[0], 49);
+
+    item.bounds = {9, 5, 1, 1};
+    item.style.effectStrength = 28;
+    EXPECT_EQ(rgba(engine->rasterizePrimitive(input, item), 9, 5)[0], 255);
+}
+
 TEST(AnnotationRenderTest, GroupsPrivacyMasksWithSingleUndoAndPreservesTheGap) {
     auto document = createAnnotationEngine();
     const auto input = pattern();
