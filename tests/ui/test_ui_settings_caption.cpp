@@ -69,7 +69,7 @@ private slots:
         dlg.setObjectName(QStringLiteral("CustomNamedGlassDialog"));
         QVERIFY(dlg.property("pixelpinGlassDialog").toBool());
         QVERIFY(buildGlassStylesheet(QColor(QStringLiteral("#3388ff")), false, QStringLiteral("liquid"))
-                    .contains(QStringLiteral("QDialog[pixelpinGlassDialog=\"true\"] {background:transparent;}")));
+                    .contains(QStringLiteral("QDialog[pixelpinGlassDialog=\"true\"] {background:transparent;")));
 
         SettingsCaption caption(&dlg);
         const QImage lightClose = caption.findChildren<QToolButton*>().last()->icon().pixmap(12, 12).toImage();

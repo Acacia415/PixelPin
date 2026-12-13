@@ -176,7 +176,12 @@ void SettingsFlagsCombo::resizeEvent(QResizeEvent* event) {
 
 void SettingsFlagsCombo::changeEvent(QEvent* event) {
     QComboBox::changeEvent(event);
-    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange) fitSummary();
+    if (isVisible() && (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)) fitSummary();
+}
+
+void SettingsFlagsCombo::showEvent(QShowEvent* event) {
+    QComboBox::showEvent(event);
+    fitSummary();
 }
 
 void SettingsFlagsCombo::paintEvent(QPaintEvent*) {

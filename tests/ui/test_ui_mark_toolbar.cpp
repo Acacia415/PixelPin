@@ -164,12 +164,15 @@ private slots:
         settings.glass_effect = "liquid";
         SettingsDialogShell dialog(settings);
         auto* pages = dialog.findChild<QStackedWidget*>(QStringLiteral("settingsPagesStack"));
-        QVERIFY(pages);
-        QVERIFY(pages->styleSheet().contains(QStringLiteral("qlineargradient")));
-        QVERIFY(pages->styleSheet().contains(QStringLiteral("QComboBox")));
-        QVERIFY(pages->styleSheet().contains(QStringLiteral("QPushButton")));
+        QVERIFY(pages && pages->currentWidget());
+        const QString frostedQss = pages->currentWidget()->styleSheet();
+        QVERIFY(frostedQss.contains(QStringLiteral("qlineargradient")));
+        QVERIFY(frostedQss.contains(QStringLiteral("QComboBox")));
+        QVERIFY(frostedQss.contains(QStringLiteral("QPushButton")));
+        QVERIFY(pages->styleSheet().isEmpty());
         settings.glass_effect = "solid";
         dialog.applyExternalSettings(settings);
+        QVERIFY(!pages->currentWidget()->styleSheet().contains(QStringLiteral("qlineargradient")));
         QVERIFY(pages->styleSheet().isEmpty());
     }
 

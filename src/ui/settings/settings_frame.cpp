@@ -19,41 +19,6 @@
 namespace pixelpin::ui {
 namespace {
 
-QString glassControlStyle(bool dark, const QColor& accent) {
-    // The card already supplies the blurred backdrop. Keep controls translucent
-    // from the same UiSurfaceTokens derivation used by buildGlassStylesheet.
-    const UiSurfaceTokens t = deriveSurfaceTokens(accent, dark, true);
-    QString qss = QStringLiteral(R"(
-        QComboBox, QSpinBox, QLineEdit, QPushButton, QToolButton {
-            background: qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 __TOP__,stop:1 __BOT__);
-            border-color: __BORDER__;
-        }
-        QComboBox { padding-right: 24px; }
-        QComboBox:hover, QSpinBox:hover, QLineEdit:hover, QPushButton:hover, QToolButton:hover {
-            background: __HOVER__; border-color: __HOVER_BORDER__;
-        }
-        QComboBox:focus, QSpinBox:focus, QLineEdit:focus, QPushButton:focus, QToolButton:focus, QComboBox:on {
-            border-color: __FOCUS__;
-        }
-        QPushButton:pressed, QToolButton:pressed, QComboBox:on { background: __PRESSED__; }
-        QComboBox:disabled, QSpinBox:disabled, QLineEdit:disabled, QPushButton:disabled, QToolButton:disabled {
-            background: __DIS_BG__; border-color: __DIS_BORDER__; color: __DIS_FG__;
-        }
-        QComboBox QLineEdit, QSpinBox QLineEdit { background: transparent; border: none; }
-    )");
-    qss.replace(QStringLiteral("__TOP__"), colorToCssRgba(t.controlTop))
-        .replace(QStringLiteral("__BOT__"), colorToCssRgba(t.controlBottom))
-        .replace(QStringLiteral("__BORDER__"), colorToCssRgba(t.controlBorder))
-        .replace(QStringLiteral("__HOVER__"), colorToCssRgba(t.controlHoverBg))
-        .replace(QStringLiteral("__HOVER_BORDER__"), colorToCssRgba(t.controlHoverBorder))
-        .replace(QStringLiteral("__FOCUS__"), colorToCssRgba(t.focusRing))
-        .replace(QStringLiteral("__PRESSED__"), colorToCssRgba(t.controlPressedBg))
-        .replace(QStringLiteral("__DIS_BG__"), colorToCssRgba(t.controlDisabledBg))
-        .replace(QStringLiteral("__DIS_BORDER__"), colorToCssRgba(t.controlDisabledBorder))
-        .replace(QStringLiteral("__DIS_FG__"), colorToCssRgba(t.textDisabled));
-    return qss;
-}
-
 QVariant displayedValue(QWidget* widget) {
     if (const auto* flags = dynamic_cast<SettingsFlagsCombo*>(widget)) return flags->value();
     if (const auto* combo = qobject_cast<QComboBox*>(widget)) return combo->currentData();
@@ -124,33 +89,77 @@ SettingsRows* SettingsDialogShell::addSectionCard(QVBoxLayout* page, const QStri
     return rows;
 }
 
+void SettingsDialogShell::syncPageAppearance(int pageIndex) {
+    if (!pages_ || pageIndex < 0 || pageIndex >= pages_->count() || cachedGlassStylesheet_.isEmpty()) return;
+    QWidget* page = pages_->widget(pageIndex);
+    if (!page || page->property("appliedPageThemeKey").toString() == currentAppearanceKey_) return;
+    page->setProperty("appliedPageThemeKey", currentAppearanceKey_);
+    if (page->styleSheet() != cachedGlassStylesheet_) {
+        page->setStyleSheet(cachedGlassStylesheet_);
+    }
+}
+
 void SettingsDialogShell::refreshAppearance() {
     const auto color = QColor(QString::fromStdString(data_.theme_color));
     const auto accent = color.isValid() ? color : QColor(QLatin1StringView(kDefaultThemeColorHex));
     const bool dark = resolveEffectiveDarkMode(data_.theme_mode);
     const auto effect = QString::fromStdString(data_.glass_effect);
-    auto currentFont = font();
+    const bool frosted = isFrostedGlassEffect(effect);
+    const bool highContrast = isSystemHighContrastEnabled();
     const auto family = QString::fromStdString(data_.theme_font);
-    if (!family.isEmpty() && currentFont.family() != family) {
-        currentFont.setFamily(family);
-        setFont(currentFont);
+
+    const QString fullKey = QStringLiteral("%1|%2|%3|%4|%5")
+        .arg(dark ? 1 : 0)
+        .arg(frosted ? 1 : 0)
+        .arg(highContrast ? 1 : 0)
+        .arg(accent.rgba(), 8, 16, QLatin1Char('0'))
+        .arg(family);
+    const bool firstRun = !property("effectiveDarkMode").isValid();
+    const bool visualChanged = firstRun || currentAppearanceKey_ != fullKey;
+
+    if (!visualChanged) {
+        if (property("glassEffect").toString() != effect) setProperty("glassEffect", effect);
+        updateChangedLabels();
+        return;
     }
-    const bool appearanceChanged = !property("effectiveDarkMode").isValid()
+
+    const bool iconAppearanceChanged = firstRun
         || property("effectiveDarkMode").toBool() != dark
-        || property("themeAccent").value<QColor>() != accent;
+        || property("themeAccent").value<QColor>() != accent
+        || property("effectiveHighContrast").toBool() != highContrast;
+
     setProperty("effectiveDarkMode", dark);
     setProperty("themeAccent", accent);
+    setProperty("effectiveHighContrast", highContrast);
     setProperty("glassEffect", effect);
+    currentAppearanceKey_ = fullKey;
+
+    if (!family.isEmpty()) {
+        auto currentFont = font();
+        if (currentFont.family() != family || currentFont.pixelSize() != 14) {
+            currentFont.setFamily(family);
+            currentFont.setPixelSize(14);
+            setFont(currentFont);
+        }
+    }
+
     setGlassAppearance(effect, accent, dark);
-    const auto controlStyle = isFrostedGlassEffect(effect) ? glassControlStyle(dark, accent) : QString{};
-    if (pages_->styleSheet() != controlStyle) pages_->setStyleSheet(controlStyle);
+    cachedGlassStylesheet_ = buildGlassStylesheet(accent, dark, effect);
+    if (sidebar_ && sidebar_->styleSheet() != cachedGlassStylesheet_) {
+        sidebar_->setStyleSheet(cachedGlassStylesheet_);
+    }
+    syncPageAppearance(pages_ ? pages_->currentIndex() : -1);
+    if (status_) {
+        const auto tokens = deriveSurfaceTokens(accent, dark, frosted);
+        status_->setStyleSheet(QStringLiteral("color:%1; background:transparent;").arg(colorToCssRgba(tokens.textPrimary)));
+    }
     for (auto* card : findChildren<GlassCard*>()) card->setGlassAppearance(effect, dark);
     if (clientCaption_) clientCaption_->syncTheme();
     if (activeCaptureToolbarDlg_) activeCaptureToolbarDlg_->setGlassAppearance(effect, accent, dark);
     if (activeMarkToolbarDlg_) activeMarkToolbarDlg_->setGlassAppearance(effect, accent, dark);
     updateChangedLabels();
 
-    if (!appearanceChanged) return;
+    if (!iconAppearanceChanged) return;
     for (int i = 0; i < navigation_->count(); ++i) {
         auto* item = navigation_->item(i);
         item->setIcon(settingsNavigationIcon(item->text(), accent, dark));
@@ -163,7 +172,14 @@ void SettingsDialogShell::refreshAppearance() {
 void SettingsDialogShell::changeEvent(QEvent* event) {
     GlassDialog::changeEvent(event);
     if (clientCaption_ && event->type() == QEvent::WindowStateChange) clientCaption_->syncMaximizeButton();
-    if (navigation_ && !loadingUi_ && event->type() == QEvent::ApplicationPaletteChange) refreshAppearance();
+    if (navigation_ && !loadingUi_ && event->type() == QEvent::ApplicationPaletteChange) {
+        const bool dark = resolveEffectiveDarkMode(data_.theme_mode);
+        const bool hc = isSystemHighContrastEnabled();
+        if (property("effectiveDarkMode").toBool() != dark
+            || property("effectiveHighContrast").toBool() != hc) {
+            refreshAppearance();
+        }
+    }
 }
 
 bool SettingsDialogShell::nativeEvent(const QByteArray& type, void* message, qintptr* result) {

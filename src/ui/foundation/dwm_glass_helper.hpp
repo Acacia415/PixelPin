@@ -69,7 +69,8 @@ public:
         QWidget* parent = nullptr,
         QString effect = QStringLiteral("liquid"),
         QColor accentColor = {},
-        std::optional<bool> dark = std::nullopt);
+        std::optional<bool> dark = std::nullopt,
+        bool manageRootStylesheet = true);
 
     void setGlassEffect(const QString& effect);
     void setGlassAppearance(const QString& effect, const QColor& accent, std::optional<bool> dark);
@@ -101,6 +102,7 @@ private:
     bool nativeBackdropEnabled_ = false;
     bool resizableFrame_ = true;
     bool frameStyled_ = false;
+    bool manageRootStylesheet_ = true;
     QWidget* captionBar_ = nullptr;
 };
 

@@ -380,14 +380,15 @@ private slots:
         auto* theme = shell.fieldControl<QComboBox>("theme_mode");
         theme->setCurrentIndex(theme->findData(1));
         QVERIFY(shell.property("effectiveDarkMode").toBool());
-        QVERIFY(shell.styleSheet().contains(QStringLiteral("#17202d")));
+        auto* sidebar = shell.findChild<QWidget*>(QStringLiteral("settingsSidebar"));
+        QVERIFY(sidebar && sidebar->styleSheet().contains(QStringLiteral("#17202d")));
         for (auto* card : shell.findChildren<pixelpin::ui::GlassCard*>()) QCOMPARE(card->glassEffect(), QStringLiteral("solid"));
 
         cfg.theme_mode = 0;
         cfg.glass_effect = "liquid";
         shell.applyExternalSettings(cfg);
         QVERIFY(!shell.property("effectiveDarkMode").toBool());
-        QVERIFY(shell.styleSheet().contains(QStringLiteral("rgba(255,255,255,138)")));
+        QVERIFY(sidebar->styleSheet().contains(QStringLiteral("rgba(255,255,255,138)")));
         QCOMPARE(shell.glassEffect(), QStringLiteral("liquid"));
         QVERIFY(options[1]->isChecked());
         QCOMPARE(shell.currentSettings().tray_icon_mode, std::string("src"));

@@ -1,16 +1,61 @@
 #include "ui/foundation/ui_theme_tokens.hpp"
 
+#include <iterator>
+
 #include <QApplication>
+#include <QEvent>
 #include <QPalette>
+#include <QScopeGuard>
 #include <QWidget>
 
 #include "ui/foundation/dwm_glass_helper.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
+#include <roapi.h>
+#include <windows.ui.viewmanagement.h>
+#include <winstring.h>
+#include <wrl/client.h>
 #endif
 
 namespace pixelpin::ui {
+
+QColor queryWindowsControlAccent(Qt::ColorScheme scheme) {
+#ifdef _WIN32
+    static int cachedScheme = -1;
+    static QColor cachedColor;
+    const int key = static_cast<int>(scheme);
+    if (cachedScheme == key) return cachedColor;
+
+    using namespace ABI::Windows::UI::ViewManagement;
+    using Microsoft::WRL::ComPtr;
+
+    const HRESULT apartment = RoInitialize(RO_INIT_SINGLETHREADED);
+    if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) return {};
+    const auto releaseApartment = qScopeGuard([apartment] {
+        if (SUCCEEDED(apartment)) RoUninitialize();
+    });
+
+    constexpr wchar_t className[] = L"Windows.UI.ViewManagement.UISettings";
+    HSTRING_HEADER header{};
+    HSTRING name = nullptr;
+    if (FAILED(WindowsCreateStringReference(className, UINT32(std::size(className) - 1), &header, &name))) return {};
+    ComPtr<IInspectable> instance;
+    if (FAILED(RoActivateInstance(name, instance.GetAddressOf()))) return {};
+    ComPtr<IUISettings3> settings;
+    if (FAILED(instance.As(&settings))) return {};
+
+    const auto role = scheme == Qt::ColorScheme::Dark ? UIColorType_AccentLight2 : UIColorType_AccentDark1;
+    ABI::Windows::UI::Color accent{};
+    if (FAILED(settings->GetColorValue(role, &accent))) return {};
+    cachedScheme = key;
+    cachedColor = QColor(accent.R, accent.G, accent.B, accent.A);
+    return cachedColor;
+#else
+    (void)scheme;
+    return {};
+#endif
+}
 
 UiSurfaceTokens buildHighContrastSurfaceTokens(const QPalette& pal, bool dark) {
     UiSurfaceTokens t;
@@ -187,6 +232,85 @@ UiSurfaceTokens resolveWidgetSurfaceTokens(
         }
     }
     return deriveSurfaceTokens(accent, dark, frosted);
+}
+
+namespace {
+
+bool isAppManagedThemeWindow(const QWidget* widget) {
+    if (!widget || !widget->isWindow()) return false;
+    if (widget->property("pixelpinGlassDialog").toBool()) return false;
+    if (widget->inherits("QComboBoxPrivateContainer")) return false;
+    const QString name = widget->objectName();
+    if (name == QLatin1StringView("overlayScreenWidget")
+        || name == QLatin1StringView("captureToolbar")
+        || name == QLatin1StringView("captureSecondaryBar")
+        || name == QLatin1StringView("annotationSubBar")
+        || name == QLatin1StringView("watermarkStylePopup")
+        || name == QLatin1StringView("floatingBallWidget")
+        || name == QLatin1StringView("fixedToolbarWidget")
+        || name == QLatin1StringView("magnifierHud")
+        || name == QLatin1StringView("pinWindow")) {
+        return false;
+    }
+    return widget->styleSheet().isEmpty() || widget->property("pixelpinManagedAppStyle").toBool();
+}
+
+void syncManagedWindowStyle(QWidget* widget, const QString& styleKey, const QString& stylesheet) {
+    if (!isAppManagedThemeWindow(widget)) return;
+    if (widget->property("pixelpinAppliedThemeKey").toString() == styleKey
+        && widget->property("pixelpinManagedAppStyle").toBool()) {
+        return;
+    }
+    widget->setProperty("pixelpinManagedAppStyle", true);
+    widget->setProperty("pixelpinAppliedThemeKey", styleKey);
+    if (widget->styleSheet() != stylesheet) {
+        widget->setStyleSheet(stylesheet);
+    }
+}
+
+class AppThemeStyleWatcher final : public QObject {
+public:
+    explicit AppThemeStyleWatcher(QApplication* app) : QObject(app), app_(app) {
+        app_->installEventFilter(this);
+    }
+
+    void setThemeStylesheet(const QString& key, const QString& stylesheet) {
+        key_ = key;
+        stylesheet_ = stylesheet;
+        for (QWidget* top : app_->topLevelWidgets()) {
+            if (top && top->isVisible()) {
+                syncManagedWindowStyle(top, key_, stylesheet_);
+            }
+        }
+    }
+
+protected:
+    bool eventFilter(QObject* watched, QEvent* event) override {
+        if (!stylesheet_.isEmpty() && event
+            && (event->type() == QEvent::Polish || event->type() == QEvent::Show)) {
+            if (auto* w = qobject_cast<QWidget*>(watched); w && w->isWindow()) {
+                syncManagedWindowStyle(w, key_, stylesheet_);
+            }
+        }
+        return false;
+    }
+
+private:
+    QApplication* app_ = nullptr;
+    QString key_;
+    QString stylesheet_;
+};
+
+}  // namespace
+
+void applyManagedAppStylesheet(QApplication& app, const QString& styleKey, const QString& stylesheet) {
+    auto* raw = app.findChild<QObject*>(QStringLiteral("pixelpinAppThemeStyleWatcher"), Qt::FindDirectChildrenOnly);
+    auto* watcher = static_cast<AppThemeStyleWatcher*>(raw);
+    if (!watcher) {
+        watcher = new AppThemeStyleWatcher(&app);
+        watcher->setObjectName(QStringLiteral("pixelpinAppThemeStyleWatcher"));
+    }
+    watcher->setThemeStylesheet(styleKey, stylesheet);
 }
 
 }  // namespace pixelpin::ui

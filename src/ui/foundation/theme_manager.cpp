@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <iterator>
 
 #include <QApplication>
 #include <QCoreApplication>
@@ -13,17 +12,12 @@
 #include <QPainter>
 #include <QPalette>
 #include <QPen>
-#include <QScopeGuard>
 #include <QStyleHints>
 
 #include "ui/foundation/ui_theme_tokens.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
-#include <roapi.h>
-#include <windows.ui.viewmanagement.h>
-#include <winstring.h>
-#include <wrl/client.h>
 #endif
 
 static void initFoundationQrcAtRoot() {
@@ -36,34 +30,10 @@ static void initFoundationQrcAtRoot() {
 
 namespace pixelpin::ui {
 
+QColor queryWindowsControlAccent(Qt::ColorScheme scheme);
+void applyManagedAppStylesheet(QApplication& app, const QString& styleKey, const QString& stylesheet);
+
 namespace {
-
-#ifdef _WIN32
-QColor windowsControlAccent(Qt::ColorScheme scheme) {
-    using namespace ABI::Windows::UI::ViewManagement;
-    using Microsoft::WRL::ComPtr;
-
-    const HRESULT apartment = RoInitialize(RO_INIT_SINGLETHREADED);
-    if (FAILED(apartment) && apartment != RPC_E_CHANGED_MODE) return {};
-    const auto releaseApartment = qScopeGuard([apartment] {
-        if (SUCCEEDED(apartment)) RoUninitialize();
-    });
-
-    constexpr wchar_t className[] = L"Windows.UI.ViewManagement.UISettings";
-    HSTRING_HEADER header{};
-    HSTRING name = nullptr;
-    if (FAILED(WindowsCreateStringReference(className, UINT32(std::size(className) - 1), &header, &name))) return {};
-    ComPtr<IInspectable> instance;
-    if (FAILED(RoActivateInstance(name, instance.GetAddressOf()))) return {};
-    ComPtr<IUISettings3> settings;
-    if (FAILED(instance.As(&settings))) return {};
-
-    const auto role = scheme == Qt::ColorScheme::Dark ? UIColorType_AccentLight2 : UIColorType_AccentDark1;
-    ABI::Windows::UI::Color accent{};
-    if (FAILED(settings->GetColorValue(role, &accent))) return {};
-    return QColor(accent.R, accent.G, accent.B, accent.A);
-}
-#endif
 
 QString blendWithBase(const QColor& color, int br, int bg, int bb, double alphaRatio) {
     const int r = std::clamp(static_cast<int>(std::lround(br * (1.0 - alphaRatio) + color.red() * alphaRatio)), 0, 255);
@@ -160,9 +130,8 @@ QString buildAppStylesheet(const QString& fontFamily, const QColor& accentColor,
         ? QStringLiteral("Microsoft YaHei UI") : fontFamily.trimmed();
 
     QString tmpl = QStringLiteral(R"(
-QWidget { color: __FG__; font-family: '__FONT__'; font-size: 14px; }
-QMainWindow, QDialog { background: __WIN_BG__; }
-QLabel { background: transparent; }
+QMainWindow, QDialog { background: __WIN_BG__; color: __FG__; }
+QLabel { background: transparent; color: __FG__; }
 QFrame#card { background: __CARD_BG__; border: 1px solid __CARD_BORDER__; border-radius: 12px; }
 QPushButton { background: __BTN_BG__; border: 1px solid __CTRL_BORDER__; border-radius: 6px; padding: 6px 12px; color: __FG__; }
 QPushButton:hover { background: __HOVER_BG__; border-color: __HOVER_BORDER__; }
@@ -196,8 +165,8 @@ QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 )");
 
-    tmpl.replace(QStringLiteral("__FONT__"), effectiveFont)
-        .replace(QStringLiteral("__FG__"), colorToCssRgba(t.textPrimary))
+    (void)effectiveFont;
+    tmpl.replace(QStringLiteral("__FG__"), colorToCssRgba(t.textPrimary))
         .replace(QStringLiteral("__WIN_BG__"), colorToCssRgba(t.windowSolid))
         .replace(QStringLiteral("__CARD_BG__"), colorToCssRgba(t.cardTop))
         .replace(QStringLiteral("__CARD_BORDER__"), colorToCssRgba(t.cardBorder))
@@ -257,7 +226,7 @@ void applyTheme(QApplication& app, const contracts::SettingsData& settings) {
     palette.setColor(QPalette::Highlight, tokens.navSelectedBg);
 #ifdef _WIN32
     if (app.platformName() == QStringLiteral("windows")) {
-        const auto controlAccent = windowsControlAccent(app.styleHints()->colorScheme());
+        const auto controlAccent = queryWindowsControlAccent(app.styleHints()->colorScheme());
         if (controlAccent.isValid()) palette.setColor(QPalette::Accent, controlAccent);
     }
 #endif
@@ -275,10 +244,32 @@ void applyTheme(QApplication& app, const contracts::SettingsData& settings) {
     app.setProperty("glassEffect", glassEffect);
     app.setProperty("toolbarIconSizeLevel", iconLevel);
     app.setProperty("toolbarIconSizeScale", toolbarIconScale(iconLevel));
-    app.setPalette(palette);
-    app.setFont(QFont(fontFamily));
-    app.setStyleSheet(buildAppStylesheet(fontFamily, accentColor, isDark));
-    app.setWindowIcon(appIcon(accentColor));
+
+    QFont baseFont(fontFamily);
+    baseFont.setPixelSize(14);
+    const QFont currentFont = app.font();
+    if (currentFont.family() != baseFont.family() || currentFont.pixelSize() != baseFont.pixelSize()) {
+        app.setFont(baseFont);
+    }
+
+    const QString styleKey = QStringLiteral("%1|%2|%3|%4")
+        .arg(isDark ? 1 : 0)
+        .arg(tokens.highContrast ? 1 : 0)
+        .arg(tokens.accent.rgba(), 8, 16, QLatin1Char('0'))
+        .arg(fontFamily);
+    const bool themeVisualsChanged = app.property("appliedThemeVisualKey").toString() != styleKey;
+    if (themeVisualsChanged || app.palette() != palette) {
+        app.setPalette(palette);
+    }
+    if (themeVisualsChanged || app.property("pixelpinAppStylesheet").toString().isEmpty()) {
+        const QString nextStyle = buildAppStylesheet(fontFamily, accentColor, isDark);
+        app.setProperty("pixelpinAppStylesheet", nextStyle);
+        app.setProperty("appliedThemeVisualKey", styleKey);
+        applyManagedAppStylesheet(app, styleKey, nextStyle);
+    }
+    if (app.windowIcon().isNull()) {
+        app.setWindowIcon(appIcon(accentColor));
+    }
 }
 
 QPixmap officialBrandPixmap() {

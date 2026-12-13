@@ -41,7 +41,7 @@ SettingsDialogShell::SettingsDialogShell(
     TranslationWorker* translationWorker)
     : GlassDialog(parent, QString::fromStdString(initialSettings.glass_effect),
                   QColor(QString::fromStdString(initialSettings.theme_color)),
-                  resolveEffectiveDarkMode(initialSettings.theme_mode)),
+                  resolveEffectiveDarkMode(initialSettings.theme_mode), false),
       data_(initialSettings), translationWorker_(translationWorker), ocrEngine_(ocrEngine) {
     setThemedCaption(true);
     setWindowTitle(QStringLiteral("PixelPin 配置"));
@@ -77,20 +77,20 @@ SettingsDialogShell::SettingsDialogShell(
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(0);
 
-    auto* sidebar = new QWidget(this);
-    sidebar->setObjectName(QStringLiteral("settingsSidebar"));
-    sidebar->setAttribute(Qt::WA_StyledBackground);
-    sidebar->setFixedWidth(153);
-    auto* sideLayout = new QVBoxLayout(sidebar);
+    sidebar_ = new QWidget(this);
+    sidebar_->setObjectName(QStringLiteral("settingsSidebar"));
+    sidebar_->setAttribute(Qt::WA_StyledBackground);
+    sidebar_->setFixedWidth(153);
+    auto* sideLayout = new QVBoxLayout(sidebar_);
     sideLayout->setContentsMargins(9, 13, 8, 9);
     sideLayout->setSpacing(10);
 
-    navigation_ = new QListWidget(sidebar);
+    navigation_ = new QListWidget(sidebar_);
     navigation_->setObjectName(QStringLiteral("settingsNavigation"));
     navigation_->setIconSize(QSize(20, 20));
     sideLayout->addWidget(navigation_, 1);
 
-    restoreBtn_ = new QPushButton(QStringLiteral("恢复所有默认设置"), sidebar);
+    restoreBtn_ = new QPushButton(QStringLiteral("恢复所有默认设置"), sidebar_);
     restoreBtn_->setObjectName(QStringLiteral("restoreSettings"));
     connect(restoreBtn_, &QPushButton::clicked, this, [this]() {
         if (QMessageBox::question(this, QStringLiteral("恢复默认设置"),
@@ -100,7 +100,7 @@ SettingsDialogShell::SettingsDialogShell(
         }
     });
     sideLayout->addWidget(restoreBtn_);
-    root->addWidget(sidebar);
+    root->addWidget(sidebar_);
 
     pages_ = new QStackedWidget(this);
     pages_->setObjectName(QStringLiteral("settingsPagesStack"));
@@ -135,6 +135,7 @@ SettingsDialogShell::SettingsDialogShell(
     loadingUi_ = false;
 
     connect(navigation_, &QListWidget::currentRowChanged, pages_, &QStackedWidget::setCurrentIndex);
+    connect(pages_, &QStackedWidget::currentChanged, this, &SettingsDialogShell::syncPageAppearance);
     connect(this, &QDialog::finished, this, &SettingsDialogShell::cancelConnectivityProbe);
     navigation_->setCurrentRow(0);
     refreshAppearance();
@@ -162,8 +163,12 @@ void SettingsDialogShell::done(int result) {
 }
 
 bool SettingsDialogShell::eventFilter(QObject* watched, QEvent* event) {
-    if (event->type() == QEvent::Show || event->type() == QEvent::FontChange) {
+    if (event->type() == QEvent::Show) {
         if (auto* choice = qobject_cast<QComboBox*>(watched)) fitSettingsChoice(choice);
+    } else if (event->type() == QEvent::FontChange) {
+        if (auto* choice = qobject_cast<QComboBox*>(watched); choice && choice->isVisible()) {
+            fitSettingsChoice(choice);
+        }
     }
     if (event->type() == QEvent::Wheel || event->type() == QEvent::KeyPress) {
         auto* spin = qobject_cast<QAbstractSpinBox*>(watched);
@@ -224,8 +229,8 @@ void SettingsDialogShell::notifyFieldMutated() {
         data_ = validated;
     }
     showStatus({});
-    refreshAppearance();
     emit settingsChanged(data_);
+    refreshAppearance();
 }
 
 void SettingsDialogShell::showStatus(const QString& text) {

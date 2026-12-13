@@ -202,14 +202,25 @@ bool applyNativeBackdrop(QWidget* widget, const QString& effect, std::optional<b
 #endif
 }
 
-GlassDialog::GlassDialog(QWidget* parent, QString effect, QColor accentColor, std::optional<bool> dark)
-    : QDialog(parent), effect_(std::move(effect)), accentColor_(accentColor), dark_(dark) {
+GlassDialog::GlassDialog(
+    QWidget* parent, QString effect, QColor accentColor, std::optional<bool> dark, bool manageRootStylesheet)
+    : QDialog(parent), effect_(std::move(effect)), accentColor_(accentColor), dark_(dark),
+      manageRootStylesheet_(manageRootStylesheet) {
     setObjectName(QStringLiteral("glassDialog"));
     setProperty("pixelpinGlassDialog", true);
+    if (!QApplication::instance() || QApplication::font().pixelSize() != 14) {
+        QFont f = font();
+        f.setPixelSize(14);
+        setFont(f);
+    }
     if (QApplication::instance() && QGuiApplication::platformName() != QStringLiteral("offscreen")) {
         setAttribute(Qt::WA_TranslucentBackground, true);
     }
-    setStyleSheet(buildGlassStylesheet(accentColor_, dark_, effect_));
+    if (manageRootStylesheet_) {
+        setStyleSheet(buildGlassStylesheet(accentColor_, dark_, effect_));
+    } else {
+        setStyleSheet(QStringLiteral("QDialog[pixelpinGlassDialog=\"true\"] {background:transparent;}"));
+    }
 }
 
 void GlassDialog::enableGlassWindowFrame(QWidget* captionBar, bool resizable) {
@@ -227,12 +238,21 @@ void GlassDialog::setGlassEffect(const QString& effect) {
 }
 
 void GlassDialog::setGlassAppearance(const QString& effect, const QColor& accent, std::optional<bool> dark) {
-    if (effect_ == effect && accentColor_ == accent && dark_ == dark) return;
-    const bool backdropChanged = effect_ != effect || dark_ != dark;
+    const bool prevDark = isEffectiveAppDark(dark_);
+    const bool nextDark = isEffectiveAppDark(dark);
+    const bool prevFrosted = isFrostedGlassEffect(effect_);
+    const bool nextFrosted = isFrostedGlassEffect(effect);
+    const bool sameInputs = (effect_ == effect && accentColor_ == accent && dark_ == dark);
+    if (sameInputs) return;
+    const bool backdropChanged = (prevFrosted != nextFrosted) || (prevDark != nextDark);
+    const bool styleChanged = backdropChanged || (accentColor_ != accent);
     effect_ = effect;
     accentColor_ = accent;
     dark_ = dark;
-    setStyleSheet(buildGlassStylesheet(accentColor_, dark_, effect_));
+    if (styleChanged && manageRootStylesheet_) {
+        const QString nextStyle = buildGlassStylesheet(accentColor_, dark_, effect_);
+        if (styleSheet() != nextStyle) setStyleSheet(nextStyle);
+    }
     onGlassAppearanceChanged();
     if (isVisible() && backdropChanged) refreshNativeBackdrop();
     update();

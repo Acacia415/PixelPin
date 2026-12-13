@@ -106,9 +106,11 @@ private slots:
         QCoreApplication::processEvents();
 
         QCOMPARE(dialog.property("effectiveDarkMode").toBool(), true);
-        QVERIFY(dialog.styleSheet().contains(QStringLiteral("chevron-down-light.svg")));
-        QVERIFY(dialog.styleSheet().contains(QStringLiteral("spin-down-light.svg")));
-        QVERIFY(dialog.pagesStack()->styleSheet().contains(QStringLiteral("padding-right: 24px")));
+        const QString activePageStyle = dialog.pagesStack()->currentWidget()->styleSheet();
+        QVERIFY(activePageStyle.contains(QStringLiteral("chevron-down-light.svg")));
+        QVERIFY(activePageStyle.contains(QStringLiteral("spin-down-light.svg")));
+        QVERIFY(activePageStyle.contains(QStringLiteral("qlineargradient")));
+        QVERIFY(dialog.pagesStack()->styleSheet().isEmpty());
         const QImage darkSnap = dialog.grab().toImage();
         QVERIFY(averageLuminance(darkSnap, darkSnap.rect().adjusted(10, 10, -10, -10)) < 0.16);
         // Live preview staged without persisting to disk yet
@@ -118,6 +120,7 @@ private slots:
         QVERIFY(solidIdx >= 0);
         materialCombo->setCurrentIndex(solidIdx);
         QCoreApplication::processEvents();
+        QVERIFY(!dialog.pagesStack()->currentWidget()->styleSheet().contains(QStringLiteral("qlineargradient")));
         QVERIFY(dialog.pagesStack()->styleSheet().isEmpty());
         QCOMPARE(store.saveCount(), 1);
 
@@ -184,6 +187,69 @@ private slots:
         const double darkLum = avgOpaqueLum(darkSel);
         QVERIFY2(lightLum >= 0.0 && lightLum < 0.30, "Light selected nav icon should use deep ink on soft blue pill");
         QVERIFY2(darkLum > 0.45, "Dark selected nav icon should use crisp light ink on deep blue pill");
+    }
+
+    void themeSwitchAvoidsHiddenPageAndGlobalEventStormsWhileUpdatingVisitedPages() {
+        struct EventProbe final : QObject {
+            int styleChanges = 0;
+            int fontChanges = 0;
+            bool eventFilter(QObject*, QEvent* e) override {
+                if (e->type() == QEvent::StyleChange) ++styleChanges;
+                else if (e->type() == QEvent::FontChange) ++fontChanges;
+                return false;
+            }
+        };
+
+        SettingsData cfg{};
+        cfg.theme_mode = 0;
+        cfg.glass_effect = "liquid";
+        applyTheme(*qApp, cfg);
+
+        pixelpin::fakes::FakeSettingsStore store;
+        QVERIFY(store.save(cfg).ok);
+        SettingsDialogShell dialog(cfg, &store);
+        dialog.setCurrentPageIndex(1);
+        dialog.show();
+        QCoreApplication::processEvents();
+        connect(&dialog, &SettingsDialogShell::settingsChanged, this, [](const SettingsData& next) {
+            applyTheme(*qApp, next);
+        });
+
+        EventProbe probe;
+        qApp->installEventFilter(&probe);
+        auto* modeCombo = dialog.fieldControl<QComboBox>("theme_mode");
+        auto* effectCombo = dialog.fieldControl<QComboBox>("glass_effect");
+        QVERIFY(modeCombo && effectCombo);
+
+        modeCombo->setCurrentIndex(modeCombo->findData(1));
+        QCoreApplication::processEvents();
+        QVERIFY2(probe.styleChanges < 2500, qPrintable(QStringLiteral("Too many StyleChange events: %1").arg(probe.styleChanges)));
+        QVERIFY2(probe.fontChanges < 250, qPrintable(QStringLiteral("Too many FontChange events: %1").arg(probe.fontChanges)));
+
+        // Unvisited hidden pages are styled on demand when selected, with zero mixed old/new theme visuals.
+        for (int p : {0, 2, 7}) {
+            dialog.setCurrentPageIndex(p);
+            QCoreApplication::processEvents();
+            QVERIFY(dialog.pagesStack()->currentWidget()->styleSheet().contains(QStringLiteral("chevron-down-light.svg")));
+            const QImage snap = dialog.grab().toImage();
+            QVERIFY(averageLuminance(snap, snap.rect().adjusted(8, 8, -8, -8)) < 0.16);
+        }
+
+        // Switching liquid -> acrylic (both frosted) must skip redundant style cascades.
+        probe.styleChanges = 0;
+        probe.fontChanges = 0;
+        SettingsData acrylicCfg = dialog.currentSettings();
+        acrylicCfg.glass_effect = "acrylic";
+        dialog.applyExternalSettings(acrylicCfg);
+        applyTheme(*qApp, acrylicCfg);
+        QCoreApplication::processEvents();
+        QVERIFY2(probe.styleChanges < 20, qPrintable(QStringLiteral("Redundant StyleChange on liquid->acrylic: %1").arg(probe.styleChanges)));
+
+        // Repeated identical applyTheme calls must be no-ops.
+        probe.styleChanges = 0;
+        applyTheme(*qApp, acrylicCfg);
+        QCOMPARE(probe.styleChanges, 0);
+        qApp->removeEventFilter(&probe);
     }
 };
 

@@ -46,13 +46,14 @@ QString buildGlassStylesheet(const QColor& accentColor, std::optional<bool> dark
     const QColor dangerText = t.highContrast ? t.textPrimary : (t.dark ? QColor(QStringLiteral("#ff7b72")) : QColor(QStringLiteral("#d93025")));
 
     QString tmpl = QStringLiteral(R"(
-QDialog[pixelpinGlassDialog="true"] {background:transparent;}
-QWidget {color:__FG__; font-size:14px;}
-QLabel {background:transparent;}
+QDialog[pixelpinGlassDialog="true"] {background:transparent; color:__FG__;}
+QLabel {background:transparent; color:__FG__;}
 QLabel[settingsMuted="true"] {color:__MUTED__; font-size:12px; background:transparent;}
 QLineEdit, QComboBox, QSpinBox, QTextBrowser {background:__CTRL_BG__; color:__FG__; border:1px solid __CTRL_BORDER__; border-radius:6px; padding:5px 8px; selection-background-color:__SELECTED_BG__; selection-color:__SEL_FG__;}
 QLineEdit:hover, QComboBox:hover, QSpinBox:hover {background:__CTRL_HOVER_BG__; border-color:__CTRL_HOVER_BORDER__;}
 QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QComboBox:on {border-color:__FOCUS__;}
+QComboBox:on {background:__CTRL_PRESSED_BG__;}
+QComboBox QLineEdit, QSpinBox QLineEdit {background:transparent; border:none;}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled {color:__DIS_FG__; background:__DIS_BG__; border-color:__DIS_BORDER__;}
 QComboBox {padding-right:24px;}
 QComboBox::drop-down {border:0; width:24px; background:transparent;}
@@ -84,7 +85,7 @@ QMenu {background:__POPUP_BG__; color:__FG__; border:1px solid __POPUP_BORDER__;
 QMenu::item {padding:6px 18px; border-radius:5px;}
 QMenu::item:selected {background:__SELECTED_BG__; color:__SEL_FG__;}
 QMenu::item:disabled {color:__DIS_FG__;}
-QCheckBox, QRadioButton {background:transparent; spacing:7px;}
+QCheckBox, QRadioButton {background:transparent; color:__FG__; spacing:7px;}
 QCheckBox:disabled, QRadioButton:disabled {color:__DIS_FG__;}
 QRadioButton::indicator {width:14px; height:14px; border-radius:8px; border:1.5px solid __CHK_BORDER__; background:__CHK_BG__;}
 QRadioButton::indicator:hover {border-color:__FOCUS__;}

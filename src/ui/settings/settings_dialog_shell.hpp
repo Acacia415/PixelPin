@@ -23,24 +23,12 @@
 #include "pixelpin/fakes/fake_translator_service.hpp"
 #include "release_update_progress_dialog.hpp"
 
-class QCheckBox;
-class QComboBox;
-class QLabel;
-class QLineEdit;
-class QListWidget;
-class QProgressBar;
-class QPushButton;
-class QSpinBox;
-class QStackedWidget;
-class QVBoxLayout;
+class QCheckBox; class QComboBox; class QLabel; class QLineEdit; class QListWidget;
+class QProgressBar; class QPushButton; class QSpinBox; class QStackedWidget; class QVBoxLayout;
 
 namespace pixelpin::ui {
-
-class MarkToolbarOptionsDialog;
-class SettingsCaption;
-class SettingsRows;
-class ToolbarCustomizerDialog;
-class TranslationWorker;
+class MarkToolbarOptionsDialog; class SettingsCaption; class SettingsRows;
+class ToolbarCustomizerDialog; class TranslationWorker;
 
 class SettingsDialogShell final : public GlassDialog {
     Q_OBJECT
@@ -50,14 +38,10 @@ public:
     using StrChoiceList = std::vector<std::pair<QString, std::string>>;
 
     explicit SettingsDialogShell(
-        const contracts::SettingsData& initialSettings = {},
-        contracts::ISettingsStore* settingsStore = nullptr,
-        contracts::ITranslatorService* translatorService = nullptr,
-        contracts::ISystemIntegration* systemIntegration = nullptr,
-        contracts::IUpdateCoordinator* updateCoordinator = nullptr,
-        QWidget* parent = nullptr,
-        contracts::IOcrEngine* ocrEngine = nullptr,
-        TranslationWorker* translationWorker = nullptr);
+        const contracts::SettingsData& initialSettings = {}, contracts::ISettingsStore* settingsStore = nullptr,
+        contracts::ITranslatorService* translatorService = nullptr, contracts::ISystemIntegration* systemIntegration = nullptr,
+        contracts::IUpdateCoordinator* updateCoordinator = nullptr, QWidget* parent = nullptr,
+        contracts::IOcrEngine* ocrEngine = nullptr, TranslationWorker* translationWorker = nullptr);
     ~SettingsDialogShell() override;
 
     [[nodiscard]] const contracts::SettingsData& currentSettings() const noexcept { return data_; }
@@ -109,6 +93,7 @@ private:
     QVBoxLayout* addNavigationPage(const QString& title);
     SettingsRows* addSectionCard(QVBoxLayout* page, const QString& title);
     void refreshAppearance();
+    void syncPageAppearance(int pageIndex);
     void updateChangedLabels();
     void snapshotFieldDefaults();
     void registerBoundWidget(const char* fieldKey, QWidget* widget, std::function<void()> syncToUi);
@@ -178,14 +163,12 @@ private:
     bool loadingUi_ = false;
 
     SettingsCaption* clientCaption_ = nullptr;
+    QWidget* sidebar_ = nullptr;
     QListWidget* navigation_ = nullptr;
     QStackedWidget* pages_ = nullptr;
-    QPushButton* restoreBtn_ = nullptr;
-    QPushButton* probeConnectivityBtn_ = nullptr;
-    QPushButton* restartAdminBtn_ = nullptr;
-    QPushButton* checkUpdateBtn_ = nullptr;
-    QLabel* updateStatusLbl_ = nullptr;
-    QLabel* status_ = nullptr;
+    QString cachedGlassStylesheet_, currentAppearanceKey_;
+    QPushButton *restoreBtn_ = nullptr, *probeConnectivityBtn_ = nullptr, *restartAdminBtn_ = nullptr, *checkUpdateBtn_ = nullptr;
+    QLabel *updateStatusLbl_ = nullptr, *status_ = nullptr;
     QPointer<MarkToolbarOptionsDialog> activeMarkToolbarDlg_;
     QPointer<ToolbarCustomizerDialog> activeCaptureToolbarDlg_;
     QPointer<ReleaseUpdateProgressDialog> activeUpdateDlg_;
