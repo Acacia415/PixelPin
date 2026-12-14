@@ -65,12 +65,11 @@ constexpr int superLongThreshold = 29000;
 LongShotPreviewHud::LongShotPreviewHud(
     const PixelRect& captureRegion, const SettingsData& settings,
     ILongShotStitcher* stitcher, ICaptureBackend* captureBackend, QWidget* parent)
-    : QWidget(parent, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint),
+    : WorkflowPanel(parent),
       settings_(settings), worker_(std::make_unique<LongShotFrameWorker>(stitcher)), scrollInjector_(injectWheel),
       logicalRegion_(captureLogicalRect(captureRegion, captureBackend)) {
     setObjectName(QStringLiteral("longShotPreviewHud"));
     setWindowTitle(QStringLiteral("PixelPin 滚动长截图"));
-    setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::StrongFocus);
     config_.captureRegion = captureRegion;
     config_.autoScroll = false;
@@ -81,6 +80,7 @@ LongShotPreviewHud::LongShotPreviewHud(
     worker_->setSupplier(makeSupplier(captureBackend, captureRegion, settings));
 
     buildLayout();
+    initializeToolbar(settings_);
     applyStitchUpdate({});
     sampleTimer_.setInterval(90);
     connect(&sampleTimer_, &QTimer::timeout, this, &LongShotPreviewHud::sampleTick);

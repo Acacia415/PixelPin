@@ -8,41 +8,19 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMenu>
-#include <QPainter>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QScreen>
 #include <QToolButton>
-#include <QWheelEvent>
-
-#include "ui/foundation/dwm_glass_helper.hpp"
-#include "ui/toolbar/vector_icon_atlas.hpp"
 
 namespace pixelpin::ui {
 
-namespace {
-
 using contracts::RecorderState;
 
-class RecordingCombo final : public QComboBox {
-public:
-    using QComboBox::QComboBox;
-
-protected:
-    void wheelEvent(QWheelEvent* event) override { event->ignore(); }
-};
-
-}  // namespace
-
 void RecorderHudWindow::buildLayout() {
-    setStyleSheet(QStringLiteral(
-        "QWidget { color:#202020; font-size:12px; }"
-        "QMenu { background:#ffffff; border:1px solid #d4d8dd; }"
-        "QPushButton { padding:4px 8px; border:1px solid #d4d8dd; border-radius:4px; background:#f8f9fa; }"
-        "QPushButton:checked { background:#e6f0ff; border-color:#3388ff; color:#1d4ed8; }"));
     auto* row = new QHBoxLayout(this);
-    row->setContentsMargins(8, 6, 8, 6);
-    row->setSpacing(6);
+    row->setContentsMargins(6, 4, 6, 4);
+    row->setSpacing(2);
     timerLabel_ = new QLabel(QStringLiteral("00:00.0"), this);
     timerLabel_->setObjectName(QStringLiteral("PixRecordTimeLabel"));
     row->addWidget(timerLabel_);
@@ -50,13 +28,13 @@ void RecorderHudWindow::buildLayout() {
     sizeLabel_->setToolTip(QStringLiteral("录制中显示估算体积，保存后显示文件大小"));
     row->addWidget(sizeLabel_);
 
-    fpsCombo_ = new RecordingCombo(this);
+    fpsCombo_ = new HudCombo(this);
     fpsCombo_->setObjectName(QStringLiteral("PixRecordFpsCombo"));
     for (const int fps : {15, 24, 30, 60}) fpsCombo_->addItem(QStringLiteral("%1 FPS").arg(fps), fps);
     const int currentFps = fpsCombo_->findData(settings_.record_fps);
     fpsCombo_->setCurrentIndex(currentFps < 0 ? 1 : currentFps);
     row->addWidget(fpsCombo_);
-    formatCombo_ = new RecordingCombo(this);
+    formatCombo_ = new HudCombo(this);
     formatCombo_->setObjectName(QStringLiteral("RecordModeCombo"));
     formatCombo_->addItem(QStringLiteral("MP4 视频"), QStringLiteral("mp4"));
     formatCombo_->addItem(QStringLiteral("GIF 动图"), QStringLiteral("gif"));
@@ -66,9 +44,8 @@ void RecorderHudWindow::buildLayout() {
     connect(formatCombo_, &QComboBox::currentIndexChanged, this, [this] { applyStateVisuals(state_); });
 
     const auto button = [this, row](const QString& glyph, const QString& label, const char* name) {
-        auto* control = new QPushButton(this);
+        auto* control = new HudButton(glyph, label, this);
         control->setObjectName(QString::fromLatin1(name));
-        setCaptureButtonIcon(*control, glyph, label);
         row->addWidget(control);
         return control;
     };
@@ -81,7 +58,7 @@ void RecorderHudWindow::buildLayout() {
     micBtn_ = button(QStringLiteral("mic"), QStringLiteral("麦克风"), "recordMicrophone");
     camPipBtn_ = button(QStringLiteral("record"), QStringLiteral("摄像头"), "CameraCtrlButton");
     for (auto* toggle : {sysAudioBtn_, micBtn_, camPipBtn_}) toggle->setCheckable(true);
-    cameraSizeCombo_ = new RecordingCombo(this);
+    cameraSizeCombo_ = new HudCombo(this);
     cameraSizeCombo_->setObjectName(QStringLiteral("recordCameraSize"));
     cameraSizeCombo_->addItem(QStringLiteral("小"), 96);
     cameraSizeCombo_->addItem(QStringLiteral("中"), 144);
@@ -92,9 +69,7 @@ void RecorderHudWindow::buildLayout() {
     connect(keyMouseBtn_, &QPushButton::toggled, this, &RecorderHudWindow::updateRecordingVisuals);
     connect(cameraSizeCombo_, &QComboBox::currentIndexChanged, this, &RecorderHudWindow::updateRecordingVisuals);
 
-    optionsBtn_ = new QToolButton(this);
-    setCaptureButtonIcon(*optionsBtn_, QStringLiteral("more"), QStringLiteral("录制选项"));
-    optionsBtn_->setPopupMode(QToolButton::InstantPopup);
+    optionsBtn_ = new HudOptionsButton(this);
     auto* options = new QMenu(optionsBtn_);
     optionsBtn_->setMenu(options);
     auto* countdown = options->addMenu(QStringLiteral("开录倒计时"));
@@ -186,11 +161,11 @@ void RecorderHudWindow::applyStateVisuals(RecorderState nextState) {
     camPipBtn_->setEnabled(!busy);
     keyMouseBtn_->setEnabled(!busy);
     startPauseBtn_->setEnabled(!busy);
-    if (countdown) setCaptureButtonIcon(*startPauseBtn_, QStringLiteral("cancel"), QStringLiteral("取消倒计时"));
-    else if (recording) setCaptureButtonIcon(*startPauseBtn_, QStringLiteral("stop"), QStringLiteral("停止录制"));
-    else setCaptureButtonIcon(*startPauseBtn_, QStringLiteral("record_start"), QStringLiteral("开始录制"));
+    if (countdown) startPauseBtn_->setAction(QStringLiteral("cancel"), QStringLiteral("取消倒计时"));
+    else if (recording) startPauseBtn_->setAction(QStringLiteral("stop"), QStringLiteral("停止录制"));
+    else startPauseBtn_->setAction(QStringLiteral("record_start"), QStringLiteral("开始录制"));
     pauseBtn_->setEnabled(recording);
-    setCaptureButtonIcon(*pauseBtn_, state_ == RecorderState::Paused ? QStringLiteral("play") : QStringLiteral("pause"),
+    pauseBtn_->setAction(state_ == RecorderState::Paused ? QStringLiteral("play") : QStringLiteral("pause"),
         state_ == RecorderState::Paused ? QStringLiteral("继续") : QStringLiteral("暂停"));
     rerecordBtn_->setEnabled(editable && hasRecording_);
     stopSaveBtn_->setEnabled(editable && hasRecording_);
@@ -234,11 +209,6 @@ void RecorderHudWindow::positionControls() {
         position.setY(std::clamp(position.y(), available.top(), std::max(available.top(), available.bottom() - height() + 1)));
     }
     move(position);
-}
-
-void RecorderHudWindow::paintEvent(QPaintEvent*) {
-    QPainter painter(this);
-    paintGlass(painter, QRectF(rect()), QString::fromStdString(settings_.glass_effect), 9, true, false);
 }
 
 }  // namespace pixelpin::ui

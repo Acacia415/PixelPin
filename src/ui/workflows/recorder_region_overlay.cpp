@@ -4,6 +4,8 @@
 
 #include <QPainter>
 
+#include "ui/foundation/ui_theme_tokens.hpp"
+
 namespace pixelpin::ui {
 
 using contracts::RecorderState;
@@ -50,9 +52,10 @@ void RecorderRegionOverlay::paintEvent(QPaintEvent*) {
     if (countdown_ > 0) {
         const QRectF badge(inside.center() - QPointF(28, 28), QSizeF(56, 56));
         painter.setPen(Qt::NoPen);
-        painter.setBrush(QColor(QStringLiteral("#f7faff")));
+        const auto tokens = resolveWidgetSurfaceTokens(this);
+        painter.setBrush(tokens.popupBg);
         painter.drawEllipse(badge);
-        painter.setPen(QColor(QStringLiteral("#2165b8")));
+        painter.setPen(tokens.textPrimary);
         painter.setFont(QFont(font().family(), 22, QFont::DemiBold));
         painter.drawText(badge, Qt::AlignCenter, QString::number(countdown_));
     }

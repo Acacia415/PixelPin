@@ -11,6 +11,7 @@
 #include "pixelpin/contracts/i_capture_backend.hpp"
 #include "pixelpin/contracts/i_longshot_stitcher.hpp"
 #include "pixelpin/contracts/settings_data.hpp"
+#include "ui/workflows/workflow_hud_controls.hpp"
 
 class QCloseEvent;
 class QComboBox;
@@ -35,7 +36,7 @@ private:
     bool scrolling_ = false;
 };
 
-class LongShotThumbnailWidget final : public QWidget {
+class LongShotThumbnailWidget final : public WorkflowPanel {
 public:
     explicit LongShotThumbnailWidget(QWidget* owner);
     void setPreviewData(const QImage& stitchedImage, std::pair<double, double> viewportRange,
@@ -60,7 +61,7 @@ private:
 
 class LongShotFrameWorker;
 
-class LongShotPreviewHud final : public QWidget {
+class LongShotPreviewHud final : public WorkflowPanel {
     Q_OBJECT
 
 public:
@@ -105,7 +106,6 @@ signals:
     void autoCropSaved(bool saved);
 
 protected:
-    void paintEvent(QPaintEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
 
@@ -151,7 +151,7 @@ private:
     QSlider* cropEndSlider_ = nullptr;
     QComboBox* directionCombo_ = nullptr;
     QPushButton* autoButton_ = nullptr;
-    QPushButton* startStopButton_ = nullptr;
+    HudButton* startStopButton_ = nullptr;
     QPushButton* cropButton_ = nullptr;
     QPushButton* manualButton_ = nullptr;
     QPushButton* undoButton_ = nullptr;

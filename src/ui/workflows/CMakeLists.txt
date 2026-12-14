@@ -10,6 +10,8 @@ add_library(pixelpin_ui_workflows STATIC
     history_pin_groups.cpp
     history_screenshots.cpp
     history_thumbnails.cpp
+    workflow_hud_controls.hpp
+    workflow_hud_controls.cpp
     longshot_preview_hud.hpp
     longshot_preview_hud.cpp
     longshot_hud_layout.cpp

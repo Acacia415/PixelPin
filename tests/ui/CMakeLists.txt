@@ -184,6 +184,12 @@ target_link_libraries(test_ui_image_edit PRIVATE pixelpin_ui_workflows Qt6::Test
 add_test(NAME UiImageEditSuite COMMAND test_ui_image_edit)
 set_tests_properties(UiImageEditSuite PROPERTIES LABELS "ui;m4" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
+add_executable(test_ui_workflow_hud_theme test_ui_workflow_hud_theme.cpp)
+set_target_properties(test_ui_workflow_hud_theme PROPERTIES AUTOMOC ON)
+target_link_libraries(test_ui_workflow_hud_theme PRIVATE pixelpin_ui_workflows Qt6::Test)
+add_test(NAME UiWorkflowHudThemeSuite COMMAND test_ui_workflow_hud_theme)
+set_tests_properties(UiWorkflowHudThemeSuite PROPERTIES LABELS "ui;fluent;m4;m5" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 add_executable(test_ui_longshot test_ui_longshot.cpp)
 set_target_properties(test_ui_longshot PROPERTIES AUTOMOC ON)
 target_link_libraries(test_ui_longshot PRIVATE pixelpin_ui_workflows Qt6::Test)

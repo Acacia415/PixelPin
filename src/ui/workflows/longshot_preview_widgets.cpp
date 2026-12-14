@@ -4,6 +4,8 @@
 
 #include <QPainter>
 
+#include "ui/foundation/ui_theme_tokens.hpp"
+
 namespace pixelpin::ui {
 
 LongShotGuideOverlay::LongShotGuideOverlay(const QRect& targetLogicalRect, const QColor& accent)
@@ -26,7 +28,7 @@ void LongShotGuideOverlay::paintEvent(QPaintEvent*) {
 }
 
 LongShotThumbnailWidget::LongShotThumbnailWidget(QWidget* owner)
-    : QWidget(owner, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint | Qt::WindowDoesNotAcceptFocus) {
+    : WorkflowPanel(owner, Qt::Tool | Qt::WindowDoesNotAcceptFocus) {
     setObjectName(QStringLiteral("longShotThumbnailWidget"));
     setAttribute(Qt::WA_ShowWithoutActivating);
     setFixedSize(180, 320);
@@ -56,14 +58,14 @@ QRectF LongShotThumbnailWidget::slice(const QRect& bounds, double start, double 
             qreal(bounds.width()), std::max(2.0, bounds.height() * (end - start))};
 }
 
-void LongShotThumbnailWidget::paintEvent(QPaintEvent*) {
+void LongShotThumbnailWidget::paintEvent(QPaintEvent* event) {
+    WorkflowPanel::paintEvent(event);
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setRenderHint(QPainter::SmoothPixmapTransform);
-    painter.fillRect(rect(), QColor(28, 30, 34, 235));
     const auto inside = rect().adjusted(8, 8, -8, -8);
     if (preview_.isNull()) {
-        painter.setPen(QColor(QStringLiteral("#a0a4ab")));
+        painter.setPen(resolveWidgetSurfaceTokens(this).textSecondary);
         painter.drawText(inside, Qt::AlignCenter, QStringLiteral("滚动窗口以拼接"));
         return;
     }

@@ -16,7 +16,6 @@
 
 #include "pixelpin/fakes/fake_screen_recorder.hpp"
 #include "ui/foundation/capture_window_geometry.hpp"
-#include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/native_save_dialog.hpp"
 
 namespace pixelpin::ui {
@@ -58,20 +57,20 @@ constexpr int kHideToolbarInCapture = 2;
 RecorderHudWindow::RecorderHudWindow(
     const contracts::PixelRect& captureRegion, const contracts::SettingsData& settings,
     contracts::IScreenRecorder* recorder, contracts::ISettingsStore* settingsStore, QWidget* parent)
-    : QWidget(parent, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint),
+    : WorkflowPanel(parent),
       region_(captureRegion), settings_(settings),
       fallbackRecorder_(recorder ? nullptr : std::make_unique<fakes::FakeScreenRecorder>()),
       recorder_(recorder ? recorder : fallbackRecorder_.get()), settingsStore_(settingsStore),
       savePathPicker_(pickNativeRecordingPath), logicalRegion_(captureLogicalRect(region_, nullptr)) {
     setObjectName(QStringLiteral("recorderHudWindow"));
     setWindowTitle(QStringLiteral("PixelPin 区域录屏"));
-    setAttribute(Qt::WA_TranslucentBackground);
     setFocusPolicy(Qt::StrongFocus);
     exportPool_.setMaxThreadCount(1);
     regionOverlay_ = std::make_unique<RecorderRegionOverlay>(logicalRegion_);
     regionOverlay_->setIdleColor(QColor(QString::fromStdString(settings_.theme_color)));
     cameraOverlay_ = new RecorderCameraOverlay(this);
     buildLayout();
+    initializeToolbar(settings_);
     cameraTimer_.setInterval(33);
     connect(&cameraTimer_, &QTimer::timeout, this, &RecorderHudWindow::pollCamera);
 
@@ -274,7 +273,6 @@ void RecorderHudWindow::showSession(const QRect& logicalRegion) {
     setCaptureExcluded(regionOverlay_.get());
     regionOverlay_->show();
     show();
-    applyNativeBackdrop(this, QString::fromStdString(settings_.glass_effect), false);
     raise();
     activateWindow();
     setFocus(Qt::ActiveWindowFocusReason);

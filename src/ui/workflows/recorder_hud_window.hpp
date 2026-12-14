@@ -17,6 +17,7 @@
 #include "pixelpin/contracts/settings_data.hpp"
 #include "common/save_filename_template.hpp"
 #include "ui/workflows/recorder_preview_windows.hpp"
+#include "ui/workflows/workflow_hud_controls.hpp"
 
 class QComboBox;
 class QLabel;
@@ -27,7 +28,7 @@ class QPushButton;
 
 namespace pixelpin::ui {
 
-class RecorderHudWindow final : public QWidget {
+class RecorderHudWindow final : public WorkflowPanel {
     Q_OBJECT
 
 public:
@@ -79,7 +80,6 @@ signals:
     void cancelled();
 
 protected:
-    void paintEvent(QPaintEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void closeEvent(QCloseEvent* event) override;
 
@@ -143,10 +143,10 @@ private:
     QPushButton* camPipBtn_ = nullptr;
     QPushButton* keyMouseBtn_ = nullptr;
     QLabel* timerLabel_ = nullptr;
-    QPushButton* startPauseBtn_ = nullptr;
+    HudButton* startPauseBtn_ = nullptr;
     QPushButton* stopSaveBtn_ = nullptr;
     QPushButton* cancelBtn_ = nullptr;
-    QPushButton* pauseBtn_ = nullptr;
+    HudButton* pauseBtn_ = nullptr;
     QPushButton* rerecordBtn_ = nullptr;
     QPushButton* cancelEncodeBtn_ = nullptr;
     QLabel* sizeLabel_ = nullptr;
