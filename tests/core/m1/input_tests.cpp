@@ -15,6 +15,10 @@ TEST(InputTest, PixPinDefaultPunctuationAndPrintKeys) {
     EXPECT_EQ(parseHotkey("Print")->key, 0x2cu);
     EXPECT_EQ(parseHotkey("Meta+Shift+S")->modifiers, 12u);
     EXPECT_FALSE(parseHotkey("Esc"));
+    ASSERT_TRUE(parseHotkey("Z"));
+    EXPECT_EQ(parseHotkey("Z")->modifiers, 0u);
+    EXPECT_EQ(parseHotkey("7")->key, 0x37u);
+    EXPECT_FALSE(parseHotkey("F12"));
 }
 
 TEST(InputTest, ConflictingAndReservedHotkeysAreReported) {
