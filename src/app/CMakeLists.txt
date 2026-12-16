@@ -22,6 +22,7 @@ add_library(pixelpin_app_shell STATIC
     app_auto_save_ledger.cpp
     app_history_preferences.cpp
     app_custom_actions.cpp
+    app_hotkeys.cpp
     app_workflow_router.cpp
     app_recognition_windows.cpp
     app_translated_pin.cpp
@@ -76,6 +77,10 @@ foreach(_umod IN LISTS _pixelpin_ui_modules)
         target_compile_definitions(pixelpin_app_shell PUBLIC "PIXELPIN_HAS_UI_${_umod_upper}=1")
     endif()
 endforeach()
+
+if(WIN32)
+    target_link_libraries(pixelpin_app_shell PRIVATE ole32 oleaut32 uuid)
+endif()
 
 set(_app_sources main.cpp)
 if(WIN32)

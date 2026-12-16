@@ -299,6 +299,12 @@ ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage, bool
                     releaseUpdates_.get(), &ReleaseUpdates::checkManually);
             settingsDialog_->setLocalUpdateAvailable(releaseUpdates_->localUpdateAvailable());
         }
+        connect(settingsDialog_.get(), &ui::SettingsDialogShell::shortcutRecordingChanged, this, [this](bool recording) {
+            if (!services_.globalInput || exitPending_) return;
+            settingsDialog_->setProperty("recordingShortcut", recording);
+            if (recording) services_.globalInput->unregisterAllHotkeys();
+            else bindConfiguredHotkeys();
+        });
         connect(settingsDialog_.get(), &ui::SettingsDialogShell::settingsChanged, this,
                 [this](const contracts::SettingsData& updated) {
                     applyUpdatedSettings(updated, false);

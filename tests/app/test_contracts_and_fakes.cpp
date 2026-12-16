@@ -63,8 +63,8 @@ TEST(ContractsImageTest, BufferCropAndFakeCodecRoundtrip) {
 TEST(ContractsSettingsTest, DefaultsAndDrivePolicyValidation) {
     FakeSettingsStore store;
     const auto def = store.defaults();
-    EXPECT_EQ(def.capture_hotkey, "F1");
-    EXPECT_EQ(def.pin_hotkey, "F3");
+    EXPECT_EQ(def.capture_hotkey, "Ctrl+1");
+    EXPECT_EQ(def.pin_hotkey, "Ctrl+2");
     EXPECT_EQ(def.record_fps, 24);
     EXPECT_EQ(def.pin_mouse_scale_fine, 134217792);
 

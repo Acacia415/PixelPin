@@ -138,7 +138,7 @@ private slots:
         QVERIFY(QFileInfo::exists(pixconfPath));
 
         dlg.restoreAllDefaults();
-        QCOMPARE(QString::fromStdString(reg.settings->current().capture_hotkey), QStringLiteral("F1"));
+        QCOMPARE(QString::fromStdString(reg.settings->current().capture_hotkey), QStringLiteral("Ctrl+1"));
         QVERIFY(dlg.importPixconfFile(pixconfPath));
         QCOMPARE(QString::fromStdString(reg.settings->current().capture_hotkey), QStringLiteral("Ctrl+Shift+A"));
         QVERIFY(reg.settings->current().ai_api_key.empty());
@@ -148,7 +148,7 @@ private slots:
         const auto savedBackup = backupFile.readAll();
         backupFile.close();
         QVERIFY(dlg.importPixconfFile(backup));
-        QCOMPARE(reg.settings->current().capture_hotkey, std::string("F1"));
+        QCOMPARE(reg.settings->current().capture_hotkey, std::string("Ctrl+1"));
         QVERIFY(backupFile.open(QIODevice::ReadOnly));
         QCOMPARE(backupFile.readAll(), savedBackup);
 

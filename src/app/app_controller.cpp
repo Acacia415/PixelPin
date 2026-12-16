@@ -34,7 +34,6 @@ static void ensurePixelPinResourcesInitialized() {
 namespace pixelpin::app {
 
 namespace {
-constexpr int firstCustomBinding = 32;
 enum class TrayAction { Capture = 1, Pin = 2, Configuration = 4, Shortcuts = 8, PinVisibility = 16 };
 }
 
@@ -295,71 +294,6 @@ QImage AppController::capturePrimaryPreview() {
         frame.image.stride(),
         QImage::Format_RGBA8888);
     return view.copy();
-}
-
-void AppController::bindConfiguredHotkeys() {
-    if (!services_.globalInput) {
-        return;
-    }
-    const auto cfg = currentSettings();
-    std::vector<contracts::HotkeyBinding> bindings;
-    if (!cfg.capture_hotkey.empty()) {
-        bindings.push_back({contracts::GlobalActionId::Capture, cfg.capture_hotkey, !cfg.shortcuts_disabled});
-    }
-    if (!cfg.pin_hotkey.empty()) {
-        bindings.push_back({contracts::GlobalActionId::PinClipboard, cfg.pin_hotkey, !cfg.shortcuts_disabled});
-    }
-    if (!cfg.translate_hotkey.empty()) {
-        bindings.push_back({contracts::GlobalActionId::TranslateCapture, cfg.translate_hotkey, !cfg.shortcuts_disabled});
-    }
-
-    const auto custom = services_.settings ? ui::readCustomActions(services_.settings->shortcutPreferences().globalActions) : QJsonArray{};
-    for (int i = 0; i < int(custom.size()); ++i) {
-        const auto action = custom[i].toObject();
-        const auto chord = action.value("shortcut").toString().toStdString();
-        if (!chord.empty() && action.value("enabled").toBool(true))
-            bindings.push_back({static_cast<contracts::GlobalActionId>(firstCustomBinding + i), chord, !cfg.shortcuts_disabled});
-    }
-
-    std::vector<std::pair<contracts::GlobalActionId, uint64_t>> dragMasks;
-    auto pushMask = [&dragMasks](contracts::GlobalActionId id, int64_t rawMask) {
-        if (rawMask > 0) {
-            dragMasks.emplace_back(id, static_cast<uint64_t>(rawMask));
-        }
-    };
-    pushMask(contracts::GlobalActionId::PinClipboard, cfg.global_mouse_shot_and_pin);
-    pushMask(contracts::GlobalActionId::Capture, cfg.global_mouse_shot_and_copy);
-    pushMask(contracts::GlobalActionId::OcrCapture, cfg.global_mouse_shot_and_ocr);
-    pushMask(contracts::GlobalActionId::QuickSaveCapture, cfg.global_mouse_shot_and_quick_save);
-    pushMask(contracts::GlobalActionId::TranslateCapture, cfg.global_mouse_shot_and_translate);
-    pushMask(contracts::GlobalActionId::EditCapture, cfg.global_mouse_shot_and_edit);
-    pushMask(contracts::GlobalActionId::SaveCapture, cfg.global_mouse_shot_and_save);
-
-    services_.globalInput->setGlobalShortcutsEnabled(!cfg.shortcuts_disabled);
-    services_.globalInput->setFullscreenGameDnd(cfg.shortcuts_disable_fullscreen_game);
-    services_.globalInput->setHotkeyCallback([this, custom](contracts::GlobalActionId action) {
-        const int customIndex = static_cast<int>(action) - firstCustomBinding;
-        if (customIndex >= 0 && customIndex < custom.size()) {
-            dispatchCustomAction(custom[customIndex].toObject());
-        } else if (action == contracts::GlobalActionId::Capture) {
-            triggerCapture();
-        } else if (action == contracts::GlobalActionId::PinClipboard) {
-            triggerPinAction();
-        } else if (action == contracts::GlobalActionId::TranslateCapture) {
-            triggerCapture(QStringLiteral("translate"));
-        } else if (action == contracts::GlobalActionId::OcrCapture) {
-            triggerCapture(QStringLiteral("ocr"));
-        } else if (action == contracts::GlobalActionId::LongShot) {
-            triggerCapture(QStringLiteral("long_shot"));
-        } else if (action == contracts::GlobalActionId::RecordScreen) {
-            triggerCapture(QStringLiteral("record"));
-        }
-    });
-    services_.globalInput->setGestureCallback([this](const contracts::MouseGestureEvent& ev) {
-        handleGlobalMouseGesture(ev);
-    });
-    services_.globalInput->registerHotkeys(bindings);
-    services_.globalInput->setWinDragBindings(dragMasks, cfg.global_mouse_ignore_processes);
 }
 
 }  // namespace pixelpin::app

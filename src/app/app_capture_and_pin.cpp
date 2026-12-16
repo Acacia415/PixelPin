@@ -16,6 +16,7 @@
 #include <QFileInfo>
 #include <QMimeData>
 #include <QTimer>
+#include <QUuid>
 #include <QUrl>
 
 #include "ui/desktop/fixed_toolbar_widget.hpp"
@@ -279,6 +280,32 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
             [this]() { applyUpdatedSettings(currentSettings(), false); });
     connect(pin, &ui::PinWindow::ocrConfirmationRequested, this,
             [this, pin](int flag, const QString& text) { openPinOcrConfirmation(pin, flag, text); });
+    connect(pin, &ui::PinWindow::shortcutRequested, this, [this, pin](const QString& action) {
+        if (action == QStringLiteral("pin.settings")) {
+            openSettingsCenter(4);
+        } else if (action == QStringLiteral("pin.hide_others")) {
+            const bool hidden = std::ranges::any_of(openPins_, [pin](const auto& other) {
+                return other && other != pin && !other->isClosed() && other->isUserHidden();
+            });
+            setPinsUserHidden(!hidden, pin);
+        } else if (action == QStringLiteral("pin.switch_pin")) {
+            const auto start = std::ranges::find(openPins_, pin) - openPins_.begin();
+            for (size_t i = 1; i < openPins_.size(); ++i) {
+                const auto& next = openPins_[(start + i) % openPins_.size()];
+                if (!next || !next->isVisible() || next->isClosed()) continue;
+                next->raise();
+                next->activateWindow();
+                break;
+            }
+        } else if (action == QStringLiteral("pin.new_group") && services_.pinArchive && !pin->isLiveWindowPin()) {
+            const auto id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            const auto label = QStringLiteral("分组 %1").arg(services_.pinArchive->listGroups().size() + 1);
+            if (!services_.pinArchive->upsertGroup({id.toStdString(), label.toStdString(), true})) return;
+            pin->setGroupId(id);
+            pin->saveOpenArchive();
+            updatePinGroupVisibility(id);
+        }
+    });
     connect(pin, &ui::PinWindow::imageWorkflowRequested, this,
             [this](const QString& action, const contracts::ImageBuffer& image) { dispatchSelectionAction({}, image, action); });
     connect(pin, &ui::PinWindow::replacementRequested, this, [this, pin](const QImage& image) {

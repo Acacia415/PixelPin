@@ -35,7 +35,7 @@ private slots:
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
         QVERIFY(doc.isObject());
         const QJsonObject obj = doc.object();
-        QCOMPARE(obj.size(), 231);
+        QCOMPARE(obj.size(), 241);
 
         const pixelpin::contracts::SettingsData def{};
         QCOMPARE(obj.value(QStringLiteral("capture_hotkey")).toString(), QString::fromStdString(def.capture_hotkey));

@@ -1,3 +1,7 @@
+#include <QAction>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QTimer>
 #include <QCheckBox>
 #include <QDir>
 #include <QFile>
@@ -10,6 +14,10 @@
 
 #include "../core/a7/local_http_server.hpp"
 #include "app/service_registry.hpp"
+#include "app/app_controller.hpp"
+#include "pixelpin/fakes/fake_global_input.hpp"
+#include "pixelpin/contracts/global_shortcuts.hpp"
+#include "ui/foundation/builtin_key_router.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
@@ -44,6 +52,108 @@ private slots:
         data_.reset();
         if (originalData_.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
         else qputenv("PIXELPIN_DATA_DIR", originalData_);
+    }
+
+    void hotkeysRecordWithoutFiringAndClearedKeysStayUnbound() {
+        auto cfg = store_->defaults();
+        cfg.capture_hotkey = "F1";
+        cfg.pin_hotkey = "F3";
+        QVERIFY(store_->save(cfg).ok);
+        const auto original = fileBytes();
+        auto services = app::ServiceRegistry::createDefault(false);
+        services.settings = std::move(store_);
+        auto input = std::make_unique<fakes::FakeGlobalInputManager>();
+        auto* manager = input.get();
+        services.globalInput = std::move(input);
+        app::AppController controller(std::move(services));
+        QVERIFY(controller.initializeTray(false, false));
+        auto* dialog = controller.openSettingsCenter(6, false);
+        dialog->show();
+        dialog->activateWindow();
+        auto* edit = dialog->fieldControl<QLineEdit>("capture_hotkey");
+        auto* restore = dialog->findChild<QPushButton*>("capture_hotkey.restore");
+        QVERIFY(edit && restore && !edit->actions().isEmpty());
+        QCOMPARE(edit->text(), QStringLiteral("F1"));
+        const auto bound = [manager](std::string_view chord) {
+            for (const auto& binding : manager->registeredBindings())
+                if (binding.chord == chord && binding.enabled) return true;
+            return false;
+        };
+        QVERIFY(bound("F1"));
+        QTRY_VERIFY(edit->isVisible());
+        QTest::mouseClick(edit, Qt::LeftButton);
+        QTRY_VERIFY(edit->hasFocus());
+        QVERIFY(manager->registeredBindings().empty());
+        manager->simulateHotkey(contracts::GlobalActionId::Capture);
+        QVERIFY(!controller.activeCaptureSession());
+        QTest::keyClick(edit, Qt::Key_F8, Qt::ControlModifier);
+        QCOMPARE(edit->text(), QStringLiteral("Ctrl+F8"));
+        QVERIFY(!bound("F1") && bound("Ctrl+F8"));
+        edit->actions().front()->trigger();
+        QVERIFY(!bound("Ctrl+F8"));
+        QVERIFY(dialog->currentSettings().capture_hotkey.empty());
+        restore->click();
+        QVERIFY(bound("Ctrl+1"));
+        QCOMPARE(dialog->currentSettings().pin_hotkey, std::string("F3"));
+        QVERIFY(dialog->connectivityStatusLabel()->text().isEmpty());
+        QTest::mouseClick(edit, Qt::LeftButton);
+        QTest::keyClick(edit, Qt::Key_F12);
+        QVERIFY(!dialog->connectivityStatusLabel()->text().isEmpty());
+        QCOMPARE(edit->text(), QStringLiteral("Ctrl+1"));
+        QTRY_VERIFY_WITH_TIMEOUT(dialog->connectivityStatusLabel()->text().isEmpty(), 5000);
+        edit->actions().front()->trigger();
+        QCOMPARE(fileBytes(), original);
+        QVERIFY(dialog->close());
+        const auto disk = QJsonDocument::fromJson(fileBytes()).object();
+        QCOMPARE(disk.value("capture_hotkey").toString("missing"), QStringLiteral(""));
+        QCOMPARE(disk.value("pin_hotkey").toString(), QStringLiteral("F3"));
+    }
+
+    void restoreConflictIsAtomicAndBuiltinResetClearsErrors() {
+        auto cfg = store_->defaults();
+        cfg.capture_hotkey.clear();
+        cfg.pin_hotkey = "Ctrl+1";
+        QVERIFY(store_->save(cfg).ok);
+        ui::SettingsDialogShell dialog(cfg, store_.get());
+        auto* restore = dialog.findChild<QPushButton*>("capture_hotkey.restore");
+        QVERIFY(restore);
+        const auto answer = [](QMessageBox::StandardButton response) {
+            QTimer::singleShot(0, [response] {
+                auto* prompt = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+                QVERIFY(prompt);
+                prompt->button(response)->click();
+            });
+        };
+        answer(QMessageBox::Cancel);
+        restore->click();
+        QCOMPARE(store_->current().pin_hotkey, std::string("Ctrl+1"));
+        QVERIFY(store_->current().capture_hotkey.empty());
+        answer(QMessageBox::Yes);
+        restore->click();
+        QCOMPARE(store_->current().capture_hotkey, std::string("Ctrl+1"));
+        QVERIFY(store_->current().pin_hotkey.empty());
+        auto* close = dialog.findChild<QLineEdit*>("capture.close");
+        auto* clear = dialog.findChild<QPushButton*>("capture.close.clear");
+        auto* reset = dialog.findChild<QPushButton*>("capture.close.restore");
+        QVERIFY(close && clear && reset);
+        clear->click();
+        QVERIFY(ui::builtinShortcutText("capture.close", store_.get()).isEmpty());
+        QTest::keyClick(close, Qt::Key_F7);
+        QCOMPARE(ui::builtinShortcutText("capture.close", store_.get()), QStringLiteral("F7"));
+        dialog.showShortcutError("invalid");
+        reset->click();
+        QCOMPARE(close->text(), QStringLiteral("Esc"));
+        QVERIFY(dialog.connectivityStatusLabel()->text().isEmpty());
+        auto* clearAll = dialog.findChild<QPushButton*>("clearAllGlobalShortcuts");
+        QVERIFY(clearAll);
+        answer(QMessageBox::Yes);
+        clearAll->click();
+        for (const auto& spec : contracts::globalShortcuts) QVERIFY((store_->current().*spec.key).empty());
+        QVERIFY(dialog.close());
+        auto reopened = core::createSettingsStore();
+        QVERIFY(reopened->load().ok);
+        const auto reloaded = reopened->current();
+        for (const auto& spec : contracts::globalShortcuts) QVERIFY((reloaded.*spec.key).empty());
     }
 
     void closePersistsLiveEdits_data() {
