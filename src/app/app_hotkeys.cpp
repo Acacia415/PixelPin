@@ -152,14 +152,11 @@ void AppController::bindConfiguredHotkeys() {
     });
     if (settingsDialog_ && settingsDialog_->property("recordingShortcut").toBool()) bindings.clear();
     const auto failed = services_.globalInput->registerHotkeys(bindings);
-    if (settingsDialog_) {
+    if (settingsDialog_ && !settingsDialog_->property("recordingShortcut").toBool()) {
         for (const auto& spec : contracts::globalShortcuts) {
-            auto* field = settingsDialog_->findFieldWidget(spec.field);
-            if (!field) continue;
-            const bool busy = std::ranges::find(failed, spec.action) != failed.end();
-            field->setProperty("registrationFailed", busy);
-            field->setToolTip(busy ? QStringLiteral("快捷键注册失败，可能已被占用。点击后可重新录入。")
-                                   : QStringLiteral("点击后按下快捷键"));
+            const bool paused = cfg.shortcuts_disabled && spec.action != contracts::GlobalActionId::ToggleShortcuts;
+            const bool busy = !paused && !(cfg.*spec.key).empty() && std::ranges::find(failed, spec.action) != failed.end();
+            settingsDialog_->showShortcutRegistration(spec.field, paused, busy);
             if (busy) settingsDialog_->showShortcutError(
                 QStringLiteral("%1 快捷键注册失败，请检查是否被其他程序占用。").arg(QString::fromUtf8(spec.label)));
         }

@@ -299,6 +299,8 @@ ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage, bool
                     releaseUpdates_.get(), &ReleaseUpdates::checkManually);
             settingsDialog_->setLocalUpdateAvailable(releaseUpdates_->localUpdateAvailable());
         }
+        connect(settingsDialog_.get(), &ui::SettingsDialogShell::shortcutRetryRequested,
+                this, &AppController::bindConfiguredHotkeys);
         connect(settingsDialog_.get(), &ui::SettingsDialogShell::shortcutRecordingChanged, this, [this](bool recording) {
             if (!services_.globalInput || exitPending_) return;
             settingsDialog_->setProperty("recordingShortcut", recording);
@@ -319,6 +321,7 @@ ui::SettingsDialogShell* AppController::openSettingsCenter(int initialPage, bool
     } else {
         settingsDialog_->applyExternalSettings(currentSettings());
     }
+    if (!settingsDialog_->isVisible()) bindConfiguredHotkeys();
     if (show || !settingsDialog_->isVisible()) settingsDialog_->setCurrentPageIndex(initialPage);
     if (interactiveUi_ && show) {
         settingsDialog_->show();

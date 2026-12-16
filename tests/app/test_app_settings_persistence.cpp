@@ -1,4 +1,5 @@
 #include <QAction>
+#include <QToolButton>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTimer>
@@ -67,6 +68,7 @@ private slots:
         services.globalInput = std::move(input);
         app::AppController controller(std::move(services));
         QVERIFY(controller.initializeTray(false, false));
+        manager->setSimulatedConflicts({contracts::GlobalActionId::Capture});
         auto* dialog = controller.openSettingsCenter(6, false);
         dialog->show();
         dialog->activateWindow();
@@ -79,6 +81,12 @@ private slots:
                 if (binding.chord == chord && binding.enabled) return true;
             return false;
         };
+        auto* retry = dialog->findChild<QToolButton*>("capture_hotkey.registration");
+        QVERIFY(retry && edit->property("registrationFailed").toBool());
+        manager->setSimulatedConflicts({});
+        retry->click();
+        QVERIFY(!edit->property("registrationFailed").toBool());
+        QVERIFY(dialog->connectivityStatusLabel()->text().isEmpty());
         QVERIFY(bound("F1"));
         QTRY_VERIFY(edit->isVisible());
         QTest::mouseClick(edit, Qt::LeftButton);
@@ -89,7 +97,9 @@ private slots:
         QTest::keyClick(edit, Qt::Key_F8, Qt::ControlModifier);
         QCOMPARE(edit->text(), QStringLiteral("Ctrl+F8"));
         QVERIFY(!bound("F1") && bound("Ctrl+F8"));
-        edit->actions().front()->trigger();
+        auto* clear = edit->findChild<QToolButton*>();
+        QVERIFY(clear && clear->isVisible());
+        QTest::mouseClick(clear, Qt::LeftButton);
         QVERIFY(!bound("Ctrl+F8"));
         QVERIFY(dialog->currentSettings().capture_hotkey.empty());
         restore->click();
@@ -151,6 +161,15 @@ private slots:
         answer(QMessageBox::Yes);
         clearAll->click();
         for (const auto& spec : contracts::globalShortcuts) QVERIFY((store_->current().*spec.key).empty());
+        auto* restoreAll = dialog.findChild<QPushButton*>("restoreAllGlobalShortcuts");
+        QVERIFY(restoreAll);
+        answer(QMessageBox::Yes);
+        restoreAll->click();
+        for (const auto& spec : contracts::globalShortcuts)
+            QCOMPARE(store_->current().*spec.key, store_->defaults().*spec.key);
+        QVERIFY(dialog.connectivityStatusLabel()->text().isEmpty());
+        answer(QMessageBox::Yes);
+        clearAll->click();
         QVERIFY(dialog.close());
         const auto onDisk = QJsonDocument::fromJson(fileBytes()).object();
         for (const auto& spec : contracts::globalShortcuts) QCOMPARE(onDisk.value(spec.field).toString("missing"), QString(""));
@@ -163,12 +182,12 @@ private slots:
     void oldBindingsWinOverNewDefaultsAndSurvivePixconf() {
         QFile settings(data_->filePath("settings.json"));
         QVERIFY(settings.open(QIODevice::WriteOnly));
-        settings.write(R"({
-            "capture_hotkey": "Ctrl+3",
-            "pin_hotkey": "F3",
-            "global_shortcut_actions": "[{\"id\":\"delayed\",\"name\":\"custom\",\"shortcut\":\"Alt+1\",\"command\":\"pin\"}]",
-            "builtin_shortcut_overrides": "{\"capture.polygon\":\"G\",\"pin.lock\":\"Y\"}"
-        })");
+        QJsonObject legacy;
+        legacy.insert("capture_hotkey", "Ctrl+3");
+        legacy.insert("pin_hotkey", "F3");
+        legacy.insert("global_shortcut_actions", R"([{"id":"delayed","name":"custom","shortcut":"Alt+1","command":"pin"}])");
+        legacy.insert("builtin_shortcut_overrides", R"({"capture.polygon":"G","pin.lock":"Y"})");
+        settings.write(QJsonDocument(legacy).toJson());
         settings.close();
         const auto result = store_->load();
         QVERIFY(result.ok && result.warnings.empty());
