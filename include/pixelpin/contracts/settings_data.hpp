@@ -10,6 +10,7 @@ struct SettingsData {
     // Hotkeys & Tray
     std::string capture_hotkey = "Ctrl+1", pin_hotkey = "Ctrl+2", translate_hotkey = "";
     bool shortcuts_disabled = false, shortcuts_disable_fullscreen_game = false;
+    std::string shortcuts_ignore_processes = "";
     bool shortcuts_mix_keypad = true, ignore_copy_macros = true;
     int tray_single_action = 0, tray_double_action = 4, tray_middle_action = 0;
 

@@ -120,9 +120,8 @@ private:
     void bindHotkey(SettingsRows*, const char*, const QString&, std::string&, const std::string& defaults);
     void bindOcrLanguage(SettingsRows*);
     void bindProxy(SettingsRows*);
-    void bindIgnoredProcesses(SettingsRows*);
-    void addCaptureButtonsRow(SettingsRows*);
-    void addMarkButtonsRow(SettingsRows*);
+    void bindIgnoredProcesses(SettingsRows*); void bindShortcutExclusions(SettingsRows*);
+    void addCaptureButtonsRow(SettingsRows*); void addMarkButtonsRow(SettingsRows*);
     void addMagnifierFormatsRow(SettingsRows*);
     void bindFlags(SettingsRows*, const char*, const QString&, int&, const IntChoiceList&, bool compact = true);
     void bindMouse(SettingsRows*, const char*, const QString&, int64_t&, const IntChoiceList&, bool);

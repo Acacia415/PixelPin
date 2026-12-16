@@ -14,6 +14,27 @@ bool controlCharacters(const QString& text, unsigned maxCode = 31) {
     return std::any_of(text.begin(), text.end(), [maxCode](QChar ch) { return ch.unicode() <= maxCode; });
 }
 
+bool validShortcutExclusions(const QString& text) {
+    if (text.trimmed().isEmpty()) return true;
+    if (text.size() > 16384 || controlCharacters(text)) return false;
+    const auto doc = QJsonDocument::fromJson(text.toUtf8());
+    if (!doc.isArray()) return false;
+    for (const auto& entry : doc.array()) {
+        if (!entry.isObject()) return false;
+        const auto obj = entry.toObject();
+        const auto proc = obj.value(QLatin1StringView("process"));
+        if (!proc.isString() || proc.toString().trimmed().isEmpty() || proc.toString().size() > 260) return false;
+        const auto keep = obj.value(QLatin1StringView("keep"));
+        if (!keep.isUndefined()) {
+            if (!keep.isArray()) return false;
+            for (const auto& item : keep.toArray()) {
+                if (!item.isString() || item.toString().trimmed().isEmpty() || item.toString().size() > 128) return false;
+            }
+        }
+    }
+    return true;
+}
+
 bool validProxy(const QString& text) {
     if (text.trimmed().isEmpty()) return true;
     const auto doc = QJsonDocument::fromJson(text.toUtf8());
@@ -239,6 +260,7 @@ void validateValues(SettingsData& data, const StoragePolicyInfo& policy, std::ve
     for (auto name : {"desktop_always_show", "desktop_more", "desktop_always_hide", "desktop_hide_processes",
                       "global_mouse_ignore_processes"})
         if (controlCharacters(string(name))) reset(name);
+    if (!validShortcutExclusions(string("shortcuts_ignore_processes"))) reset("shortcuts_ignore_processes");
     for (auto name : {"translate_target_lang", "translate_fallback_lang"})
         if (string(name).trimmed().isEmpty()) reset(name);
     const QRegularExpression ocrTag(QStringLiteral("^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$"));

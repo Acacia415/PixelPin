@@ -1,4 +1,5 @@
 #include "hotkey_chord.hpp"
+#include "process_exclusions.hpp"
 #include "win_drag_hook.hpp"
 
 #include <QCoreApplication>
@@ -46,6 +47,7 @@ public:
     }
 
     void close() {
+        unhookForegroundEvents();
         unregister();
         hook_.reset();
         if (window_) {
@@ -56,14 +58,14 @@ public:
 
     std::vector<GlobalActionId> configure(std::vector<Binding> bindings) {
         bindings_ = std::move(bindings);
-        return registerActive();
+        return syncRegistrations();
     }
 
     void shortcutsEnabled(bool enabled) {
         if (enabled_ == enabled) return;
         enabled_ = enabled;
         if (hook_) hook_->setEnabled(enabled_);
-        registerActive();
+        (void)syncRegistrations();
     }
 
     void fullscreenDnd(bool enabled) {
@@ -73,12 +75,20 @@ public:
         setGameMode(enabled && fullscreenGame());
     }
 
+    void setExclusionRules(std::span<const ShortcutExclusionRule> rules) {
+        exclusions_.setRules(rules);
+        lastForegroundPid_ = 0;
+        lastForegroundProcess_.clear();
+        updateForegroundHooks();
+    }
+
     void gestures(input::WinDragHook::Bindings bindings, std::string_view ignored) {
         if (hook_) hook_->configure(std::move(bindings), ignored);
     }
 
 private:
     static constexpr UINT_PTR gameTimer = 1;
+    static thread_local NativeInput* currentNative_;
 
     static bool fullscreenGame() {
         QUERY_USER_NOTIFICATION_STATE state{};
@@ -88,7 +98,78 @@ private:
     void setGameMode(bool active) {
         if (gameMode_ == active) return;
         gameMode_ = active;
-        registerActive();
+        (void)syncRegistrations();
+    }
+
+    void unhookForegroundEvents() {
+        if (foregroundHook_) {
+            UnhookWinEvent(foregroundHook_);
+            foregroundHook_ = nullptr;
+        }
+        if (minimizeEndHook_) {
+            UnhookWinEvent(minimizeEndHook_);
+            minimizeEndHook_ = nullptr;
+        }
+        if (currentNative_ == this) currentNative_ = nullptr;
+    }
+
+    void updateForegroundHooks() {
+        if (!window_ || exclusions_.empty()) {
+            unhookForegroundEvents();
+            if (activeExclusion_.excluded) {
+                activeExclusion_ = {};
+                (void)syncRegistrations();
+            }
+            return;
+        }
+        currentNative_ = this;
+        if (!foregroundHook_) {
+            foregroundHook_ = SetWinEventHook(
+                EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND,
+                nullptr, winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
+        }
+        if (!minimizeEndHook_) {
+            minimizeEndHook_ = SetWinEventHook(
+                EVENT_SYSTEM_MINIMIZEEND, EVENT_SYSTEM_MINIMIZEEND,
+                nullptr, winEventProc, 0, 0, WINEVENT_OUTOFCONTEXT);
+        }
+        refreshForegroundExclusion(GetForegroundWindow());
+    }
+
+    QString queryForegroundProcess(HWND hwnd) {
+        HWND target = hwnd ? hwnd : GetForegroundWindow();
+        if (!target) return {};
+        DWORD pid = 0;
+        GetWindowThreadProcessId(target, &pid);
+        if (!pid) {
+            if (HWND owner = GetAncestor(target, GA_ROOTOWNER)) GetWindowThreadProcessId(owner, &pid);
+        }
+        if (!pid) return {};
+        if (pid == lastForegroundPid_ && !lastForegroundProcess_.isEmpty()) return lastForegroundProcess_;
+        const HANDLE proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!proc) return {};
+        wchar_t buf[1024]{};
+        DWORD size = static_cast<DWORD>(std::size(buf));
+        const bool ok = QueryFullProcessImageNameW(proc, 0, buf, &size);
+        CloseHandle(proc);
+        if (!ok || size == 0) return {};
+        lastForegroundPid_ = pid;
+        lastForegroundProcess_ = input::normalizeExclusionProcess(QString::fromWCharArray(buf, static_cast<qsizetype>(size)));
+        return lastForegroundProcess_;
+    }
+
+    void refreshForegroundExclusion(HWND hwnd) {
+        if (exclusions_.empty()) return;
+        const auto next = exclusions_.evaluate(queryForegroundProcess(hwnd));
+        if (next == activeExclusion_) return;
+        activeExclusion_ = next;
+        (void)syncRegistrations();
+    }
+
+    static void CALLBACK winEventProc(
+        HWINEVENTHOOK, DWORD, HWND hwnd, LONG idObject, LONG idChild, DWORD, DWORD) {
+        if (!currentNative_ || idObject != OBJID_WINDOW || idChild != CHILDID_SELF) return;
+        currentNative_->refreshForegroundExclusion(hwnd);
     }
 
     void unregister() {
@@ -96,12 +177,14 @@ private:
         registered_.clear();
     }
 
-    std::vector<GlobalActionId> registerActive() {
-        unregister();
+    std::vector<GlobalActionId> syncRegistrations() {
         std::vector<GlobalActionId> failed;
-        if (gameMode_) return failed;
-        for (const auto& binding : bindings_) {
-            if (!enabled_ && binding.action != GlobalActionId::ToggleShortcuts) continue;
+        const auto plan = input::planHotkeyRegistrations(bindings_, registered_, enabled_, gameMode_, activeExclusion_);
+        for (const int id : plan.unregisterIds) {
+            UnregisterHotKey(window_, id);
+            registered_.erase(id);
+        }
+        for (const auto& binding : plan.registerBindings) {
             const int id = nextId_;
             nextId_ = nextId_ == 0xbfff ? 1 : nextId_ + 1;
             if (window_ && RegisterHotKey(window_, id, binding.chord.modifiers | MOD_NOREPEAT, binding.chord.key))
@@ -121,6 +204,7 @@ private:
         if (self && message == WM_HOTKEY) {
             const auto it = self->registered_.find(static_cast<int>(param));
             if (it != self->registered_.end() && !self->gameMode_ &&
+                self->activeExclusion_.allows(it->second.action) &&
                 (self->enabled_ || it->second.action == GlobalActionId::ToggleShortcuts))
                 self->hotkey_(it->second.action);
             return 0;
@@ -136,12 +220,20 @@ private:
     const IGlobalInputManager::GestureCallback gesture_;
     std::unique_ptr<input::WinDragHook> hook_;
     HWND window_ = nullptr;
+    HWINEVENTHOOK foregroundHook_ = nullptr;
+    HWINEVENTHOOK minimizeEndHook_ = nullptr;
+    DWORD lastForegroundPid_ = 0;
+    QString lastForegroundProcess_;
+    input::ProcessExclusionMatcher exclusions_;
+    input::ActiveProcessExclusion activeExclusion_;
     std::vector<Binding> bindings_;
     std::map<int, Binding> registered_;
     bool enabled_ = true;
     bool gameMode_ = false;
     int nextId_ = 1;
 };
+
+thread_local NativeInput* NativeInput::currentNative_ = nullptr;
 #endif
 
 class GlobalInputManager final : public IGlobalInputManager {
@@ -208,6 +300,16 @@ public:
 #endif
     }
 
+    void setShortcutExclusionRules(std::span<const ShortcutExclusionRule> rules) override {
+#ifdef _WIN32
+        exclusionRules_.assign(rules.begin(), rules.end());
+        if (native_) QMetaObject::invokeMethod(native_, [this] { native_->setExclusionRules(exclusionRules_); },
+                                               Qt::BlockingQueuedConnection);
+#else
+        (void)rules;
+#endif
+    }
+
     void setWinDragBindings(std::span<const std::pair<GlobalActionId, uint64_t>> masks,
                             std::string_view ignoredProcesses) override {
 #ifdef _WIN32
@@ -250,6 +352,7 @@ private:
             native_->open();
             native_->shortcutsEnabled(enabled_);
             native_->fullscreenDnd(dnd_);
+            native_->setExclusionRules(exclusionRules_);
         }, Qt::BlockingQueuedConnection);
         return true;
     }
@@ -257,6 +360,7 @@ private:
     const bool sandboxed_ = qEnvironmentVariableIsSet("PIXELPIN_ENFORCE_DRIVE") ||
         qEnvironmentVariable("QT_QPA_PLATFORM").compare("offscreen", Qt::CaseInsensitive) == 0;
     bool dnd_ = false;
+    std::vector<ShortcutExclusionRule> exclusionRules_;
     QObject receiver_;
     QThread thread_;
     NativeInput* native_ = nullptr;

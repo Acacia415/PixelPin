@@ -14,6 +14,7 @@
   "translate_hotkey": "",
   "shortcuts_disabled": false,
   "shortcuts_disable_fullscreen_game": false,
+  "shortcuts_ignore_processes": "",
   "shortcuts_mix_keypad": true,
   "ignore_copy_macros": true,
   "tray_single_action": 0,

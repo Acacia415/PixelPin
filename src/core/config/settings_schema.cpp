@@ -24,6 +24,7 @@ void visitFields(Visitor visit) {
     FIELD(toggle_shortcuts_hotkey);
     FIELD(shortcuts_disabled);
     FIELD(shortcuts_disable_fullscreen_game);
+    FIELD(shortcuts_ignore_processes);
     FIELD(shortcuts_mix_keypad);
     FIELD(ignore_copy_macros);
     FIELD(tray_single_action);

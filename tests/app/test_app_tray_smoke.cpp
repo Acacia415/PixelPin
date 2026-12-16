@@ -36,7 +36,9 @@ private slots:
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
         QVERIFY(doc.isObject());
         const QJsonObject obj = doc.object();
-        QCOMPARE(obj.size(), 241);
+        QCOMPARE(obj.size(), 242);
+        QCOMPARE(obj.value(QStringLiteral("shortcuts_ignore_processes")).toString(),
+                 QString::fromStdString(pixelpin::contracts::SettingsData{}.shortcuts_ignore_processes));
 
         const pixelpin::contracts::SettingsData def{};
         for (const auto& spec : pixelpin::contracts::globalShortcuts) {

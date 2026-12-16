@@ -183,7 +183,7 @@ bool saveLocation(const QString& field) {
 
 bool windowsScoped(const QString& field) {
     return field == "theme_font" || field == "shortcuts_mix_keypad" ||
-           field == "shortcuts_disable_fullscreen_game";
+           field == "shortcuts_disable_fullscreen_game" || field == "shortcuts_ignore_processes";
 }
 
 bool originalColor(const QString& field) {

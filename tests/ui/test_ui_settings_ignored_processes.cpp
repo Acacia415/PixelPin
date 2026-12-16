@@ -1,10 +1,12 @@
-#include <QDialog>
+#include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QScopeGuard>
+#include <QScrollArea>
 #include <QTimer>
 #include <QtTest>
 
@@ -127,6 +129,80 @@ private slots:
         QVERIFY(cursor->isEnabled());
         cursor->setText(QStringLiteral("F8"));
         QVERIFY(store.shortcutPreferences().builtinOverrides.find("\"capture.cursor\":\"F8\"") != std::string::npos);
+    }
+
+    void shortcutExclusionsDialogManagesProcessesKeepWhitelistAndGlassTheme() {
+        pixelpin::contracts::SettingsData data;
+        data.capture_hotkey = "F1";
+        data.pin_hotkey = "F3";
+        pixelpin::fakes::FakeSettingsStore store;
+        QVERIFY(store.save(data).ok);
+        pixelpin::ui::SettingsDialogShell settings(data, &store);
+        settings.setCurrentPageIndex(6);
+        auto* editor = settings.fieldControl<QWidget>("shortcuts_ignore_processes");
+        QVERIFY(editor);
+        auto* button = editor->findChild<QPushButton*>(QStringLiteral("editShortcutExclusionsButton"));
+        auto* summary = editor->findChild<QLabel*>(QStringLiteral("shortcutExclusionsSummary"));
+        QVERIFY(button && summary);
+        QCOMPARE(button->text(), QStringLiteral("配置排除程序"));
+        QCOMPARE(summary->text(), QStringLiteral("未配置"));
+
+        const auto runDialog = [&](bool confirm) {
+            QTimer::singleShot(0, &settings, [confirm]() {
+                auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                QVERIFY(dialog);
+                const auto guard = qScopeGuard([dialog]() { if (dialog->isVisible()) dialog->reject(); });
+                QCOMPARE(dialog->objectName(), QStringLiteral("shortcutExclusionDialog"));
+                QVERIFY(dialog->property("pixelpinGlassDialog").toBool());
+                auto* scroll = dialog->findChild<QScrollArea*>(QStringLiteral("shortcutExclusionKeepScroll"));
+                QVERIFY(scroll && !scroll->autoFillBackground() && !scroll->viewport()->autoFillBackground());
+                auto* combo = dialog->findChild<QComboBox*>(QStringLiteral("shortcutExclusionProcessCombo"));
+                auto* addBtn = dialog->findChild<QPushButton*>(QStringLiteral("addExcludedProcessButton"));
+                auto* list = dialog->findChild<QListWidget*>(QStringLiteral("shortcutExclusionProcessList"));
+                QVERIFY(combo && addBtn && list);
+                combo->setEditText(QStringLiteral("acad.exe, notepad.exe"));
+                addBtn->click();
+                QCOMPARE(list->count(), 2);
+                list->setCurrentRow(0);
+                QCheckBox* captureCb = nullptr;
+                for (auto* cb : dialog->findChildren<QCheckBox*>()) {
+                    if (cb->property("shortcutField").toString() == QStringLiteral("capture_hotkey")) {
+                        captureCb = cb;
+                        break;
+                    }
+                }
+                QVERIFY(captureCb && captureCb->isEnabled());
+                QVERIFY(captureCb->text().contains(QStringLiteral("F1")));
+                captureCb->setChecked(true);
+                QCOMPARE(list->item(0)->text(), QStringLiteral("acad.exe · 保留 1 项"));
+                QCOMPARE(list->item(1)->text(), QStringLiteral("notepad.exe · 全部禁用"));
+
+                QPushButton* done = nullptr;
+                const QString targetText = confirm ? QStringLiteral("确定") : QStringLiteral("取消");
+                for (auto* b : dialog->findChildren<QPushButton*>()) {
+                    if (b->text() == targetText) { done = b; break; }
+                }
+                QVERIFY(done);
+                done->click();
+            });
+            button->click();
+        };
+
+        runDialog(false);
+        QVERIFY(store.current().shortcuts_ignore_processes.empty());
+        QCOMPARE(button->text(), QStringLiteral("配置排除程序"));
+
+        runDialog(true);
+        QCOMPARE(store.current().shortcuts_ignore_processes,
+                 std::string(R"([{"keep":["capture_hotkey"],"process":"acad.exe"},{"keep":[],"process":"notepad.exe"}])"));
+        QCOMPARE(button->text(), QStringLiteral("配置排除程序 (2)"));
+        QVERIFY(summary->text().contains(QStringLiteral("acad.exe")));
+        QVERIFY(summary->toolTip().contains(QStringLiteral("仅保留 截图")));
+
+        settings.restoreAllDefaults();
+        QVERIFY(store.current().shortcuts_ignore_processes.empty());
+        QCOMPARE(button->text(), QStringLiteral("配置排除程序"));
+        QCOMPARE(summary->text(), QStringLiteral("未配置"));
     }
 };
 

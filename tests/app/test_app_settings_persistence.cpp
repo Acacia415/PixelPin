@@ -385,6 +385,35 @@ private slots:
         QVERIFY(dialog.close());
         QVERIFY(diskValue());
     }
+
+    void appHotkeysForwardsProcessExclusionsAndKeepWhitelist() {
+        auto cfg = store_->defaults();
+        cfg.capture_hotkey = "F1";
+        cfg.pin_hotkey = "F3";
+        cfg.shortcuts_ignore_processes =
+            R"([{"process":"acad.exe","keep":["capture_hotkey","custom:poly"]},{"process":"excel.exe","keep":[]}])";
+        const contracts::ShortcutPreferences prefs{
+            R"([{"id":"poly","name":"Polygon","shortcut":"Ctrl+F9","command":"screenshot","variant":"polygon","enabled":true,"show_in_tray":false}])",
+            {}};
+        QVERIFY(store_->save(cfg, prefs).ok);
+
+        auto services = app::ServiceRegistry::createDefault(false);
+        services.settings = std::move(store_);
+        auto input = std::make_unique<fakes::FakeGlobalInputManager>();
+        auto* manager = input.get();
+        services.globalInput = std::move(input);
+        app::AppController controller(std::move(services));
+        QVERIFY(controller.initializeTray(false, false));
+
+        const auto& rules = manager->shortcutExclusionRules();
+        QCOMPARE(rules.size(), std::size_t(2));
+        QCOMPARE(rules[0].process, std::string("acad.exe"));
+        QCOMPARE(rules[0].keepActions.size(), std::size_t(2));
+        QCOMPARE(rules[0].keepActions[0], contracts::GlobalActionId::Capture);
+        QCOMPARE(static_cast<int>(rules[0].keepActions[1]), 32);
+        QCOMPARE(rules[1].process, std::string("excel.exe"));
+        QVERIFY(rules[1].keepActions.empty());
+    }
 };
 
 QTEST_MAIN(AppSettingsPersistenceTest)

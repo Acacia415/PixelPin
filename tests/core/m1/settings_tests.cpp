@@ -62,7 +62,7 @@ TEST_F(SettingsTest, DefaultSnapshotMatchesAllPackagedFields) {
     EXPECT_TRUE(saved.warnings.empty());
     const auto actual = QJsonDocument::fromJson(contents("settings.json")).object();
     const auto expected = QJsonDocument::fromJson(readFile(PIXELPIN_DEFAULTS_FILE)).object();
-    ASSERT_EQ(expected.size(), 241);
+    ASSERT_EQ(expected.size(), 242);
     EXPECT_EQ(actual, expected);
 }
 
@@ -404,6 +404,14 @@ TEST_F(SettingsTest, CustomShortcutsPersistAtomicallyAndRejectCollisions) {
     ASSERT_TRUE(reopened->save(reopened->defaults(), contracts::ShortcutPreferences{}).ok);
     EXPECT_TRUE(reopened->shortcutPreferences().globalActions.empty());
     EXPECT_TRUE(reopened->shortcutPreferences().builtinOverrides.empty());
+
+    auto excluded = reopened->defaults();
+    excluded.shortcuts_ignore_processes = R"([{"process":"acad.exe","keep":["capture_hotkey"]}])";
+    ASSERT_TRUE(reopened->save(excluded).ok);
+    EXPECT_EQ(reopened->current().shortcuts_ignore_processes, excluded.shortcuts_ignore_processes);
+    writeFile("settings.json", R"({"shortcuts_ignore_processes":"{not-an-array}"})");
+    EXPECT_FALSE(reopened->load().warnings.empty());
+    EXPECT_TRUE(reopened->current().shortcuts_ignore_processes.empty());
 }
 
 TEST_F(SettingsTest, DrivePolicyRejectsAnotherDriveAndRequiresAbsoluteOnRequest) {

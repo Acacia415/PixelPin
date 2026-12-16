@@ -2,6 +2,9 @@
 
 #include <algorithm>
 #include <QCursor>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QKeyEvent>
 #include <QTimer>
 
@@ -56,6 +59,46 @@ QString selectedExplorerFile() {
 #endif
     return {};
 }
+
+std::vector<contracts::ShortcutExclusionRule> parseExclusionRules(
+    const std::string& rawJson, const QJsonArray& customActions) {
+    std::vector<contracts::ShortcutExclusionRule> rules;
+    const QString trimmed = QString::fromStdString(rawJson).trimmed();
+    if (trimmed.isEmpty()) return rules;
+    const auto doc = QJsonDocument::fromJson(trimmed.toUtf8());
+    if (!doc.isArray()) return rules;
+    for (const auto& entry : doc.array()) {
+        if (!entry.isObject()) continue;
+        const auto obj = entry.toObject();
+        const QString proc = obj.value(QLatin1StringView("process")).toString().trimmed();
+        if (proc.isEmpty()) continue;
+        contracts::ShortcutExclusionRule rule;
+        rule.process = proc.toStdString();
+        for (const auto& keepVal : obj.value(QLatin1StringView("keep")).toArray()) {
+            const QString token = keepVal.toString().trimmed();
+            if (token.isEmpty()) continue;
+            bool matched = false;
+            for (const auto& spec : contracts::globalShortcuts) {
+                if (token == QLatin1StringView(spec.field)) {
+                    rule.keepActions.push_back(spec.action);
+                    matched = true;
+                    break;
+                }
+            }
+            if (!matched && token.startsWith(QLatin1StringView("custom:"))) {
+                const QString id = token.mid(7);
+                for (int i = 0; i < int(customActions.size()); ++i) {
+                    if (customActions.at(i).toObject().value(QLatin1StringView("id")).toString() == id) {
+                        rule.keepActions.push_back(static_cast<contracts::GlobalActionId>(firstCustomBinding + i));
+                        break;
+                    }
+                }
+            }
+        }
+        rules.push_back(std::move(rule));
+    }
+    return rules;
+}
 }  // namespace
 
 void AppController::bindConfiguredHotkeys() {
@@ -93,6 +136,7 @@ void AppController::bindConfiguredHotkeys() {
 
     services_.globalInput->setGlobalShortcutsEnabled(!cfg.shortcuts_disabled);
     services_.globalInput->setFullscreenGameDnd(cfg.shortcuts_disable_fullscreen_game);
+    services_.globalInput->setShortcutExclusionRules(parseExclusionRules(cfg.shortcuts_ignore_processes, custom));
     services_.globalInput->setHotkeyCallback([this, custom](contracts::GlobalActionId action) {
         using Id = contracts::GlobalActionId;
         if (settingsDialog_ && settingsDialog_->property("recordingShortcut").toBool()) return;

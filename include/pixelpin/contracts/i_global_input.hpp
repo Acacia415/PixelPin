@@ -41,6 +41,12 @@ struct HotkeyBinding {
     bool operator==(const HotkeyBinding&) const = default;
 };
 
+struct ShortcutExclusionRule {
+    std::string process;
+    std::vector<GlobalActionId> keepActions;
+    bool operator==(const ShortcutExclusionRule&) const = default;
+};
+
 enum class MouseGesturePhase : uint8_t {
     Started = 0,
     Dragging = 1,
@@ -70,6 +76,7 @@ public:
 
     virtual void setGlobalShortcutsEnabled(bool enabled) = 0;
     virtual void setFullscreenGameDnd(bool enabled) = 0;
+    virtual void setShortcutExclusionRules(std::span<const ShortcutExclusionRule> rules) = 0;
 
     virtual void setWinDragBindings(
         std::span<const std::pair<GlobalActionId, uint64_t>> actionMasks,

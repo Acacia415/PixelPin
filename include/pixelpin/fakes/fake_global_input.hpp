@@ -23,6 +23,9 @@ public:
 
     void setGlobalShortcutsEnabled(bool enabled) override { shortcutsEnabled_ = enabled; }
     void setFullscreenGameDnd(bool enabled) override { fullscreenDnd_ = enabled; }
+    void setShortcutExclusionRules(std::span<const contracts::ShortcutExclusionRule> rules) override {
+        exclusionRules_.assign(rules.begin(), rules.end());
+    }
 
     void setWinDragBindings(
         std::span<const std::pair<contracts::GlobalActionId, uint64_t>> actionMasks,
@@ -56,10 +59,14 @@ public:
     }
     [[nodiscard]] bool shortcutsEnabled() const noexcept { return shortcutsEnabled_; }
     [[nodiscard]] bool fullscreenGameDnd() const noexcept { return fullscreenDnd_; }
+    [[nodiscard]] const std::vector<contracts::ShortcutExclusionRule>& shortcutExclusionRules() const noexcept {
+        return exclusionRules_;
+    }
 
 private:
     std::vector<contracts::HotkeyBinding> bindings_;
     std::vector<contracts::GlobalActionId> simulatedConflicts_;
+    std::vector<contracts::ShortcutExclusionRule> exclusionRules_;
     std::vector<std::pair<contracts::GlobalActionId, uint64_t>> winDragMasks_;
     std::string ignoredProcesses_;
     bool shortcutsEnabled_ = true;

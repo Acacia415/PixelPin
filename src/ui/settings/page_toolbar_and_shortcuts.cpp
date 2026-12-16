@@ -65,6 +65,7 @@ void SettingsDialogShell::buildShortcuts() {
     bindBool(rows, "shortcuts_disabled", QStringLiteral("暂时禁用全局快捷键"), data_.shortcuts_disabled);
     addGlobalActionsEditor(rows);
     bindBool(rows, "shortcuts_disable_fullscreen_game", QStringLiteral("全屏游戏时禁用快捷键"), data_.shortcuts_disable_fullscreen_game);
+    bindShortcutExclusions(rows);
     addHint(rows, QStringLiteral("点击输入框后按下组合键，点击右侧清除图标可解除绑定。Esc 取消全局快捷键录入。"));
 
     rows = addSectionCard(page, QStringLiteral("内置快捷键"));
