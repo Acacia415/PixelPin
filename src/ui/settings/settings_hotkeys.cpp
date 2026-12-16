@@ -35,6 +35,7 @@ QString canonical(QString text) {
 
 SettingsHotkeyEdit::SettingsHotkeyEdit(const QString& value, bool global) : QLineEdit(value), global_(global) {
     setReadOnly(true);
+    setMinimumWidth(172);
     setFocusPolicy(Qt::ClickFocus);
     setContextMenuPolicy(Qt::NoContextMenu);
     setPlaceholderText(QStringLiteral("未设置"));
@@ -85,7 +86,16 @@ void SettingsHotkeyEdit::keyPressEvent(QKeyEvent* event) {
     pendingModifier_ = 0;
     const auto* shell = ownerOf(this);
     const bool mix = !global_ && shell && shell->currentSettings().shortcuts_mix_keypad;
-    if (!global_ || key != Qt::Key_Escape) setText(builtinKeyText(*event, mix));
+    const auto chord = builtinKeyText(*event, mix);
+    if (global_ && chord != text() && (chord.size() == 1 || (key == Qt::Key_Space && !event->modifiers()))) {
+        if (QMessageBox::question(this, QStringLiteral("确认全局快捷键"),
+                QStringLiteral("将 %1 设为全局快捷键后，在其他程序打字时也会触发该动作。确定使用？").arg(chord),
+                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+            clearFocus();
+            return;
+        }
+    }
+    if (!global_ || key != Qt::Key_Escape) setText(chord);
     clearFocus();
 }
 
@@ -165,6 +175,8 @@ void SettingsDialogShell::bindHotkey(SettingsRows* rows, const char* key, const 
     status->setFocusPolicy(Qt::NoFocus);
     status->setAutoRaise(true);
     status->setFixedSize(22, 22);
+    status->setIconSize(QSize(18, 18));
+    status->setStyleSheet(QStringLiteral("QToolButton { padding:0; margin:0; background:transparent; border:none; }"));
     connect(status, &QToolButton::clicked, this, [this, edit] {
         if (!edit->property("registrationFailed").toBool()) return;
         showShortcutError({});
