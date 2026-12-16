@@ -21,7 +21,7 @@ void AppController::setupReleaseUpdates(bool allowAutomatic) {
         const bool installed = QFileInfo::exists(QDir(installation).filePath(QStringLiteral("Uninstall.exe")));
         const auto version = QCoreApplication::applicationVersion();
         releaseUpdates_ = std::make_unique<ReleaseUpdates>(*services_.updater, *services_.settings,
-            version.isEmpty() ? QStringLiteral("2.0.3") : version, installed,
+            version.isEmpty() ? QStringLiteral("2.0.4") : version, installed,
             [this] {
                 return (!activeCapture_ || !activeCapture_->isActive())
                     && activeRecorder_.isNull() && activeLongShot_.isNull() && !exitPending_;

@@ -104,7 +104,7 @@ int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("PixelPin"));
     QApplication::setOrganizationName(QStringLiteral("PixelPin"));
-    QApplication::setApplicationVersion(QStringLiteral("2.0.3"));
+    QApplication::setApplicationVersion(QStringLiteral("2.0.4"));
     QApplication::setQuitOnLastWindowClosed(false);
 
     pixelpin::app::LocalCrashDiagnostics diagnostics(QCoreApplication::applicationVersion());
