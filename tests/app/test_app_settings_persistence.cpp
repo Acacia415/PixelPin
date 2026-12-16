@@ -136,6 +136,15 @@ private slots:
                 prompt->button(response)->click();
             });
         };
+        auto* capture = dialog.fieldControl<QLineEdit>("capture_hotkey");
+        QVERIFY(capture);
+        answer(QMessageBox::Cancel);
+        QTest::keyClick(capture, Qt::Key_X);
+        QVERIFY(store_->current().capture_hotkey.empty());
+        answer(QMessageBox::Yes);
+        QTest::keyClick(capture, Qt::Key_X);
+        QCOMPARE(store_->current().capture_hotkey, std::string("X"));
+        capture->actions().front()->trigger();
         answer(QMessageBox::Cancel);
         restore->click();
         QCOMPARE(store_->current().pin_hotkey, std::string("Ctrl+1"));
