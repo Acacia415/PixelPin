@@ -7,6 +7,7 @@
 #include <QHeaderView>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QUuid>
@@ -156,7 +157,11 @@ void SettingsDialogShell::addGlobalActionsEditor(SettingsRows* rows) {
         actions.replace(row, action);
         apply(actions);
     });
-    addButton(QStringLiteral("还原动作列表"), [apply]() { apply({}); });
+    addButton(QStringLiteral("还原动作列表"), [this, apply]() {
+        if (QMessageBox::question(this, QStringLiteral("还原动作列表"),
+                QStringLiteral("移除所有自定义动作及其快捷键？"), QMessageBox::Yes | QMessageBox::Cancel,
+                QMessageBox::Cancel) == QMessageBox::Yes) apply({});
+    });
     connect(table, &QTableWidget::cellDoubleClicked, this, [openEditor](int row, int) { openEditor(row); });
     toolbar->addStretch();
     layout->addLayout(toolbar);

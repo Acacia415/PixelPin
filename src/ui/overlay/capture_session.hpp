@@ -47,6 +47,7 @@ public:
     bool start();
     void showOverlays();
     [[nodiscard]] auto* shortcutStore() const noexcept { return settingsStore_; }
+    bool handlePolygonKey(int key);
     void cancel();
     bool commit(const QString& action = QStringLiteral("copy"));
     bool completeSelection(const QString& action);
@@ -150,14 +151,13 @@ private:
     void disposeSession();
     void requestCloseByKey();
     [[nodiscard]] contracts::ImageBuffer applyPolygonMask(contracts::ImageBuffer image) const;
-    bool handlePolygonKey(int key);
     void ensureAutomaticWatermark();
     bool stepHistoryArea(int direction);
     bool stepHistoryImage(int direction);
     void applyHistorySelection(const contracts::PixelRect& target);
     void loadCaptureHistory();
     contracts::CaptureSnapshot grabFrames();
-    void refreshFrames();
+    void refreshFrames(quint32 nativeKey);
     void toggleCapturedCursor();
     void rememberCursor();
     struct CaptureHistory;
@@ -170,6 +170,7 @@ private:
     contracts::CaptureSnapshot snapshot_;
     QImage cursorIcon_, cursorUnderlay_;
     QPoint cursorOrigin_;
+    bool altTapArmed_ = false;
     std::vector<contracts::DisplayGeometry> displayList_;
     std::vector<std::unique_ptr<OverlayScreenWidget>> windows_;
     OverlayCanvasBridge canvasBridge_;

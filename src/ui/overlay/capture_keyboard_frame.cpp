@@ -23,12 +23,22 @@ contracts::CaptureSnapshot CaptureSession::grabFrames() {
     return captureBackend_.captureAllDisplays(preferred, hdrFilter);
 }
 
-void CaptureSession::refreshFrames() {
+void CaptureSession::refreshFrames(quint32 nativeKey) {
     if (dragging_ || canvasBridge_.isAnnotationDragging() || windows_.empty()) return;
     auto* owner = windows_.front().get();
     const bool visible = owner->isVisible();
     for (auto& window : windows_) window->hide();
-    QTimer::singleShot(50, owner, [this, owner, visible] {
+    // A hidden overlay no longer receives key releases. Poll only the initiating key.
+    auto* timer = new QTimer(owner);
+    connect(timer, &QTimer::timeout, owner, [this, owner, visible, nativeKey, timer] {
+#ifdef _WIN32
+        if (visible && nativeKey && QApplication::platformName() == QStringLiteral("windows") &&
+            (GetAsyncKeyState(int(nativeKey)) & 0x8000)) return;
+#else
+        Q_UNUSED(nativeKey);
+#endif
+        timer->stop();
+        timer->deleteLater();
         if (!active_ || windows_.empty() || windows_.front().get() != owner) return;
         auto next = grabFrames();
         bool compatible = next.frames.size() == windows_.size();
@@ -47,13 +57,15 @@ void CaptureSession::refreshFrames() {
         if (visible) showOverlays();
         refreshAllOverlays();
     });
+    timer->start(40);
 }
 
 void CaptureSession::rememberCursor() {
     cursorIcon_ = cursorUnderlay_ = {};
 #ifdef _WIN32
     if (QApplication::platformName() != QStringLiteral("windows")) return;
-    CURSORINFO info{sizeof(CURSORINFO)};
+    CURSORINFO info{};
+    info.cbSize = sizeof(info);
     ICONINFO icon{};
     if (!GetCursorInfo(&info) || !(info.flags & CURSOR_SHOWING) || !GetIconInfo(info.hCursor, &icon)) return;
     cursorIcon_ = QImage::fromHICON(info.hCursor);

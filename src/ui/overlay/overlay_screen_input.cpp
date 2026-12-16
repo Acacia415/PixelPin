@@ -60,8 +60,7 @@ void OverlayScreenWidget::mousePressEvent(QMouseEvent* event) {
     if (session_->isDrawingPolygon()) {
         if (event->button() == Qt::LeftButton) session_->addPolygonVertex(pt);
         else if (event->button() == Qt::RightButton && !session_->finishPolygon()) {
-            QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-            session_->handleKeyPress(&escape);
+            session_->handlePolygonKey(Qt::Key_Escape);
         }
         event->accept();
         return;

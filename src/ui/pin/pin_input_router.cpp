@@ -322,10 +322,11 @@ bool PinWindow::replaceFromMime(const QMimeData* mime) {
         if (cfg.pin_show_lock_tips) showLockTip();
         return false;
     }
-    const QImage image = resolvePinMime(mime, cfg.pin_supported_types);
+    PinShortcutSource source;
+    const QImage image = resolvePinMime(mime, cfg.pin_supported_types, {}, &source);
     if (image.isNull()) return false;
     if (isSignalConnected(QMetaMethod::fromSignal(&PinWindow::replacementRequested))) {
-        emit replacementRequested(image);
+        emit replacementRequested(image, source);
         return true;
     }
 
@@ -340,7 +341,8 @@ bool PinWindow::replaceFromMime(const QMimeData* mime) {
     ocrLayer_.clear();
     ocr_.completed = false;
     setZoom(viewport_.zoom);
-    if (ocr_.engine && ocr_.selectable) runSilentOcr();
+    setShortcutSource(std::move(source));
+    if (ocr_.engine && ocr_.selectable && !ocr_.completed) runSilentOcr();
     return true;
 }
 

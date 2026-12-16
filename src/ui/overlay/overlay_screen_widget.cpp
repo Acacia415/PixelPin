@@ -43,6 +43,7 @@ OverlayScreenWidget::OverlayScreenWidget(CaptureSession* session, const contract
         this, cfg.toolbar_icon_size, CaptureMainToolbar::Mode::Capture, QString::fromStdString(cfg.glass_effect));
     toolbar_->setVisibleToolSlots(QString::fromStdString(cfg.mark_toolbar_buttons));
     toolbar_->setFunctionButtonsConfig(QString::fromStdString(cfg.capture_function_buttons), cfg.capture_display_secondary_buttons);
+    toolbar_->syncShortcutHints(session_->shortcutStore());
     toolbar_->setBackdropImage(backdropImage_);
     toolbar_->hide();
 

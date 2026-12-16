@@ -114,6 +114,7 @@ void PinMarkupBridge::ensureToolbarCreated() {
     auto* bar = new PinMarkupFloatingBar(settings_, nullptr);
     floatingBar_ = bar;
     auto* tb = bar->toolbar();
+    tb->syncShortcutHints(pin_->shortcutStore());
     connect(tb, &CaptureMainToolbar::toolSelected, &canvas_, &OverlayCanvasBridge::setActiveToolSlot);
     connect(tb, &CaptureMainToolbar::styleChanged, &canvas_, &OverlayCanvasBridge::setUiStyle);
     connect(tb, &CaptureMainToolbar::undoRequested, &canvas_, &OverlayCanvasBridge::undo);

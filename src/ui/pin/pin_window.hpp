@@ -15,6 +15,7 @@
 #include "pixelpin/contracts/settings_data.hpp"
 #include "ui/pin/pin_markup_bridge.hpp"
 #include "ui/pin/pin_mouse_actions.hpp"
+#include "ui/pin/pin_mime_data.hpp"
 #include "ui/pin/pin_ocr_text_layer.hpp"
 #include "ui/pin/pin_ocr_session.hpp"
 #include "ui/pin/pin_shadow.hpp"
@@ -24,6 +25,7 @@ class QDialog;
 class QLabel;
 class QMenu;
 class QMimeData;
+class QMovie;
 namespace pixelpin::ui {
 class PinLiveWindowMirror;
 class PinMultiSelection;
@@ -46,6 +48,7 @@ public:
                       OcrWorker* worker = nullptr, std::shared_ptr<const contracts::IImageCodec> imageCodec = {});
     [[nodiscard]] const contracts::SettingsData& settings() const noexcept { return settings_; }
     [[nodiscard]] const PinViewportState& viewportState() const noexcept { return viewport_; }
+    [[nodiscard]] auto* shortcutStore() const noexcept { return settingsStore_; }
     void applySettings(const contracts::SettingsData& settings);
     void ensureDisplayed();
     void setZoom(double newZoom, std::optional<QPointF> anchorLocal = std::nullopt);
@@ -105,6 +108,7 @@ public:
     [[nodiscard]] std::optional<QPointF> mapLocalToSource(const QPointF& localPos, bool clamp = false) const noexcept;
     [[nodiscard]] QPointF mapSourceToLocal(const QPointF& sourcePos) const noexcept;
     [[nodiscard]] const QImage& transformedImage() const noexcept { return transformedImage_; }
+    void setShortcutSource(PinShortcutSource source);
     void setDisplayImage(const QImage& image);
     void setTranslationStatus(const QString& text);
     [[nodiscard]] QImage exportImage(bool forceOriginal = false) const;
@@ -127,7 +131,7 @@ signals:
     void qrReferenceClicked(const QString& payload, bool isQrCode);
     void imageSaved(const QString& filePath);
     void saveDialogOpened(QWidget* dialog);
-    void replacementRequested(const QImage& image);
+    void replacementRequested(const QImage& image, const PinShortcutSource& source);
     void dragShakeRequested();
     void taskbarPreferenceChanged();
     void ocrConfirmationRequested(int flag, const QString& text);
@@ -200,6 +204,10 @@ private:
     std::shared_ptr<const contracts::IImageCodec> imageCodec_;
     QString archiveId_, groupId_ = QStringLiteral("default"), pinTitle_;
     QTimer shadowTimer_;
+    bool handleSourceShortcut(std::string_view id);
+    PinShortcutSource shortcutSource_;
+    QMovie* movie_ = nullptr;
+    bool formatted_ = false;
     bool grayscale_ = false, inverted_ = false;
     int brightness_ = 0;
     int shadowFrame_ = -1;
