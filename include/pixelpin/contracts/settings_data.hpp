@@ -8,7 +8,7 @@ namespace pixelpin::contracts {
 // Strongly-typed configuration schema matching 100% of field names & defaults in config/defaults.json.
 struct SettingsData {
     // Hotkeys & Tray
-    std::string capture_hotkey = "F1", pin_hotkey = "F3", translate_hotkey = "";
+    std::string capture_hotkey = "Ctrl+1", pin_hotkey = "Ctrl+2", translate_hotkey = "";
     bool shortcuts_disabled = false, shortcuts_disable_fullscreen_game = false;
     bool shortcuts_mix_keypad = true, ignore_copy_macros = true;
     int tray_single_action = 0, tray_double_action = 4, tray_middle_action = 0;
@@ -122,6 +122,17 @@ struct SettingsData {
     std::string save_quick_recording_template = "", record_format = "mp4";
     int save_quick_recording_conflict = 1, record_fps = 24, record_keyboard_max_history = 3;
     int record_keyboard_keep_time = 2, record_keyboard_max_continue_char = 15, record_toolbar_display_mode = 1;
+
+    std::string delay_capture_hotkey = "Alt+1";
+    std::string capture_copy_hotkey = "Ctrl+Alt+1";
+    std::string restore_pin_hotkey = "Ctrl+3";
+    std::string pin_group_hotkey = "Ctrl+`";
+    std::string close_pins_hotkey = "Alt+2";
+    std::string toggle_pins_hotkey = "Ctrl+Shift+2";
+    std::string toggle_others_hotkey = "";
+    std::string pin_file_hotkey = "Alt+`";
+    std::string penetration_hotkey = "";
+    std::string toggle_shortcuts_hotkey = "";
 
     bool operator==(const SettingsData&) const = default;
 };

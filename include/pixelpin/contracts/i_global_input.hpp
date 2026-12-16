@@ -22,7 +22,16 @@ enum class GlobalActionId : uint8_t {
     RecordScreen = 6,
     QuickSaveCapture = 7,
     EditCapture = 8,
-    SaveCapture = 9
+    SaveCapture = 9,
+    CaptureCopy = 10,
+    RestorePin = 11,
+    SwitchPinGroup = 12,
+    ClosePins = 13,
+    TogglePins = 14,
+    ToggleOthers = 15,
+    PinFile = 16,
+    TogglePenetration = 17,
+    ToggleShortcuts = 18
 };
 
 struct HotkeyBinding {
