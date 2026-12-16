@@ -34,6 +34,34 @@ void SettingsDialogShell::buildShortcuts() {
         applyGlobalShortcuts(candidate, actions);
     });
     rows->addRow(clear);
+    auto* restore = new QPushButton(QStringLiteral("还原全局快捷键"));
+    restore->setObjectName(QStringLiteral("restoreAllGlobalShortcuts"));
+    connect(restore, &QPushButton::clicked, this, [this] {
+        auto candidate = data_;
+        QStringList occupied;
+        const auto actions = readCustomActions(settingsStore_->shortcutPreferences().globalActions);
+        for (const auto& spec : contracts::globalShortcuts) {
+            auto& key = candidate.*spec.key;
+            key = defaults_.*spec.key;
+            if (key.empty()) continue;
+            for (const auto& entry : actions) {
+                const auto action = entry.toObject();
+                const auto chord = action.value("shortcut").toString();
+                if (action.value("enabled").toBool(true) &&
+                    QKeySequence::fromString(chord) == QKeySequence::fromString(QString::fromStdString(key))) {
+                    occupied.append(chord);
+                    key.clear();
+                    break;
+                }
+            }
+        }
+        auto message = QStringLiteral("将全局快捷键还原为默认值，保留自定义动作及其绑定。");
+        if (!occupied.isEmpty()) message += QStringLiteral("\n自定义动作已占用 %1，对应默认键将留空。").arg(occupied.join("、"));
+        if (QMessageBox::question(this, QStringLiteral("还原全局快捷键"), message,
+                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) == QMessageBox::Yes)
+            applyGlobalShortcuts(candidate, actions);
+    });
+    rows->addRow(restore);
     bindBool(rows, "shortcuts_disabled", QStringLiteral("暂时禁用全局快捷键"), data_.shortcuts_disabled);
     addGlobalActionsEditor(rows);
     bindBool(rows, "shortcuts_disable_fullscreen_game", QStringLiteral("全屏游戏时禁用快捷键"), data_.shortcuts_disable_fullscreen_game);

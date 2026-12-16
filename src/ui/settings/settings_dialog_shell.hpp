@@ -60,17 +60,16 @@ public:
     [[nodiscard]] T* fieldControl(const std::string& fieldName) const {
         return qobject_cast<T*>(findFieldWidget(fieldName));
     }
-
     bool exportPixconfFile(const QString& filePath, bool includeSecrets = false) const;
     bool importPixconfFile(const QString& filePath);
     void done(int result) override;
     contracts::ConnectivityReport probeTranslationConnectivity();
     contracts::ReleaseInfo triggerUpdateCheck(const QString& currentVersion = QStringLiteral("2.0.0"));
+    void showShortcutRegistration(const char* field, bool paused, bool failed);
     void showShortcutError(const QString& text);
     void showUpdateStatus(const QString& message, bool success);
     void setLocalUpdateAvailable(bool available);
     ReleaseUpdateProgressDialog* openUpdateProgressDialog(const contracts::ReleaseInfo& info);
-
     [[nodiscard]] QListWidget* navigationList() const noexcept { return navigation_; }
     [[nodiscard]] QStackedWidget* pagesStack() const noexcept { return pages_; }
     [[nodiscard]] QPushButton* restoreDefaultsButton() const noexcept { return restoreBtn_; }
@@ -83,6 +82,7 @@ public:
 signals:
     void settingsChanged(const contracts::SettingsData& updated);
     void shortcutRecordingChanged(bool recording);
+    void shortcutRetryRequested();
     void restartAsAdminRequested();
     void checkUpdatesCompleted(const contracts::ReleaseInfo& info);
     void releaseCheckRequested();
