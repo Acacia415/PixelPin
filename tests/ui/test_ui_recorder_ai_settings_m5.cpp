@@ -295,7 +295,7 @@ private slots:
         // Restore all defaults resets fields back to SettingsData{}
         shell.restoreAllDefaults();
         QCOMPARE(shell.currentSettings().pin_default_opacity, 100);
-        QCOMPARE(shell.currentSettings().capture_hotkey, std::string("F1"));
+        QCOMPARE(shell.currentSettings().capture_hotkey, std::string("Ctrl+1"));
 
         // 3. The footer shows the translated sample or the provider's error.
         shell.probeConnectivityButton()->click();

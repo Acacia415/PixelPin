@@ -66,6 +66,7 @@ public:
     void done(int result) override;
     contracts::ConnectivityReport probeTranslationConnectivity();
     contracts::ReleaseInfo triggerUpdateCheck(const QString& currentVersion = QStringLiteral("2.0.0"));
+    void showShortcutError(const QString& text);
     void showUpdateStatus(const QString& message, bool success);
     void setLocalUpdateAvailable(bool available);
     ReleaseUpdateProgressDialog* openUpdateProgressDialog(const contracts::ReleaseInfo& info);
@@ -81,6 +82,7 @@ public:
 
 signals:
     void settingsChanged(const contracts::SettingsData& updated);
+    void shortcutRecordingChanged(bool recording);
     void restartAsAdminRequested();
     void checkUpdatesCompleted(const contracts::ReleaseInfo& info);
     void releaseCheckRequested();
@@ -136,6 +138,7 @@ private:
     void buildSaving();
     bool applyPendingSaveEdits();
     void buildShortcuts();
+    void applyGlobalShortcuts(contracts::SettingsData candidate, QJsonArray actions, const QString& source = {});
     void addGlobalActionsEditor(SettingsRows* rows);
     void addBuiltinShortcutsEditor(SettingsRows* rows);
     void addWatermarkTemplate(SettingsRows* rows);

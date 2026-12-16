@@ -6,8 +6,6 @@
 #include <string_view>
 
 #include <QColorDialog>
-#include <QKeyEvent>
-#include <QKeySequence>
 #include <QFontDatabase>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -19,7 +17,6 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
-#include "ui/foundation/builtin_key_router.hpp"
 #include "ui/foundation/color_picker_controls.hpp"
 #include "ui/foundation/modern_color_picker.hpp"
 
@@ -44,32 +41,6 @@ public:
 };
 
 }  // namespace
-
-SettingsHotkeyEdit::SettingsHotkeyEdit(const QString& value, bool global) : QLineEdit(value), global_(global) {
-    setReadOnly(true);
-    setPlaceholderText(QStringLiteral("点击后按键"));
-}
-
-void SettingsHotkeyEdit::keyPressEvent(QKeyEvent* event) {
-    const int key = event->key();
-    if (!event->isAutoRepeat() && key != Qt::Key_Escape && key != Qt::Key_unknown) {
-        if (key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt || key == Qt::Key_Meta) {
-            if (!global_) pendingModifier_ = key;
-        } else {
-            pendingModifier_ = 0;
-            setText(builtinKeyText(*event, false));
-        }
-    }
-    event->accept();
-}
-
-void SettingsHotkeyEdit::keyReleaseEvent(QKeyEvent* event) {
-    if (!global_ && !event->isAutoRepeat() && pendingModifier_ == event->key()) {
-        setText(builtinKeyText(*event, false));
-        pendingModifier_ = 0;
-    }
-    event->accept();
-}
 
 void SettingsDialogShell::addHint(SettingsRows* rows, const QString& text) {
     auto* note = new QLabel(text);
@@ -146,27 +117,6 @@ void SettingsDialogShell::bindFlags(
             check->setChecked((field & flag) != 0);
         }
     });
-    rows->addRow(label, group);
-}
-
-void SettingsDialogShell::bindHotkey(SettingsRows* rows, const char* key, const QString& label,
-                                      std::string& field, const std::string& defaults) {
-    auto* group = new QWidget();
-    auto* layout = horizontal(group);
-    auto* shortcut = new SettingsHotkeyEdit(QString::fromStdString(field));
-    auto* restore = new QPushButton(defaults.empty() ? QStringLiteral("清除") : QStringLiteral("还原"), group);
-    layout->addWidget(shortcut, 1);
-    layout->addWidget(restore);
-    connect(restore, &QPushButton::clicked, shortcut, [shortcut, defaults]() { shortcut->setText(QString::fromStdString(defaults)); });
-    connect(shortcut, &QLineEdit::textChanged, this, [this, shortcut, &field](const QString& text) {
-        field = text.toStdString();
-        notifyFieldMutated();
-        if (text != QString::fromStdString(field)) {
-            const QSignalBlocker block(shortcut);
-            shortcut->setText(QString::fromStdString(field));
-        }
-    });
-    registerBoundWidget(key, shortcut, [shortcut, &field]() { shortcut->setText(QString::fromStdString(field)); });
     rows->addRow(label, group);
 }
 

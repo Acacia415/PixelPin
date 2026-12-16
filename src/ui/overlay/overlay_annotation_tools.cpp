@@ -28,6 +28,11 @@ void OverlayCanvasBridge::selectMarkTool(const QString& slot, bool persist) {
 
 bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
     if (dragging_) return false;
+    if (action == "marks.secondary") {
+        settings_.mark_secondary_editing = settings_.mark_secondary_editing == 2 ? 1 : 2;
+        focusedId_.reset();
+        return true;
+    }
     struct Binding {
         std::string_view id;
         const char* slot;
@@ -37,7 +42,9 @@ bool OverlayCanvasBridge::activateToolShortcut(std::string_view action) {
     using contracts::AnnotationKind;
     static constexpr Binding bindings[] = {
         {"marks.geometry", "geometry"}, {"marks.serial", "serial"}, {"marks.text", "text"}, {"marks.watermark", "text"},
-        {"marks.mosaic", "mosaic"}, {"marks.mosaic_auto", "mosaic"}, {"marks.eraser", "eraser"}, {"marks.spotlight", "spotlight"},
+        {"marks.mosaic", "mosaic"}, {"marks.mosaic_auto", "mosaic"}, {"marks.eraser", "eraser"},
+        {"marks.spotlight", "spotlight", &ToolbarUiStyle::spotlightKind, AnnotationKind::Spotlight},
+        {"marks.magnifier", "spotlight", &ToolbarUiStyle::spotlightKind, AnnotationKind::MagnifierLens},
         {"marks.line", "arrow", &ToolbarUiStyle::arrowKind, AnnotationKind::Line},
         {"marks.arrow", "arrow", &ToolbarUiStyle::arrowKind, AnnotationKind::Arrow},
         {"marks.pencil", "pencil", &ToolbarUiStyle::pencilKind, AnnotationKind::Brush},

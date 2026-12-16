@@ -66,7 +66,7 @@ private slots:
         session.showOverlays();
         const PixelRect selection{100, 100, 180, 125};
         session.setSelection(selection);
-        QKeyEvent enable(QEvent::KeyPress, Qt::Key_S, Qt::ShiftModifier);
+        QKeyEvent enable(QEvent::KeyPress, Qt::Key_BracketLeft, Qt::ShiftModifier);
         QVERIFY(session.handleKeyPress(&enable));
         auto& canvas = session.canvasBridge();
         QVERIFY(canvas.isAutoMosaicActive());

@@ -116,19 +116,8 @@ void SettingsDialogShell::addGlobalActionsEditor(SettingsRows* rows) {
     };
 
     auto* toolbar = new QHBoxLayout();
-    const auto apply = [this, refresh, error](const QJsonArray& actions) {
-        auto preferences = settingsStore_->shortcutPreferences();
-        preferences.globalActions = actions.isEmpty() ? std::string{} :
-            QJsonDocument(actions).toJson(QJsonDocument::Compact).toStdString();
-        const auto result = settingsStore_->stage(data_, preferences);
-        if (!result.ok) {
-            error->setText(result.errorMessage.empty()
-                ? QStringLiteral("无法保存动作。请检查快捷键是否有效或有冲突。")
-                : QString::fromStdString(result.errorMessage));
-            return;
-        }
-        refresh();
-        emit settingsChanged(data_);
+    const auto apply = [this](const QJsonArray& actions, const QString& source = {}) {
+        applyGlobalShortcuts(data_, actions, source);
     };
     const auto openEditor = [this, read, apply, error](int row) {
         auto actions = read();
@@ -140,7 +129,7 @@ void SettingsDialogShell::addGlobalActionsEditor(SettingsRows* rows) {
         if (!revised) return;
         if (row < 0) actions.append(*revised);
         else actions.replace(row, *revised);
-        apply(actions);
+        apply(actions, "custom:" + revised->value("id").toString());
     };
 
     const auto addButton = [this, toolbar](const QString& label, auto callback) {

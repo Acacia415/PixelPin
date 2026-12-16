@@ -59,16 +59,7 @@ bool CaptureSession::start() {
     pendingAutomaticWatermark_ = settings_.watermark_auto_add_screenshot;
     polygonVertices_.clear();
     polygonClip_ = {};
-    auto preferred = contracts::CaptureBackendKind::Auto;
-    if (settings_.capture_screenshot_mode == 0) preferred = contracts::CaptureBackendKind::GdiFallback;
-    else if (settings_.capture_screenshot_mode == 1) preferred = contracts::CaptureBackendKind::DxgiDuplication;
-    else if (settings_.capture_backend == "qt" || settings_.capture_backend == "gdi") preferred = contracts::CaptureBackendKind::GdiFallback;
-    else if (settings_.capture_backend == "dxcam" || settings_.capture_backend == "dxgi") preferred = contracts::CaptureBackendKind::DxgiDuplication;
-    const auto hdrFilter = (settings_.capture_hdr_filter == 0) ? contracts::HdrToneMapFilter::Raw
-                         : (settings_.capture_hdr_filter == 1) ? contracts::HdrToneMapFilter::StandardReinhard
-                         : (settings_.capture_hdr_filter == 3) ? contracts::HdrToneMapFilter::AcesFilmic
-                                                               : contracts::HdrToneMapFilter::SdrWhiteClamp;
-    snapshot_ = captureBackend_.captureAllDisplays(preferred, hdrFilter);
+    snapshot_ = grabFrames();
     if (snapshot_.empty()) {
         emit failed(QStringLiteral("无法捕获显示器画面"));
         return false;
@@ -89,6 +80,7 @@ bool CaptureSession::start() {
         windows_.push_back(std::make_unique<OverlayScreenWidget>(this, frame));
     }
     cursor_ = initialCursorPoint();
+    rememberCursor();
     toolbarAnchorPoint_ = cursor_;
     active_ = true;
     syncAllToolbars();

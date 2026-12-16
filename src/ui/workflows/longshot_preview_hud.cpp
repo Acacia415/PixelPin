@@ -285,15 +285,11 @@ void LongShotPreviewHud::closeEvent(QCloseEvent* event) {
 }
 
 void LongShotPreviewHud::keyPressEvent(QKeyEvent* event) {
-    if (event->key() == Qt::Key_Escape) cancelSession();
+    const auto id = matchBuiltinKey(*event, ShortcutLongShot, settingsStore_, settings_.shortcuts_mix_keypad);
+    if (id == "long.close") cancelSession();
     else if (!settings_.long_shot_respond_shortcuts) { QWidget::keyPressEvent(event); return; }
     else {
-        auto id = matchBuiltinKey(*event, ShortcutLongShot, settingsStore_, settings_.shortcuts_mix_keypad);
-        if (id.empty() && event->key() == Qt::Key_Enter && event->modifiers() == Qt::KeypadModifier) {
-            QKeyEvent enter(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
-            if (matchBuiltinKey(enter, ShortcutLongShot, settingsStore_, false) == "long.confirm") id = "long.confirm";
-        }
-        if (id == "long.close") cancelSession();
+        if (id == "long.edit") editButton_->click();
         else if (id == "long.copy" || id == "long.confirm") finishAndCommit(QStringLiteral("copy"));
         else if (id == "long.pin") finishAndCommit(QStringLiteral("pin"));
         else if (id == "long.save") finishAndCommit(QStringLiteral("save"));
@@ -303,7 +299,7 @@ void LongShotPreviewHud::keyPressEvent(QKeyEvent* event) {
         else if (id == "long.start_stop") setCapturing(!isCapturing());
         else if (id == "long.crop_start") showCropPanel(cropStartSlider_);
         else if (id == "long.crop_end") showCropPanel(cropEndSlider_);
-        else if (event->modifiers() == Qt::ControlModifier && event->key() == Qt::Key_Z) undoLastFrame();
+        else if (id == "long.undo") undoLastFrame();
         else { QWidget::keyPressEvent(event); return; }
     }
     event->accept();
