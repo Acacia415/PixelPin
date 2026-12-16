@@ -54,7 +54,7 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
         }
         error->clear();
     };
-    const auto save = [this, refresh, error](const QJsonObject& settings) {
+    const auto save = [this, refresh](const QJsonObject& settings) {
         auto prefs = settingsStore_->shortcutPreferences();
         prefs.builtinOverrides = settings.isEmpty() ? std::string{} :
             QJsonDocument(settings).toJson(QJsonDocument::Compact).toStdString();
