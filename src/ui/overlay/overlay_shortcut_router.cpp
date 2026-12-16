@@ -155,6 +155,10 @@ bool CaptureSession::copyMagnifierColorToClipboard() {
 bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (!active_ || !event || isModalOpen()) return false;
     syncKeyboardModifiers(event->modifiers());
+    if (!event->isAutoRepeat()) {
+        shiftTapArmed_ = false;
+        altTapArmed_ = false;
+    }
     if (canvasBridge_.hasInlineTextEditor() && canvasBridge_.handleKeyPress(event, selection_)) return true;
     const auto id = matchBuiltinKey(*event, contracts::ShortcutCapture, settingsStore_, settings_.shortcuts_mix_keypad);
 
@@ -170,7 +174,7 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
         return true;
     }
     if (id == "capture.refresh") {
-        if (!event->isAutoRepeat()) refreshFrames();
+        if (!event->isAutoRepeat()) refreshFrames(event->nativeVirtualKey());
         return true;
     }
     if (id == "capture.cursor") {
@@ -238,7 +242,10 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
         return true;
     }
     if (id == "capture.auxiliary") {
-        if (!event->isAutoRepeat() && !dragging_ && !canvasBridge_.isAnnotationDragging()) toggleAuxiliary();
+        if (!event->isAutoRepeat() && !dragging_ && !canvasBridge_.isAnnotationDragging()) {
+            if (event->key() == Qt::Key_Alt) altTapArmed_ = true;
+            else toggleAuxiliary();
+        }
         return true;
     }
     if (id == "capture.toggle_toolbar") {
@@ -282,6 +289,11 @@ bool CaptureSession::handleKeyRelease(QKeyEvent* event) {
     if (spaceDown_ && !event->isAutoRepeat() && matchBuiltinKey(*event, contracts::ShortcutCapture, settingsStore_,
             settings_.shortcuts_mix_keypad) == "capture.toggle_toolbar") {
         setSpaceDown(false);
+        return true;
+    }
+    if (event->key() == Qt::Key_Alt && !event->isAutoRepeat() && altTapArmed_) {
+        altTapArmed_ = false;
+        if (!dragging_ && !canvasBridge_.isAnnotationDragging()) toggleAuxiliary();
         return true;
     }
     if (event->key() == Qt::Key_Shift && !event->isAutoRepeat()) {

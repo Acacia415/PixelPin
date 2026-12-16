@@ -1,3 +1,4 @@
+#include "ui/foundation/builtin_key_router.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
 #include <algorithm>
@@ -169,6 +170,47 @@ void CaptureMainToolbar::setIconSizeLevel(int level) {
     secondaryBar_->setIconScale(iconScale_);
     adjustSize();
     update();
+}
+
+void CaptureMainToolbar::syncShortcutHints(const contracts::ISettingsStore* store) {
+    const auto hint = [store](QAbstractButton* button, std::initializer_list<const char*> ids) {
+        if (!button) return;
+        QStringList keys;
+        for (const auto id : ids) {
+            const auto key = builtinShortcutText(id, store);
+            if (!key.isEmpty()) keys << key;
+        }
+        const auto suffix = button->toolTip().section(u'\n', 1);
+        QString text = button->accessibleName();
+        if (!keys.isEmpty()) text += QStringLiteral("  ") + keys.join(QStringLiteral(" / "));
+        if (!suffix.isEmpty()) text += u'\n' + suffix;
+        button->setToolTip(text);
+    };
+    hint(toolButton("geometry"), {"marks.geometry"});
+    hint(toolButton("pencil"), {"marks.pencil", "marks.marker"});
+    hint(toolButton("arrow"), {"marks.arrow", "marks.line"});
+    hint(toolButton("serial"), {"marks.serial"});
+    hint(toolButton("text"), {"marks.text", "marks.watermark"});
+    hint(toolButton("mosaic"), {"marks.mosaic", "marks.mosaic_auto"});
+    hint(toolButton("eraser"), {"marks.eraser"});
+    hint(toolButton("spotlight"), {"marks.spotlight", "marks.magnifier"});
+    hint(undoButton_, {"marks.undo"});
+    hint(qrCodeButton_, {"capture.qrcode"});
+    if (mode_ == Mode::PinMarkup) {
+        hint(actionButton("save"), {"pin.save"});
+        return;
+    }
+    hint(actionButton("cancel"), {"capture.close"});
+    hint(actionButton("copy"), {"capture.confirm", "capture.copy"});
+    hint(actionButton("long_shot"), {"capture.long"});
+    hint(actionButton("ocr_doc"), {"capture.document"});
+    hint(actionButton("ocr_table"), {"capture.table"});
+    hint(actionButton("latex_ocr"), {"capture.formula"});
+    hint(actionButton("win_pin"), {"capture.window_pin"});
+    for (const auto action : {"record", "pin", "translate", "save", "quick_save", "print", "ocr_copy"}) {
+        const auto id = std::string("capture.") + action;
+        hint(actionButton(QString::fromLatin1(action)), {id.c_str()});
+    }
 }
 
 void CaptureMainToolbar::setFunctionButtonsConfig(const QString& functionButtonsCsv, bool displaySecondary) {

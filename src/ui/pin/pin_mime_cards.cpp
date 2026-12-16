@@ -165,7 +165,7 @@ QImage renderPinColor(const QColor& color) {
     return card;
 }
 
-QImage renderPinText(const QString& text) {
+QImage renderPinText(const QString& text, contracts::OcrResult* layout) {
     static const QRegularExpression ends(QStringLiteral(R"(^[\r\n]+|[\r\n]+$)"));
     QString clipped = text;
     clipped.replace('\t', QStringLiteral("    ")).remove(ends);
@@ -182,6 +182,15 @@ QImage renderPinText(const QString& text) {
     card.fill(Qt::white);
     QPainter painter(&card);
     painter.setRenderHint(QPainter::TextAntialiasing);
+    if (layout) {
+        const QFontMetricsF metrics(font);
+        qreal y = 14;
+        for (const auto& line : wrapped.lines) {
+            layout->lines.push_back({line.toStdString(), {18, qRound(y), qRound(metrics.horizontalAdvance(line)), qRound(metrics.height())}, {}, 1.0f, {}});
+            y += metrics.height();
+        }
+        layout->fullText = wrapped.lines.join(u'\n').toStdString();
+    }
     drawLines(painter, wrapped.lines, font, QPointF(18, 14), 49, QColor("#1f2329"));
     drawCardBorder(painter, card.size(), QColor("#e5e6eb"));
     return card;

@@ -88,7 +88,8 @@ bool canAcceptPinMime(const QMimeData& mime, int mask) {
            ((mask & (Text | Color | Formula)) && mime.hasText() && !mime.text().trimmed().isEmpty());
 }
 
-QImage resolvePinMime(const QMimeData* mime, int mask, const QImage& fallbackImage) {
+QImage resolvePinMime(const QMimeData* mime, int mask, const QImage& fallbackImage, PinShortcutSource* source) {
+    if (source) *source = {};
     if (!mime) return (mask & Image) ? fallbackImage : QImage{};
     if (mime->hasImage() && (mask & Image)) {
         const QVariant raw = mime->imageData();
@@ -101,7 +102,10 @@ QImage resolvePinMime(const QMimeData* mime, int mask, const QImage& fallbackIma
     if (!files.isEmpty() && (mask & File)) {
         if (files.size() == 1 && QFileInfo(files.front()).isFile()) {
             const QImage loaded(files.front());
-            if (!loaded.isNull()) return loaded;
+            if (!loaded.isNull()) {
+                if (source) source->animationPath = files.front();
+                return loaded;
+            }
         }
         return renderPinFiles(files);
     }
@@ -112,7 +116,12 @@ QImage resolvePinMime(const QMimeData* mime, int mask, const QImage& fallbackIma
             if (const QColor color = parseColor(trimmed); color.isValid()) return renderPinColor(color);
         }
         if ((mask & Formula) && isFormula(trimmed)) return renderPinFormula(text);
-        if (mask & Text) return renderPinText(text);
+        if (mask & Text) {
+            if (!source) return renderPinText(text);
+            source->text = text;
+            if (mime->hasHtml()) source->html = mime->html();
+            return renderPinText(text, &source->textLayout);
+        }
         return {};
     }
     return !mime->hasImage() && files.isEmpty() && (mask & Image) ? fallbackImage : QImage{};

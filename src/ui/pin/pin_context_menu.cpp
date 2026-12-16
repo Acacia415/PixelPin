@@ -9,7 +9,6 @@
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMetaMethod>
-#include <QMimeData>
 #include <QPropertyAnimation>
 
 #include "ui/overlay/overlay_save_dialog.hpp"
@@ -17,6 +16,7 @@
 #include "common/ocr_text_format.hpp"
 #include "ui/foundation/ocr_window_preferences.hpp"
 #include "ui/pin/pin_live_window_mirror.hpp"
+#include "ui/pin/pin_multi_selection.hpp"
 
 namespace pixelpin::ui {
 
@@ -249,10 +249,12 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
         event->accept();
         return;
     }
-    const auto window = isLiveWindowPin() ? contracts::ShortcutLive : contracts::ShortcutImage;
+    const auto window = isLiveWindowPin() ? contracts::ShortcutLive : movie_ ? contracts::ShortcutAnimation :
+        !shortcutSource_.text.isEmpty() ? contracts::ShortcutText : contracts::ShortcutImage;
     auto id = matchBuiltinKey(*event, window, settingsStore_, settings_.shortcuts_mix_keypad);
     if (id.empty()) id = matchBuiltinKey(*event, contracts::ShortcutPin, settingsStore_, settings_.shortcuts_mix_keypad);
     const bool moveLocked = viewport_.locked && (settings_.pin_lock_type & 1);
+    if (handleSourceShortcut(id)) { event->accept(); return; }
     if (id == "pin.close" || id == "pin.close_alt") {
         if (canvas.editingMosaic() && canvas.cancelPointerInteraction()) {
             update();
@@ -272,16 +274,7 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     else if (id == "pin.destroy" || id == "pin.destroy_alt") requestClose(true, PinCloseSource::Key);
     else if (id == "pin.topmost") setAlwaysOnTop(!viewport_.topmost);
     else if (id == "pin.mark_bar") setMarkupToolbarVisible(!markup_->isToolbarVisible());
-    else if (id == "pin.plain_text") copyAllTextToClipboard();
-    else if (id == "pin.html_text") {
-        const auto text = ocrLayer_.fullText(false);
-        if (!text.isEmpty()) {
-            auto* mime = new QMimeData;
-            mime->setText(text);
-            mime->setHtml(QStringLiteral("<pre>%1</pre>").arg(text.toHtmlEscaped()));
-            QApplication::clipboard()->setMimeData(mime);
-        }
-    } else if (id == "image.qr") {
+    else if (id == "image.qr") {
         if (ocr_.engine) {
             QStringList texts;
             for (const auto& hit : ocr_.engine->scanQrCodes(exportImageBuffer()))
@@ -293,9 +286,14 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
         settings_.pin_show_shadow = !settings_.pin_show_shadow;
         update();
     } else if (id == "pin.hide_selected") {
-        setUserHidden(true);
-        hide();
-        saveOpenArchive();
+        auto selected = PinMultiSelection::instance().activeGroup(*this);
+        if (selected.isEmpty()) selected.append(this);
+        for (const auto& pin : selected) {
+            if (!pin) continue;
+            pin->setUserHidden(true);
+            pin->hide();
+            pin->saveOpenArchive();
+        }
     } else if (id == "pin.switch_pin" || id == "pin.hide_others" || id == "pin.new_group" || id == "pin.settings") {
         emit shortcutRequested(QString::fromLatin1(id.data(), id.size()));
     } else if (id == "pin.thumbnail") {

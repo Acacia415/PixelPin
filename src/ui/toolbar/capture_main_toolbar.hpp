@@ -13,6 +13,7 @@
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 
 class QHBoxLayout;
+namespace pixelpin::contracts { class ISettingsStore; }
 
 namespace pixelpin::ui {
 
@@ -25,6 +26,7 @@ public:
         QWidget* parent = nullptr, int iconSizeLevel = 1, Mode mode = Mode::Capture,
         const QString& glassEffect = QStringLiteral("liquid"));
 
+    void syncShortcutHints(const contracts::ISettingsStore* store);
     void setGlassEffect(const QString& effect);
     void setBackdropImage(const QImage& backdrop);
     void setIconSizeLevel(int level);

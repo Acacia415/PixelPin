@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFont>
+#include <QHash>
 #include <QRect>
 #include <QStringList>
 #include <QVariantAnimation>
@@ -30,7 +31,8 @@ private:
     };
 
     qreal keyWidth(const QStringList& keys) const;
-    static std::vector<Row> rowsFor(const OverlayScreenWidget& overlay);
+    QHash<QString, QString> bindings_;
+    std::vector<Row> rowsFor(const OverlayScreenWidget& overlay);
 
     std::vector<Row> rows_;
     QFont keyFont_;

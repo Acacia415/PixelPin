@@ -7,6 +7,7 @@
 #include <QFontMetricsF>
 #include <QPainter>
 
+#include "ui/foundation/builtin_key_router.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
@@ -37,45 +38,54 @@ CaptureShortcutTips::CaptureShortcutTips(OverlayScreenWidget* owner)
 std::vector<CaptureShortcutTips::Row> CaptureShortcutTips::rowsFor(const OverlayScreenWidget& overlay) {
     const auto& session = *overlay.session();
     const auto& cfg = session.settings();
-    if (session.isDrawingPolygon()) {
-        return {
-            {{QStringLiteral("左键")}, QStringLiteral("添加多边形顶点")},
-            {{QStringLiteral("双击"), QStringLiteral("右键"), QStringLiteral("Enter")}, QStringLiteral("完成闭合多边形选区")},
-            {{QStringLiteral("Backspace")}, QStringLiteral("撤销上一个顶点")},
-            {{QStringLiteral("G")}, QStringLiteral("切换回矩形截图")},
-            {{QStringLiteral("Esc")}, QStringLiteral("取消多边形 / 退出截图")}
-        };
-    }
-
-    const QStringList arrows{QStringLiteral("↑"), QStringLiteral("↓"), QStringLiteral("←"), QStringLiteral("→")};
+    const auto keys = [this, &session](std::initializer_list<const char*> ids) {
+        QStringList result;
+        for (const auto id : ids) {
+            const auto name = QString::fromLatin1(id);
+            if (!bindings_.contains(name)) bindings_.insert(name, builtinShortcutText(id, session.shortcutStore()));
+            const auto key = bindings_.value(name);
+            if (!key.isEmpty()) result.append(key);
+        }
+        return result;
+    };
     std::vector<Row> rows;
+    const auto add = [&rows](QStringList keys, const QString& label) {
+        if (!keys.isEmpty()) rows.push_back({std::move(keys), label});
+    };
+    if (session.isDrawingPolygon()) {
+        add({QStringLiteral("左键")}, QStringLiteral("添加多边形顶点"));
+        add(QStringList{QStringLiteral("双击"), QStringLiteral("右键")} + keys({"capture.confirm"}), QStringLiteral("完成闭合多边形选区"));
+        add(keys({"capture.polygon_undo"}), QStringLiteral("撤销上一个顶点"));
+        add(keys({"capture.mode_next", "capture.polygon"}), QStringLiteral("切换回矩形截图"));
+        add(keys({"capture.close"}), QStringLiteral("取消多边形 / 退出截图"));
+        return rows;
+    }
     if (!session.selection()) {
-        rows.push_back({arrows, QStringLiteral("微调光标位置")});
+        add(keys({"capture.cursor_up", "capture.cursor_left", "capture.cursor_down", "capture.cursor_right"}), QStringLiteral("微调光标位置"));
         if (cfg.element_detection == 2 && (cfg.capture_wheel_functions & 1))
-            rows.push_back({{QStringLiteral("滚轮")}, QStringLiteral("切换父/子界面元素")});
+            add({QStringLiteral("滚轮")}, QStringLiteral("切换父/子界面元素"));
         if (session.hasCaptureAreaHistory())
-            rows.push_back({{QStringLiteral("R"), QStringLiteral("Shift+R")}, QStringLiteral("使用历史截图区域")});
+            add(keys({"capture.history_area_prev", "capture.history_area_next"}), QStringLiteral("使用历史截图区域"));
         if (cfg.capture_auxiliary_timing == 1)
-            rows.push_back({{QStringLiteral("Alt")}, QStringLiteral("显示/隐藏辅助线")});
-        rows.push_back({{QStringLiteral("G")}, QStringLiteral("多边形截图模式")});
-        rows.push_back({{QStringLiteral("Ctrl+A")}, QStringLiteral("选中当前屏 / 全屏")});
-        rows.push_back({{QStringLiteral("Esc")}, QStringLiteral("退出截图")});
+            add(keys({"capture.auxiliary"}), QStringLiteral("显示/隐藏辅助线"));
+        add(keys({"capture.mode_next", "capture.polygon"}), QStringLiteral("多边形截图模式"));
+        add(keys({"capture.full"}), QStringLiteral("选中当前屏 / 全屏"));
+        add(keys({"capture.close"}), QStringLiteral("退出截图"));
         return rows;
     }
 
     const bool marking = !session.canvasBridge().activeToolSlot().isEmpty();
     if (marking) {
-        rows.push_back({{QStringLiteral("Ctrl+Z"), QStringLiteral("Ctrl+Y")}, QStringLiteral("撤销 / 重做标注")});
-        rows.push_back({{QStringLiteral("Ctrl+Shift+Z")}, QStringLiteral("清空全部标注")});
+        add(keys({"marks.undo", "marks.redo"}), QStringLiteral("撤销 / 重做标注"));
+        add(keys({"marks.clear"}), QStringLiteral("清空全部标注"));
     } else {
-        rows.push_back({arrows, QStringLiteral("移动选区（Ctrl 扩展 / Shift 收缩）")});
-        if (cfg.capture_wheel_functions & 2)
-            rows.push_back({{QStringLiteral("滚轮")}, QStringLiteral("调整选区大小")});
+        add(keys({"capture.move_up", "capture.move_down", "capture.move_left", "capture.move_right"}), QStringLiteral("移动选区"));
+        if (cfg.capture_wheel_functions & 2) add({QStringLiteral("滚轮")}, QStringLiteral("调整选区大小"));
     }
-    rows.push_back({{QStringLiteral("Space")}, QStringLiteral("显示/隐藏工具栏")});
-    rows.push_back({{QStringLiteral("Ctrl+T")}, QStringLiteral("贴图到屏幕")});
-    rows.push_back({{QStringLiteral("Ctrl+C"), QStringLiteral("Enter")}, QStringLiteral("复制截图")});
-    if (!marking) rows.push_back({{QStringLiteral("Ctrl+S")}, QStringLiteral("保存截图")});
+    add(keys({"capture.toggle_toolbar"}), QStringLiteral("显示/隐藏工具栏"));
+    add(keys({"capture.pin"}), QStringLiteral("贴图到屏幕"));
+    add(keys({"capture.copy", "capture.confirm"}), QStringLiteral("复制截图"));
+    if (!marking) add(keys({"capture.save"}), QStringLiteral("保存截图"));
     return rows;
 }
 
