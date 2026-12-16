@@ -47,9 +47,9 @@ CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel, Mode 
         {"geometry", "矩形 / 椭圆", "Shift+1", true},
         {"pencil", "画笔 / 荧光笔", "Shift+5 / Shift+6", true},
         {"arrow", "箭头 / 直线", "Shift+3 / Shift+2", true},
-        {"text", "文字 / 水印", "Shift+8 / Shift+J", true},
+        {"text", "文字 / 水印", "Shift+8 / Shift+-", true},
         {"serial", "递增序号", "Shift+4", false},
-        {"mosaic", "马赛克 / 自动马赛克", "Shift+7 / Shift+S", true},
+        {"mosaic", "马赛克 / 自动马赛克", "Shift+7 / Shift+[", true},
         {"eraser", "橡皮擦", "Shift+9", true},
         {"spotlight", "聚光灯 / 局部放大", "Shift+0", true},
     }};

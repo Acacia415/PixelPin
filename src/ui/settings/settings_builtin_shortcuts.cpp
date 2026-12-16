@@ -29,8 +29,10 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
     error->setWordWrap(true);
     layout->addWidget(error);
     const std::array labels{QStringLiteral("截图"), QStringLiteral("贴图"), QStringLiteral("标注"),
-                            QStringLiteral("长截图"), QStringLiteral("编辑窗口")};
-    std::array<QFormLayout*, 5> forms{};
+                            QStringLiteral("长截图"), QStringLiteral("编辑窗口"), QStringLiteral("图像贴图"),
+                            QStringLiteral("动态贴图"), QStringLiteral("文本贴图"), QStringLiteral("窗口贴图")};
+    tabs->setUsesScrollButtons(true);
+    std::array<QFormLayout*, 9> forms{};
     for (int i = 0; i < int(labels.size()); ++i) {
         auto* page = new QWidget(tabs);
         forms[i] = new QFormLayout(page);
@@ -59,13 +61,16 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
         const auto result = settingsStore_->stage(data_, prefs);
         refresh();
         if (!result.ok) {
-            error->setText(QStringLiteral("无法保存内置快捷键。"));
+            showShortcutError(QStringLiteral("无法应用内置快捷键，请检查按键是否重复。"));
             return;
         }
+        showShortcutError({});
         emit settingsChanged(data_);
     };
     const auto modify = [this, read, refresh, value, save, error](const BuiltinShortcut& spec, const QString& key) {
         auto prefs = read();
+        error->clear();
+        showShortcutError({});
         if (key == value(spec, prefs)) return;
         QStringList labels;
         std::vector<const BuiltinShortcut*> conflicts;
@@ -106,6 +111,8 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
         if (!spec.fixed) {
             auto* clear = new QPushButton(QStringLiteral("清除"), row);
             auto* restore = new QPushButton(QStringLiteral("还原"), row);
+            clear->setObjectName(key->objectName() + ".clear");
+            restore->setObjectName(key->objectName() + ".restore");
             fields->addWidget(clear);
             fields->addWidget(restore);
             connect(key, &QLineEdit::textChanged, editor, [modify, &spec](const QString& text) { modify(spec, text); });

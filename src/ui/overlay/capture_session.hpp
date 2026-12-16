@@ -46,6 +46,7 @@ public:
     bool startInPlaceTranslation();
     bool start();
     void showOverlays();
+    [[nodiscard]] auto* shortcutStore() const noexcept { return settingsStore_; }
     void cancel();
     bool commit(const QString& action = QStringLiteral("copy"));
     bool completeSelection(const QString& action);
@@ -155,6 +156,10 @@ private:
     bool stepHistoryImage(int direction);
     void applyHistorySelection(const contracts::PixelRect& target);
     void loadCaptureHistory();
+    contracts::CaptureSnapshot grabFrames();
+    void refreshFrames();
+    void toggleCapturedCursor();
+    void rememberCursor();
     struct CaptureHistory;
     std::unique_ptr<CaptureHistory> history_;
     contracts::ICaptureBackend& captureBackend_;
@@ -163,6 +168,8 @@ private:
     contracts::ISettingsStore* settingsStore_ = nullptr;
     std::shared_ptr<const contracts::IImageCodec> imageCodec_;
     contracts::CaptureSnapshot snapshot_;
+    QImage cursorIcon_, cursorUnderlay_;
+    QPoint cursorOrigin_;
     std::vector<contracts::DisplayGeometry> displayList_;
     std::vector<std::unique_ptr<OverlayScreenWidget>> windows_;
     OverlayCanvasBridge canvasBridge_;

@@ -211,7 +211,7 @@ private slots:
         QVERIFY(session.start());
 
         auto* window = session.screenWindows().front().get();
-        QTest::keyClick(window, Qt::Key_G);
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
         QVERIFY(session.isDrawingPolygon());
         QTest::mouseClick(window, Qt::LeftButton, {}, QPoint(100, 100));
         QTest::mouseClick(window, Qt::LeftButton, {}, QPoint(220, 100));
@@ -245,14 +245,14 @@ private slots:
         pixelpin::fakes::FakeSettingsStore store;
         const auto settings = store.current();
         const pixelpin::contracts::ShortcutPreferences overrides{
-            {}, R"({"capture.copy":"Ctrl+Alt+F7","capture.polygon":"F8"})"};
+            {}, R"({"capture.copy":"Ctrl+Alt+F7","capture.mode_next":"F8"})"};
         QVERIFY(store.save(settings, overrides).ok);
 
         pixelpin::ui::CaptureSession session(capture, settings);
         session.bindServices(nullptr, &store);
         QVERIFY(session.start());
         auto* window = session.screenWindows().front().get();
-        QTest::keyClick(window, Qt::Key_G);
+        QTest::keyClick(window, Qt::Key_Tab, Qt::ControlModifier);
         QVERIFY(!session.isDrawingPolygon());
         QTest::keyClick(window, Qt::Key_F8);
         QVERIFY(session.isDrawingPolygon());
@@ -308,7 +308,7 @@ private slots:
         QVERIFY(!std::ranges::equal(plain.bytes(), stamped.bytes()));
         QVERIFY(session.canvasBridge().undo());
         QVERIFY(std::ranges::equal(plain.bytes(), session.currentAnnotatedSelectionImage().bytes()));
-        QKeyEvent watermark(QEvent::KeyPress, Qt::Key_J, Qt::ShiftModifier);
+        QKeyEvent watermark(QEvent::KeyPress, Qt::Key_Minus, Qt::ShiftModifier);
         QVERIFY(session.handleKeyPress(&watermark));
         QCOMPARE(session.canvasBridge().activeToolSlot(), QStringLiteral("text"));
         QVERIFY(session.canvasBridge().uiStyle().watermarkMode);
@@ -355,16 +355,16 @@ private slots:
         QVERIFY(press(Qt::Key_R, Qt::ShiftModifier));
         QCOMPARE(session.selection().value(), latest);
 
-        QVERIFY(press(Qt::Key_PageUp));
+        QVERIFY(press(Qt::Key_Comma));
         QCOMPARE(session.selection().value(), older);
         QCOMPARE(session.snapshot().frames[1].image.width(), leftFrame.width);
         QCOMPARE(session.screenWindows()[1]->screenFrame().image.data()[0], 21);
         QCOMPARE(session.currentAnnotatedSelectionImage().data()[0], 21);
-        QVERIFY(press(Qt::Key_PageDown));
+        QVERIFY(press(Qt::Key_Period));
         QCOMPARE(session.selection().value(), older);
         QVERIFY(std::ranges::equal(session.snapshot().frames[1].image.bytes(), live.bytes()));
 
-        QVERIFY(press(Qt::Key_PageUp));
+        QVERIFY(press(Qt::Key_Comma));
         session.recordCaptureHistory(older);
         const auto recorded = archive.listScreenshots();
         QCOMPARE(recorded.size(), std::size_t(1));

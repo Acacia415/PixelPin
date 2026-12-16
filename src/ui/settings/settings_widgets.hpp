@@ -23,6 +23,9 @@ class SettingsHotkeyEdit final : public QLineEdit {
 public:
     explicit SettingsHotkeyEdit(const QString& value, bool global = true);
 protected:
+    bool event(QEvent* event) override;
+    void focusInEvent(QFocusEvent* event) override;
+    void focusOutEvent(QFocusEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void keyReleaseEvent(QKeyEvent* event) override;
 private:

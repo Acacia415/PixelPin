@@ -1,3 +1,4 @@
+#include "ui/foundation/builtin_key_router.hpp"
 #include "ui/workflows/recorder_hud_window.hpp"
 
 #include <algorithm>
@@ -251,6 +252,12 @@ void RecorderHudWindow::handleEscape() {
 }
 
 void RecorderHudWindow::keyPressEvent(QKeyEvent* event) {
+    if (matchBuiltinKey(*event, contracts::ShortcutRecorder, settingsStore_, settings_.shortcuts_mix_keypad)
+        == "capture.record_pause") {
+        if (!event->isAutoRepeat()) togglePauseResume();
+        event->accept();
+        return;
+    }
     if (event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
         if (!event->isAutoRepeat() && !(usesEscapePoll() && escapeHeld_ && escapePressed())) {
             if (usesEscapePoll()) escapeHeld_ = escapePressed();

@@ -44,6 +44,7 @@ add_library(pixelpin_ui_overlay STATIC
     overlay_screen_widget.cpp
     overlay_screen_input.cpp
     capture_shortcut_tips.cpp
+    capture_keyboard_frame.cpp
     capture_session.hpp
     capture_session.cpp
     capture_hover_selection.cpp

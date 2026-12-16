@@ -132,6 +132,16 @@ void PinWindow::rebuildTransformedImage() {
     transformedImage_ = applyViewportImageTransform(
         displayImage_.isNull() ? baseImage_ : displayImage_,
         viewport_.rotationDeg, viewport_.flipHorizontal, viewport_.flipVertical);
+    if (!grayscale_ && !inverted_ && brightness_ == 0) return;
+    transformedImage_ = transformedImage_.convertToFormat(QImage::Format_RGBA8888);
+    for (int y = 0; y < transformedImage_.height(); ++y) {
+        auto* pixel = transformedImage_.scanLine(y);
+        for (int x = 0; x < transformedImage_.width(); ++x, pixel += 4) {
+            if (grayscale_) pixel[0] = pixel[1] = pixel[2] = qGray(pixel[0], pixel[1], pixel[2]);
+            for (int i = 0; i < 3; ++i)
+                pixel[i] = std::clamp((inverted_ ? 255 - pixel[i] : pixel[i]) + brightness_, 0, 255);
+        }
+    }
 }
 
 QRect PinWindow::contentRect() const noexcept {

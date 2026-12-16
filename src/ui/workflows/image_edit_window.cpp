@@ -180,18 +180,17 @@ void ImageEditWindow::openSaveDialog() {
 
 void ImageEditWindow::keyPressEvent(QKeyEvent* event) {
     const auto id = matchBuiltinKey(*event, contracts::ShortcutEditor, settingsStore_, settings_.shortcuts_mix_keypad);
-    if (event->key() == Qt::Key_Escape) {
+    if (id == "editor.close") {
         if (canvas_->selectionImageRect()) canvas_->clearSelection();
         else close();
     } else if ((event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) &&
                canvas_->selectionImageRect()) canvas_->triggerStripCrop();
-    else if (id == "editor.close") close();
     else if (id == "editor.copy") copyAndClose();
     else if (id == "editor.save") openSaveDialog();
     else if (id == "marks.undo") undo();
     else if (id == "marks.redo") redo();
     else if (id == "marks.clear") resetToOriginal();
-    else { GlassDialog::keyPressEvent(event); return; }
+    else if (event->key() != Qt::Key_Escape) { GlassDialog::keyPressEvent(event); return; }
     event->accept();
 }
 

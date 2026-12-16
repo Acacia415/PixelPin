@@ -1,6 +1,8 @@
 #include "ui/overlay/capture_session.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
 
+#include "ui/overlay/overlay_screen_widget.hpp"
+
 #include <QApplication>
 #include <QClipboard>
 #include <algorithm>
@@ -156,11 +158,51 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (canvasBridge_.hasInlineTextEditor() && canvasBridge_.handleKeyPress(event, selection_)) return true;
     const auto id = matchBuiltinKey(*event, contracts::ShortcutCapture, settingsStore_, settings_.shortcuts_mix_keypad);
 
-    if (id == "capture.close") {
+    if (id == "capture.close" || id == "capture.close_alt") {
         if (!canvasBridge_.cancelPointerInteraction() && !handlePolygonKey(Qt::Key_Escape)) requestCloseByKey();
         return true;
     }
-    if (id == "capture.polygon") return handlePolygonKey(Qt::Key_G);
+    if (id == "capture.polygon" || id == "capture.mode_next" || id == "capture.mode_prev")
+        return handlePolygonKey(Qt::Key_G);
+    if (id == "capture.tips") {
+        if (!event->isAutoRepeat()) settings_.capture_shortcut_tips = !settings_.capture_shortcut_tips;
+        refreshAllOverlays();
+        return true;
+    }
+    if (id == "capture.refresh") {
+        if (!event->isAutoRepeat()) refreshFrames();
+        return true;
+    }
+    if (id == "capture.cursor") {
+        if (!event->isAutoRepeat()) toggleCapturedCursor();
+        return true;
+    }
+    if (id == "capture.detect_mode") {
+        settings_.element_detection = settings_.element_detection == 2 ? 1 : 2;
+        if (detector_) detector_->warmUpSnapshot(settings_.element_detection == 2
+            ? contracts::ElementDetectionLevel::UiAutomationSubControls : contracts::ElementDetectionLevel::TopLevelWindowsOnly);
+        if (!selection_) probeHoverElement(cursor_);
+        refreshAllOverlays();
+        return true;
+    }
+    if (id == "capture.scroll_up" || id == "capture.scroll_down")
+        return handleWheel(cursor_, id == "capture.scroll_up" ? 120 : -120);
+    if (id.starts_with("capture.cursor_")) {
+        auto point = cursor_;
+        point.x += id.ends_with("_left") ? -1 : id.ends_with("_right") ? 1 : 0;
+        point.y += id.ends_with("_up") ? -1 : id.ends_with("_down") ? 1 : 0;
+        for (const auto& window : windows_) {
+            const auto& display = window->displayGeometry();
+            if (!display.physical.contains(point)) continue;
+            if (window->isVisible() && QApplication::platformName() == QStringLiteral("windows")) {
+                const auto local = display.physicalToLocal(point);
+                QCursor::setPos(window->mapToGlobal(QPoint(qRound(local.x), qRound(local.y))));
+            }
+            moveCursor(point);
+            break;
+        }
+        return true;
+    }
     if (id == "capture.polygon_undo" && handlePolygonKey(Qt::Key_Backspace)) return true;
     if (id == "capture.confirm" && isDrawingPolygon()) return handlePolygonKey(Qt::Key_Return);
     if (id == "capture.copy" || id == "capture.confirm") return commit(QStringLiteral("copy"));
@@ -169,8 +211,11 @@ bool CaptureSession::handleKeyPress(QKeyEvent* event) {
     if (id == "capture.qrcode") { dispatchToolbarAction(QStringLiteral("qrcode")); return true; }
     if (id == "capture.history_area_prev") { stepHistoryArea(-1); return true; }
     if (id == "capture.history_area_next") { stepHistoryArea(1); return true; }
-    if (id == "capture.history_image_prev") { stepHistoryImage(-1); return true; }
-    if (id == "capture.history_image_next") { stepHistoryImage(1); return true; }
+    if (id == "capture.history_image_prev" || id == "capture.history_image_next") {
+        if (!cursorUnderlay_.isNull()) toggleCapturedCursor();
+        stepHistoryImage(id == "capture.history_image_prev" ? -1 : 1);
+        return true;
+    }
     if (id == "capture.full") {
         const auto* screen = cursorScreenFrame();
         if (screen && !dragging_ && !isModalOpen() && !canvasBridge_.isAnnotationDragging()) {

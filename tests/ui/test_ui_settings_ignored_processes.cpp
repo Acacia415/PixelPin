@@ -113,7 +113,7 @@ private slots:
         QCOMPARE(store.current().global_mouse_shot_and_edit, 0);
     }
 
-    void builtInEntriesRetainEditableLegacyBindingsAndKeepEscapeFixed() {
+    void builtInEntriesAllowRebindingEscapeAndCursor() {
         pixelpin::contracts::SettingsData data;
         pixelpin::fakes::FakeSettingsStore store;
         QVERIFY(store.save(data).ok);
@@ -123,7 +123,7 @@ private slots:
         auto* escape = editor->findChild<QLineEdit*>(QStringLiteral("capture.close"));
         auto* cursor = editor->findChild<QLineEdit*>(QStringLiteral("capture.cursor"));
         QVERIFY(escape && cursor);
-        QVERIFY(!escape->isEnabled());
+        QVERIFY(escape->isEnabled());
         QVERIFY(cursor->isEnabled());
         cursor->setText(QStringLiteral("F8"));
         QVERIFY(store.shortcutPreferences().builtinOverrides.find("\"capture.cursor\":\"F8\"") != std::string::npos);

@@ -35,7 +35,7 @@ void PinWindow::updateStateTooltip() {
     if (!states.isEmpty()) text += QStringLiteral(" · ") + states.join(QStringLiteral(" / "));
     text += QStringLiteral(
         "\n边框拖拽等比缩放 · 滚轮缩放 · Ctrl+滚轮透明度"
-        "\n双击关闭 · Shift+双击缩略图 · Ctrl+L 锁定 · Ctrl+T 鼠标穿透");
+        "\n双击关闭 · Shift+双击缩略图");
     setToolTip(text);
 }
 

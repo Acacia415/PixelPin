@@ -166,6 +166,8 @@ void PinWindow::toggleFlipVertical() {
 
 void PinWindow::resetViewportTransform() {
     if (thumbnail_.collapsed) setThumbnailCollapsed(false);
+    brightness_ = 0;
+    inverted_ = grayscale_ = false;
     viewport_.rotationDeg = 0;
     viewport_.flipHorizontal = false;
     viewport_.flipVertical = false;

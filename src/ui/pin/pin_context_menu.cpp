@@ -1,5 +1,6 @@
 #include "ui/pin/pin_window.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <utility>
 
@@ -8,6 +9,7 @@
 #include <QKeyEvent>
 #include <QMenu>
 #include <QMetaMethod>
+#include <QMimeData>
 #include <QPropertyAnimation>
 
 #include "ui/overlay/overlay_save_dialog.hpp"
@@ -136,7 +138,7 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
     auto* menu = new QMenu(parent ? parent : this);
     menu->setObjectName(QStringLiteral("pinContextMenu"));
     const auto bind = [this](QAction* action, const char* key) {
-        action->setShortcut(QKeySequence(QString::fromLatin1(key)));
+        action->setShortcut(QKeySequence::fromString(builtinShortcutText(key, settingsStore_), QKeySequence::PortableText));
         action->setShortcutVisibleInContextMenu(settings_.pin_show_menu_shortcut);
         return action;
     };
@@ -156,10 +158,10 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
     }
     const bool hasSelection = !selectedOcrText().isEmpty();
     if (hasSelection) {
-        bind(menu->addAction(QStringLiteral("复制选定文本"), this, &PinWindow::copySelectedTextToClipboard), "Ctrl+C");
+        bind(menu->addAction(QStringLiteral("复制选定文本"), this, &PinWindow::copySelectedTextToClipboard), "pin.copy");
     }
     auto* copyImage = menu->addAction(QStringLiteral("复制图像"), this, &PinWindow::copyImageToClipboard);
-    if (!hasSelection) bind(copyImage, "Ctrl+C");
+    if (!hasSelection) bind(copyImage, "pin.copy");
     if (ocrLayer_.hasText()) menu->addAction(QStringLiteral("复制所有文本"), this, &PinWindow::copyAllTextToClipboard);
     if (isOcrLayerActive()) {
         menu->addAction(QStringLiteral("全选识别文本"), this, [this]() { ocrLayer_.selectAll(); update(); });
@@ -189,8 +191,8 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
     auto* replace = menu->addAction(QStringLiteral("替换内容"), this, [this]() {
         replaceFromMime(QApplication::clipboard()->mimeData());
     });
-    bind(replace, "Ctrl+V")->setEnabled(!viewport_.locked || !(settings_.pin_lock_type & 8));
-    bind(menu->addAction(QStringLiteral("保存图像"), this, &PinWindow::openExportSaveDialog), "Ctrl+S");
+    bind(replace, "pin.replace")->setEnabled(!viewport_.locked || !(settings_.pin_lock_type & 8));
+    bind(menu->addAction(QStringLiteral("保存图像"), this, &PinWindow::openExportSaveDialog), "pin.save");
     if (hasWorkflows) {
         workflow(menu, QStringLiteral("图像编辑"), QStringLiteral("image_edit"));
         workflow(menu, QStringLiteral("打印图像"), QStringLiteral("print"));
@@ -211,11 +213,11 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
     }
     menu->addSeparator();
 
-    auto* through = bind(toggle(menu->addAction(QStringLiteral("鼠标穿透")), viewport_.clickThrough), "Ctrl+T");
+    auto* through = bind(toggle(menu->addAction(QStringLiteral("鼠标穿透")), viewport_.clickThrough), "pin.penetration");
     connect(through, &QAction::triggered, this, &PinWindow::setClickThrough);
     auto* topmost = toggle(menu->addAction(QStringLiteral("置顶显示")), viewport_.topmost);
     connect(topmost, &QAction::triggered, this, [this](bool enabled) { setAlwaysOnTop(enabled, true); });
-    auto* lock = bind(toggle(menu->addAction(QStringLiteral("锁定")), viewport_.locked), "Ctrl+L");
+    auto* lock = bind(toggle(menu->addAction(QStringLiteral("锁定")), viewport_.locked), "pin.lock");
     connect(lock, &QAction::triggered, this, &PinWindow::setLocked);
     auto* thumbnail = toggle(menu->addAction(settings_.pin_show_menu_shortcut
         ? QStringLiteral("缩略图模式\tShift+双击") : QStringLiteral("缩略图模式")), thumbnail_.collapsed);
@@ -234,9 +236,9 @@ QMenu* PinWindow::buildContextMenu(QWidget* parent, std::optional<QPoint> global
     menu->addSeparator();
 
     auto* close = menu->addAction(QStringLiteral("关闭"), this, [this]() { requestClose(false, PinCloseSource::Mouse); });
-    bind(close, "Esc")->setEnabled(!closeLocked);
+    bind(close, "pin.close")->setEnabled(!closeLocked);
     auto* destroy = menu->addAction(QStringLiteral("销毁"), this, [this]() { requestClose(true, PinCloseSource::Mouse); });
-    destroy->setEnabled(!closeLocked);
+    bind(destroy, "pin.destroy")->setEnabled(!closeLocked);
     return menu;
 }
 
@@ -247,9 +249,11 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
         event->accept();
         return;
     }
-    const auto id = matchBuiltinKey(*event, contracts::ShortcutPin, settingsStore_, settings_.shortcuts_mix_keypad);
+    const auto window = isLiveWindowPin() ? contracts::ShortcutLive : contracts::ShortcutImage;
+    auto id = matchBuiltinKey(*event, window, settingsStore_, settings_.shortcuts_mix_keypad);
+    if (id.empty()) id = matchBuiltinKey(*event, contracts::ShortcutPin, settingsStore_, settings_.shortcuts_mix_keypad);
     const bool moveLocked = viewport_.locked && (settings_.pin_lock_type & 1);
-    if (id == "pin.close") {
+    if (id == "pin.close" || id == "pin.close_alt") {
         if (canvas.editingMosaic() && canvas.cancelPointerInteraction()) {
             update();
         } else if (markup_->isToolbarVisible()) {
@@ -265,11 +269,36 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     else if (id == "pin.replace") replaceFromMime(QApplication::clipboard()->mimeData());
     else if (id == "pin.penetration") setClickThrough(!viewport_.clickThrough);
     else if (id == "pin.lock") setLocked(!viewport_.locked);
-    else if (id == "pin.destroy") requestClose(true, PinCloseSource::Key);
+    else if (id == "pin.destroy" || id == "pin.destroy_alt") requestClose(true, PinCloseSource::Key);
     else if (id == "pin.topmost") setAlwaysOnTop(!viewport_.topmost);
     else if (id == "pin.mark_bar") setMarkupToolbarVisible(!markup_->isToolbarVisible());
     else if (id == "pin.plain_text") copyAllTextToClipboard();
-    else if (id == "pin.thumbnail") {
+    else if (id == "pin.html_text") {
+        const auto text = ocrLayer_.fullText(false);
+        if (!text.isEmpty()) {
+            auto* mime = new QMimeData;
+            mime->setText(text);
+            mime->setHtml(QStringLiteral("<pre>%1</pre>").arg(text.toHtmlEscaped()));
+            QApplication::clipboard()->setMimeData(mime);
+        }
+    } else if (id == "image.qr") {
+        if (ocr_.engine) {
+            QStringList texts;
+            for (const auto& hit : ocr_.engine->scanQrCodes(exportImageBuffer()))
+                texts.push_back(QString::fromStdString(hit.payload));
+            if (!texts.isEmpty()) QApplication::clipboard()->setText(texts.join(u'\n'));
+            toast_->showToast(texts.isEmpty() ? QStringLiteral("未发现二维码") : QStringLiteral("已复制二维码内容"));
+        }
+    } else if (id == "pin.shadow") {
+        settings_.pin_show_shadow = !settings_.pin_show_shadow;
+        update();
+    } else if (id == "pin.hide_selected") {
+        setUserHidden(true);
+        hide();
+        saveOpenArchive();
+    } else if (id == "pin.switch_pin" || id == "pin.hide_others" || id == "pin.new_group" || id == "pin.settings") {
+        emit shortcutRequested(QString::fromLatin1(id.data(), id.size()));
+    } else if (id == "pin.thumbnail") {
         if (!moveLocked) setThumbnailCollapsed(!thumbnail_.collapsed);
     } else if (id == "pin.title") editPinTitle();
     else if (id == "pin.hide_marks") markup_->setAnnotationsHidden(!markup_->annotationsHidden());
@@ -288,22 +317,30 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     else if (id == "marks.clear") canvas.clearAll();
     else if (id.starts_with("marks.") && markup_->isToolbarVisible() && canvas.activateToolShortcut(id)) {
         markup_->setAnnotationsHidden(false);
-    } else if (event->modifiers().testFlag(Qt::ControlModifier) && event->key() == Qt::Key_A) {
-        if (isOcrLayerActive()) { ocrLayer_.selectAll(); update(); }
-    } else if (event->modifiers() == Qt::NoModifier) {
-        switch (event->key()) {
-        case Qt::Key_O:
-            emit ocrSplitWindowRequested(exportImageBuffer(false), ocrLayer_.rawResult());
-            break;
-        case Qt::Key_R: rotateBy90(true); break;
-        case Qt::Key_H: toggleFlipHorizontal(); break;
-        case Qt::Key_V: toggleFlipVertical(); break;
-        case Qt::Key_1: case Qt::Key_0: resetViewportTransform(); break;
-        default: QWidget::keyPressEvent(event); return;
-        }
+        update();
+    } else if (id == "live.freeze" && liveMirror_) liveMirror_->freezeToStaticImage();
+    else if (id == "image.right" || id == "live.right") rotateBy90(true);
+    else if (id == "image.left" || id == "live.left") rotateBy90(false);
+    else if (id == "image.flip_h" || id == "live.flip_h") toggleFlipHorizontal();
+    else if (id == "image.flip_v" || id == "live.flip_v") toggleFlipVertical();
+    else if (id == "image.reset" || id == "live.reset") resetViewportTransform();
+    else if (id == "image.opaque" || id == "image.transparent")
+        setPinOpacityPercent(viewport_.opacityPercent + (id == "image.opaque" ? 10 : -10), false);
+    else if (id == "image.gray" || id == "image.invert" || id == "image.brighter" || id == "image.darker") {
+        if (id == "image.gray") grayscale_ = !grayscale_;
+        else if (id == "image.invert") inverted_ = !inverted_;
+        else brightness_ = std::clamp(brightness_ + (id == "image.brighter" ? 10 : -10), -255, 255);
+        rebuildTransformedImage();
+        update();
     } else {
-        QWidget::keyPressEvent(event);
-        return;
+        static constexpr std::pair<std::string_view, const char*> actions[] = {
+            {"pin.quick_save", "quick_save"}, {"pin.print", "print"}, {"pin.ocr_copy", "ocr_copy"},
+            {"pin.translate", "translate"}, {"pin.document", "ocr_doc"}, {"pin.table", "ocr_table"},
+            {"pin.formula", "latex_ocr"}
+        };
+        const auto match = std::ranges::find_if(actions, [id](auto item) { return item.first == id; });
+        if (match == std::end(actions)) { QWidget::keyPressEvent(event); return; }
+        emit imageWorkflowRequested(QString::fromLatin1(match->second), exportImageBuffer());
     }
     event->accept();
 }

@@ -92,7 +92,7 @@ public:
     [[nodiscard]] PinLiveWindowMirror* liveMirror() const noexcept { return liveMirror_; }
     void setPinTitle(const QString& title);
     [[nodiscard]] const QString& pinTitle() const noexcept { return pinTitle_; }
-    void setGroupId(const QString& groupId) { groupId_ = groupId; }
+    void setGroupId(const QString& groupId) { groupId_ = groupId; archiveDirty_ = true; }
     [[nodiscard]] const QString& groupId() const noexcept { return groupId_; }
     [[nodiscard]] const QString& archiveId() const noexcept { return archiveId_; }
     [[nodiscard]] bool isUserHidden() const noexcept { return userHidden_; }
@@ -131,6 +131,7 @@ signals:
     void dragShakeRequested();
     void taskbarPreferenceChanged();
     void ocrConfirmationRequested(int flag, const QString& text);
+    void shortcutRequested(const QString& id);
     void imageWorkflowRequested(const QString& action, const contracts::ImageBuffer& image);
     void closedToArchive(const contracts::PinArchiveItem& item);
 protected:
@@ -147,6 +148,7 @@ protected:
     void mouseDoubleClickEvent(QMouseEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
     void contextMenuEvent(QContextMenuEvent* event) override;
+    bool focusNextPrevChild(bool) override { return false; }
     void keyPressEvent(QKeyEvent* event) override;
     void dragEnterEvent(QDragEnterEvent* event) override;
     void dropEvent(QDropEvent* event) override;
@@ -198,6 +200,8 @@ private:
     std::shared_ptr<const contracts::IImageCodec> imageCodec_;
     QString archiveId_, groupId_ = QStringLiteral("default"), pinTitle_;
     QTimer shadowTimer_;
+    bool grayscale_ = false, inverted_ = false;
+    int brightness_ = 0;
     int shadowFrame_ = -1;
     double dpr_ = 1.0;
     std::optional<int> opacityBeforePenetration_;

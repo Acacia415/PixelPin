@@ -38,9 +38,9 @@ void ToolbarUiStyle::setQStrokeColor(const QColor& c) noexcept {
 
 const std::vector<CaptureFunctionSpec>& captureFunctionSpecs() {
     static const std::vector<CaptureFunctionSpec> kSpecs{
-        {QStringLiteral("translate"), QStringLiteral("截图翻译"), QStringLiteral("Ctrl+Shift+T"), 0},
+        {QStringLiteral("translate"), QStringLiteral("截图翻译"), QStringLiteral("Ctrl+Q"), 0},
         {QStringLiteral("long_shot"), QStringLiteral("长截图"), QStringLiteral("L"), 0},
-        {QStringLiteral("record"), QStringLiteral("录制屏幕"), QStringLiteral("V"), 0},
+        {QStringLiteral("record"), QStringLiteral("录制屏幕"), QStringLiteral("G"), 0},
         {QStringLiteral("pin"), QStringLiteral("贴图"), QStringLiteral("Ctrl+T"), 0},
         {QStringLiteral("save"), QStringLiteral("保存图片"), QStringLiteral("Ctrl+S"), 0},
         {QStringLiteral("cancel"), QStringLiteral("关闭截图"), QStringLiteral("Esc"), 0},

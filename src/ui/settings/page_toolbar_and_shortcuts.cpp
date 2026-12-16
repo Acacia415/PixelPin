@@ -1,5 +1,8 @@
 #include "settings_dialog_shell.hpp"
 #include "settings_widgets.hpp"
+#include "custom_shortcut_actions.hpp"
+#include "pixelpin/contracts/global_shortcuts.hpp"
+#include <QMessageBox>
 
 #include <QComboBox>
 #include <QLabel>
@@ -12,13 +15,29 @@ namespace pixelpin::ui {
 void SettingsDialogShell::buildShortcuts() {
     auto* page = addNavigationPage(QStringLiteral("快捷键/动作"));
     auto* rows = addSectionCard(page, QStringLiteral("全局快捷键"));
-    bindHotkey(rows, "capture_hotkey", QStringLiteral("截图"), data_.capture_hotkey, defaults_.capture_hotkey);
-    bindHotkey(rows, "pin_hotkey", QStringLiteral("贴图"), data_.pin_hotkey, defaults_.pin_hotkey);
-    bindHotkey(rows, "translate_hotkey", QStringLiteral("截图翻译"), data_.translate_hotkey, defaults_.translate_hotkey);
+    for (const auto& spec : contracts::globalShortcuts)
+        bindHotkey(rows, spec.field, QString::fromUtf8(spec.label), data_.*spec.key, defaults_.*spec.key);
+    auto* clear = new QPushButton(QStringLiteral("清除所有快捷键"));
+    clear->setObjectName(QStringLiteral("clearAllGlobalShortcuts"));
+    connect(clear, &QPushButton::clicked, this, [this] {
+        if (QMessageBox::question(this, QStringLiteral("清除所有快捷键"),
+                QStringLiteral("清除全部全局快捷键？已添加的动作和托盘菜单会保留。"),
+                QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) return;
+        auto candidate = data_;
+        for (const auto& spec : contracts::globalShortcuts) (candidate.*spec.key).clear();
+        auto actions = readCustomActions(settingsStore_->shortcutPreferences().globalActions);
+        for (int i = 0; i < actions.size(); ++i) {
+            auto action = actions.at(i).toObject();
+            action.insert("shortcut", QString{});
+            actions.replace(i, action);
+        }
+        applyGlobalShortcuts(candidate, actions);
+    });
+    rows->addRow(clear);
     bindBool(rows, "shortcuts_disabled", QStringLiteral("暂时禁用全局快捷键"), data_.shortcuts_disabled);
     addGlobalActionsEditor(rows);
     bindBool(rows, "shortcuts_disable_fullscreen_game", QStringLiteral("全屏游戏时禁用快捷键"), data_.shortcuts_disable_fullscreen_game);
-    addHint(rows, QStringLiteral("翻译快捷键留空时不注册。Esc 仅在本软件截图窗口内取消，不占用其他应用的 Esc。"));
+    addHint(rows, QStringLiteral("点击输入框后按下组合键，点击右侧清除图标可解除绑定。Esc 取消全局快捷键录入。"));
 
     rows = addSectionCard(page, QStringLiteral("内置快捷键"));
     addBuiltinShortcutsEditor(rows);
