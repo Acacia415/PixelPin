@@ -99,8 +99,9 @@ public:
         if (!result.ok) return result;
         result = decode(object, candidate, false);
         beforeEdit_.reset();
-        data_ = validate(candidate, &result.warnings);
         unknown_ = object;
+        if (!object.contains("delay_capture_hotkey")) preserveShortcutOverrides(candidate, unknown_, object);
+        data_ = validate(candidate, &result.warnings);
         const auto known = encode({});
         for (const auto& name : known.keys()) unknown_.remove(name);
         const auto invalidShortcuts = invalidShortcutExtensions(data_, unknown_);

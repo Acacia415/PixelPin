@@ -99,8 +99,9 @@ private:
     std::vector<GlobalActionId> registerActive() {
         unregister();
         std::vector<GlobalActionId> failed;
-        if (!enabled_ || gameMode_) return failed;
+        if (gameMode_) return failed;
         for (const auto& binding : bindings_) {
+            if (!enabled_ && binding.action != GlobalActionId::ToggleShortcuts) continue;
             const int id = nextId_;
             nextId_ = nextId_ == 0xbfff ? 1 : nextId_ + 1;
             if (window_ && RegisterHotKey(window_, id, binding.chord.modifiers | MOD_NOREPEAT, binding.chord.key))
@@ -119,7 +120,8 @@ private:
         auto* self = reinterpret_cast<NativeInput*>(GetWindowLongPtrW(window, GWLP_USERDATA));
         if (self && message == WM_HOTKEY) {
             const auto it = self->registered_.find(static_cast<int>(param));
-            if (it != self->registered_.end() && self->enabled_ && !self->gameMode_)
+            if (it != self->registered_.end() && !self->gameMode_ &&
+                (self->enabled_ || it->second.action == GlobalActionId::ToggleShortcuts))
                 self->hotkey_(it->second.action);
             return 0;
         }
@@ -233,7 +235,7 @@ private:
         native_ = new NativeInput([this](GlobalActionId action) {
             const auto epoch = epoch_.load();
             QMetaObject::invokeMethod(&receiver_, [this, action, epoch] {
-                if (epoch != epoch_ || !enabled_) return;
+                if (epoch != epoch_ || (!enabled_ && action != GlobalActionId::ToggleShortcuts)) return;
                 if (auto dispatch = hotkey_) dispatch(action);
             }, Qt::QueuedConnection);
         }, [this](const MouseGestureEvent& event) {

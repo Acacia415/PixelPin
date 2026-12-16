@@ -360,7 +360,9 @@ SettingsIoResult applyProfile(const QJsonObject& object, bool pixconfExtension,
             }
         }
     }
-    return decode(values, data, true);
+    auto result = decode(values, data, true);
+    if (result.ok && values.contains("capture_hotkey") && !values.contains("delay_capture_hotkey")) preserveShortcutOverrides(data, extras, values);
+    return result;
 }
 
 }  // namespace pixelpin::core::config

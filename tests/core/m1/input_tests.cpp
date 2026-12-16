@@ -9,6 +9,14 @@ namespace {
 using namespace pixelpin::contracts;
 using namespace pixelpin::core::input;
 
+TEST(InputTest, PixPinDefaultPunctuationAndPrintKeys) {
+    ASSERT_TRUE(parseHotkey("Ctrl+`"));
+    EXPECT_EQ(parseHotkey("Alt+`")->key, 0xc0u);
+    EXPECT_EQ(parseHotkey("Print")->key, 0x2cu);
+    EXPECT_EQ(parseHotkey("Meta+Shift+S")->modifiers, 12u);
+    EXPECT_FALSE(parseHotkey("Esc"));
+}
+
 TEST(InputTest, ConflictingAndReservedHotkeysAreReported) {
     auto manager = pixelpin::core::createGlobalInputManager();
     manager->setGlobalShortcutsEnabled(false);

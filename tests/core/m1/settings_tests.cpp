@@ -61,8 +61,14 @@ TEST_F(SettingsTest, DefaultSnapshotMatchesAll231PythonFields) {
     ASSERT_TRUE(saved.ok) << saved.errorMessage;
     EXPECT_TRUE(saved.warnings.empty());
     const auto actual = QJsonDocument::fromJson(contents("settings.json")).object();
-    const auto expected = QJsonDocument::fromJson(readFile(PIXELPIN_DEFAULTS_FILE)).object();
+    auto expected = QJsonDocument::fromJson(readFile(PIXELPIN_DEFAULTS_FILE)).object();
     ASSERT_EQ(expected.size(), 231);
+    expected.insert("capture_hotkey", "Ctrl+1"); expected.insert("delay_capture_hotkey", "Alt+1");
+    expected.insert("capture_copy_hotkey", "Ctrl+Alt+1"); expected.insert("pin_hotkey", "Ctrl+2");
+    expected.insert("restore_pin_hotkey", "Ctrl+3"); expected.insert("pin_group_hotkey", "Ctrl+`");
+    expected.insert("close_pins_hotkey", "Alt+2"); expected.insert("toggle_pins_hotkey", "Ctrl+Shift+2");
+    expected.insert("toggle_others_hotkey", ""); expected.insert("pin_file_hotkey", "Alt+`");
+    expected.insert("penetration_hotkey", ""); expected.insert("toggle_shortcuts_hotkey", "");
     EXPECT_EQ(actual, expected);
 }
 
@@ -374,7 +380,7 @@ TEST_F(SettingsTest, InvalidCompoundSettingsAreReportedByField) {
                             "settings":{"builtin_shortcut_overrides":"{\"capture.copy\":\"Ctrl+S\"}"}})");
     EXPECT_FALSE(settings_->importPixconf(path("old.json")).ok);
     writeFile("old.json", R"({"schema":"pixelpin-settings","version":1,
-                            "settings":{"global_shortcut_actions":"[{\"id\":\"test\",\"name\":\"Test\",\"shortcut\":\"F1\",\"command\":\"pin\"}]"}})");
+                            "settings":{"global_shortcut_actions":"[{\"id\":\"test\",\"name\":\"Test\",\"shortcut\":\"Ctrl+1\",\"command\":\"pin\"}]"}})");
     EXPECT_FALSE(settings_->importPixconf(path("old.json")).ok);
 }
 
@@ -398,7 +404,7 @@ TEST_F(SettingsTest, CustomShortcutsPersistAtomicallyAndRejectCollisions) {
 
     auto reopened = core::createSettingsStore();
     ASSERT_TRUE(reopened->load().ok);
-    EXPECT_EQ(reopened->current().capture_hotkey, "F1");
+    EXPECT_EQ(reopened->current().capture_hotkey, "Ctrl+1");
     EXPECT_EQ(reopened->shortcutPreferences().globalActions, valid.globalActions);
     EXPECT_EQ(reopened->shortcutPreferences().builtinOverrides, valid.builtinOverrides);
     ASSERT_TRUE(reopened->save(reopened->defaults(), contracts::ShortcutPreferences{}).ok);
