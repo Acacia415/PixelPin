@@ -11,6 +11,7 @@
 #include <QUuid>
 
 #include "app_controller.hpp"
+#include "pixelpin/contracts/global_shortcuts.hpp"
 #include "pixelpin/fakes/fake_global_input.hpp"
 #include "pixelpin/fakes/fake_system_and_archive.hpp"
 #include "service_registry.hpp"
@@ -38,8 +39,10 @@ private slots:
         QCOMPARE(obj.size(), 241);
 
         const pixelpin::contracts::SettingsData def{};
-        QCOMPARE(obj.value(QStringLiteral("capture_hotkey")).toString(), QString::fromStdString(def.capture_hotkey));
-        QCOMPARE(obj.value(QStringLiteral("pin_hotkey")).toString(), QString::fromStdString(def.pin_hotkey));
+        for (const auto& spec : pixelpin::contracts::globalShortcuts) {
+            QVERIFY(obj.value(spec.field).isString());
+            QCOMPARE(obj.value(spec.field).toString(), QString::fromStdString(def.*spec.key));
+        }
         QCOMPARE(obj.value(QStringLiteral("theme_color")).toString(), QString::fromStdString(def.theme_color));
         QCOMPARE(obj.value(QStringLiteral("record_fps")).toInt(), def.record_fps);
         QCOMPARE(obj.value(QStringLiteral("global_mouse_shot_and_copy")).toInteger(), def.global_mouse_shot_and_copy);

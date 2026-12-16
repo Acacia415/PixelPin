@@ -176,9 +176,12 @@ ui::PinWindow* AppController::triggerPinAction() {
 
     const auto cfg = currentSettings();
     const QMimeData* mime = QApplication::clipboard()->mimeData();
-    const QImage image = ui::resolvePinMime(mime, cfg.pin_supported_types, lastCaptureImage_);
+    ui::PinShortcutSource source;
+    const QImage image = ui::resolvePinMime(mime, cfg.pin_supported_types, lastCaptureImage_, &source);
     if (image.isNull()) showTrayMessage(QStringLiteral("剪贴板没有可贴图的内容。"));
-    return pinResolvedPayload(image);
+    auto* pin = pinResolvedPayload(image);
+    if (pin) pin->setShortcutSource(std::move(source));
+    return pin;
 }
 
 ui::PinWindow* AppController::pinResolvedPayload(const QImage& image) {
@@ -251,14 +254,21 @@ ui::PinWindow* AppController::spawnPinFromFile(const QString& filePath) {
     QMimeData mime;
     mime.setUrls({QUrl::fromLocalFile(info.absoluteFilePath())});
     if (!ui::canAcceptPinMime(mime, mask)) return nullptr;
+    QImage image;
     if (QFile file(filePath); services_.imageCodec && info.isFile() && file.open(QIODevice::ReadOnly)) {
         const QByteArray raw = file.readAll();
         const auto decoded = services_.imageCodec->decode(
             std::span<const uint8_t>(reinterpret_cast<const uint8_t*>(raw.constData()),
                                      static_cast<std::size_t>(raw.size())));
-        if (decoded && !decoded->empty()) return pinResolvedPayload(toQImageCopy(*decoded));
+        if (decoded && !decoded->empty()) image = toQImageCopy(*decoded);
     }
-    return pinResolvedPayload(ui::resolvePinMime(&mime, mask));
+    auto* pin = pinResolvedPayload(image.isNull() ? ui::resolvePinMime(&mime, mask) : image);
+    if (pin && info.isFile()) {
+        ui::PinShortcutSource source;
+        source.animationPath = info.absoluteFilePath();
+        pin->setShortcutSource(std::move(source));
+    }
+    return pin;
 }
 
 void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
@@ -289,7 +299,7 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
             });
             setPinsUserHidden(!hidden, pin);
         } else if (action == QStringLiteral("pin.switch_pin")) {
-            const auto start = std::ranges::find(openPins_, pin) - openPins_.begin();
+            const auto start = std::ranges::find_if(openPins_, [pin](const auto& p) { return p == pin; }) - openPins_.begin();
             for (size_t i = 1; i < openPins_.size(); ++i) {
                 const auto& next = openPins_[(start + i) % openPins_.size()];
                 if (!next || !next->isVisible() || next->isClosed()) continue;
@@ -308,10 +318,11 @@ void AppController::registerPin(ui::PinWindow* pin, bool runInitialOcr) {
     });
     connect(pin, &ui::PinWindow::imageWorkflowRequested, this,
             [this](const QString& action, const contracts::ImageBuffer& image) { dispatchSelectionAction({}, image, action); });
-    connect(pin, &ui::PinWindow::replacementRequested, this, [this, pin](const QImage& image) {
+    connect(pin, &ui::PinWindow::replacementRequested, this, [this, pin](const QImage& image, const ui::PinShortcutSource& source) {
         const auto cfg = currentSettings();
         const QPoint center = pin->globalContentRect().center();
         auto* replacement = spawnPinFromImage(image);
+        if (replacement) replacement->setShortcutSource(source);
         if (!replacement) return;
         replacement->move(center - QPoint(replacement->width() / 2, replacement->height() / 2));
         if (cfg.pin_ensure_displayed) replacement->ensureDisplayed();

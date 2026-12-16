@@ -115,6 +115,8 @@ private slots:
         cfg.pin_hotkey = "Ctrl+1";
         QVERIFY(store_->save(cfg).ok);
         ui::SettingsDialogShell dialog(cfg, store_.get());
+        dialog.setCurrentPageIndex(6);
+        dialog.show();
         auto* restore = dialog.findChild<QPushButton*>("capture_hotkey.restore");
         QVERIFY(restore);
         const auto answer = [](QMessageBox::StandardButton response) {
@@ -150,10 +152,61 @@ private slots:
         clearAll->click();
         for (const auto& spec : contracts::globalShortcuts) QVERIFY((store_->current().*spec.key).empty());
         QVERIFY(dialog.close());
+        const auto onDisk = QJsonDocument::fromJson(fileBytes()).object();
+        for (const auto& spec : contracts::globalShortcuts) QCOMPARE(onDisk.value(spec.field).toString("missing"), QString(""));
         auto reopened = core::createSettingsStore();
         QVERIFY(reopened->load().ok);
         const auto reloaded = reopened->current();
-        for (const auto& spec : contracts::globalShortcuts) QVERIFY((reloaded.*spec.key).empty());
+        for (const auto& spec : contracts::globalShortcuts) QVERIFY2((reloaded.*spec.key).empty(), spec.field);
+    }
+
+    void oldBindingsWinOverNewDefaultsAndSurvivePixconf() {
+        QFile settings(data_->filePath("settings.json"));
+        QVERIFY(settings.open(QIODevice::WriteOnly));
+        settings.write(R"({
+            "capture_hotkey": "Ctrl+3",
+            "pin_hotkey": "F3",
+            "global_shortcut_actions": "[{\"id\":\"delayed\",\"name\":\"custom\",\"shortcut\":\"Alt+1\",\"command\":\"pin\"}]",
+            "builtin_shortcut_overrides": "{\"capture.polygon\":\"G\",\"pin.lock\":\"Y\"}"
+        })");
+        settings.close();
+        const auto result = store_->load();
+        QVERIFY(result.ok && result.warnings.empty());
+        QCOMPARE(store_->current().capture_hotkey, std::string("Ctrl+3"));
+        QVERIFY(store_->current().restore_pin_hotkey.empty());
+        QVERIFY(store_->current().delay_capture_hotkey.empty());
+        QCOMPARE(ui::builtinShortcutText("capture.polygon", store_.get()), QStringLiteral("G"));
+        QVERIFY(ui::builtinShortcutText("capture.record", store_.get()).isEmpty());
+        QVERIFY(ui::builtinShortcutText("pin.shadow", store_.get()).isEmpty());
+        const auto prefs = store_->shortcutPreferences();
+        QVERIFY(prefs.globalActions.find("Alt+1") != std::string::npos);
+
+        ui::SettingsDialogShell dialog(store_->current(), store_.get());
+        dialog.setCurrentPageIndex(6);
+        dialog.show();
+        auto* clearAll = dialog.findChild<QPushButton*>("clearAllGlobalShortcuts");
+        QVERIFY(clearAll);
+        QTimer::singleShot(0, [] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            QVERIFY(box);
+            box->button(QMessageBox::Yes)->click();
+        });
+        clearAll->click();
+        QVERIFY(dialog.close());
+        const auto cleared = store_->shortcutPreferences();
+        const auto actions = QJsonDocument::fromJson(QByteArray::fromStdString(cleared.globalActions)).array();
+        QCOMPARE(actions.size(), 1);
+        QCOMPARE(actions.first().toObject().value("shortcut").toString("missing"), QString(""));
+        QCOMPARE(actions.first().toObject().value("name").toString(), QStringLiteral("custom"));
+
+        const std::filesystem::path profile(data_->filePath("keys.pixconf").toStdWString());
+        QVERIFY(store_->exportPixconf(profile).ok);
+        QVERIFY(store_->save({}, contracts::ShortcutPreferences{}).ok);
+        QVERIFY(store_->importPixconf(profile).ok);
+        for (const auto& spec : contracts::globalShortcuts) QVERIFY2((store_->current().*spec.key).empty(), spec.field);
+        QCOMPARE(store_->shortcutPreferences().globalActions, cleared.globalActions);
+        QCOMPARE(ui::builtinShortcutText("pin.lock", store_.get()), QStringLiteral("Y"));
+        QVERIFY(ui::builtinShortcutText("pin.shadow", store_.get()).isEmpty());
     }
 
     void closePersistsLiveEdits_data() {
