@@ -38,7 +38,7 @@ inline std::optional<HotkeyChord> parseHotkey(const QString& text) {
     }
     if (key == "PRINT" || key == "PRTSC" || key == "PRINTSCREEN") return HotkeyChord{modifiers, 0x2c};
     if (modifiers & 16) return HotkeyChord{modifiers & 15, 0x60u + key[0].unicode() - '0'};
-    if (!modifiers) return {};
+    if (!modifiers && key.size() != 1 && key != "SPACE") return {};
     if (key == "PLUS") return HotkeyChord{modifiers, 0xbb};
     if (key.size() == 1) {
         constexpr std::pair<char16_t, unsigned> punctuation[]{

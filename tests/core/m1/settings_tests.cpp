@@ -54,21 +54,15 @@ protected:
     std::unique_ptr<contracts::ISettingsStore> settings_;
 };
 
-TEST_F(SettingsTest, DefaultSnapshotMatchesAll231PythonFields) {
+TEST_F(SettingsTest, DefaultSnapshotMatchesAllPackagedFields) {
     ASSERT_TRUE(settings_->load().ok);
     EXPECT_EQ(settings_->current(), settings_->defaults());
     const auto saved = settings_->save(settings_->defaults());
     ASSERT_TRUE(saved.ok) << saved.errorMessage;
     EXPECT_TRUE(saved.warnings.empty());
     const auto actual = QJsonDocument::fromJson(contents("settings.json")).object();
-    auto expected = QJsonDocument::fromJson(readFile(PIXELPIN_DEFAULTS_FILE)).object();
-    ASSERT_EQ(expected.size(), 231);
-    expected.insert("capture_hotkey", "Ctrl+1"); expected.insert("delay_capture_hotkey", "Alt+1");
-    expected.insert("capture_copy_hotkey", "Ctrl+Alt+1"); expected.insert("pin_hotkey", "Ctrl+2");
-    expected.insert("restore_pin_hotkey", "Ctrl+3"); expected.insert("pin_group_hotkey", "Ctrl+`");
-    expected.insert("close_pins_hotkey", "Alt+2"); expected.insert("toggle_pins_hotkey", "Ctrl+Shift+2");
-    expected.insert("toggle_others_hotkey", ""); expected.insert("pin_file_hotkey", "Alt+`");
-    expected.insert("penetration_hotkey", ""); expected.insert("toggle_shortcuts_hotkey", "");
+    const auto expected = QJsonDocument::fromJson(readFile(PIXELPIN_DEFAULTS_FILE)).object();
+    ASSERT_EQ(expected.size(), 241);
     EXPECT_EQ(actual, expected);
 }
 
