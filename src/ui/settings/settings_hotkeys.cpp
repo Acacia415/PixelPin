@@ -11,6 +11,8 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QPainter>
+#include <QToolButton>
 #include <QStyle>
 #include <QTimer>
 
@@ -112,6 +114,41 @@ void SettingsDialogShell::showShortcutError(const QString& text) {
     if (!text.isEmpty()) timer->start(3500);
 }
 
+void SettingsDialogShell::showShortcutRegistration(const char* field, bool paused, bool failed) {
+    auto* edit = fieldControl<QLineEdit>(field);
+    if (!edit) return;
+    auto* status = edit->parentWidget()->findChild<QToolButton*>(edit->objectName() + ".registration");
+    if (!status) return;
+    const bool empty = edit->text().isEmpty();
+    failed = failed && !paused && !empty;
+    edit->setProperty("registrationFailed", failed);
+    const auto hint = empty ? QStringLiteral("未绑定") : paused ? QStringLiteral("全局快捷键已暂停") :
+        failed ? QStringLiteral("快捷键可能被其他程序占用。解除占用后点击重试。") : QStringLiteral("快捷键注册成功");
+    status->setAccessibleName(hint);
+    status->setToolTip(hint);
+    status->setCursor(failed ? Qt::PointingHandCursor : Qt::ArrowCursor);
+    edit->setToolTip(failed ? hint : QStringLiteral("点击后按下快捷键"));
+    QPixmap icon(36, 36);
+    icon.setDevicePixelRatio(2);
+    icon.fill(Qt::transparent);
+    QPainter painter(&icon);
+    painter.setRenderHint(QPainter::Antialiasing);
+    const auto color = empty || paused ? edit->palette().color(QPalette::PlaceholderText) :
+                       failed ? QColor("#e5484d") : QColor("#279763");
+    painter.setPen(QPen(color, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    if (empty || paused) {
+        painter.drawLine(4, 9, 14, 9);
+    } else if (failed) {
+        painter.drawEllipse(QRectF(2, 2, 14, 14));
+        painter.drawLine(9, 5, 9, 9);
+        painter.drawPoint(9, 12);
+    } else {
+        painter.drawPolyline(QPolygonF{{3, 9}, {7, 13}, {15, 5}});
+    }
+    painter.end();
+    status->setIcon(QIcon(icon));
+}
+
 void SettingsDialogShell::bindHotkey(SettingsRows* rows, const char* key, const QString& label,
                                      std::string& field, const std::string& defaults) {
     auto* group = new QWidget();
@@ -123,6 +160,17 @@ void SettingsDialogShell::bindHotkey(SettingsRows* rows, const char* key, const 
     auto* restore = new QPushButton(QStringLiteral("还原"), group);
     restore->setObjectName(edit->objectName() + ".restore");
     restore->setAutoDefault(false);
+    auto* status = new QToolButton(group);
+    status->setObjectName(edit->objectName() + ".registration");
+    status->setFocusPolicy(Qt::NoFocus);
+    status->setAutoRaise(true);
+    status->setFixedSize(22, 22);
+    connect(status, &QToolButton::clicked, this, [this, edit] {
+        if (!edit->property("registrationFailed").toBool()) return;
+        showShortcutError({});
+        emit shortcutRetryRequested();
+    });
+    layout->addWidget(status);
     layout->addWidget(edit, 1);
     layout->addWidget(restore);
     connect(restore, &QPushButton::clicked, edit, [this, edit, defaults] {
