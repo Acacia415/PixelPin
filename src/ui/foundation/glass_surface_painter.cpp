@@ -43,6 +43,7 @@ QString buildGlassStylesheet(const QColor& accentColor, std::optional<bool> dark
     const QString spinDown = t.dark
         ? QStringLiteral(":/pixelpin/ui/icons/spin-down-light.svg")
         : QStringLiteral(":/pixelpin/ui/icons/spin-down.svg");
+    const QColor scrollHover(t.textSecondary.red(), t.textSecondary.green(), t.textSecondary.blue(), t.dark ? 196 : 184);
     const QColor dangerText = t.highContrast ? t.textPrimary : (t.dark ? QColor(QStringLiteral("#ff7b72")) : QColor(QStringLiteral("#d93025")));
 
     QString tmpl = QStringLiteral(R"(
@@ -81,6 +82,10 @@ QTabWidget::pane {background:transparent; border:1px solid __SEP_BG__; border-ra
 QTabBar::tab {background:transparent; color:__MUTED__; border:1px solid transparent; border-radius:6px; padding:5px 12px; margin-right:4px;}
 QTabBar::tab:hover {background:__BTN_HOVER_BG__; color:__FG__;}
 QTabBar::tab:selected {background:__SELECTED_BG__; color:__SEL_FG__; border-color:__FOCUS__; font-weight:600;}
+QTabBar QToolButton {background:transparent; border:1px solid transparent; border-radius:6px; padding:0px; margin:2px 0px;}
+QTabBar QToolButton:hover {background:__BTN_HOVER_BG__; border-color:__CTRL_BORDER__;}
+QTabBar QToolButton:pressed {background:__CTRL_PRESSED_BG__; border-color:__FOCUS__;}
+QTabBar QToolButton:disabled {background:transparent; border-color:transparent;}
 QMenu {background:__POPUP_BG__; color:__FG__; border:1px solid __POPUP_BORDER__; border-radius:8px; padding:4px;}
 QMenu::item {padding:6px 18px; border-radius:5px;}
 QMenu::item:selected {background:__SELECTED_BG__; color:__SEL_FG__;}
@@ -93,8 +98,10 @@ QRadioButton::indicator:checked {width:8px; height:8px; border-radius:8px; borde
 QRadioButton::indicator:disabled {border-color:__DIS_BORDER__; background:__DIS_BG__;}
 QScrollArea, QStackedWidget {background:transparent; border:0;}
 QScrollArea > QWidget > QWidget {background:transparent;}
-QScrollBar:vertical {background:transparent; width:8px; margin:2px;}
+QScrollBar:vertical {background:transparent; width:10px; margin:2px;}
 QScrollBar::handle:vertical {background:__SCROLL_BG__; border-radius:3px; min-height:28px;}
+QScrollBar::handle:vertical:hover {background:__SCROLL_HOVER__;}
+QScrollBar::handle:vertical:pressed {background:__FOCUS__;}
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {height:0;}
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {background:transparent;}
 QListWidget#settingsNavigation {background:__NAV_BG__; border:0; outline:0; padding:0;}
@@ -129,6 +136,7 @@ QPushButton#restoreSettings:focus {border:1px solid __FOCUS__;}
         .replace(QStringLiteral("__POPUP_BORDER__"), colorToCssRgba(t.popupBorder))
         .replace(QStringLiteral("__CARD_BG__"), colorToCssRgba(t.cardTop))
         .replace(QStringLiteral("__SCROLL_BG__"), colorToCssRgba(t.scrollHandle))
+        .replace(QStringLiteral("__SCROLL_HOVER__"), colorToCssRgba(scrollHover))
         .replace(QStringLiteral("__DANGER_TEXT__"), colorToCssRgba(dangerText))
         .replace(QStringLiteral("__CHEVRON__"), chevron)
         .replace(QStringLiteral("__SPIN_UP__"), spinUp)

@@ -22,6 +22,8 @@
 #include <QSpinBox>
 #include <QSignalBlocker>
 #include <QStackedWidget>
+#include <QTabBar>
+#include <QToolButton>
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
@@ -105,7 +107,7 @@ SettingsDialogShell::SettingsDialogShell(
     pages_ = new QStackedWidget(this);
     pages_->setObjectName(QStringLiteral("settingsPagesStack"));
     auto* body = new QVBoxLayout();
-    body->setContentsMargins(0, 0, 0, 0);
+    body->setContentsMargins(0, 0, clientCaption_ ? 7 : 0, clientCaption_ ? 6 : 0);
     body->setSpacing(0);
     body->addWidget(pages_, 1);
     status_ = new QLabel(this);
@@ -130,6 +132,10 @@ SettingsDialogShell::SettingsDialogShell(
     for (auto* spin : pages_->findChildren<QAbstractSpinBox*>()) {
         spin->installEventFilter(this);
         if (auto* edit = spin->findChild<QLineEdit*>()) edit->installEventFilter(this);
+    }
+    for (auto* tabBar : pages_->findChildren<QTabBar*>()) {
+        tabBar->installEventFilter(this);
+        for (auto* btn : tabBar->findChildren<QToolButton*>()) btn->installEventFilter(this);
     }
     snapshotFieldDefaults();
     loadingUi_ = false;
@@ -182,7 +188,9 @@ bool SettingsDialogShell::eventFilter(QObject* watched, QEvent* event) {
             }
         }
         auto* choice = qobject_cast<QComboBox*>(watched);
-        if (event->type() == QEvent::Wheel && (spin || (choice && !choice->view()->isVisible()))) {
+        auto* tabBar = qobject_cast<QTabBar*>(watched);
+        if (!tabBar && qobject_cast<QToolButton*>(watched)) tabBar = qobject_cast<QTabBar*>(watched->parent());
+        if (event->type() == QEvent::Wheel && (spin || tabBar || (choice && !choice->view()->isVisible()))) {
             // Forward once even when focus is inside the spin box's editor.
             auto* page = qobject_cast<QScrollArea*>(pages_->currentWidget());
             if (page && page->isAncestorOf(static_cast<QWidget*>(watched))) {

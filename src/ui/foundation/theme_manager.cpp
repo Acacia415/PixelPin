@@ -159,8 +159,10 @@ QMenu::item:selected { background: __SELECTED_BG__; color: __SEL_FG__; }
 QMenu::item:disabled { color: __DIS_FG__; }
 QToolTip { color: __FG__; background: __POPUP_BG__; border: 1px solid __POPUP_BORDER__; padding: 5px; }
 QScrollArea, QStackedWidget { border: 0; background: transparent; }
-QScrollBar:vertical { background: transparent; width: 8px; margin: 2px; }
+QScrollBar:vertical { background: transparent; width: 10px; margin: 2px; }
 QScrollBar::handle:vertical { background: __SCROLL_BG__; border-radius: 3px; min-height: 30px; }
+QScrollBar::handle:vertical:hover { background: __SCROLL_HOVER__; }
+QScrollBar::handle:vertical:pressed { background: __FOCUS__; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
 QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }
 )");
@@ -189,7 +191,8 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
         .replace(QStringLiteral("__POPUP_BG__"), colorToCssRgba(t.popupBg))
         .replace(QStringLiteral("__POPUP_BORDER__"), colorToCssRgba(t.popupBorder))
         .replace(QStringLiteral("__CHEVRON__"), t.dark ? QStringLiteral(":/pixelpin/ui/icons/chevron-down-light.svg") : QStringLiteral(":/pixelpin/ui/icons/chevron-down.svg"))
-        .replace(QStringLiteral("__SCROLL_BG__"), colorToCssRgba(t.scrollHandle));
+        .replace(QStringLiteral("__SCROLL_BG__"), colorToCssRgba(t.scrollHandle))
+        .replace(QStringLiteral("__SCROLL_HOVER__"), colorToCssRgba(QColor(t.textSecondary.red(), t.textSecondary.green(), t.textSecondary.blue(), t.dark ? 196 : 184)));
     return tmpl;
 }
 

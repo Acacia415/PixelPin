@@ -14,6 +14,7 @@
 #include <QPainter>
 #include <QPen>
 #include <QPixmap>
+#include <QScrollBar>
 #include <QToolButton>
 #include <QWindow>
 
@@ -150,14 +151,32 @@ bool handleGlassFrameNativeEvent(
             const qreal dpr = std::max<qreal>(1.0, window->devicePixelRatioF());
             if (resizable && !window->isMaximized()) {
                 const int border = glassCaptionResizeBorder(dpr);
+                const int edge = std::max(2, static_cast<int>(std::lround(dpr * 2.0)));
                 const bool left = pt.x < wr.left + border;
                 const bool right = pt.x >= wr.right - border;
                 const bool top = pt.y < wr.top + border;
                 const bool bottom = pt.y >= wr.bottom - border;
+                auto hitsScrollbar = [&]() {
+                    const QPoint local(static_cast<int>(std::floor((pt.x - wr.left) / dpr)),
+                                       static_cast<int>(std::floor((pt.y - wr.top) / dpr)));
+                    for (QWidget* hit = window->childAt(local); hit && hit != window; hit = hit->parentWidget()) {
+                        if (qobject_cast<QScrollBar*>(hit)) return true;
+                    }
+                    return false;
+                };
                 if (top) { *result = left ? HTTOPLEFT : (right ? HTTOPRIGHT : HTTOP); return true; }
-                if (bottom) { *result = left ? HTBOTTOMLEFT : (right ? HTBOTTOMRIGHT : HTBOTTOM); return true; }
+                if (bottom && (left || right)) { *result = left ? HTBOTTOMLEFT : HTBOTTOMRIGHT; return true; }
+                if (bottom) {
+                    if (pt.y < wr.bottom - edge && hitsScrollbar()) { *result = HTCLIENT; return true; }
+                    *result = HTBOTTOM;
+                    return true;
+                }
                 if (left) { *result = HTLEFT; return true; }
-                if (right) { *result = HTRIGHT; return true; }
+                if (right) {
+                    if (pt.x < wr.right - edge && hitsScrollbar()) { *result = HTCLIENT; return true; }
+                    *result = HTRIGHT;
+                    return true;
+                }
             }
             if (captionBar->isVisible()) {
                 const int capH = static_cast<int>(std::lround(captionBar->height() * dpr));

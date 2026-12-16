@@ -66,7 +66,7 @@ QVBoxLayout* SettingsDialogShell::addNavigationPage(const QString& title) {
     content->setAutoFillBackground(false);
     scroll->viewport()->setAutoFillBackground(false);
     auto* body = new QVBoxLayout(content);
-    body->setContentsMargins(16, 12, 16, 16);
+    body->setContentsMargins(16, 12, clientCaption_ ? 10 : 16, 16);
     body->setSpacing(16);
     body->setAlignment(Qt::AlignTop);
     scroll->setWidget(content);

@@ -4,18 +4,83 @@
 
 #include <array>
 
+#include <QEvent>
 #include <QFormLayout>
 #include <QHBoxLayout>
+#include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QSignalBlocker>
+#include <QTabBar>
 #include <QTabWidget>
+#include <QToolButton>
 #include <QVBoxLayout>
+#include <QWheelEvent>
+
+#include "ui/foundation/dwm_glass_helper.hpp"
 
 namespace pixelpin::ui {
+namespace {
+
+QIcon tabScrollChevron(bool left, bool dark) {
+    QIcon icon;
+    const QString dir = left ? QStringLiteral("left") : QStringLiteral("right");
+    const QString suffix = dark ? QStringLiteral("-light.svg") : QStringLiteral(".svg");
+    icon.addFile(QStringLiteral(":/pixelpin/ui/icons/chevron-%1%2").arg(dir, suffix), {}, QIcon::Normal);
+    icon.addFile(QStringLiteral(":/pixelpin/ui/icons/chevron-%1-disabled%2").arg(dir, suffix), {}, QIcon::Disabled);
+    return icon;
+}
+
+class BuiltinShortcutTabBar final : public QTabBar {
+public:
+    using QTabBar::QTabBar;
+
+protected:
+    void wheelEvent(QWheelEvent* event) override { event->ignore(); }
+    void showEvent(QShowEvent* event) override { QTabBar::showEvent(event); syncScrollButtons(); }
+    void resizeEvent(QResizeEvent* event) override { QTabBar::resizeEvent(event); syncScrollButtons(); }
+    void changeEvent(QEvent* event) override {
+        QTabBar::changeEvent(event);
+        const auto type = event->type();
+        if (type == QEvent::StyleChange || type == QEvent::PaletteChange || type == QEvent::ApplicationPaletteChange) {
+            syncScrollButtons();
+        }
+    }
+
+private:
+    void syncScrollButtons() {
+        const auto* top = window();
+        const bool dark = (top && top->property("effectiveDarkMode").isValid())
+            ? top->property("effectiveDarkMode").toBool()
+            : isEffectiveAppDark();
+        const QIcon leftIcon = tabScrollChevron(true, dark);
+        const QIcon rightIcon = tabScrollChevron(false, dark);
+        const auto buttons = findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly);
+        if (buttons.size() < 2) return;
+        QToolButton* leftBtn = buttons[0];
+        QToolButton* rightBtn = buttons[1];
+        if (leftBtn->x() > rightBtn->x()) std::swap(leftBtn, rightBtn);
+        for (auto* btn : {leftBtn, rightBtn}) {
+            btn->setArrowType(Qt::NoArrow);
+            btn->setIconSize(QSize(14, 14));
+            btn->setAutoRaise(true);
+            btn->setCursor(Qt::PointingHandCursor);
+            btn->setIcon(btn == leftBtn ? leftIcon : rightIcon);
+        }
+    }
+};
+
+class BuiltinShortcutTabs final : public QTabWidget {
+public:
+    explicit BuiltinShortcutTabs(QWidget* parent = nullptr) : QTabWidget(parent) {
+        setTabBar(new BuiltinShortcutTabBar(this));
+    }
+};
+
+}  // namespace
 
 void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
     using namespace contracts;
@@ -23,7 +88,7 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
     editor->setObjectName(QStringLiteral("builtinShortcutsEditor"));
     auto* layout = new QVBoxLayout(editor);
     layout->setContentsMargins(0, 0, 0, 0);
-    auto* tabs = new QTabWidget(editor);
+    auto* tabs = new BuiltinShortcutTabs(editor);
     layout->addWidget(tabs);
     auto* error = new QLabel(editor);
     error->setWordWrap(true);

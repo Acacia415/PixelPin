@@ -5,6 +5,11 @@
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStyleOptionComboBox>
+#include <QScrollArea>
+#include <QScrollBar>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QToolButton>
 #include <QWheelEvent>
 #include <QtTest>
 
@@ -301,6 +306,64 @@ private slots:
         applyTheme(*qApp, acrylicCfg);
         QCOMPARE(probe.styleChanges, 0);
         qApp->removeEventFilter(&probe);
+    }
+
+    void builtinShortcutTabsIgnoreWheelUseChevronArrowsAndKeepScrollbarSelectable() {
+        SettingsData cfg{};
+        cfg.theme_mode = 0;
+        cfg.glass_effect = "liquid";
+        applyTheme(*qApp, cfg);
+
+        SettingsDialogShell dialog(cfg);
+        dialog.show();
+        dialog.setCurrentPageIndex(6);
+        QCoreApplication::processEvents();
+
+        auto* builtin = dialog.findChild<QWidget*>(QStringLiteral("builtinShortcutsEditor"));
+        QVERIFY(builtin);
+        auto* tabs = builtin->findChild<QTabWidget*>();
+        QVERIFY(tabs);
+        auto* tabBar = tabs->tabBar();
+        QVERIFY(tabBar);
+        auto* scrollArea = qobject_cast<QScrollArea*>(dialog.pagesStack()->currentWidget());
+        QVERIFY(scrollArea && scrollArea->verticalScrollBar());
+
+        // Scrolling wheel over QTabBar or its scroll buttons must scroll the page, never switch tabs.
+        scrollArea->verticalScrollBar()->setValue(40);
+        QCoreApplication::processEvents();
+        const int beforeTab = tabs->currentIndex();
+        const int beforeScroll = scrollArea->verticalScrollBar()->value();
+        QWheelEvent tabWheel(QPointF(20, 10), tabBar->mapToGlobal(QPointF(20, 10)), QPoint(), QPoint(0, -120),
+                             Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+        QCoreApplication::sendEvent(tabBar, &tabWheel);
+        QCOMPARE(tabs->currentIndex(), beforeTab);
+        QVERIFY(scrollArea->verticalScrollBar()->value() > beforeScroll);
+
+        // Both scroll buttons must carry crisp Fluent chevron icons (not blank padded blocks).
+        const auto scrollButtons = tabBar->findChildren<QToolButton*>(QString(), Qt::FindDirectChildrenOnly);
+        QCOMPARE(scrollButtons.size(), 2);
+        for (auto* btn : scrollButtons) {
+            QCOMPARE(btn->arrowType(), Qt::NoArrow);
+            QCOMPARE(btn->iconSize(), QSize(14, 14));
+            QVERIFY(!btn->icon().isNull());
+            QWheelEvent btnWheel(QPointF(5, 5), btn->mapToGlobal(QPointF(5, 5)), QPoint(), QPoint(0, -120),
+                                 Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(btn, &btnWheel);
+            QCOMPARE(tabs->currentIndex(), beforeTab);
+        }
+
+        // Clicking a tab still switches normally, and stylesheets expose clean arrow/scrollbar styling.
+        QTest::mouseClick(tabBar, Qt::LeftButton, Qt::NoModifier, tabBar->tabRect(1).center());
+        QCOMPARE(tabs->currentIndex(), 1);
+        const QString glassQss = buildGlassStylesheet(QColor(QStringLiteral("#3388ff")), false, QStringLiteral("liquid"));
+        QVERIFY(glassQss.contains(QStringLiteral("QTabBar QToolButton {background:transparent;")));
+        QVERIFY(glassQss.contains(QStringLiteral("QScrollBar:vertical {background:transparent; width:10px;")));
+        QVERIFY(glassQss.contains(QStringLiteral("QScrollBar::handle:vertical:hover")));
+        QVERIFY(scrollArea->verticalScrollBar()->width() >= 10);
+        if (dialog.hasGlassWindowFrame()) {
+            const int sbRight = scrollArea->verticalScrollBar()->mapTo(&dialog, QPoint(scrollArea->verticalScrollBar()->width(), 0)).x();
+            QVERIFY(sbRight <= dialog.width() - 7);
+        }
     }
 };
 
