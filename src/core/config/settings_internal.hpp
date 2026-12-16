@@ -20,6 +20,7 @@ Path nativePath(const QString& path);
 QJsonObject encode(const SettingsData& data);
 SettingsIoResult decode(const QJsonObject& object, SettingsData& data, bool strict);
 void validateValues(SettingsData& data, const StoragePolicyInfo& policy, std::vector<std::string>& warnings);
+void preserveShortcutOverrides(SettingsData& data, QJsonObject& extras, const QJsonObject& fields);
 bool validBuiltinShortcuts(const QString& text);
 bool isShortcutExtension(const QString& name);
 std::vector<std::string> invalidShortcutExtensions(const SettingsData& data, const QJsonObject& extras);

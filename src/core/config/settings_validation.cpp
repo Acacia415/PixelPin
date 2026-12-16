@@ -1,4 +1,5 @@
 #include "settings_internal.hpp"
+#include "pixelpin/contracts/global_shortcuts.hpp"
 #include "../input/hotkey_chord.hpp"
 
 #include <QJsonArray>
@@ -132,8 +133,8 @@ bool isShortcutExtension(const QString& name) {
 std::vector<std::string> invalidShortcutExtensions(const SettingsData& data, const QJsonObject& extras) {
     std::vector<std::string> warnings;
     QSet<unsigned> used;
-    for (const auto* binding : {&data.capture_hotkey, &data.pin_hotkey, &data.translate_hotkey}) {
-        if (auto chord = input::parseHotkey(QString::fromStdString(*binding)))
+    for (const auto& binding : contracts::globalShortcuts) {
+        if (auto chord = input::parseHotkey(QString::fromStdString(data.*binding.key)))
             used.insert(chord->modifiers << 8 | chord->key);
     }
     for (const auto& name : extras.keys()) {
@@ -266,19 +267,19 @@ void validateValues(SettingsData& data, const StoragePolicyInfo& policy, std::ve
         strings("magnifier_color_format", {"RGB", "BGR", "HEX", "#HEX", "HSV", "HSL"});
 
     QSet<unsigned> used;
-    for (auto name : {"capture_hotkey", "pin_hotkey", "translate_hotkey"}) {
-        if (QLatin1StringView(name) == "translate_hotkey" && string(name).trimmed().isEmpty()) continue;
-        const auto chord = input::parseHotkey(string(name));
+    for (const auto& binding : contracts::globalShortcuts) {
+        const auto* name = binding.field;
+        if (string(name).isEmpty()) continue;
+        auto chord = input::parseHotkey(string(name));
         if (!chord || used.contains(chord->modifiers << 8 | chord->key)) {
-            if (QLatin1StringView(name) == "pin_hotkey") {
-                reset("capture_hotkey");
-                used.clear();
-                used.insert(0x70);
-            }
             reset(name);
+            chord = input::parseHotkey(string(name));
+            if (chord && used.contains(chord->modifiers << 8 | chord->key)) {
+                values.insert(name, QString{});
+                continue;
+            }
         }
-        const auto valid = input::parseHotkey(string(name));
-        if (valid) used.insert(valid->modifiers << 8 | valid->key);
+        if (chord) used.insert(chord->modifiers << 8 | chord->key);
     }
     for (const auto& name : values.keys()) {
         const bool global = name.startsWith(QStringLiteral("global_mouse_shot_and_"));

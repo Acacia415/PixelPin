@@ -12,6 +12,16 @@ void visitFields(Visitor visit) {
     FIELD(capture_hotkey);
     FIELD(pin_hotkey);
     FIELD(translate_hotkey);
+    FIELD(delay_capture_hotkey);
+    FIELD(capture_copy_hotkey);
+    FIELD(restore_pin_hotkey);
+    FIELD(pin_group_hotkey);
+    FIELD(close_pins_hotkey);
+    FIELD(toggle_pins_hotkey);
+    FIELD(toggle_others_hotkey);
+    FIELD(pin_file_hotkey);
+    FIELD(penetration_hotkey);
+    FIELD(toggle_shortcuts_hotkey);
     FIELD(shortcuts_disabled);
     FIELD(shortcuts_disable_fullscreen_game);
     FIELD(shortcuts_mix_keypad);

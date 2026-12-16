@@ -14,7 +14,9 @@ struct HotkeyChord {
 };
 
 inline std::optional<HotkeyChord> parseHotkey(const QString& text) {
-    auto parts = text.toUpper().split(u'+');
+    auto normalized = text.trimmed().toUpper();
+    if (normalized.endsWith("++")) normalized.replace(normalized.size() - 1, 1, "PLUS");
+    auto parts = normalized.split(u'+');
     const auto key = parts.takeLast().trimmed();
     unsigned modifiers = 0;
     for (const auto& part : parts) {
@@ -22,7 +24,11 @@ inline std::optional<HotkeyChord> parseHotkey(const QString& text) {
         if (name == "ALT") modifiers |= 1;
         else if (name == "CTRL" || name == "CONTROL") modifiers |= 2;
         else if (name == "SHIFT") modifiers |= 4;
-        else return {};
+        else if (name == "WIN" || name == "META") modifiers |= 8;
+        else if (name == "NUM") {
+            if (key.size() != 1 || key[0] < u'0' || key[0] > u'9') return {};
+            modifiers |= 16;
+        } else return {};
     }
     if (key.startsWith(u'F') && key.size() > 1) {
         bool ok = false;
@@ -30,7 +36,18 @@ inline std::optional<HotkeyChord> parseHotkey(const QString& text) {
         if (ok && number >= 1 && number <= 24 && number != 12)
             return HotkeyChord{modifiers, 0x6f + number};
     }
+    if (key == "PRINT" || key == "PRTSC" || key == "PRINTSCREEN") return HotkeyChord{modifiers, 0x2c};
+    if (modifiers & 16) return HotkeyChord{modifiers & 15, 0x60u + key[0].unicode() - '0'};
     if (!modifiers) return {};
+    if (key == "PLUS") return HotkeyChord{modifiers, 0xbb};
+    if (key.size() == 1) {
+        constexpr std::pair<char16_t, unsigned> punctuation[]{
+            {u'`', 0xc0}, {u'-', 0xbd}, {u'=', 0xbb}, {u'[', 0xdb}, {u']', 0xdd},
+            {u'\\', 0xdc}, {u';', 0xba}, {u'\'', 0xde}, {u',', 0xbc}, {u'.', 0xbe}, {u'/', 0xbf}
+        };
+        for (const auto& [symbol, code] : punctuation)
+            if (key[0] == symbol) return HotkeyChord{modifiers, code};
+    }
     if (key.size() == 1 && ((key[0] >= u'A' && key[0] <= u'Z') || (key[0] >= u'0' && key[0] <= u'9')))
         return HotkeyChord{modifiers, key[0].unicode()};
     constexpr std::pair<QLatin1StringView, unsigned> names[] = {
