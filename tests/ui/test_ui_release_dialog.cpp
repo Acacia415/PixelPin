@@ -29,7 +29,10 @@ private slots:
         contracts::SettingsData settings;
         settings.theme_mode = 0;
         ui::applyTheme(*qApp, settings);
+        QVERIFY(QFile::exists(QStringLiteral(":/swooframe/icons/swooframe.ico")));
+        QVERIFY(!qApp->windowIcon().pixmap(16, 16).isNull());
         ui::SettingsDialogShell shell(settings);
+        QCOMPARE(shell.windowTitle(), QStringLiteral("衔帧 Swooframe 配置"));
         shell.resize(768, 600);
         shell.show();
         auto* nav = shell.findChild<QListWidget*>("settingsNavigation");

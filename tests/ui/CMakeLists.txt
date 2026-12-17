@@ -116,8 +116,8 @@ target_link_libraries(test_ui_save_export PRIVATE swooframe_ui_overlay swooframe
 add_test(NAME UiSaveExportSuite COMMAND test_ui_save_export)
 set_tests_properties(UiSaveExportSuite PROPERTIES LABELS "ui;m2" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
-add_executable(test_ui_release_dialog test_ui_release_dialog.cpp)
-set_target_properties(test_ui_release_dialog PROPERTIES AUTOMOC ON)
+add_executable(test_ui_release_dialog test_ui_release_dialog.cpp "${CMAKE_SOURCE_DIR}/assets/assets.qrc")
+set_target_properties(test_ui_release_dialog PROPERTIES AUTOMOC ON AUTORCC ON)
 target_link_libraries(test_ui_release_dialog PRIVATE swooframe_ui_settings Qt6::Test)
 add_test(NAME UiReleaseDialogSuite COMMAND test_ui_release_dialog)
 set_tests_properties(UiReleaseDialogSuite PROPERTIES LABELS "ui;fluent" ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

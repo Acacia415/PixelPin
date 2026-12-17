@@ -58,9 +58,9 @@ LangString ExistingInstallBusy ${LANG_SIMPCHINESE} "原程序尚未退出，或�
 LangString ExistingInstallBusy ${LANG_ENGLISH} "The installed app is still running or the installation folder is not writable. Exit Swooframe from the tray, check folder permissions, then click Retry to continue."
 
 VIProductVersion "${APP_VERSION}.0"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "${APP_NAME}"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "衔帧 ${APP_NAME}"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "CompanyName" "${APP_PUBLISHER}"
-VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "${APP_NAME} Native C++20/Qt6 安装程序"
+VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileDescription" "衔帧 ${APP_NAME} 安装程序"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "FileVersion" "${APP_VERSION}.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductVersion" "${APP_VERSION}"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "LegalCopyright" "MIT License"
