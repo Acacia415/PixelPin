@@ -4,8 +4,8 @@
 IDI_ICON1 ICON "swooframe.ico"
 
 1 VERSIONINFO
- FILEVERSION SWOOFRAME_FILE_VERSION
- PRODUCTVERSION SWOOFRAME_FILE_VERSION
+ FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+ PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_APP
 BEGIN
@@ -15,11 +15,11 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Swooframe Contributors\0"
             VALUE "FileDescription", "衔帧 Swooframe\0"
-            VALUE "FileVersion", SWOOFRAME_VERSION "\0"
+            VALUE "FileVersion", "@PROJECT_VERSION@\0"
             VALUE "InternalName", "Swooframe\0"
             VALUE "OriginalFilename", "Swooframe.exe\0"
             VALUE "ProductName", "衔帧 Swooframe\0"
-            VALUE "ProductVersion", SWOOFRAME_VERSION "\0"
+            VALUE "ProductVersion", "@PROJECT_VERSION@\0"
         END
     END
     BLOCK "VarFileInfo"

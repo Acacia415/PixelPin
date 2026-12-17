@@ -84,11 +84,10 @@ endif()
 
 set(_app_sources main.cpp)
 if(WIN32)
-    list(APPEND _app_sources swooframe.rc)
+    configure_file(swooframe.rc.in swooframe.rc @ONLY)
+    list(APPEND _app_sources "${CMAKE_CURRENT_BINARY_DIR}/swooframe.rc")
 endif()
 
 add_executable(Swooframe WIN32 ${_app_sources})
-target_compile_definitions(Swooframe PRIVATE
-    SWOOFRAME_FILE_VERSION=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0)
 target_include_directories(Swooframe PRIVATE "${CMAKE_SOURCE_DIR}/assets/icons")
 target_link_libraries(Swooframe PRIVATE swooframe_app_shell)
