@@ -149,7 +149,7 @@ QString expandSaveTemplate(const QString& pattern, const QString& extension, con
 }
 
 bool isValidSaveFilename(const QString& name) {
-    static const QRegularExpression invalid(QStringLiteral(R"pixpin([\\/:*?"<>|\x00-\x1f]|[. ]$|^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$))pixpin"),
+    static const QRegularExpression invalid(QStringLiteral(R"filename([\\/:*?"<>|\x00-\x1f]|[. ]$|^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\.|$))filename"),
                                             QRegularExpression::CaseInsensitiveOption);
     return !name.isEmpty() && !invalid.match(name).hasMatch();
 }

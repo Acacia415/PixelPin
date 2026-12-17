@@ -2,15 +2,15 @@
 
 <img src="assets/icons/swooframe.png" width="96" alt="衔帧翠鸟图标">
 
-衔帧 Swooframe 是一款面向 Windows 10 / 11 x64 的开源截图与桌面贴图工具。可以把选区钉在屏幕上做对照，也可以添加标注、识别文字、翻译图片、拼接滚动长截图或录制屏幕区域。v2.0.0 改用 C++20 和 Qt 6，安装后无需配置 Python。
+衔帧 Swooframe 是一款面向 Windows 10 / 11 x64 的开源截图与桌面贴图工具。可以把选区钉在屏幕上做对照，也可以添加标注、识别文字、翻译图片、拼接滚动长截图或录制屏幕区域。v3.0.0 使用翠鸟图标，采用 C++20 和 Qt 6，安装后无需配置 Python。
 
 **[下载最新正式版](https://github.com/Acacia415/Swooframe/releases/latest)** · [更新记录](https://github.com/Acacia415/Swooframe/releases) · [反馈问题](https://github.com/Acacia415/Swooframe/issues)
 
 ## 安装与升级
 
-在发布页下载 `Swooframe-Setup-<版本号>-x64.exe`。从 [v1.0.10](https://github.com/Acacia415/Swooframe/releases/tag/v1.0.10) 升级时，保存正在编辑的内容并结束录屏，然后直接覆盖安装即可。若托盘程序仍在运行，可同意安装向导请求它正常退出，或手动退出后点击「重试」。
+在发布页下载 `Swooframe-Setup-<版本号>-x64.exe`。从旧版升级时，保存正在编辑的内容并结束录屏，然后直接覆盖安装即可。若托盘程序仍在运行，可同意安装向导请求它正常退出，或手动退出后点击「重试」。
 
-配置和历史记录默认保存在 `%LOCALAPPDATA%\Swooframe\data`，支持导入旧版 `.pixconf` 备份。便携模式下，在 `Swooframe.exe` 同目录放置空文件 `portable.flag`，程序将使用该目录下的 `data` 文件夹。
+配置和历史记录默认保存在 `%LOCALAPPDATA%\Swooframe\data`，首次启动时会在新数据目录尚不存在的情况下复制旧版配置和历史记录，原数据仍然保留。也可导入旧版 `.pixconf` 备份。便携模式下，在 `Swooframe.exe` 同目录放置空文件 `portable.flag`，程序将使用该目录下的 `data` 文件夹。
 
 ## 默认操作
 

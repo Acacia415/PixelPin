@@ -154,11 +154,11 @@ Invoke-SwooframeNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'bootstrap'
         Expand-FlattenedArchive $ortZip $ortDir
     }
 
-    # Optional read-only model directory link from sibling baseline repo if present
-    $siblingPixPin = Join-Path (Split-Path -Parent $repoRoot) 'PixPin'
+    # Optional read-only link to a local model directory
+    $modelSource = $env:SWOOFRAME_OCR_MODEL_DIR
     $modelsLink = Join-Path $runtimeRoot 'models'
-    if ((Test-Path -LiteralPath $siblingPixPin) -and (-not (Test-Path -LiteralPath $modelsLink))) {
-        $onnxSample = Get-ChildItem -LiteralPath $siblingPixPin -Recurse -Filter '*PP-OCR*.onnx' -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($modelSource -and (Test-Path -LiteralPath $modelSource) -and (-not (Test-Path -LiteralPath $modelsLink))) {
+        $onnxSample = Get-ChildItem -LiteralPath $modelSource -Recurse -Filter '*PP-OCR*.onnx' -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($onnxSample) {
             New-Item -ItemType Junction -Path $modelsLink -Target $onnxSample.DirectoryName | Out-Null
             Write-Host "[models] Linked PP-OCR ONNX directory -> $($onnxSample.DirectoryName)"

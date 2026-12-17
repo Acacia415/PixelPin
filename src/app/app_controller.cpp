@@ -2,6 +2,7 @@
 #include "release_updates.hpp"
 
 #include <algorithm>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -49,7 +50,13 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
     ui::ensureFoundationIconsInitialized();
     connect(QApplication::clipboard(), &QClipboard::dataChanged, this, &AppController::onClipboardChanged);
     if (services_.settings) {
-        services_.settings->load();
+        const auto loaded = services_.settings->load();
+        // Never acknowledge an upgrade or initialize a new profile after a failed migration.
+        if (!loaded.ok && (QCoreApplication::arguments().contains(QStringLiteral("--update-health")) ||
+            !QFileInfo::exists(QString::fromStdU16String(
+                (services_.settings->storagePolicy().dataDirectory / "settings.json").u16string())))) {
+            throw std::runtime_error(loaded.errorMessage);
+        }
     }
     ignoreCopyMacros_ = currentSettings().ignore_copy_macros;
     inputClock_.start();
