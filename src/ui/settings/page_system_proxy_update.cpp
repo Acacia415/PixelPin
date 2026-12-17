@@ -1,18 +1,11 @@
 #include "settings_dialog_shell.hpp"
 #include "settings_widgets.hpp"
 
-#include <algorithm>
-#include <filesystem>
-
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
-#include <QFormLayout>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QProgressBar>
 #include <QPushButton>
 #include <QVBoxLayout>
 
@@ -21,112 +14,16 @@
 
 namespace pixelpin::ui {
 
-ReleaseUpdateProgressDialog::ReleaseUpdateProgressDialog(
-    const contracts::ReleaseInfo& releaseInfo,
-    contracts::IUpdateCoordinator* coordinator,
-    contracts::ISettingsStore* settingsStore,
-    QWidget* parent)
-    : GlassDialog(parent, QStringLiteral("liquid")),
-      release_(releaseInfo),
-      coordinator_(coordinator),
-      settingsStore_(settingsStore) {
-    setObjectName(QStringLiteral("releaseUpdateProgressDialog"));
-    setWindowTitle(QStringLiteral("PixelPin 版本更新"));
-    resize(440, 230);
-
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(16, 14, 16, 14);
-    root->setSpacing(10);
-
-    auto* heading = new QLabel(
-        QStringLiteral("发现新版本 v%1（当前 v%2）")
-            .arg(QString::fromStdString(release_.latestVersion),
-                 QString::fromStdString(release_.currentVersion)),
-        this);
-    heading->setFont(labelFont(11.0, true));
-    root->addWidget(heading);
-
-    auto* notes = new QLabel(
-        release_.releaseNotes.empty()
-            ? QStringLiteral("包含性能优化与稳定性修复，安装失败支持原子事务回滚。")
-            : QString::fromStdString(release_.releaseNotes),
-        this);
-    notes->setWordWrap(true);
-    notes->setProperty("settingsMuted", true);
-    root->addWidget(notes);
-
-    progressBar_ = new QProgressBar(this);
-    progressBar_->setRange(0, 100);
-    progressBar_->setValue(0);
-    root->addWidget(progressBar_);
-
-    auto* badgeRow = new QHBoxLayout();
-    statusLabel_ = new QLabel(QStringLiteral("等待下载安装包..."), this);
-    sha256Badge_ = new QLabel(QStringLiteral("SHA-256 待校验"), this);
-    sha256Badge_->setProperty("settingsMuted", true);
-    sha256Badge_->setFont(labelFont(9.0, true));
-    badgeRow->addWidget(statusLabel_, 1);
-    badgeRow->addWidget(sha256Badge_);
-    root->addLayout(badgeRow);
-
-    auto* footer = new QHBoxLayout();
-    footer->addStretch(1);
-    auto* closeBtn = new QPushButton(QStringLiteral("关闭"), this);
-    connect(closeBtn, &QPushButton::clicked, this, &QDialog::close);
-    footer->addWidget(closeBtn);
-    root->addLayout(footer);
-}
-
-bool ReleaseUpdateProgressDialog::runDownloadAndStage(const QString& destinationFilePath) {
-    if (!coordinator_ || destinationFilePath.trimmed().isEmpty()) return false;
-    const std::filesystem::path destFs(destinationFilePath.toStdWString());
-    if (settingsStore_ && !settingsStore_->isStoragePathAllowed(destFs, true)) {
-        statusLabel_->setText(QStringLiteral("更新包落盘路径违反磁盘沙盒策略"));
-        emit updateFailed(statusLabel_->text());
-        return false;
-    }
-
-    QDir().mkpath(QFileInfo(destinationFilePath).absolutePath());
-    shaVerified_ = false;
-    staged_ = false;
-
-    const bool dlOk = coordinator_->downloadAndVerify(
-        release_,
-        destFs,
-        [this](const contracts::UpdateProgress& prog) {
-            const int pct = (prog.totalBytes > 0)
-                ? static_cast<int>(std::clamp<uint64_t>((prog.downloadedBytes * 100) / prog.totalBytes, 0, 100))
-                : 100;
-            progressBar_->setValue(pct);
-            shaVerified_ = prog.sha256Verified;
-            statusLabel_->setText(prog.statusText.empty()
-                                      ? QStringLiteral("已下载 %1%").arg(pct)
-                                      : QString::fromStdString(prog.statusText));
-            if (shaVerified_) {
-                const bool dark = resolveWidgetSurfaceTokens(this).dark;
-                sha256Badge_->setText(QStringLiteral("SHA-256 校验通过"));
-                sha256Badge_->setStyleSheet(QStringLiteral("color: %1; font-size: 11px; font-weight: 700;")
-                                                .arg(dark ? QStringLiteral("#4ade80") : QStringLiteral("#15803d")));
-            }
-        });
-
-    if (!dlOk) {
-        statusLabel_->setText(QStringLiteral("下载或 SHA-256 校验失败"));
-        emit updateFailed(statusLabel_->text());
-        return false;
-    }
-
-    staged_ = coordinator_->stageTransactionalUpdate(destFs);
-    if (!staged_) {
-        statusLabel_->setText(QStringLiteral("预备原子更新事务失败"));
-        emit updateFailed(statusLabel_->text());
-        return false;
-    }
-
-    progressBar_->setValue(100);
-    statusLabel_->setText(QStringLiteral("安装包就绪，已登记启动失败自动回滚保护"));
-    emit updateStaged(QFileInfo(destinationFilePath).absoluteFilePath());
-    return true;
+QLabel* createVersionLabel(QWidget* parent) {
+    const auto version = currentReleaseVersion();
+    auto* label = new QLabel(QStringLiteral("PixelPin  v%1").arg(version), parent);
+    label->setObjectName(QStringLiteral("settingsVersion"));
+    label->setTextFormat(Qt::PlainText);
+    label->setAccessibleName(QStringLiteral("PixelPin 当前版本 %1").arg(version));
+    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    label->setAlignment(Qt::AlignCenter);
+    label->setStyleSheet(QStringLiteral("font-size: 13px; font-weight: 600; padding: 3px 0;"));
+    return label;
 }
 
 void SettingsDialogShell::buildSystem() {
@@ -192,6 +89,11 @@ void SettingsDialogShell::buildSystem() {
     bindProxy(rows);
 
     rows = addSectionCard(page, QStringLiteral("更新"));
+    auto* version = new QLabel(QStringLiteral("PixelPin  v%1").arg(currentReleaseVersion()), rows);
+    version->setObjectName(QStringLiteral("updateCurrentVersion"));
+    version->setTextFormat(Qt::PlainText);
+    version->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    rows->addRow(QStringLiteral("当前版本"), version);
     auto* updateRow = new QWidget();
     updateRow->setMaximumWidth(420);
     auto* updateLayout = new QHBoxLayout(updateRow);
@@ -273,6 +175,7 @@ ReleaseUpdateProgressDialog* SettingsDialogShell::openUpdateProgressDialog(const
         activeUpdateDlg_.clear();
     }
     auto* dlg = new ReleaseUpdateProgressDialog(info, updater_, settingsStore_, this);
+    dlg->setGlassAppearance(glassEffect(), glassAccentColor(), explicitDark());
     activeUpdateDlg_ = dlg;
     connect(dlg, &QDialog::finished, dlg, &QObject::deleteLater);
     dlg->open();

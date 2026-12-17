@@ -6,8 +6,13 @@
 
 class QLabel;
 class QProgressBar;
+class QPushButton;
 
 namespace pixelpin::ui {
+
+[[nodiscard]] QString currentReleaseVersion();
+[[nodiscard]] QLabel* createVersionLabel(QWidget* parent);
+void showReleaseNotice(const QString& message, bool success = true);
 
 class ReleaseUpdateProgressDialog final : public GlassDialog {
     Q_OBJECT
@@ -19,6 +24,9 @@ public:
         contracts::ISettingsStore* settingsStore = nullptr,
         QWidget* parent = nullptr);
 
+    void presentOffer(bool installed, bool verified);
+    void setProgress(const contracts::UpdateProgress& progress);
+    void syncAppearance();
     bool runDownloadAndStage(const QString& destinationFilePath);
 
     [[nodiscard]] QProgressBar* progressBar() const noexcept { return progressBar_; }
@@ -28,10 +36,18 @@ public:
     [[nodiscard]] bool isStagedForInstall() const noexcept { return staged_; }
 
 signals:
+    void deferred();
     void updateStaged(const QString& packagePath);
     void updateFailed(const QString& reason);
 
+protected:
+    void onGlassAppearanceChanged() override;
+
 private:
+    QLabel* heading_ = nullptr;
+    QLabel* details_ = nullptr;
+    QPushButton* primary_ = nullptr;
+    QPushButton* secondary_ = nullptr;
     contracts::ReleaseInfo release_;
     contracts::IUpdateCoordinator* coordinator_ = nullptr;
     contracts::ISettingsStore* settingsStore_ = nullptr;

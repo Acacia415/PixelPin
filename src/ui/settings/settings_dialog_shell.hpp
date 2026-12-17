@@ -64,7 +64,7 @@ public:
     bool importPixconfFile(const QString& filePath);
     void done(int result) override;
     contracts::ConnectivityReport probeTranslationConnectivity();
-    contracts::ReleaseInfo triggerUpdateCheck(const QString& currentVersion = QStringLiteral("2.0.0"));
+    contracts::ReleaseInfo triggerUpdateCheck(const QString& currentVersion = currentReleaseVersion());
     void showShortcutRegistration(const char* field, bool paused, bool failed);
     void showShortcutError(const QString& text);
     void showUpdateStatus(const QString& message, bool success);

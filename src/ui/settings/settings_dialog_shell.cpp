@@ -91,6 +91,7 @@ SettingsDialogShell::SettingsDialogShell(
     navigation_->setObjectName(QStringLiteral("settingsNavigation"));
     navigation_->setIconSize(QSize(20, 20));
     sideLayout->addWidget(navigation_, 1);
+    sideLayout->addWidget(createVersionLabel(sidebar_));
 
     restoreBtn_ = new QPushButton(QStringLiteral("恢复所有默认设置"), sidebar_);
     restoreBtn_->setObjectName(QStringLiteral("restoreSettings"));

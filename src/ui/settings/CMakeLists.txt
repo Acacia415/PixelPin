@@ -18,6 +18,8 @@ add_library(pixelpin_ui_settings STATIC
     settings_builtin_shortcuts.cpp
     settings_proxy.cpp
     release_update_progress_dialog.hpp
+    release_update_progress_dialog.cpp
+    release_notice.cpp
     page_general_and_capture.cpp
     page_pin_and_mark.cpp
     page_toolbar_and_shortcuts.cpp
@@ -31,6 +33,8 @@ set_target_properties(pixelpin_ui_settings PROPERTIES
     AUTORCC ON
     AUTOUIC ON
 )
+
+target_compile_definitions(pixelpin_ui_settings PRIVATE PIXELPIN_BUILD_VERSION="${PROJECT_VERSION}")
 
 target_include_directories(pixelpin_ui_settings PUBLIC
     "${CMAKE_SOURCE_DIR}/src"

@@ -137,6 +137,7 @@ void SettingsDialogShell::refreshAppearance() {
     setGlassAppearance(effect, accent, dark);
     for (auto* card : findChildren<GlassCard*>()) card->setGlassAppearance(effect, dark);
     if (activeCaptureToolbarDlg_) activeCaptureToolbarDlg_->setGlassAppearance(effect, accent, dark);
+    if (activeUpdateDlg_) activeUpdateDlg_->setGlassAppearance(effect, accent, dark);
     if (activeMarkToolbarDlg_) activeMarkToolbarDlg_->setGlassAppearance(effect, accent, dark);
     updateChangedLabels();
     if (!visualChanged) return;
