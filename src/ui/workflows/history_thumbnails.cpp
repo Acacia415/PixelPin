@@ -7,7 +7,7 @@
 #include <QListWidgetItem>
 #include <QPixmap>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void HistoryCenterDialog::cancelThumbnailJobs() {
     ++gridRevision_;
@@ -33,4 +33,4 @@ void HistoryCenterDialog::queueThumbnail(QListWidgetItem* item, std::function<co
     });
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

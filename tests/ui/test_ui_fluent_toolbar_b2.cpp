@@ -10,7 +10,7 @@
 #include <QSlider>
 #include <QtTest>
 
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 #include "ui/toolbar/annotation_subbar.hpp"
@@ -20,7 +20,7 @@
 
 namespace {
 
-using namespace pixelpin::ui;
+using namespace swooframe::ui;
 
 double averageLuminance(const QImage& image, const QRect& rect) {
     const QRect clamped = rect.intersected(image.rect());
@@ -66,7 +66,7 @@ QImage makeCadBackdrop(int w, int h) {
 }
 
 void applyTestTheme(int mode, const char* color, const char* effect) {
-    pixelpin::contracts::SettingsData s{};
+    swooframe::contracts::SettingsData s{};
     s.theme_mode = mode;
     s.theme_color = color;
     s.glass_effect = effect;
@@ -92,7 +92,7 @@ private slots:
         toolbar.setBackdropImage(cad);
         toolbar.move(16, 16);
         ToolbarUiStyle style;
-        style.selectManualMosaic(pixelpin::contracts::AnnotationKind::Mosaic, true);
+        style.selectManualMosaic(swooframe::contracts::AnnotationKind::Mosaic, true);
         toolbar.syncAnnotationState(QStringLiteral("mosaic"), style, false);
         toolbar.toggleSecondaryBar();
         host.show();
@@ -211,10 +211,10 @@ private slots:
         QVERIFY(averageLuminance(custImg, custImg.rect().adjusted(8, 8, -8, -8)) < 0.25);
         QVERIFY(averageLuminance(markImg, markImg.rect().adjusted(8, 8, -8, -8)) < 0.25);
 
-        // B6: both customizer dialogs keep pixelpinGlassDialog property despite custom objectName
+        // B6: both customizer dialogs keep swooframeGlassDialog property despite custom objectName
         // and non-opaque scroll viewports / row hosts, and support live theme + material switches.
-        QVERIFY(customizer.property("pixelpinGlassDialog").toBool());
-        QVERIFY(markDlg.property("pixelpinGlassDialog").toBool());
+        QVERIFY(customizer.property("swooframeGlassDialog").toBool());
+        QVERIFY(markDlg.property("swooframeGlassDialog").toBool());
         auto* scroll = customizer.findChild<QScrollArea*>();
         QVERIFY(scroll && !scroll->autoFillBackground() && !scroll->viewport()->autoFillBackground());
         for (auto* row : customizer.rowWidgets()) {

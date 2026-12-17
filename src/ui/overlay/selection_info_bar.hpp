@@ -12,8 +12,8 @@
 #include <QString>
 #include <QWidget>
 
-#include "pixelpin/contracts/geometry.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/geometry.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/overlay/capture_presets.hpp"
 
 class QMenu;
@@ -22,7 +22,7 @@ class QPushButton;
 class QRadioButton;
 class QSpinBox;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 struct MeasurementOptions {
     QString unit = QStringLiteral("px");
@@ -171,4 +171,4 @@ private:
     QPushButton* applyButton_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

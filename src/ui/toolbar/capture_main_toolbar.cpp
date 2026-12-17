@@ -17,7 +17,7 @@
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 CaptureMainToolbar::CaptureMainToolbar(QWidget* parent, int iconSizeLevel, Mode mode, const QString& glassEffect)
     : QWidget(parent),
@@ -378,4 +378,4 @@ void CaptureMainToolbar::contextMenuEvent(QContextMenuEvent* event) {
     event->accept();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

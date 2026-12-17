@@ -14,7 +14,7 @@
 class QPainter;
 class QWidget;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 [[nodiscard]] bool isFrostedGlassEffect(const QString& effect) noexcept;
 
@@ -127,4 +127,4 @@ private:
     std::optional<bool> dark_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

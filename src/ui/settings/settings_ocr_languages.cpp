@@ -12,7 +12,7 @@
 #include <QTableWidget>
 #include <QVBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void SettingsDialogShell::bindOcrLanguage(SettingsRows* rows) {
     using namespace contracts;
@@ -147,4 +147,4 @@ void SettingsDialogShell::bindOcrLanguage(SettingsRows* rows) {
     });
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

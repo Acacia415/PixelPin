@@ -7,10 +7,10 @@
 #include <QPointer>
 #include <QTimer>
 
-#include "pixelpin/contracts/image_buffer.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
 #include "ui/pin/pin_native_window_source.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class PinWindow;
 
@@ -64,4 +64,4 @@ private:
     bool originalHidden_ = false, nativeReady_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

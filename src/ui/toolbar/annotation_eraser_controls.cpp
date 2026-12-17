@@ -2,7 +2,7 @@
 
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void AnnotationSubBar::buildEraserControls() {
     eraserBrush_ = new SubPillButton(QStringLiteral("涂抹"), this);
@@ -26,4 +26,4 @@ void AnnotationSubBar::syncEraserControls(bool active) {
     btnClear_->setVisible(active);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -9,7 +9,7 @@ class QHBoxLayout;
 class QLabel;
 class QPushButton;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class GlassCaptionBar;
 
@@ -51,4 +51,4 @@ private:
     QPushButton* resetButton_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

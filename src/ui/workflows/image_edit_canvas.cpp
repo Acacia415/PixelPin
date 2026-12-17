@@ -9,7 +9,7 @@
 #include <QPushButton>
 #include <QWheelEvent>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 StripEditCanvas::StripEditCanvas(const QImage& image, QWidget* parent)
     : QWidget(parent),
@@ -223,4 +223,4 @@ void StripEditCanvas::wheelEvent(QWheelEvent* event) {
     QWidget::wheelEvent(event);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -4,15 +4,15 @@
 #include <QTimer>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/desktop/desktop_action_options.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
 namespace {
 
-using pixelpin::contracts::SettingsData;
-using pixelpin::ui::DesktopActionOptionsDialog;
-using pixelpin::ui::SettingsDialogShell;
+using swooframe::contracts::SettingsData;
+using swooframe::ui::DesktopActionOptionsDialog;
+using swooframe::ui::SettingsDialogShell;
 
 QComboBox* placementFor(const QListWidget& list, const QString& key) {
     for (int row = 0; row < list.count(); ++row) {
@@ -60,7 +60,7 @@ private slots:
         fields.desktop_always_show = "screenshot,pin";
         fields.desktop_idle_opacity = 37;
         fields.desktop_hide_fullscreen = true;
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         QVERIFY(store.save(fields).ok);
         SettingsDialogShell settings(fields, &store);
 

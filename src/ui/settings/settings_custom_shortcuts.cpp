@@ -13,7 +13,7 @@
 #include <QUuid>
 #include <QVBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 std::optional<QJsonObject> editAction(QWidget* owner, const QString& material, const QJsonObject& old) {
@@ -171,4 +171,4 @@ void SettingsDialogShell::addGlobalActionsEditor(SettingsRows* rows) {
     refresh();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

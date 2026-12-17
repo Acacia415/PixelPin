@@ -24,7 +24,7 @@
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 #include "ui/workflows/translation_worker.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using contracts::TranslatedBlock;
@@ -78,7 +78,7 @@ TranslationWindow::TranslationWindow(contracts::ImageBuffer source, const contra
       worker_(worker), source_(std::move(source)),
       sourceImage_(source_.data(), source_.width(), source_.height(), source_.stride(), QImage::Format_RGBA8888) {
     setObjectName(QStringLiteral("translationWindow"));
-    setWindowTitle(QStringLiteral("PixelPin · 截图翻译"));
+    setWindowTitle(QStringLiteral("Swooframe · 截图翻译"));
     setAttribute(Qt::WA_DeleteOnClose);
     setMinimumSize(680, 420);
     resize(850, 620);
@@ -279,4 +279,4 @@ void TranslationWindow::renderResult() {
         : QStringLiteral("%1 · %2").arg(engine_->currentText(), target_->currentText()));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

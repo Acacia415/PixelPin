@@ -3,7 +3,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void PinWindow::showLockTip() {
     if (!settings_.pin_show_lock_tips) return;
@@ -52,4 +52,4 @@ void PinWindow::syncPinTip() {
     pinTip_->move(x, y);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

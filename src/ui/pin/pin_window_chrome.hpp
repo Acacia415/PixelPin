@@ -2,8 +2,8 @@
 
 class QWidget;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void applyPinTopmost(QWidget& window, bool topmost);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

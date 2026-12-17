@@ -7,13 +7,13 @@
 
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QString subbarComboStylesheet(const UiSurfaceTokens& tokens) {
     ensureFoundationIconsInitialized();
     const QString arrow = tokens.dark
-        ? QStringLiteral(":/pixelpin/ui/icons/spin-down-light.svg")
-        : QStringLiteral(":/pixelpin/ui/icons/spin-down.svg");
+        ? QStringLiteral(":/swooframe/ui/icons/spin-down-light.svg")
+        : QStringLiteral(":/swooframe/ui/icons/spin-down.svg");
     const QString base = QStringLiteral(
         "QComboBox {"
         "  background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 %1, stop:1 %2);"
@@ -208,4 +208,4 @@ QColor paintToolbarButtonState(
     return fg;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

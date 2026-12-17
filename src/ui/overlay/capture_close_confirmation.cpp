@@ -10,10 +10,10 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 class CaptureCloseDialog final : public QDialog {
@@ -147,4 +147,4 @@ void CaptureSession::requestCloseByKey() {
     dialog->yes->setFocus();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

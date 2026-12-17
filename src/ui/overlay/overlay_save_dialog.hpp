@@ -7,9 +7,9 @@
 #include <QString>
 
 #include "common/save_filename_template.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/overlay/save_export_job.hpp"
 #include "ui/foundation/image_resize_state.hpp"
@@ -24,7 +24,7 @@ class QLineEdit;
 class QPushButton;
 class QSlider;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class SaveImagePreview;
 
@@ -141,4 +141,4 @@ private:
     QPushButton* systemButton_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

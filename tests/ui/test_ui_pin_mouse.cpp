@@ -12,8 +12,8 @@
 #include <QWheelEvent>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_ocr_engine.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_ocr_engine.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/pin/pin_image_identity.hpp"
 #include "ui/pin/pin_live_window_mirror.hpp"
 #include "ui/pin/pin_multi_selection.hpp"
@@ -23,8 +23,8 @@
 #include <windows.h>
 #endif
 
-using pixelpin::contracts::SettingsData;
-using pixelpin::ui::PinWindow;
+using swooframe::contracts::SettingsData;
+using swooframe::ui::PinWindow;
 
 namespace {
 
@@ -62,7 +62,7 @@ private slots:
         if (QApplication::platformName() != QStringLiteral("windows")) QSKIP("Requires the Windows Qt platform plugin");
         const QRect available = QApplication::primaryScreen()->availableGeometry();
         auto source = std::make_unique<QWidget>(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
-        source->setWindowTitle(QStringLiteral("PixelPin ROI fixture"));
+        source->setWindowTitle(QStringLiteral("Swooframe ROI fixture"));
         source->setGeometry(available.x() + 160, available.y() + 100, 240, 180);
         source->setAutoFillBackground(true);
         const QColor green(42, 165, 79);
@@ -76,8 +76,8 @@ private slots:
         const HWND sourceHandle = reinterpret_cast<HWND>(source->winId());
         POINT physical{35, 42};
         QVERIFY(ClientToScreen(sourceHandle, &physical));
-        const pixelpin::contracts::PixelRect selection{physical.x, physical.y, 112, 82};
-        auto target = pixelpin::ui::PinNativeWindowSource::detect(selection);
+        const swooframe::contracts::PixelRect selection{physical.x, physical.y, 112, 82};
+        auto target = swooframe::ui::PinNativeWindowSource::detect(selection);
         QVERIFY(target);
         QCOMPARE(target->screenSelection(), selection);
 
@@ -85,7 +85,7 @@ private slots:
         fallback.fill(Qt::red);
         PinWindow pin(fallback);
         pin.move(source->pos() + QPoint(260, 20));
-        pixelpin::ui::PinLiveWindowMirror mirror(&pin, std::move(target));
+        swooframe::ui::PinLiveWindowMirror mirror(&pin, std::move(target));
         QVERIFY(mirror.start());
         pin.show();
         pin.raise();
@@ -121,11 +121,11 @@ private slots:
         QTRY_VERIFY2_WITH_TIMEOUT(nearly(pinCenter(), purple), qPrintable(pinCenter().name()), 2000);
 
         source->showMinimized();
-        QTRY_COMPARE_WITH_TIMEOUT(mirror.sourceState(), pixelpin::ui::PinSourceState::Minimized, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(mirror.sourceState(), swooframe::ui::PinSourceState::Minimized, 2000);
         source->showNormal();
-        QTRY_COMPARE_WITH_TIMEOUT(mirror.sourceState(), pixelpin::ui::PinSourceState::Active, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(mirror.sourceState(), swooframe::ui::PinSourceState::Active, 2000);
         source.reset();
-        QTRY_COMPARE_WITH_TIMEOUT(mirror.sourceState(), pixelpin::ui::PinSourceState::Closed, 2000);
+        QTRY_COMPARE_WITH_TIMEOUT(mirror.sourceState(), swooframe::ui::PinSourceState::Closed, 2000);
         QVERIFY(!mirror.usesNativeCompositor());
         pin.close();
 #endif
@@ -138,7 +138,7 @@ private slots:
         if (QApplication::platformName() != QStringLiteral("windows")) QSKIP("Requires the Windows Qt platform plugin");
         const QRect available = QApplication::primaryScreen()->availableGeometry();
         QWidget source(nullptr, Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
-        source.setWindowTitle(QStringLiteral("PixelPin hidden-source fixture"));
+        source.setWindowTitle(QStringLiteral("Swooframe hidden-source fixture"));
         source.setGeometry(available.x() + 200, available.y() + 110, 190, 130);
         source.setAutoFillBackground(true);
         QPalette palette = source.palette();
@@ -152,8 +152,8 @@ private slots:
         RECT original{};
         QVERIFY(GetWindowRect(handle, &original));
         const auto originalStyle = GetWindowLongPtrW(handle, GWL_EXSTYLE);
-        const pixelpin::contracts::PixelRect selection{original.left + 16, original.top + 18, 108, 81};
-        auto target = pixelpin::ui::PinNativeWindowSource::detect(selection);
+        const swooframe::contracts::PixelRect selection{original.left + 16, original.top + 18, 108, 81};
+        auto target = swooframe::ui::PinNativeWindowSource::detect(selection);
         QVERIFY(target);
 
         QImage fallback(108, 81, QImage::Format_RGB32);
@@ -161,7 +161,7 @@ private slots:
         SettingsData settings;
         settings.pin_hide_original_window = true;
         PinWindow pin(fallback, settings);
-        pixelpin::ui::PinLiveWindowMirror mirror(&pin, std::move(target));
+        swooframe::ui::PinLiveWindowMirror mirror(&pin, std::move(target));
         QVERIFY(mirror.start());
         RECT beforeFreeze{};
         QVERIFY(GetWindowRect(handle, &beforeFreeze));
@@ -187,11 +187,11 @@ private slots:
     void placementUsesTheCaptureMonitorMappingAndCanRestoreVisibility() {
         const auto* screen = QApplication::primaryScreen();
         const QRect logical = screen->geometry();
-        pixelpin::contracts::DisplayGeometry display{};
+        swooframe::contracts::DisplayGeometry display{};
         display.physical = {-1700, -100, logical.width() * 2, logical.height() * 2};
         display.logical = {logical.x(), logical.y(), logical.width(), logical.height()};
         display.dpr = 2;
-        const pixelpin::contracts::PixelRect selection{display.physical.x + 174, display.physical.y + 118, 240, 160};
+        const swooframe::contracts::PixelRect selection{display.physical.x + 174, display.physical.y + 118, 240, 160};
         SettingsData cfg{};
         PinWindow source(sampleImage(), cfg, selection, nullptr, std::span(&display, 1));
         QCOMPARE(source.globalContentRect().topLeft(), logical.topLeft() + QPoint(87, 59));
@@ -219,7 +219,7 @@ private slots:
     }
 
     void shakeRequiresFiveStrokesWithinTheWindowAndHonorsTheCooldown() {
-        pixelpin::ui::PinDragShake shake;
+        swooframe::ui::PinDragShake shake;
         shake.start(0, 100);
         for (int i = 1; i < 5; ++i) QVERIFY(!shake.update(i % 2 ? 68 : 0, 100 + 40 * i, 2.0));
         QVERIFY(shake.update(68, 300, 2.0));
@@ -286,25 +286,25 @@ private slots:
     void contentDragWritesTheExportedPngAndRespectsOcrSelection() {
         QTemporaryDir sandbox(QDir::temp().filePath(QStringLiteral("pin-content-drag-XXXXXX")));
         QVERIFY(sandbox.isValid());
-        const bool hadDataDir = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const bool hadDataDir = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto reset = qScopeGuard([&]() {
-            if (hadDataDir) qputenv("PIXELPIN_DATA_DIR", previous);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadDataDir) qputenv("SWOOFRAME_DATA_DIR", previous);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", sandbox.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", sandbox.path().toUtf8());
 
-        pixelpin::fakes::FakeSettingsStore settings;
-        pixelpin::fakes::FakeOcrEngine ocr;
-        ocr.setCannedText("PixelPin", "test");
+        swooframe::fakes::FakeSettingsStore settings;
+        swooframe::fakes::FakeOcrEngine ocr;
+        ocr.setCannedText("Swooframe", "test");
         const QImage base = sampleImage();
         PinWindow pin(base);
         pin.bindServices(&ocr, nullptr, nullptr, &settings);
         pin.show();
-        const QByteArray digest = pixelpin::ui::pinImageDigest(base).toHex();
+        const QByteArray digest = swooframe::ui::pinImageDigest(base).toHex();
         QCOMPARE(digest, QByteArray("42a47ef4b6b30bf5e1ed46fc6f909975c4c4064598b17e7b319f26cdd7296e6a"));
         const auto tag = QString::fromLatin1(digest.left(12));
-        const QString exportPath = sandbox.filePath(QStringLiteral("drag-export/PixelPin_drag_%1.png").arg(tag));
+        const QString exportPath = sandbox.filePath(QStringLiteral("drag-export/Swooframe_drag_%1.png").arg(tag));
         const QPoint from = pin.contentRect().center();
         const QPoint to = from + QPoint(40, 0);
         pin.ocrLayer().selectAll();
@@ -332,7 +332,7 @@ private slots:
 
         QTest::mouseClick(&first, Qt::LeftButton, Qt::NoModifier, first.contentRect().center());
         QTest::mouseClick(&second, Qt::LeftButton, Qt::ControlModifier, second.contentRect().center());
-        const auto& selection = pixelpin::ui::PinMultiSelection::instance();
+        const auto& selection = swooframe::ui::PinMultiSelection::instance();
         QVERIFY(selection.contains(first));
         QVERIFY(selection.contains(second));
         QVERIFY(!selection.contains(unrelated));
@@ -365,7 +365,7 @@ private slots:
     }
 
     void singlePinClosePromptOnlyClearsItsOwnSettingBit() {
-        pixelpin::fakes::FakeSettingsStore settings;
+        swooframe::fakes::FakeSettingsStore settings;
         auto cfg = settings.current();
         cfg.pin_confirmation_flags = 15;
         QVERIFY(settings.save(cfg).ok);

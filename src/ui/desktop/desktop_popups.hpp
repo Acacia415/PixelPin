@@ -16,7 +16,7 @@
 
 class QHBoxLayout;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class FloatingBallDrawer final : public QWidget {
     Q_OBJECT
@@ -120,4 +120,4 @@ private:
     bool opened_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

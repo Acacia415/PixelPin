@@ -12,14 +12,14 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QLabel* createVersionLabel(QWidget* parent) {
     const auto version = currentReleaseVersion();
-    auto* label = new QLabel(QStringLiteral("PixelPin  v%1").arg(version), parent);
+    auto* label = new QLabel(QStringLiteral("Swooframe  v%1").arg(version), parent);
     label->setObjectName(QStringLiteral("settingsVersion"));
     label->setTextFormat(Qt::PlainText);
-    label->setAccessibleName(QStringLiteral("PixelPin 当前版本 %1").arg(version));
+    label->setAccessibleName(QStringLiteral("Swooframe 当前版本 %1").arg(version));
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     label->setAlignment(Qt::AlignCenter);
     label->setStyleSheet(QStringLiteral("font-size: 13px; font-weight: 600; padding: 3px 0;"));
@@ -89,7 +89,7 @@ void SettingsDialogShell::buildSystem() {
     bindProxy(rows);
 
     rows = addSectionCard(page, QStringLiteral("更新"));
-    auto* version = new QLabel(QStringLiteral("PixelPin  v%1").arg(currentReleaseVersion()), rows);
+    auto* version = new QLabel(QStringLiteral("Swooframe  v%1").arg(currentReleaseVersion()), rows);
     version->setObjectName(QStringLiteral("updateCurrentVersion"));
     version->setTextFormat(Qt::PlainText);
     version->setTextInteractionFlags(Qt::TextSelectableByMouse);
@@ -182,4 +182,4 @@ ReleaseUpdateProgressDialog* SettingsDialogShell::openUpdateProgressDialog(const
     return dlg;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

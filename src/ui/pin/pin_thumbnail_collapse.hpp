@@ -8,7 +8,7 @@
 #include <QRectF>
 #include <QSize>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 inline constexpr int kDefaultPinThumbnailLogicalSize = 60;
 
@@ -54,4 +54,4 @@ struct PinThumbnailState {
     const QRectF& crop, const QRectF& localContent, const QPoint& windowPos, const QPointF& anchor,
     const QSize& sourceImageSize, double zoom, double dpr, bool contentOnly) noexcept;
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

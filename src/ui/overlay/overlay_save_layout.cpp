@@ -25,7 +25,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/overlay/save_image_preview.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void OverlaySaveDialog::buildEditor(const QString& directory, const QString& name, const QString& format) {
     auto* outer = new QVBoxLayout(this);
@@ -355,4 +355,4 @@ void OverlaySaveDialog::refreshPreview() {
                                       .arg(shown.width()).arg(shown.height()));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

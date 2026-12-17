@@ -8,9 +8,9 @@
 #include <QTimer>
 #include <QWidget>
 
-#include "pixelpin/contracts/i_capture_backend.hpp"
-#include "pixelpin/contracts/i_longshot_stitcher.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/i_capture_backend.hpp"
+#include "swooframe/contracts/i_longshot_stitcher.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/workflows/workflow_hud_controls.hpp"
 
 class QCloseEvent;
@@ -19,8 +19,8 @@ class QLabel;
 class QPushButton;
 class QSlider;
 
-namespace pixelpin::contracts { class ISettingsStore; }
-namespace pixelpin::ui {
+namespace swooframe::contracts { class ISettingsStore; }
+namespace swooframe::ui {
 
 class LongShotGuideOverlay final : public QWidget {
 public:
@@ -163,4 +163,4 @@ private:
     QPushButton* finishCopyButton_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

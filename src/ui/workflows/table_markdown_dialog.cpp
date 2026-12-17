@@ -21,11 +21,11 @@
 #include <QTextBrowser>
 #include <QTextFrame>
 #include "common/formula_latex.hpp"
-#include "pixelpin/fakes/fake_ai_toolbox.hpp"
+#include "swooframe/fakes/fake_ai_toolbox.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/pin/pin_mime_cards.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -340,4 +340,4 @@ bool TableMarkdownDialog::exportFormulaToDocx(const QString& outputPath) {
     return ok;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

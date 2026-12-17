@@ -1,7 +1,7 @@
 #include "settings_dialog_shell.hpp"
 #include "settings_widgets.hpp"
 #include "custom_shortcut_actions.hpp"
-#include "pixelpin/contracts/global_shortcuts.hpp"
+#include "swooframe/contracts/global_shortcuts.hpp"
 #include <QMessageBox>
 
 #include <QComboBox>
@@ -10,7 +10,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void SettingsDialogShell::buildShortcuts() {
     auto* page = addNavigationPage(QStringLiteral("快捷键/动作"));
@@ -110,4 +110,4 @@ void SettingsDialogShell::buildMouse() {
     bindIgnoredProcesses(rows);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

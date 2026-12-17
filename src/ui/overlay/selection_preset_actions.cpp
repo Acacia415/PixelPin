@@ -10,7 +10,7 @@
 
 #include "ui/overlay/selection_preset_dialogs.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void SelectionCoordinateDialog::resetPresetLabel() {
     if (!updating_) presetButton_->setText(QStringLiteral("预设..."));
@@ -103,4 +103,4 @@ void SelectionCoordinateDialog::showPresetNotice(const QString& message) {
     dialog->open();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

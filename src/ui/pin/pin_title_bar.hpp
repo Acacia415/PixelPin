@@ -2,7 +2,7 @@
 
 #include <QLineEdit>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class PinWindow;
 
@@ -28,4 +28,4 @@ private:
     QString previousTitle_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

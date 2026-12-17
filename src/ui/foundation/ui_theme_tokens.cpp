@@ -11,7 +11,7 @@
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QColor blendRgb(const QColor& base, const QColor& overlay, double ratio, int alpha = 255) noexcept {
@@ -314,4 +314,4 @@ UiSurfaceTokens deriveSurfaceTokens(
     return dark ? deriveDarkTokens(accent, frosted) : deriveLightTokens(accent, frosted);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

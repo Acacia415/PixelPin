@@ -3,9 +3,9 @@
 #include <algorithm>
 #include <utility>
 
-#include "pixelpin/fakes/fake_longshot_stitcher.hpp"
+#include "swooframe/fakes/fake_longshot_stitcher.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 LongShotFrameWorker::LongShotFrameWorker(contracts::ILongShotStitcher* stitcher)
     : fallback_(stitcher ? nullptr : std::make_unique<fakes::FakeLongShotStitcher>()),
@@ -120,4 +120,4 @@ void LongShotFrameWorker::finish(bool horizontal, int cropStart, int cropEnd, Im
     });
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

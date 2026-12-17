@@ -6,7 +6,7 @@
 
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 LongShotGuideOverlay::LongShotGuideOverlay(const QRect& targetLogicalRect, const QColor& accent)
     : QWidget(nullptr, Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint |
@@ -83,4 +83,4 @@ void LongShotThumbnailWidget::paintEvent(QPaintEvent* event) {
     painter.drawRect(slice(bounds, viewportRange_.first, viewportRange_.second));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

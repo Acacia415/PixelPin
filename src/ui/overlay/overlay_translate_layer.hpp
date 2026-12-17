@@ -8,17 +8,17 @@
 #include <QObject>
 #include <QString>
 
-#include "pixelpin/contracts/geometry.hpp"
-#include "pixelpin/contracts/i_ocr_engine.hpp"
-#include "pixelpin/contracts/i_translator_service.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
-#include "pixelpin/fakes/fake_ocr_engine.hpp"
-#include "pixelpin/fakes/fake_translator_service.hpp"
+#include "swooframe/contracts/geometry.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_translator_service.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
+#include "swooframe/fakes/fake_ocr_engine.hpp"
+#include "swooframe/fakes/fake_translator_service.hpp"
 
 class QPainter;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 [[nodiscard]] contracts::TranslateProviderKind parseTranslateProviderKind(const std::string& rawProvider) noexcept;
 [[nodiscard]] contracts::ProxyConfig parseNetworkProxyConfig(const std::string& rawProxy);
@@ -101,4 +101,4 @@ private:
     bool fromCache_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

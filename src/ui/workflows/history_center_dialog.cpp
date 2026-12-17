@@ -21,7 +21,7 @@
 
 #include "history_screenshots.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -68,7 +68,7 @@ HistoryCenterDialog::HistoryCenterDialog(
     for (auto* filter : {kindCombo_, groupCombo_}) {
         filter->setStyleSheet(QStringLiteral(
             "QComboBox::drop-down {border:0;width:16px;}"
-            "QComboBox::down-arrow {image:url(\":/pixelpin/ui/icons/spin-down.svg\");width:9px;height:5px;}"));
+            "QComboBox::down-arrow {image:url(\":/swooframe/ui/icons/spin-down.svg\");width:9px;height:5px;}"));
     }
 
     searchEdit_ = new QLineEdit(this);
@@ -79,7 +79,7 @@ HistoryCenterDialog::HistoryCenterDialog(
     manageButton_->setMenu(groupMenu_);
     manageButton_->setStyleSheet(QStringLiteral(
         "QPushButton::menu-indicator {subcontrol-origin:padding;subcontrol-position:right center;"
-        "image:url(\":/pixelpin/ui/icons/spin-down.svg\");width:8px;height:5px;}"));
+        "image:url(\":/swooframe/ui/icons/spin-down.svg\");width:8px;height:5px;}"));
 
     filterRow->addWidget(kindCombo_);
     filterRow->addWidget(groupCombo_);
@@ -303,4 +303,4 @@ bool HistoryCenterDialog::deleteSelectedItem() {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

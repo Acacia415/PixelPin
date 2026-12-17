@@ -5,7 +5,7 @@
 
 #include <QRect>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -300,4 +300,4 @@ void HoverTransitionController::advance() {
 
 std::optional<contracts::PixelRect> HoverTransitionController::freeze() { stop(false); return pixelRect(); }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -16,7 +16,7 @@
 #include "ui/toolbar/mark_toolbar_options.hpp"
 #include "ui/toolbar/toolbar_customizer_dialog.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QVariant displayedValue(QWidget* widget) {
@@ -189,4 +189,4 @@ bool SettingsDialogShell::nativeEvent(const QByteArray& type, void* message, qin
     return GlassDialog::nativeEvent(type, message, result);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

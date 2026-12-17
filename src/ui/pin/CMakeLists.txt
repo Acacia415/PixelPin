@@ -1,4 +1,4 @@
-add_library(pixelpin_ui_pin STATIC
+add_library(swooframe_ui_pin STATIC
     pin_viewport_transform.hpp
     pin_viewport_transform.cpp
     pin_penetration_bar.cpp
@@ -35,27 +35,27 @@ add_library(pixelpin_ui_pin STATIC
     pin_drag_shake.cpp
 )
 
-set_target_properties(pixelpin_ui_pin PROPERTIES
+set_target_properties(swooframe_ui_pin PROPERTIES
     AUTOMOC ON
     AUTORCC ON
     AUTOUIC ON
 )
 
 if(WIN32)
-    target_link_libraries(pixelpin_ui_pin PRIVATE dwmapi user32 gdi32 ole32)
+    target_link_libraries(swooframe_ui_pin PRIVATE dwmapi user32 gdi32 ole32)
 endif()
 
-target_include_directories(pixelpin_ui_pin PUBLIC
+target_include_directories(swooframe_ui_pin PUBLIC
     "${CMAKE_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
-target_link_libraries(pixelpin_ui_pin PUBLIC
-    pixelpin_ui_overlay
-    pixelpin_ui_toolbar
-    pixelpin_ui_foundation
-    pixelpin_contracts
-    pixelpin_fakes
+target_link_libraries(swooframe_ui_pin PUBLIC
+    swooframe_ui_overlay
+    swooframe_ui_toolbar
+    swooframe_ui_foundation
+    swooframe_contracts
+    swooframe_fakes
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets

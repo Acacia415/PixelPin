@@ -15,7 +15,7 @@ class QComboBox;
 class QHBoxLayout;
 class QSlider;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class ToolbarDividerWidget;
 
@@ -166,4 +166,4 @@ private:
     std::vector<ColorSwatchButton*> swatches_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -18,7 +18,7 @@
 #include <tlhelp32.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QStringList parseProcesses(const QString& text) {
@@ -202,4 +202,4 @@ void SettingsDialogShell::bindIgnoredProcesses(SettingsRows* rows) {
     });
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -9,11 +9,11 @@
 #include <QRectF>
 #include <QWidget>
 
-#include "pixelpin/contracts/i_capture_backend.hpp"
+#include "swooframe/contracts/i_capture_backend.hpp"
 #include "ui/overlay/magnifier_hud.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class CaptureMainToolbar;
 class CaptureSession;
@@ -86,4 +86,4 @@ private:
     CaptureShortcutTips* shortcutTips_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -21,11 +21,11 @@
 #include "ui/foundation/ui_theme_tokens.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
-const auto kSlotMime = QStringLiteral("application/x-pixelpin-mark-slot");
-const auto kColumnMime = QStringLiteral("application/x-pixelpin-mark-column");
+const auto kSlotMime = QStringLiteral("application/x-swooframe-mark-slot");
+const auto kColumnMime = QStringLiteral("application/x-swooframe-mark-column");
 
 const QStringList& knownTools() {
     static const auto tools = parseMarkToolbarSlots(QString::fromLatin1(kDefaultMarkToolbarButtons));
@@ -395,4 +395,4 @@ void MarkToolbarOptionsDialog::rebuild() {
     adjustSize();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

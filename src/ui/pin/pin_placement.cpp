@@ -7,7 +7,7 @@
 #include <QScreen>
 #include <QWindow>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 const contracts::DisplayGeometry* displayForSource(
@@ -129,4 +129,4 @@ void PinWindow::fitToCurrentScreen() {
     move(clampCentered(size(), available, globalContentRect().center()));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

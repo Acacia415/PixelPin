@@ -6,7 +6,7 @@
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/overlay/capture_history.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 CaptureSession::CaptureSession(
     contracts::ICaptureBackend& captureBackend,
     const contracts::SettingsData& settings,
@@ -389,4 +389,4 @@ void CaptureSession::refreshAllOverlays(bool syncMagnifiers, bool repositionTool
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -7,9 +7,9 @@
 #include <windows.h>
 #endif
 
-#include "pixelpin/contracts/i_capture_backend.hpp"
+#include "swooframe/contracts/i_capture_backend.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QRect captureLogicalRect(const contracts::PixelRect& region, const contracts::ICaptureBackend* backend) {
     QRect mapped;
@@ -28,7 +28,7 @@ QRect captureLogicalRect(const contracts::PixelRect& region, const contracts::IC
 void setCaptureExcluded(QWidget* window, bool excluded) {
 #ifdef _WIN32
     if (QGuiApplication::platformName() == QStringLiteral("windows") &&
-        !qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION")) {
+        !qEnvironmentVariableIsSet("SWOOFRAME_DISABLE_HOST_SYSTEM_INTEGRATION")) {
         SetWindowDisplayAffinity(reinterpret_cast<HWND>(window->winId()), excluded ? WDA_EXCLUDEFROMCAPTURE : WDA_NONE);
     }
 #else
@@ -37,4 +37,4 @@ void setCaptureExcluded(QWidget* window, bool excluded) {
 #endif
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -12,7 +12,7 @@
 #include "overlay_screen_widget.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QFont cardFont() {
@@ -148,4 +148,4 @@ void CaptureQrLayer::paint(QPainter& painter, const OverlayScreenWidget& screen)
     painter.restore();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

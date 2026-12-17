@@ -4,7 +4,7 @@
 
 #include "ui/foundation/ocr_application_language.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 contracts::TranslateRequest makeTranslateRequest(const contracts::SettingsData& settings) {
     contracts::TranslateRequest req;
@@ -52,4 +52,4 @@ contracts::TranslationOutcome translateScreenshot(
     return translator.translate(req, std::move(stream), stop);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

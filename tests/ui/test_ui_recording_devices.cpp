@@ -4,18 +4,18 @@
 #include <QToolButton>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_screen_recorder.hpp"
+#include "swooframe/fakes/fake_screen_recorder.hpp"
 #include "ui/workflows/recorder_hud_window.hpp"
 
-using namespace pixelpin::contracts;
-using namespace pixelpin::ui;
+using namespace swooframe::contracts;
+using namespace swooframe::ui;
 
 class RecordingDevicesTest final : public QObject {
     Q_OBJECT
 
 private slots:
     void recordingStartsAfterDelayedCountdownAndRetakeDiscardsTheStoppedClip() {
-        pixelpin::fakes::FakeScreenRecorder recorder;
+        swooframe::fakes::FakeScreenRecorder recorder;
         RecorderHudWindow hud({70, 80, 320, 220}, {}, &recorder);
         hud.setSavePathPicker([](QWidget*, const QString&, const QString&) { return QString{}; });
 
@@ -44,7 +44,7 @@ private slots:
     }
 
     void selectedAudioDevicesArePassedToTheMp4Recording() {
-        pixelpin::fakes::FakeScreenRecorder recorder;
+        swooframe::fakes::FakeScreenRecorder recorder;
         RecorderHudWindow hud({70, 80, 320, 220}, {}, &recorder);
         auto* system = hud.findChild<QMenu*>(QStringLiteral("recordSystemAudioDevices"));
         auto* microphone = hud.findChild<QMenu*>(QStringLiteral("recordMicrophoneDevices"));
@@ -71,7 +71,7 @@ private slots:
     }
 
     void cameraPreviewUsesLogicalGeometryAndTheSameLiveSettingsAsTheRecording() {
-        pixelpin::fakes::FakeScreenRecorder recorder;
+        swooframe::fakes::FakeScreenRecorder recorder;
         RecorderHudWindow hud({700, 800, 600, 500}, {}, &recorder);
         hud.showSession({350, 400, 300, 250});
         hud.cameraPipButton()->setChecked(true);

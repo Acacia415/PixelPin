@@ -18,7 +18,7 @@
 #include <QSaveFile>
 #include <QVBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QString uiStatePath(const contracts::ISettingsStore* settings, const char* name) {
@@ -220,4 +220,4 @@ void PinWindow::dismissTaskbarPrompt() {
     dialog->reject();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -13,7 +13,7 @@
 #include <QMimeData>
 #include <QMouseEvent>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void PinWindow::mousePressEvent(QMouseEvent* event) {
     if (closed_ || viewport_.clickThrough) return;
@@ -347,4 +347,4 @@ bool PinWindow::replaceFromMime(const QMimeData* mime) {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

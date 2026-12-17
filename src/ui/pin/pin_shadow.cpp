@@ -12,7 +12,7 @@
 #include <QPainter>
 #include <QPainterPath>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 double boundedRadius(double width, double height, double radius) {
@@ -136,4 +136,4 @@ void paintPinOuterShadow(QPainter& painter, const QSize& size, double dpr, const
     painter.restore();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

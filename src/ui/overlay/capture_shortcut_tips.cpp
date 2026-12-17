@@ -13,7 +13,7 @@
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 constexpr int padX = 10, padY = 8, rowHeight = 22, keyHeight = 17, cornerMargin = 10;
@@ -225,4 +225,4 @@ void OverlayScreenWidget::syncShortcutTipsPlacement() {
     ensureMagnifierHighestZOrder();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

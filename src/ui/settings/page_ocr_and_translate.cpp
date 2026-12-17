@@ -11,7 +11,7 @@
 #include "ui/overlay/overlay_translate_layer.hpp"
 #include "ui/workflows/translation_worker.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void SettingsDialogShell::buildTranslation(QVBoxLayout* page) {
     const auto addServiceNote = [](SettingsRows* rows, const QString& text) {
@@ -178,4 +178,4 @@ void SettingsDialogShell::showConnectivityResult(const contracts::ConnectivityRe
     showStatus(report.ok ? QStringLiteral("连接成功 · %1 ms · %2").arg(report.latencyMs).arg(message) : message);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

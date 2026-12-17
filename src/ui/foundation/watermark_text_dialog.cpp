@@ -11,7 +11,7 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 std::optional<QString> editWatermarkText(QWidget* parent, const QString& effect, const QString& text) {
     GlassDialog dialog(parent, effect);
@@ -84,4 +84,4 @@ std::optional<QString> editWatermarkText(QWidget* parent, const QString& effect,
     return editor->toPlainText();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

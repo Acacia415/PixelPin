@@ -21,7 +21,7 @@
 #include <QTextDocument>
 #include <QTextEdit>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 OcrImagePane::OcrImagePane(const QImage& image, QWidget* parent, QColor background)
     : QWidget(parent),
@@ -338,4 +338,4 @@ void OcrSplitWindow::keyPressEvent(QKeyEvent* event) {
     GlassDialog::keyPressEvent(event);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

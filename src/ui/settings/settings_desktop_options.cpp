@@ -2,7 +2,7 @@
 
 #include "ui/desktop/desktop_action_options.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void SettingsDialogShell::openDesktopOptions() {
     DesktopActionOptionsDialog dialog(data_, defaults_, isVisible() ? this : nullptr);
@@ -15,4 +15,4 @@ void SettingsDialogShell::openDesktopOptions() {
     notifyFieldMutated();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

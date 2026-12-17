@@ -16,7 +16,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QString versionText(QString value) {
@@ -33,7 +33,7 @@ QString fileSize(uint64_t bytes) {
 
 QString currentReleaseVersion() {
     const QString version = versionText(QCoreApplication::applicationVersion());
-    return version.isEmpty() ? QStringLiteral(PIXELPIN_BUILD_VERSION) : version;
+    return version.isEmpty() ? QStringLiteral(SWOOFRAME_BUILD_VERSION) : version;
 }
 
 ReleaseUpdateProgressDialog::ReleaseUpdateProgressDialog(
@@ -44,7 +44,7 @@ ReleaseUpdateProgressDialog::ReleaseUpdateProgressDialog(
     : GlassDialog(parent, qApp->property("glassEffect").toString(), qApp->property("themeAccentColor").value<QColor>()),
       release_(releaseInfo), coordinator_(coordinator), settingsStore_(settingsStore) {
     setObjectName(QStringLiteral("releaseUpdateProgressDialog"));
-    setWindowTitle(QStringLiteral("PixelPin 更新"));
+    setWindowTitle(QStringLiteral("Swooframe 更新"));
     setThemedCaption(true);
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     setMinimumWidth(448);
@@ -176,8 +176,8 @@ void ReleaseUpdateProgressDialog::presentOffer(bool installed, bool verified) {
     heading_->setText(QStringLiteral("发现新版本 v%1").arg(version));
     details_->show();
     if (installed) {
-        details_->setText(verified ? QStringLiteral("安装包已通过 SHA-256 校验。安装后将自动重启 PixelPin。")
-                                   : QStringLiteral("下载并校验安装包后，PixelPin 将自动重启。请先保存正在编辑的内容。"));
+        details_->setText(verified ? QStringLiteral("安装包已通过 SHA-256 校验。安装后将自动重启 Swooframe。")
+                                   : QStringLiteral("下载并校验安装包后，Swooframe 将自动重启。请先保存正在编辑的内容。"));
     } else {
         details_->setText(QStringLiteral("安装包将保存在本地，下载完成后可手动安装。"));
     }
@@ -251,4 +251,4 @@ bool ReleaseUpdateProgressDialog::runDownloadAndStage(const QString& destination
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

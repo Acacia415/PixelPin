@@ -4,9 +4,9 @@
 
 #include <QString>
 
-#include "pixelpin/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 struct AutoMosaicCandidate {
     contracts::PixelRect bounds;
@@ -16,4 +16,4 @@ struct AutoMosaicCandidate {
 std::vector<AutoMosaicCandidate> makeAutoMosaicCandidates(const contracts::OcrResult& result,
                                                         contracts::PixelRect bounds);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

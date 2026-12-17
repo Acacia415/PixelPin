@@ -5,7 +5,7 @@
 
 #include <QSize>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class ImageResizeState {
 public:
@@ -69,4 +69,4 @@ private:
     double ratio_ = 1.0;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

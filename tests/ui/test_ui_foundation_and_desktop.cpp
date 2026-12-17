@@ -22,8 +22,8 @@
 #include <QWindow>
 #include <QtTest>
 
-#include "pixelpin/contracts/settings_data.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/contracts/settings_data.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/desktop/floating_ball_widget.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
@@ -37,47 +37,47 @@ class FoundationAndDesktopTest final : public QObject {
 private slots:
     void initTestCase() {
         Q_INIT_RESOURCE(assets);
-        pixelpin::ui::ensureFoundationIconsInitialized();
+        swooframe::ui::ensureFoundationIconsInitialized();
     }
 
     void shutterWaveformMatchesPythonV1_0_10() {
-        const auto& wav = pixelpin::ui::shutterSoundWav();
+        const auto& wav = swooframe::ui::shutterSoundWav();
         QCOMPARE(wav.size(), 6658);
         const auto sha = QCryptographicHash::hash(wav, QCryptographicHash::Sha256).toHex();
         QCOMPARE(sha, QByteArrayLiteral("28182ea61e5c400a98472791c87dbf710a803140d23283e55c82f27ae001c051"));
     }
 
     void testThemeTokensAndPaletteApplication() {
-        const auto lightTokens = pixelpin::ui::deriveAccentTokens(QColor(QStringLiteral("#ff3388ff")), false);
-        const auto darkTokens = pixelpin::ui::deriveAccentTokens(QColor(QStringLiteral("#ff3388ff")), true);
+        const auto lightTokens = swooframe::ui::deriveAccentTokens(QColor(QStringLiteral("#ff3388ff")), false);
+        const auto darkTokens = swooframe::ui::deriveAccentTokens(QColor(QStringLiteral("#ff3388ff")), true);
         QCOMPARE(lightTokens.accent, QStringLiteral("#3388ff"));
         QCOMPARE(darkTokens.accent, QStringLiteral("#3388ff"));
         QVERIFY(lightTokens.hoverBg != darkTokens.hoverBg);
 
-        QVERIFY(!pixelpin::ui::resolveEffectiveDarkMode(0, 1));
-        QVERIFY(pixelpin::ui::resolveEffectiveDarkMode(1, 0));
-        QVERIFY(pixelpin::ui::resolveEffectiveDarkMode(2, 1));
-        QVERIFY(!pixelpin::ui::resolveEffectiveDarkMode(2, 0));
+        QVERIFY(!swooframe::ui::resolveEffectiveDarkMode(0, 1));
+        QVERIFY(swooframe::ui::resolveEffectiveDarkMode(1, 0));
+        QVERIFY(swooframe::ui::resolveEffectiveDarkMode(2, 1));
+        QVERIFY(!swooframe::ui::resolveEffectiveDarkMode(2, 0));
 
         auto* app = qobject_cast<QApplication*>(QApplication::instance());
         QVERIFY(app != nullptr);
 
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::contracts::SettingsData cfg{};
         cfg.theme_mode = 0;
         cfg.toolbar_icon_size = 2;
-        pixelpin::ui::applyTheme(*app, cfg);
+        swooframe::ui::applyTheme(*app, cfg);
         QCOMPARE(app->property("effectiveDarkMode").toBool(), false);
         QCOMPARE(app->property("toolbarIconSizeScale").toDouble(), 1.2);
         QCOMPARE(app->palette().color(QPalette::Window), QColor(QStringLiteral("#eef3f9")));
 
         cfg.theme_mode = 1;
-        pixelpin::ui::applyTheme(*app, cfg);
+        swooframe::ui::applyTheme(*app, cfg);
         QCOMPARE(app->property("effectiveDarkMode").toBool(), true);
         QCOMPARE(app->palette().color(QPalette::Window), QColor(QStringLiteral("#1b2533")));
 
-        QVERIFY(!pixelpin::ui::officialBrandPixmap().isNull());
-        QVERIFY(pixelpin::ui::buildTrayIcon(QStringLiteral("hide")).isNull());
-        const QIcon autoDarkTray = pixelpin::ui::buildTrayIcon(
+        QVERIFY(!swooframe::ui::officialBrandPixmap().isNull());
+        QVERIFY(swooframe::ui::buildTrayIcon(QStringLiteral("hide")).isNull());
+        const QIcon autoDarkTray = swooframe::ui::buildTrayIcon(
             QStringLiteral("auto"), QColor(Qt::white), QColor(QStringLiteral("#3388ff")), true, 1);
         QVERIFY(!autoDarkTray.isNull());
         QVERIFY(!autoDarkTray.pixmap(64, 64).isNull());
@@ -88,7 +88,7 @@ private slots:
         surface.fill(Qt::transparent);
         {
             QPainter painter(&surface);
-            pixelpin::ui::paintGlass(painter, QRectF(4, 4, 172, 82), QStringLiteral("liquid"), 12.0, true, false);
+            swooframe::ui::paintGlass(painter, QRectF(4, 4, 172, 82), QStringLiteral("liquid"), 12.0, true, false);
         }
         QVERIFY(surface.pixelColor(90, 45).alpha() > 0);
 
@@ -98,12 +98,12 @@ private slots:
         panelImg.fill(Qt::transparent);
         {
             QPainter painter(&panelImg);
-            pixelpin::ui::paintFrostedOverlayPanel(
+            swooframe::ui::paintFrostedOverlayPanel(
                 painter, backdrop, QRect(20, 20, 120, 48), QRectF(0, 0, 120, 48), QStringLiteral("liquid"), 9.0, false);
         }
         QVERIFY(panelImg.pixelColor(60, 24).alpha() > 100);
 
-        pixelpin::ui::GlassDialog dlg(nullptr, QStringLiteral("liquid"));
+        swooframe::ui::GlassDialog dlg(nullptr, QStringLiteral("liquid"));
         dlg.resize(220, 140);
         dlg.show();
         QVERIFY(!dlg.isNativeBackdropEnabled());
@@ -114,7 +114,7 @@ private slots:
 
     void testModernColorPickerModesSlidersAndScreenPick() {
         QPoint lastSampledPoint(-1, -1);
-        pixelpin::ui::ModernColorPickerDialog picker(
+        swooframe::ui::ModernColorPickerDialog picker(
             QColor(51, 136, 255, 204),
             nullptr,
             QStringLiteral("liquid"),
@@ -140,7 +140,7 @@ private slots:
         QCOMPARE(picker.opacitySpin()->value(), 81);
 
         // Switch between Hex, RGB, and HSV ([360, 100, 100])
-        picker.setColorFormatMode(pixelpin::ui::ColorFormatMode::Rgb);
+        picker.setColorFormatMode(swooframe::ui::ColorFormatMode::Rgb);
         QCOMPARE(picker.channelSpins()[0]->maximum(), 255);
         picker.channelSpins()[0]->setValue(255);
         picker.channelSpins()[1]->setValue(64);
@@ -148,7 +148,7 @@ private slots:
         QCOMPARE(picker.currentColor().red(), 255);
         QCOMPARE(picker.currentColor().green(), 64);
 
-        picker.setColorFormatMode(pixelpin::ui::ColorFormatMode::Hsv);
+        picker.setColorFormatMode(swooframe::ui::ColorFormatMode::Hsv);
         QCOMPARE(picker.channelSpins()[0]->maximum(), 360);
         QCOMPARE(picker.channelSpins()[1]->maximum(), 100);
         QCOMPARE(picker.channelSpins()[2]->maximum(), 100);
@@ -173,7 +173,7 @@ private slots:
     }
 
     void testFloatingBallShapedBrandDrawerDockAndDropPin() {
-        pixelpin::ui::FloatingBallWidget ball;
+        swooframe::ui::FloatingBallWidget ball;
         ball.setIdleOpacityPercent(60);
         ball.setActionKeys({QStringLiteral("screenshot"), QStringLiteral("pin")}, true);
         ball.move(400, 300);
@@ -195,7 +195,7 @@ private slots:
         QVERIFY(ball.drawer()->isVisible());
         QCOMPARE(ball.drawer()->buttons().size(), std::size_t(3));
 
-        QSignalSpy actionSpy(&ball, &pixelpin::ui::FloatingBallWidget::actionRequested);
+        QSignalSpy actionSpy(&ball, &swooframe::ui::FloatingBallWidget::actionRequested);
         ball.drawer()->buttons()[1]->click();
         QCOMPARE(actionSpy.count(), 1);
         QCOMPARE(actionSpy.takeFirst().at(0).toString(), QStringLiteral("pin"));
@@ -210,7 +210,7 @@ private slots:
         QVERIFY(!ball.isDocked());
 
         // Drag-and-drop local image file to pin
-        QTemporaryDir tempDir(QDir::tempPath() + QStringLiteral("/pixelpin_drop_XXXXXX"));
+        QTemporaryDir tempDir(QDir::tempPath() + QStringLiteral("/swooframe_drop_XXXXXX"));
         QVERIFY(tempDir.isValid());
         const QString imgPath = tempDir.filePath(QStringLiteral("sample_pin.png"));
         QImage sampleImg(24, 24, QImage::Format_RGBA8888);
@@ -219,10 +219,10 @@ private slots:
 
         QMimeData mime;
         mime.setUrls({QUrl::fromLocalFile(imgPath)});
-        QCOMPARE(pixelpin::ui::FloatingBallWidget::extractSupportedImageFiles(&mime).size(), 1);
+        QCOMPARE(swooframe::ui::FloatingBallWidget::extractSupportedImageFiles(&mime).size(), 1);
 
         QVERIFY(ball.windowHandle() != nullptr);
-        QSignalSpy dropFileSpy(&ball, &pixelpin::ui::FloatingBallWidget::filesDroppedForPin);
+        QSignalSpy dropFileSpy(&ball, &swooframe::ui::FloatingBallWidget::filesDroppedForPin);
         QDragEnterEvent enterEv(QPoint(52, 52), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(ball.windowHandle(), &enterEv);
         QVERIFY(enterEv.isAccepted());
@@ -233,15 +233,15 @@ private slots:
     }
 
     void desktopMenusAndTodayHideInheritTheLegacyStateFile() {
-        using namespace pixelpin;
+        using namespace swooframe;
         const QTemporaryDir data;
         QVERIFY(data.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restoreEnv = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", data.path().toUtf8());
         fakes::FakeSettingsStore store;
 
         const auto area = QApplication::primaryScreen()->availableGeometry();
@@ -333,10 +333,10 @@ private slots:
     }
 
     void floatingToolsStayOpenAcrossMoreAndResetWhenCaptureHidesThem() {
-        pixelpin::contracts::SettingsData settings;
+        swooframe::contracts::SettingsData settings;
         settings.desktop_toolbar_mode = 0;
         settings.desktop_hide_screenshot = true;
-        pixelpin::ui::DesktopEntryController controller(settings);
+        swooframe::ui::DesktopEntryController controller(settings);
         auto* ball = controller.floatingBall();
         auto* drawer = ball->drawer();
         auto* panel = controller.morePanel();
@@ -401,13 +401,13 @@ private slots:
     }
 
     void testFixedToolbarAndMultiReasonAutoHideGuard() {
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::contracts::SettingsData cfg{};
         cfg.desktop_toolbar_mode = 1;
         cfg.desktop_hide_fullscreen = true;
         cfg.desktop_hide_screenshot = true;
         cfg.desktop_hide_processes = "game.exe;vlc.exe";
 
-        pixelpin::ui::DesktopEntryController controller(cfg);
+        swooframe::ui::DesktopEntryController controller(cfg);
         QVERIFY(controller.isEffectivelyVisible());
         QVERIFY(controller.fixedToolbar()->isVisible());
         QVERIFY(!controller.floatingBall()->isVisible());

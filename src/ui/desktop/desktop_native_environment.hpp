@@ -4,7 +4,7 @@
 
 class QWidget;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 struct DesktopNativeEnvironment {
     bool fullscreen = false;
@@ -14,4 +14,4 @@ struct DesktopNativeEnvironment {
 [[nodiscard]] DesktopNativeEnvironment queryDesktopEnvironment(
     QWidget& toolbar, bool checkFullscreen, bool checkProcess);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -4,9 +4,9 @@
 #include <QPushButton>
 #include <QToolButton>
 
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class WorkflowPanel : public QWidget {
     Q_OBJECT
@@ -56,4 +56,4 @@ protected:
     void paintEvent(QPaintEvent* event) override;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

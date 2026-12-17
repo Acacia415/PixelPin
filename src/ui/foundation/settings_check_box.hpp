@@ -2,7 +2,7 @@
 
 #include <QCheckBox>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class SettingsCheckBox final : public QCheckBox {
 public:
@@ -14,4 +14,4 @@ protected:
     void paintEvent(QPaintEvent*) override;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

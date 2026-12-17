@@ -3,15 +3,15 @@
 #include <QMovie>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
-using namespace pixelpin;
+using namespace swooframe;
 
 class ShortcutRoutingTest final : public QObject {
     Q_OBJECT

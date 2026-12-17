@@ -15,9 +15,9 @@
 #include <QStringList>
 #include <QVariant>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QList<CapturePreset> defaultPresets() {
@@ -183,4 +183,4 @@ bool CapturePresetStore::update(const Edit& edit, bool reset) const {
     return presets && edit(*presets) && writePresets(path, *presets);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -16,7 +16,7 @@
 #include "ui/toolbar/toolbar_fluent_style.hpp"
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void AnnotationSubBar::buildWatermarkControls() {
     btnPlainText_ = new SubPillButton(QStringLiteral("文字"), this);
@@ -152,4 +152,4 @@ void AnnotationSubBar::openWatermarkStyle() {
     popup->show();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

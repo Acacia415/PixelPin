@@ -14,7 +14,7 @@
 #include "ui/foundation/ui_theme_tokens.hpp"
 #include "ui/toolbar/toolbar_fluent_style.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 ToolbarDividerWidget::ToolbarDividerWidget(QWidget* parent, int baseHeight) : QWidget(parent), baseHeight_(baseHeight) {
     setFixedSize(9, baseHeight_);
@@ -259,4 +259,4 @@ void CaptureSecondaryBar::paintEvent(QPaintEvent* /*event*/) {
     paintFrostedOverlayPanel(painter, backdrop_, srcRect, QRectF(rect()), effect_, 8.0);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

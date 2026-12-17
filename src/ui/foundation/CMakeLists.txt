@@ -1,4 +1,4 @@
-add_library(pixelpin_ui_foundation STATIC
+add_library(swooframe_ui_foundation STATIC
     theme_manager.hpp
     theme_manager.cpp
     ui_theme_tokens.hpp
@@ -26,20 +26,20 @@ add_library(pixelpin_ui_foundation STATIC
     foundation_icons.qrc
 )
 
-set_target_properties(pixelpin_ui_foundation PROPERTIES
+set_target_properties(swooframe_ui_foundation PROPERTIES
     AUTOMOC ON
     AUTORCC ON
     AUTOUIC ON
 )
 
-target_include_directories(pixelpin_ui_foundation PUBLIC
+target_include_directories(swooframe_ui_foundation PUBLIC
     "${CMAKE_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
-target_link_libraries(pixelpin_ui_foundation PUBLIC
-    pixelpin_contracts
-    pixelpin_ocr_text
+target_link_libraries(swooframe_ui_foundation PUBLIC
+    swooframe_contracts
+    swooframe_ocr_text
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets
@@ -47,5 +47,5 @@ target_link_libraries(pixelpin_ui_foundation PUBLIC
 )
 
 if(WIN32)
-    target_link_libraries(pixelpin_ui_foundation PRIVATE advapi32 dwmapi user32 ole32 shell32 uuid comdlg32 winmm runtimeobject)
+    target_link_libraries(swooframe_ui_foundation PRIVATE advapi32 dwmapi user32 ole32 shell32 uuid comdlg32 winmm runtimeobject)
 endif()

@@ -13,9 +13,9 @@
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 
 class QHBoxLayout;
-namespace pixelpin::contracts { class ISettingsStore; }
+namespace swooframe::contracts { class ISettingsStore; }
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class CaptureMainToolbar final : public QWidget {
     Q_OBJECT
@@ -100,4 +100,4 @@ private:
     std::map<QString, CaptureActionButton*> actionButtons_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

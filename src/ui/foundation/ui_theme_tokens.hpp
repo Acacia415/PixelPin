@@ -9,7 +9,7 @@
 class QPalette;
 class QWidget;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 enum class GlassSurfaceRole : uint8_t {
     Window = 0,
@@ -124,4 +124,4 @@ struct UiSurfaceTokens {
     const QString& effectOverride = {},
     const QColor& accentOverride = {});
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

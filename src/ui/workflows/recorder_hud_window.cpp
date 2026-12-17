@@ -15,18 +15,18 @@
 #include <windows.h>
 #endif
 
-#include "pixelpin/fakes/fake_screen_recorder.hpp"
+#include "swooframe/fakes/fake_screen_recorder.hpp"
 #include "ui/foundation/capture_window_geometry.hpp"
 #include "ui/foundation/native_save_dialog.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
 bool usesEscapePoll() {
 #ifdef _WIN32
     return QApplication::platformName() == QStringLiteral("windows") &&
-           !qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION");
+           !qEnvironmentVariableIsSet("SWOOFRAME_DISABLE_HOST_SYSTEM_INTEGRATION");
 #else
     return false;
 #endif
@@ -64,7 +64,7 @@ RecorderHudWindow::RecorderHudWindow(
       recorder_(recorder ? recorder : fallbackRecorder_.get()), settingsStore_(settingsStore),
       savePathPicker_(pickNativeRecordingPath), logicalRegion_(captureLogicalRect(region_, nullptr)) {
     setObjectName(QStringLiteral("recorderHudWindow"));
-    setWindowTitle(QStringLiteral("PixelPin 区域录屏"));
+    setWindowTitle(QStringLiteral("Swooframe 区域录屏"));
     setFocusPolicy(Qt::StrongFocus);
     exportPool_.setMaxThreadCount(1);
     regionOverlay_ = std::make_unique<RecorderRegionOverlay>(logicalRegion_);
@@ -289,4 +289,4 @@ void RecorderHudWindow::showSession(const QRect& logicalRegion) {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

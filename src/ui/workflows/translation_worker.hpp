@@ -8,10 +8,10 @@
 #include <QObject>
 #include <QThreadPool>
 
-#include "pixelpin/contracts/i_translator_service.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/i_translator_service.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class TranslationWorker final : public QObject {
 public:
@@ -35,4 +35,4 @@ private:
     std::vector<std::weak_ptr<std::stop_source>> pending_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

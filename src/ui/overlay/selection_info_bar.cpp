@@ -13,7 +13,7 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 MeasurementOptions MeasurementOptions::fromSettings(const contracts::SettingsData& settings) {
     const QString u = QString::fromStdString(settings.information_unit).trimmed().toLower();
@@ -197,4 +197,4 @@ void InformationOptionsPanel::mouseMoveEvent(QMouseEvent* event) { event->accept
 void InformationOptionsPanel::mouseReleaseEvent(QMouseEvent* event) { event->accept(); }
 void InformationOptionsPanel::mouseDoubleClickEvent(QMouseEvent* event) { event->accept(); }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

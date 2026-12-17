@@ -10,7 +10,7 @@
 #include <QMouseEvent>
 #include <QStyle>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 PinTitleBar::PinTitleBar(PinWindow& pin) : QLineEdit(&pin), pin_(pin) {
     setObjectName(QStringLiteral("pinTitleBar"));
@@ -114,7 +114,7 @@ void PinTitleBar::focusOutEvent(QFocusEvent* event) {
 void PinWindow::setPinTitle(const QString& title) {
     const bool changed = pinTitle_ != title;
     pinTitle_ = title;
-    setWindowTitle(title.isEmpty() ? QStringLiteral("PixelPin 贴图") : title);
+    setWindowTitle(title.isEmpty() ? QStringLiteral("Swooframe 贴图") : title);
     auto* bar = findChild<PinTitleBar*>(QStringLiteral("pinTitleBar"), Qt::FindDirectChildrenOnly);
     if (title.isEmpty()) {
         if (bar) {
@@ -137,4 +137,4 @@ void PinWindow::editPinTitle() {
     if (bar->isReadOnly()) bar->beginEdit();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

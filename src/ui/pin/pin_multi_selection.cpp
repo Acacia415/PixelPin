@@ -6,7 +6,7 @@
 
 #include <QApplication>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 bool available(const QPointer<PinWindow>& pin) {
@@ -125,4 +125,4 @@ void PinMultiSelection::fadePeers(PinWindow& leader, int delta) {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -10,7 +10,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 . (Join-Path $repoRoot 'scripts\project-environment.ps1')
-$qtRoot = Get-PixelPinQtRoot $repoRoot
+$qtRoot = Get-SwooframeQtRoot $repoRoot
 
 $leaf = Split-Path -Leaf $repoRoot
 $agentTag = if ($leaf -match 'codex$') { 'codex' } elseif ($leaf -match 'agy$') { 'agy' } else { 'shared' }
@@ -19,24 +19,24 @@ if (-not $BuildDir) {
     $BuildDir = Join-Path $repoRoot ("build-" + $Config.ToLowerInvariant())
 }
 if (-not $OutDir) {
-    $OutDir = Join-Path $repoRoot 'dist\PixelPin'
+    $OutDir = Join-Path $repoRoot 'dist\Swooframe'
 }
 
 if (-not $SkipBuild) {
     & (Join-Path $repoRoot 'scripts\build.ps1') -Config $Config -BuildDir $BuildDir
 }
 
-Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -Action {
-    $exeSource = Join-Path $BuildDir 'src\app\PixelPin.exe'
+Invoke-SwooframeNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -Action {
+    $exeSource = Join-Path $BuildDir 'src\app\Swooframe.exe'
     if (-not (Test-Path $exeSource)) {
-        throw "PixelPin.exe not found at $exeSource"
+        throw "Swooframe.exe not found at $exeSource"
     }
 
     if (Test-Path $OutDir) {
         Remove-Item -Recurse -Force $OutDir
     }
     New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-    $stagedExe = Join-Path $OutDir 'PixelPin.exe'
+    $stagedExe = Join-Path $OutDir 'Swooframe.exe'
     Copy-Item -LiteralPath $exeSource -Destination $stagedExe -Force
 
     # Strip unneeded symbol table sections on Release binary for compact native footprint
@@ -149,7 +149,7 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -A
             throw "makensis.exe not found; staged directory is ready at $OutDir"
         }
         $nsiScript = Join-Path $PSScriptRoot 'installer.nsi'
-        $installerOut = Join-Path (Split-Path -Parent $OutDir) ("PixelPin-Setup-" + $AppVersion + "-x64.exe")
+        $installerOut = Join-Path (Split-Path -Parent $OutDir) ("Swooframe-Setup-" + $AppVersion + "-x64.exe")
         # The Unicode NSIS host is x86, independently of the x64 application payload.
         $themeDir = Join-Path $env:TEMP 'nsis-theme'
         New-Item -ItemType Directory -Force -Path $themeDir | Out-Null

@@ -10,7 +10,7 @@
 
 #include "ui/overlay/overlay_frame_painter.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using contracts::PixelPoint;
@@ -25,7 +25,7 @@ QCursor pencilCursor(int mode, qreal width, const QColor& color) {
     mode = mode & 3 ? mode & 3 : 3;
     width = std::clamp(width, 1.0, 999.0);
     const int span = qRound(width + 22.0);
-    const auto key = QStringLiteral("pixelpin-pencil-%1-%2-%3")
+    const auto key = QStringLiteral("swooframe-pencil-%1-%2-%3")
         .arg(mode).arg(width, 0, 'f', 2).arg(color.rgba());
     QPixmap pixmap;
     if (!QPixmapCache::find(key, &pixmap)) {
@@ -148,4 +148,4 @@ std::optional<uint64_t> OverlayCanvasBridge::probeStrokeOrEdgeContinuation(
     return std::nullopt;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

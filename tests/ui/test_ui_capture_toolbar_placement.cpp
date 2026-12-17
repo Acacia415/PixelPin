@@ -2,16 +2,16 @@
 #include <QMouseEvent>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using pixelpin::fakes::FakeCaptureBackend;
-using pixelpin::ui::CaptureSession;
+using namespace swooframe::contracts;
+using swooframe::fakes::FakeCaptureBackend;
+using swooframe::ui::CaptureSession;
 
 class CaptureToolbarPlacementTest final : public QObject {
     Q_OBJECT

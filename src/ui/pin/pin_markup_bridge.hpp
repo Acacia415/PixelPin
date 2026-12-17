@@ -9,15 +9,15 @@
 #include <QString>
 #include <QWidget>
 
-#include "pixelpin/contracts/i_annotation_engine.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/i_annotation_engine.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 
 class QKeyEvent;
 class QPainter;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class CaptureMainToolbar;
 class PinWindow;
@@ -91,4 +91,4 @@ private:
     bool hideAnnotations_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

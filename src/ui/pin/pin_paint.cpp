@@ -8,7 +8,7 @@
 
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void PinWindow::paintEvent(QPaintEvent* /*event*/) {
     QPainter p(this);
@@ -84,4 +84,4 @@ void PinWindow::paintEvent(QPaintEvent* /*event*/) {
     p.restore();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

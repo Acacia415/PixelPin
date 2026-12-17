@@ -15,7 +15,7 @@
 #include <QSettings>
 #include <QThreadPool>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 template<class Result, class Work>
@@ -187,4 +187,4 @@ void OverlaySaveDialog::done(int result) {
     GlassDialog::done(result);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

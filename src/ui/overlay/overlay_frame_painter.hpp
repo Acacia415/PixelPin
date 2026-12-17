@@ -9,12 +9,12 @@
 #include <QPointF>
 #include <QRectF>
 
-#include "pixelpin/contracts/annotation_types.hpp"
-#include "pixelpin/contracts/geometry.hpp"
+#include "swooframe/contracts/annotation_types.hpp"
+#include "swooframe/contracts/geometry.hpp"
 
 class QPainter;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 inline constexpr const char* kSelectionBlueHex = "#3288ff";
 
@@ -55,4 +55,4 @@ void paintAnnotationPrimitive(
     const contracts::PixelRect& selection,
     const QImage& baseImg);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

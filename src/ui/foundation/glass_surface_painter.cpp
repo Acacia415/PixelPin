@@ -13,7 +13,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QString buildGlassStylesheet(const QColor& accentColor, std::optional<bool> dark, const QString& effect) {
     ensureFoundationIconsInitialized();
@@ -35,19 +35,19 @@ QString buildGlassStylesheet(const QColor& accentColor, std::optional<bool> dark
         : colorToCssRgba(t.controlTop);
 
     const QString chevron = t.dark
-        ? QStringLiteral(":/pixelpin/ui/icons/chevron-down-light.svg")
-        : QStringLiteral(":/pixelpin/ui/icons/chevron-down.svg");
+        ? QStringLiteral(":/swooframe/ui/icons/chevron-down-light.svg")
+        : QStringLiteral(":/swooframe/ui/icons/chevron-down.svg");
     const QString spinUp = t.dark
-        ? QStringLiteral(":/pixelpin/ui/icons/spin-up-light.svg")
-        : QStringLiteral(":/pixelpin/ui/icons/spin-up.svg");
+        ? QStringLiteral(":/swooframe/ui/icons/spin-up-light.svg")
+        : QStringLiteral(":/swooframe/ui/icons/spin-up.svg");
     const QString spinDown = t.dark
-        ? QStringLiteral(":/pixelpin/ui/icons/spin-down-light.svg")
-        : QStringLiteral(":/pixelpin/ui/icons/spin-down.svg");
+        ? QStringLiteral(":/swooframe/ui/icons/spin-down-light.svg")
+        : QStringLiteral(":/swooframe/ui/icons/spin-down.svg");
     const QColor scrollHover(t.textSecondary.red(), t.textSecondary.green(), t.textSecondary.blue(), t.dark ? 196 : 184);
     const QColor dangerText = t.highContrast ? t.textPrimary : (t.dark ? QColor(QStringLiteral("#ff7b72")) : QColor(QStringLiteral("#d93025")));
 
     QString tmpl = QStringLiteral(R"(
-QDialog[pixelpinGlassDialog="true"] {background:transparent; color:__FG__;}
+QDialog[swooframeGlassDialog="true"] {background:transparent; color:__FG__;}
 QLabel {background:transparent; color:__FG__;}
 QLabel[settingsMuted="true"] {color:__MUTED__; font-size:12px; background:transparent;}
 QLineEdit, QComboBox, QSpinBox, QTextBrowser {background:__CTRL_BG__; color:__FG__; border:1px solid __CTRL_BORDER__; border-radius:6px; padding:5px 8px; selection-background-color:__SELECTED_BG__; selection-color:__SEL_FG__;}
@@ -60,11 +60,11 @@ QComboBox {padding-right:24px;}
 QComboBox::drop-down {border:0; width:24px; background:transparent;}
 QComboBox::down-arrow {image:url("__CHEVRON__"); width:12px; height:12px;}
 /* Align the Qt 6.8 spin editor's text with the original two-pixel inset. */
-QDialog[pixelpinGlassDialog="true"] QSpinBox {padding-left:-1px; padding-right:24px;}
-QDialog[pixelpinGlassDialog="true"] QSpinBox::up-button {subcontrol-origin:border; subcontrol-position:top right; width:18px; margin:1px 1px 0 0; border:0; background:transparent;}
-QDialog[pixelpinGlassDialog="true"] QSpinBox::down-button {subcontrol-origin:border; subcontrol-position:bottom right; width:18px; margin:0 1px 1px 0; border:0; background:transparent;}
-QDialog[pixelpinGlassDialog="true"] QSpinBox::up-arrow {image:url("__SPIN_UP__"); width:8px; height:5px;}
-QDialog[pixelpinGlassDialog="true"] QSpinBox::down-arrow {image:url("__SPIN_DOWN__"); width:8px; height:5px;}
+QDialog[swooframeGlassDialog="true"] QSpinBox {padding-left:-1px; padding-right:24px;}
+QDialog[swooframeGlassDialog="true"] QSpinBox::up-button {subcontrol-origin:border; subcontrol-position:top right; width:18px; margin:1px 1px 0 0; border:0; background:transparent;}
+QDialog[swooframeGlassDialog="true"] QSpinBox::down-button {subcontrol-origin:border; subcontrol-position:bottom right; width:18px; margin:0 1px 1px 0; border:0; background:transparent;}
+QDialog[swooframeGlassDialog="true"] QSpinBox::up-arrow {image:url("__SPIN_UP__"); width:8px; height:5px;}
+QDialog[swooframeGlassDialog="true"] QSpinBox::down-arrow {image:url("__SPIN_DOWN__"); width:8px; height:5px;}
 QPushButton, QToolButton {background:__CTRL_BG__; color:__FG__; border:1px solid __CTRL_BORDER__; border-radius:6px; padding:6px 12px;}
 QPushButton:hover, QToolButton:hover {background:__CTRL_HOVER_BG__; border-color:__CTRL_HOVER_BORDER__;}
 QPushButton:pressed, QToolButton:pressed {background:__CTRL_PRESSED_BG__; border-color:__FOCUS__;}
@@ -262,4 +262,4 @@ void paintFrostedOverlayPanel(
     paintGlassSurface(painter, localRect, GlassSurfaceRole::OverlayPanel, effect, radius, dark);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

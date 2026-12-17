@@ -8,15 +8,15 @@
 #include <QToolButton>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_longshot_stitcher.hpp"
-#include "pixelpin/fakes/fake_screen_recorder.hpp"
+#include "swooframe/fakes/fake_longshot_stitcher.hpp"
+#include "swooframe/fakes/fake_screen_recorder.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 #include "ui/workflows/longshot_preview_hud.hpp"
 #include "ui/workflows/recorder_hud_window.hpp"
 
-using namespace pixelpin::contracts;
-using namespace pixelpin::ui;
+using namespace swooframe::contracts;
+using namespace swooframe::ui;
 
 namespace {
 
@@ -100,7 +100,7 @@ private slots:
         settings.theme_mode = dark ? 1 : 0;
         settings.long_shot_init_action = 0;
         applyTheme(*qApp, settings);
-        pixelpin::fakes::FakeLongShotStitcher stitcher;
+        swooframe::fakes::FakeLongShotStitcher stitcher;
         LongShotPreviewHud bar({0, 0, 849, 691}, settings, &stitcher);
         ImageBuffer frame(849, 691);
         frame.fillRgba(35, 44, 54);
@@ -146,7 +146,7 @@ private slots:
         settings.theme_mode = dark ? 1 : 0;
         settings.record_format = "mp4";
         applyTheme(*qApp, settings);
-        pixelpin::fakes::FakeScreenRecorder recorder;
+        swooframe::fakes::FakeScreenRecorder recorder;
         RecorderHudWindow bar({0, 0, 849, 691}, settings, &recorder);
         bar.show();
         bar.systemAudioButton()->setChecked(true);

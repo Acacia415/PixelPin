@@ -11,9 +11,9 @@
 #include <QLockFile>
 #include <QSaveFile>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using contracts::AnnotationKind;
@@ -280,4 +280,4 @@ void OverlayCanvasBridge::saveMarkStyle(const ToolbarUiStyle& before, const Tool
     });
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

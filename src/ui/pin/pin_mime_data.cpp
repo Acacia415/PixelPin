@@ -7,7 +7,7 @@
 #include <QRegularExpression>
 #include <QUrl>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 enum PinMimeType { Image = 1, Text = 2, File = 4, Color = 8, Formula = 16 };
@@ -127,4 +127,4 @@ QImage resolvePinMime(const QMimeData* mime, int mask, const QImage& fallbackIma
     return !mime->hasImage() && files.isEmpty() && (mask & Image) ? fallbackImage : QImage{};
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -12,11 +12,11 @@
 #include <QPointer>
 #include <QString>
 #include <QTimer>
-#include "pixelpin/contracts/geometry.hpp"
-#include "pixelpin/contracts/i_capture_backend.hpp"
-#include "pixelpin/contracts/i_element_detector.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/geometry.hpp"
+#include "swooframe/contracts/i_capture_backend.hpp"
+#include "swooframe/contracts/i_element_detector.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/overlay/capture_qr_layer.hpp"
 #include "ui/overlay/magnifier_hud.hpp"
 #include "ui/overlay/overlay_canvas_bridge.hpp"
@@ -27,8 +27,8 @@
 #include "ui/toolbar/toolbar_customizer_dialog.hpp"
 
 class QKeyEvent;
-namespace pixelpin::contracts { class IPinArchiveStore; }
-namespace pixelpin::ui {
+namespace swooframe::contracts { class IPinArchiveStore; }
+namespace swooframe::ui {
 class OverlayScreenWidget;
 class CaptureSession final : public QObject {
     Q_OBJECT
@@ -206,7 +206,7 @@ private:
     bool showCaptureMask_ = true, showAuxiliary_ = false, toolbarHidden_ = false;
     bool shiftDown_ = false, altDown_ = false, spaceDown_ = false, spacePanned_ = false, shiftTapArmed_ = false;
 };
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui
 
-Q_DECLARE_METATYPE(pixelpin::contracts::PixelRect)
-Q_DECLARE_METATYPE(pixelpin::contracts::ImageBuffer)
+Q_DECLARE_METATYPE(swooframe::contracts::PixelRect)
+Q_DECLARE_METATYPE(swooframe::contracts::ImageBuffer)

@@ -10,7 +10,7 @@
 #include "ui/overlay/overlay_frame_painter.hpp"
 #include "ui/overlay/selection_rect_controller.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 contracts::PixelPoint OverlayScreenWidget::mapEventToPhysical(const QPointF& localPos) const noexcept {
     if (!frame_.display.physical.isValid() || !frame_.display.logical.isValid()) {
@@ -205,4 +205,4 @@ void OverlayScreenWidget::keyReleaseEvent(QKeyEvent* event) {
     QWidget::keyReleaseEvent(event);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -13,7 +13,7 @@
 
 #include "ui/foundation/dwm_glass_helper.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -365,4 +365,4 @@ bool DesktopMorePanel::eventFilter(QObject* watched, QEvent* event) {
     return false;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

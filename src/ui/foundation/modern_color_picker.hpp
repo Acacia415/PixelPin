@@ -17,7 +17,7 @@ class QSpinBox;
 class QTimer;
 class QWindow;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class ModernColorPickerDialog final : public GlassDialog {
     Q_OBJECT
@@ -92,4 +92,4 @@ private:
     QPushButton* cancelButton_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

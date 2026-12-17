@@ -14,7 +14,7 @@
 #include "ui/overlay/overlay_frame_painter.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -382,4 +382,4 @@ void MagnifierHud::paintEvent(QPaintEvent* /*event*/) {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

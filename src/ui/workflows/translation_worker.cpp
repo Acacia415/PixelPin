@@ -8,7 +8,7 @@
 
 #include "ui/overlay/overlay_translate_layer.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 TranslationWorker::TranslationWorker(contracts::ITranslatorService& translator, contracts::IOcrEngine* ocr)
     : translator_(translator), ocr_(ocr) {
@@ -89,4 +89,4 @@ std::shared_ptr<std::stop_source> TranslationWorker::submitProbe(
     return request;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

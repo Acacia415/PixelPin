@@ -17,14 +17,14 @@
 #include <QToolButton>
 #include <QWidget>
 
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/desktop/floating_ball_widget.hpp"
 
 class QDialog;
 class QMenu;
-namespace pixelpin::contracts { class ISettingsStore; }
+namespace swooframe::contracts { class ISettingsStore; }
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class FixedToolbarWidget final : public QWidget {
     Q_OBJECT
@@ -142,4 +142,4 @@ private:
     QTimer* envTimer_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -6,9 +6,9 @@
 #include <QList>
 #include <QString>
 
-namespace pixelpin::contracts { class ISettingsStore; }
+namespace swooframe::contracts { class ISettingsStore; }
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 struct CapturePreset {
     QString title{};
@@ -44,4 +44,4 @@ private:
     const contracts::ISettingsStore* store_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

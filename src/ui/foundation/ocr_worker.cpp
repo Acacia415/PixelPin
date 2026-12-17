@@ -6,7 +6,7 @@
 
 #include <QPointer>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 OcrWorker::OcrWorker(std::shared_ptr<contracts::IOcrEngine> engine) : engine_(std::move(engine)) {
     pool_.setMaxThreadCount(1);
@@ -50,4 +50,4 @@ OcrRequest OcrWorker::submit(QObject& recipient, contracts::ImageBuffer image,
     return request;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -18,11 +18,11 @@
 #include <QSlider>
 #include <QTimer>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QString expandSaveFilenameTemplate(const QString& rawTemplate, const QString& fallbackExt) {
     const QFileInfo fi(expandSaveTemplate(rawTemplate, fallbackExt));
-    return fi.completeBaseName().isEmpty() ? QStringLiteral("PixelPin_Capture") : fi.completeBaseName();
+    return fi.completeBaseName().isEmpty() ? QStringLiteral("Swooframe_Capture") : fi.completeBaseName();
 }
 
 OverlaySaveDialog::OverlaySaveDialog(
@@ -81,7 +81,7 @@ OverlaySaveDialog::OverlaySaveDialog(
     auto filename = filenameContext;
     filename.imageSize = previewImage_.size();
     const QString rendered = expandSaveTemplate(QString::fromStdString(settings_.save_manual_template), fmt, filename);
-    QString stem = QStringLiteral("PixelPin_Capture");
+    QString stem = QStringLiteral("Swooframe_Capture");
     if (isValidSaveFilename(rendered)) {
         const QFileInfo suggestion(rendered);
         QString extension = suggestion.suffix().toLower();
@@ -204,4 +204,4 @@ void OverlaySaveDialog::useNativeSaveDialog(bool classic) {
 
 bool OverlaySaveDialog::saveToTargetPath() { return saveToPath(targetFilePath(), selectedFormat(), false); }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

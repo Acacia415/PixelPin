@@ -2,7 +2,7 @@
 
 #include <QPainter>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 using namespace contracts;
 
@@ -90,4 +90,4 @@ void OverlayCanvasBridge::paintArrowCurveHandle(QPainter& painter, PixelPoint or
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

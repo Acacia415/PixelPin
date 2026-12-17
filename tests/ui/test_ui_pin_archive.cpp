@@ -2,19 +2,19 @@
 
 #include "ui/pin/pin_window.hpp"
 
-using pixelpin::ui::PinWindow;
-using pixelpin::contracts::ImageBuffer;
-using pixelpin::contracts::PinArchiveItem;
-using pixelpin::contracts::PinArchiveThumbnail;
-using pixelpin::contracts::PixelPoint;
-using pixelpin::contracts::SettingsData;
+using swooframe::ui::PinWindow;
+using swooframe::contracts::ImageBuffer;
+using swooframe::contracts::PinArchiveItem;
+using swooframe::contracts::PinArchiveThumbnail;
+using swooframe::contracts::PixelPoint;
+using swooframe::contracts::SettingsData;
 
 class PinArchiveUiTest final : public QObject {
     Q_OBJECT
 
 private slots:
     void preservesThumbnailAnchorsAtHalfPixels() {
-        using namespace pixelpin::ui;
+        using namespace swooframe::ui;
         const auto collapsed = computePinThumbnailCollapse(QSize(200, 120), 1, 1, QRectF(34.5, 36.5, 100, 80));
         QCOMPARE(collapsed.windowPos, QPoint(40, 32));
 

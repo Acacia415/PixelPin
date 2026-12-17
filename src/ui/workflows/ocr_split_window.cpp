@@ -29,7 +29,7 @@
 #include "common/ocr_text_format.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -57,7 +57,7 @@ OcrSplitWindow::OcrSplitWindow(
       punctuationMode_(std::clamp(settings.ocr_punctuation, 0, 2)),
       removeSpaces_(settings.ocr_remove_spaces) {
     setObjectName(QStringLiteral("ocrSplitWindow"));
-    setWindowTitle(QStringLiteral("PixelPin 文字识别"));
+    setWindowTitle(QStringLiteral("Swooframe 文字识别"));
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setMinimumSize(560, 320);
     resize(900, 520);
@@ -307,4 +307,4 @@ void OcrSplitWindow::setTopmostWindow(bool topmost) {
     if (vis) show();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

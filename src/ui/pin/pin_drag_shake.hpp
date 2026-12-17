@@ -6,7 +6,7 @@
 
 #include <QtGlobal>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class PinDragShake {
 public:
@@ -19,4 +19,4 @@ private:
     qint64 blockedUntil_ = std::numeric_limits<qint64>::min();
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

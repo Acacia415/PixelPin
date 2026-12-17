@@ -8,7 +8,7 @@
 
 #include "ui/overlay/overlay_frame_painter.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 void moveAnnotation(contracts::AnnotationPrimitive& item, contracts::PixelPoint delta) {
@@ -361,4 +361,4 @@ contracts::ImageBuffer OverlayCanvasBridge::composeAnnotatedSelection(
     return output;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

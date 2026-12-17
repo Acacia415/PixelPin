@@ -1,11 +1,11 @@
 #pragma once
 
 #include <QImage>
-#include "pixelpin/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
 
 class QMimeData;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 // Transient data for type-specific keyboard commands. Never embed clipboard text in an exported image.
 struct PinShortcutSource {
@@ -17,4 +17,4 @@ struct PinShortcutSource {
 [[nodiscard]] QImage resolvePinMime(const QMimeData* mime, int mask, const QImage& fallbackImage = {},
                                     PinShortcutSource* source = nullptr);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

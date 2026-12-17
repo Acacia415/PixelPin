@@ -12,7 +12,7 @@
 #include <QUrl>
 #include <QtEndian>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QByteArray pinImageDigest(const QImage& image) {
     if (image.isNull()) return {};
@@ -45,7 +45,7 @@ QPixmap dragPreview(const QImage& image) {
 QUrl writeDragPng(const QImage& image, const QImage& base, const contracts::ISettingsStore& settings) {
     const QByteArray digest = pinImageDigest(base).toHex().left(12);
     const auto folder = settings.storagePolicy().dataDirectory / "drag-export";
-    const auto path = folder / ("PixelPin_drag_" + digest.toStdString() + ".png");
+    const auto path = folder / ("Swooframe_drag_" + digest.toStdString() + ".png");
     if (!settings.isStoragePathAllowed(path, true)) return {};
     const QString fileName = QString::fromStdU16String(path.u16string());
     if (!QDir().mkpath(QString::fromStdU16String(folder.u16string()))) return {};
@@ -85,4 +85,4 @@ void PinWindow::startContentDrag() {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

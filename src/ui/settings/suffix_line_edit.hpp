@@ -5,7 +5,7 @@
 
 class QComboBox;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class SuffixLineEdit final : public QLineEdit {
     Q_OBJECT
@@ -26,4 +26,4 @@ private:
     QWidget* separator_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

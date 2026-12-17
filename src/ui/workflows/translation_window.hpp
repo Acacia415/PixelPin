@@ -6,8 +6,8 @@
 #include <QImage>
 #include <QTimer>
 
-#include "pixelpin/contracts/i_translator_service.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/i_translator_service.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 
 class QAbstractButton;
@@ -17,7 +17,7 @@ class QProgressBar;
 class QStackedWidget;
 class QTextBrowser;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class TranslationWorker;
 
@@ -62,4 +62,4 @@ private:
     bool completed_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

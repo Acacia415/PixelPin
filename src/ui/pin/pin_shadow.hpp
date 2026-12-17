@@ -6,7 +6,7 @@ class QPainterPath;
 class QRectF;
 class QSize;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 inline constexpr int kPinShadowMargin = 15;
 inline constexpr int kPinShadowFrameIntervalMs = 33;
@@ -16,4 +16,4 @@ QPainterPath pinOutline(const QRectF& rect, double radius);
 QColor pinEntranceShadowColor(const QColor& target, bool enabled, int frame);
 void paintPinOuterShadow(QPainter& painter, const QSize& size, double dpr, const QColor& color, double radius);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -27,7 +27,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void fitSettingsChoice(QComboBox* choice) {
     const auto metrics = choice->fontMetrics();
@@ -379,4 +379,4 @@ QIcon settingsNavigationIcon(const QString& name, const QColor& accent, bool dar
     return icon;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

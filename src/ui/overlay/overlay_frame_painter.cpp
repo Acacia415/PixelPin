@@ -12,7 +12,7 @@
 #include <QPixmap>
 #include <QPolygonF>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QCursor buildCaptureCrossCursor(qreal dpr) {
     const double scale = std::clamp(static_cast<double>(dpr), 1.0, 4.0);
@@ -280,4 +280,4 @@ void paintAnnotationPrimitive(
     painter.restore();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

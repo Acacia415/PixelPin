@@ -9,7 +9,7 @@
 class QLabel;
 class QToolButton;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 [[nodiscard]] bool needsGlassCaptionForPlatform(const QString& platformName, int osBuild) noexcept;
 [[nodiscard]] bool needsGlassCaption() noexcept;
@@ -51,4 +51,4 @@ private:
     bool closeHovered_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

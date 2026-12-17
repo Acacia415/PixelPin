@@ -5,7 +5,7 @@
 
 #include "ui/pin/pin_window.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 PinThumbnailCollapseResult computePinThumbnailCollapse(
     const QSize& sourceImageSize,
@@ -182,4 +182,4 @@ void PinWindow::setThumbnailCollapsed(bool collapsed, std::optional<QPointF> anc
     emit stateChanged();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

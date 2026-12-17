@@ -18,7 +18,7 @@
 #include "ui/overlay/selection_preset_dialogs.hpp"
 #include "ui/overlay/selection_rect_controller.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 class CoordinateDivider final : public QWidget {
@@ -70,8 +70,8 @@ SelectionCoordinateDialog::SelectionCoordinateDialog(
         #selectionEditor QSpinBox:disabled {color:#aaa; background:#f5f5f5;}
         #selectionEditor QSpinBox::up-button {subcontrol-origin:border; subcontrol-position:top right; width:16px; border:0;}
         #selectionEditor QSpinBox::down-button {subcontrol-origin:border; subcontrol-position:bottom right; width:16px; border:0;}
-        #selectionEditor QSpinBox::up-arrow {image:url(":/pixelpin/ui/icons/spin-up.svg"); width:8px; height:5px;}
-        #selectionEditor QSpinBox::down-arrow {image:url(":/pixelpin/ui/icons/spin-down.svg"); width:8px; height:5px;}
+        #selectionEditor QSpinBox::up-arrow {image:url(":/swooframe/ui/icons/spin-up.svg"); width:8px; height:5px;}
+        #selectionEditor QSpinBox::down-arrow {image:url(":/swooframe/ui/icons/spin-down.svg"); width:8px; height:5px;}
     )"));
 
     auto* root = new QVBoxLayout(this);
@@ -246,4 +246,4 @@ void SelectionCoordinateDialog::keyPressEvent(QKeyEvent* event) {
     QDialog::keyPressEvent(event);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

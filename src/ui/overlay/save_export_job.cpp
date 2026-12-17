@@ -10,7 +10,7 @@
 #include <QTemporaryFile>
 #include <QUrl>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 PreparedSaveExport prepareSaveExport(const QImage& source, const SaveExportOptions& options,
                                      const std::shared_ptr<const contracts::IImageCodec>& codec,
@@ -61,7 +61,7 @@ QString writePreparedSaveExport(const QString& path, const QByteArray& bytes, bo
         if (!output.open(QIODevice::WriteOnly) || output.write(bytes) != bytes.size() || !output.commit())
             return output.errorString();
     } else {
-        QTemporaryFile output(directory.filePath(QStringLiteral(".pixelpin-save-XXXXXX")));
+        QTemporaryFile output(directory.filePath(QStringLiteral(".swooframe-save-XXXXXX")));
         if (!output.open() || output.write(bytes) != bytes.size() || !output.flush()) return output.errorString();
         if (!output.rename(path)) {
             if (QFileInfo::exists(path)) return QStringLiteral("已出现同名文件，请重新确认是否替换");
@@ -81,4 +81,4 @@ void copySavedExportToClipboard(const QString& path, int actions) {
     clipboard->setMimeData(mime);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -5,7 +5,7 @@
 
 class QWidget;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 [[nodiscard]] bool hasNativeSaveDialog();
 [[nodiscard]] QString pickNativeSavePath(QWidget* owner, const QString& suggestedPath,
@@ -15,4 +15,4 @@ namespace pixelpin::ui {
 [[nodiscard]] QString pickNativeSaveFolder(QWidget* owner, const QString& directory);
 [[nodiscard]] bool revealNativeSavedFile(const QString& path);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

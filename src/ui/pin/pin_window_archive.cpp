@@ -5,7 +5,7 @@
 #include <QScreen>
 #include <QWindow>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QImage imageFromPixels(const contracts::ImageBuffer& pixels) {
@@ -124,4 +124,4 @@ contracts::PinArchiveItem PinWindow::toArchiveItem() const {
     return item;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

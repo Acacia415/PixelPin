@@ -17,7 +17,7 @@
 #include <shlobj.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 bool hasNativeSaveDialog() {
 #ifdef _WIN32
@@ -191,4 +191,4 @@ bool revealNativeSavedFile(const QString& path) {
 #endif
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

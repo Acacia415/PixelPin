@@ -8,7 +8,7 @@ class QLineEdit;
 class QListWidget;
 class QPushButton;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 [[nodiscard]] QString selectionCardStyle(const QString& objectName);
 QPushButton* createPresetButton(QWidget* parent);
@@ -41,4 +41,4 @@ private:
     QPushButton* deleteButton_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

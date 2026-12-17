@@ -1,24 +1,24 @@
-; PixelPin-Native Windows x64 Installer Script (C++20 + Qt 6 Native Edition, NSIS 3 Modern UI 2)
+; Swooframe-Native Windows x64 Installer Script (C++20 + Qt 6 Native Edition, NSIS 3 Modern UI 2)
 Unicode True
 ManifestDPIAware true
 
 !ifndef APP_NAME
-  !define APP_NAME "PixelPin"
+  !define APP_NAME "Swooframe"
 !endif
 !ifndef APP_VERSION
   !define APP_VERSION "2.0.0"
 !endif
 !ifndef APP_PUBLISHER
-  !define APP_PUBLISHER "PixelPin Contributors"
+  !define APP_PUBLISHER "Swooframe Contributors"
 !endif
 !ifndef APP_EXE
-  !define APP_EXE "PixelPin.exe"
+  !define APP_EXE "Swooframe.exe"
 !endif
 !ifndef DIST_SOURCE_DIR
-  !define DIST_SOURCE_DIR "..\dist\PixelPin"
+  !define DIST_SOURCE_DIR "..\dist\Swooframe"
 !endif
 !ifndef OUTPUT_INSTALLER
-  !define OUTPUT_INSTALLER "..\dist\PixelPin-Setup-${APP_VERSION}-x64.exe"
+  !define OUTPUT_INSTALLER "..\dist\Swooframe-Setup-${APP_VERSION}-x64.exe"
 !endif
 
 !define UNINST_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
@@ -38,8 +38,8 @@ SetCompressorDictSize 64
 !include "Sections.nsh"
 
 !define MUI_ABORTWARNING
-!define MUI_ICON "..\assets\icons\pixelpin.ico"
-!define MUI_UNICON "..\assets\icons\pixelpin.ico"
+!define MUI_ICON "..\assets\icons\swooframe.ico"
+!define MUI_UNICON "..\assets\icons\swooframe.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_PARAMETERS "--tray"
 !include "setup_pages.nsh"
@@ -52,10 +52,10 @@ SetCompressorDictSize 64
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
-LangString RequestAppExit ${LANG_SIMPCHINESE} "此目录下的 PixelPin 正在运行。请先保存正在编辑的内容并结束录屏。$\r$\n$\r$\n是否允许安装程序请求 PixelPin 正常退出并继续安装？选择“否”可手动从托盘退出。"
-LangString RequestAppExit ${LANG_ENGLISH} "PixelPin is running in this folder. Save your work and finish any recording first.$\r$\n$\r$\nAllow setup to ask PixelPin to exit and continue installation? Choose No to exit manually from the tray."
-LangString ExistingInstallBusy ${LANG_SIMPCHINESE} "PixelPin 尚未退出，或安装目录不可写。请从托盘退出 PixelPin 并确认目录可写，然后点击“重试”继续安装。"
-LangString ExistingInstallBusy ${LANG_ENGLISH} "PixelPin is still running or the installation folder is not writable. Exit PixelPin from the tray, check folder permissions, then click Retry to continue."
+LangString RequestAppExit ${LANG_SIMPCHINESE} "此目录下的 Swooframe 正在运行。请先保存正在编辑的内容并结束录屏。$\r$\n$\r$\n是否允许安装程序请求 Swooframe 正常退出并继续安装？选择“否”可手动从托盘退出。"
+LangString RequestAppExit ${LANG_ENGLISH} "Swooframe is running in this folder. Save your work and finish any recording first.$\r$\n$\r$\nAllow setup to ask Swooframe to exit and continue installation? Choose No to exit manually from the tray."
+LangString ExistingInstallBusy ${LANG_SIMPCHINESE} "Swooframe 尚未退出，或安装目录不可写。请从托盘退出 Swooframe 并确认目录可写，然后点击“重试”继续安装。"
+LangString ExistingInstallBusy ${LANG_ENGLISH} "Swooframe is still running or the installation folder is not writable. Exit Swooframe from the tray, check folder permissions, then click Retry to continue."
 
 VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "${APP_NAME}"
@@ -170,9 +170,9 @@ Section "!${APP_NAME} 原生主程序 (必选)" SecCore
       Abort
     ${EndIf}
     StrCpy $UpdatePrepared 0
-    Delete "$INSTDIR\.pixelpin-update-failed"
+    Delete "$INSTDIR\.swooframe-update-failed"
     ; Only a successful startup may publish this one-shot receipt.
-    Rename "$UpdateBackup\healthy" "$INSTDIR\.pixelpin-update-complete"
+    Rename "$UpdateBackup\healthy" "$INSTDIR\.swooframe-update-complete"
     RMDir /r "$UpdateBackup"
   ${EndIf}
 
@@ -317,20 +317,20 @@ Section "Uninstall"
   Delete "$DESKTOP\${APP_NAME}.lnk"
   RMDir /r "$SMPROGRAMS\${APP_NAME}"
   DeleteRegValue HKCU "${RUN_KEY}" "${APP_NAME}"
-  DeleteRegKey HKCU "Software\Classes\*\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.png\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.gif\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.bmp\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webp\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ico\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.tiff\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.tif\shell\PixelPin"
-  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.apng\shell\PixelPin"
+  DeleteRegKey HKCU "Software\Classes\*\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.png\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.gif\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.bmp\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webp\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ico\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.tiff\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.tif\shell\Swooframe"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.apng\shell\Swooframe"
   DeleteRegKey HKCU "${UNINST_KEY}"
 
-  ; Remove managed native binaries & plugins while leaving user %LOCALAPPDATA%\PixelPin\data intact
+  ; Remove managed native binaries & plugins while leaving user %LOCALAPPDATA%\Swooframe\data intact
   RMDir /r "$INSTDIR\platforms"
   RMDir /r "$INSTDIR\imageformats"
   RMDir /r "$INSTDIR\iconengines"
@@ -343,7 +343,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\_internal"
   Delete "$INSTDIR\*.dll"
   Delete "$INSTDIR\${APP_EXE}"
-  Delete "$INSTDIR\.pixelpin-update-complete"
+  Delete "$INSTDIR\.swooframe-update-complete"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 SectionEnd

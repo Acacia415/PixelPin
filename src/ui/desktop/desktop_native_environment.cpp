@@ -9,7 +9,7 @@
 #include <dwmapi.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 #ifdef _WIN32
 namespace {
@@ -90,4 +90,4 @@ DesktopNativeEnvironment queryDesktopEnvironment(QWidget& toolbar, bool checkFul
 #endif
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

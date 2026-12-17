@@ -23,7 +23,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using namespace shortcut_exclusions;
@@ -353,4 +353,4 @@ void SettingsDialogShell::bindShortcutExclusions(SettingsRows* rows) {
     });
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

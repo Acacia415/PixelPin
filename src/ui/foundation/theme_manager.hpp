@@ -8,11 +8,11 @@
 #include <QPixmap>
 #include <QString>
 
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 
 class QApplication;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 inline constexpr const char* kDefaultAccentHex = "#3388ff";
 inline constexpr const char* kDefaultThemeColorHex = "#ff3388ff";
@@ -65,4 +65,4 @@ void applyTheme(QApplication& app, const contracts::SettingsData& settings);
 
 [[nodiscard]] QFont labelFont(qreal pointSize, bool bold = false, bool mono = false);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

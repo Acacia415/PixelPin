@@ -15,7 +15,7 @@
 
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -165,4 +165,4 @@ void CustomizerActionRow::mouseReleaseEvent(QMouseEvent* event) {
     QFrame::mouseReleaseEvent(event);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

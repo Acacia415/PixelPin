@@ -8,7 +8,7 @@
 class QAbstractButton;
 class QPainter;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 [[nodiscard]] QString subbarComboStylesheet(const UiSurfaceTokens& tokens);
 [[nodiscard]] QString subbarSliderStylesheet(const UiSurfaceTokens& tokens);
@@ -22,4 +22,4 @@ namespace pixelpin::ui {
     qreal inset = 2.0,
     qreal radius = 6.0);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -5,7 +5,7 @@
 #include <QPoint>
 #include <QPointer>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class PinWindow;
 
@@ -34,4 +34,4 @@ private:
     QElapsedTimer recentClear_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -9,7 +9,7 @@
 
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QPoint FixedToolbarLayout::moreAnchor(int index) const {
     if (buttons.empty()) {
@@ -350,4 +350,4 @@ void DesktopActionButton::paintEvent(QPaintEvent* /*event*/) {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

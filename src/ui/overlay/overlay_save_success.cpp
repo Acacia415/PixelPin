@@ -13,7 +13,7 @@
 #include "ui/foundation/native_save_dialog.hpp"
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void OverlaySaveDialog::copySavedItem(int actions) const {
     copySavedExportToClipboard(savedPath_, actions);
@@ -101,4 +101,4 @@ bool OverlaySaveDialog::showSavedPage() {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

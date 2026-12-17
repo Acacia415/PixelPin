@@ -15,7 +15,7 @@
 #include "ui/toolbar/vector_icon_atlas.hpp"
 #include "ui/workflows/image_edit_controls.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 class EditTitleBar final : public QWidget {
@@ -263,4 +263,4 @@ void ImageEditWindow::triggerEditorAction(const QString& key) {
     if (key == QStringLiteral("pin")) close();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

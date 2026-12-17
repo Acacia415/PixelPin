@@ -4,7 +4,7 @@
 
 #include <QHBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void CaptureMainToolbar::setVisibleToolSlots(const QString& raw) {
     const auto columns = parseMarkToolbarColumns(raw);
@@ -94,4 +94,4 @@ void CaptureMainToolbar::cycleToolSubmode(const QString& slot) {
     if (changedTool) emit toolSelected(target);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

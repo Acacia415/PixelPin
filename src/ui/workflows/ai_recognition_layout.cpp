@@ -23,7 +23,7 @@
 #include "ui/workflows/ocr_split_window.hpp"
 #include "ui/workflows/workflow_title_bar.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using Format = contracts::DocumentExportFormat;
@@ -328,4 +328,4 @@ void TableMarkdownDialog::setResultActionsEnabled(bool enabled) {
     documentModeButtons_->setEnabled(enabled);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

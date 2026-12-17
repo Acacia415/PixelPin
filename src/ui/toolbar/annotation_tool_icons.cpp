@@ -6,7 +6,7 @@
 #include <QPainterPath>
 #include <QPolygonF>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 void paintAnnotationToolVectorIcon(
     QPainter& painter, const QString& slot, const ToolbarUiStyle& style, const QColor& fg) {
     painter.save();
@@ -123,4 +123,4 @@ void paintAnnotationToolVectorIcon(
     painter.restore();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

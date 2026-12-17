@@ -2,8 +2,8 @@
 
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 
-using namespace pixelpin::contracts;
-using pixelpin::ui::OverlayCanvasBridge;
+using namespace swooframe::contracts;
+using swooframe::ui::OverlayCanvasBridge;
 
 class AnnotationGestureTest final : public QObject {
     Q_OBJECT

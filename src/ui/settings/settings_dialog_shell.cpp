@@ -30,7 +30,7 @@
 #include "settings_widgets.hpp"
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 SettingsDialogShell::SettingsDialogShell(
     const contracts::SettingsData& initialSettings,
@@ -46,7 +46,7 @@ SettingsDialogShell::SettingsDialogShell(
                   resolveEffectiveDarkMode(initialSettings.theme_mode), false),
       data_(initialSettings), translationWorker_(translationWorker), ocrEngine_(ocrEngine) {
     setThemedCaption(true);
-    setWindowTitle(QStringLiteral("PixelPin 配置"));
+    setWindowTitle(QStringLiteral("衔帧 Swooframe 配置"));
     setWindowFlag(Qt::WindowMinMaxButtonsHint, true);
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     setMinimumSize(768, 600);
@@ -397,4 +397,4 @@ bool SettingsDialogShell::importPixconfFile(const QString& filePath) {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

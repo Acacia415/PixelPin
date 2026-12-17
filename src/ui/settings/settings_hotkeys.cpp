@@ -1,7 +1,7 @@
 #include "settings_dialog_shell.hpp"
 #include "settings_widgets.hpp"
 #include "custom_shortcut_actions.hpp"
-#include "pixelpin/contracts/global_shortcuts.hpp"
+#include "swooframe/contracts/global_shortcuts.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
 
 #include <QAction>
@@ -16,7 +16,7 @@
 #include <QStyle>
 #include <QTimer>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 SettingsDialogShell* ownerOf(QWidget* widget) {
@@ -256,4 +256,4 @@ void SettingsDialogShell::applyGlobalShortcuts(contracts::SettingsData candidate
     emit settingsChanged(data_);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

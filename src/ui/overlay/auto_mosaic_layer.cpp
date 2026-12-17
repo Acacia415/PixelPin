@@ -13,12 +13,12 @@
 #include <QPainter>
 #include <QSaveFile>
 
-#include "pixelpin/contracts/i_annotation_engine.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_annotation_engine.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 #include "ui/foundation/ocr_application_language.hpp"
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using namespace contracts;
@@ -205,4 +205,4 @@ void AutoMosaicLayer::paint(QPainter& painter, PixelPoint origin, int32_t cropTo
     painter.restore();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

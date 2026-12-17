@@ -26,7 +26,7 @@
 #include <windowsx.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 bool needsGlassCaptionForPlatform(const QString& platformName, int osBuild) noexcept {
     return platformName == QStringLiteral("windows") && osBuild > 0;
@@ -359,4 +359,4 @@ void GlassCaptionBar::mouseDoubleClickEvent(QMouseEvent* event) {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

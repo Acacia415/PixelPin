@@ -7,7 +7,7 @@
 #include <QPainter>
 #include <QPdfWriter>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 constexpr int pdfResolution = 300;
@@ -94,7 +94,7 @@ QByteArray encodeSavePdf(const QImage& image, const SavePdfPlan& plan, const std
     if (!buffer.open(QIODevice::WriteOnly)) return {};
     QPdfWriter writer(&buffer);
     writer.setResolution(pdfResolution);
-    writer.setCreator(QStringLiteral("PixelPin"));
+    writer.setCreator(QStringLiteral("Swooframe"));
     if (!writer.setPageLayout(plan.layout)) return {};
     QPainter painter;
     if (!painter.begin(&writer)) return {};
@@ -108,4 +108,4 @@ QByteArray encodeSavePdf(const QImage& image, const SavePdfPlan& plan, const std
     return bytes;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

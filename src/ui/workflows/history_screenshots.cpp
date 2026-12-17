@@ -9,7 +9,7 @@
 #include <QListWidget>
 #include <QPushButton>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 contracts::ImageBuffer historySelectionImage(const contracts::IPinArchiveStore& store,
                                              const contracts::ScreenshotHistoryEntry& entry) {
@@ -74,4 +74,4 @@ void HistoryCenterDialog::pruneInvalidEntries() {
     if (removed > 0) emit archiveChanged();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

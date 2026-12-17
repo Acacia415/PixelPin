@@ -22,28 +22,28 @@
 #include <windows.h>
 #endif
 
-#include "pixelpin/fakes/fake_image_codec.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_image_codec.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/foundation/native_save_dialog.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
-using namespace pixelpin::ui;
+using namespace swooframe::ui;
 
 namespace {
 
-class DelayedSaveCodec final : public pixelpin::contracts::IImageCodec {
+class DelayedSaveCodec final : public swooframe::contracts::IImageCodec {
 public:
-    std::vector<uint8_t> encode(const pixelpin::contracts::ImageBuffer& buffer,
-                                pixelpin::contracts::EncodedImageFormat format, int quality, bool writeExif) const override {
+    std::vector<uint8_t> encode(const swooframe::contracts::ImageBuffer& buffer,
+                                swooframe::contracts::EncodedImageFormat format, int quality, bool writeExif) const override {
         encodedOnUiThread = QThread::currentThread() == qApp->thread();
         if (calls++ == 0) QThread::msleep(250);
         return fake_.encode(buffer, format, quality, writeExif);
     }
 
-    std::optional<pixelpin::contracts::ImageBuffer> decode(std::span<const uint8_t> bytes) const override {
+    std::optional<swooframe::contracts::ImageBuffer> decode(std::span<const uint8_t> bytes) const override {
         return fake_.decode(bytes);
     }
 
@@ -51,7 +51,7 @@ public:
     mutable std::atomic<bool> encodedOnUiThread = false;
 
 private:
-    pixelpin::fakes::FakeImageCodec fake_;
+    swooframe::fakes::FakeImageCodec fake_;
 };
 
 }  // namespace
@@ -64,18 +64,18 @@ private slots:
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("save-preview-XXXXXX")));
         QVERIFY(dir.isValid());
         const auto nativePath = [&](const QString& name) { return QDir::toNativeSeparators(dir.filePath(name)); };
-        const auto oldFolder = qgetenv("PIXELPIN_TEST_SAVE_FOLDER");
-        QVERIFY(qputenv("PIXELPIN_TEST_SAVE_FOLDER", dir.path().toUtf8()));
+        const auto oldFolder = qgetenv("SWOOFRAME_TEST_SAVE_FOLDER");
+        QVERIFY(qputenv("SWOOFRAME_TEST_SAVE_FOLDER", dir.path().toUtf8()));
         const auto restoreEnv = qScopeGuard([oldFolder]() {
-            if (oldFolder.isNull()) qunsetenv("PIXELPIN_TEST_SAVE_FOLDER");
-            else qputenv("PIXELPIN_TEST_SAVE_FOLDER", oldFolder);
+            if (oldFolder.isNull()) qunsetenv("SWOOFRAME_TEST_SAVE_FOLDER");
+            else qputenv("SWOOFRAME_TEST_SAVE_FOLDER", oldFolder);
         });
-        pixelpin::contracts::SettingsData fields;
+        swooframe::contracts::SettingsData fields;
         fields.capture_directory = dir.path().toStdString();
         fields.save_manual_template = "manual.png";
         fields.save_quick_template = "quick.png";
         fields.save_quick_recording_enabled = true;
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         QVERIFY(store.save(fields).ok);
         SettingsDialogShell dialog(fields, &store);
         auto* manual = dialog.fieldControl<QLineEdit>("save_manual_template");
@@ -97,18 +97,18 @@ private slots:
         QCOMPARE(store.current().save_manual_template, std::string("manual.png"));
         QVERIFY(!manualPreview->styleSheet().isEmpty());
 
-        quick->setText(QStringLiteral("%PIXELPIN_SAVE_PREVIEW_MISSING%.png"));
-        QCOMPARE(quickPreview->text(), QStringLiteral("未找到变量：PIXELPIN_SAVE_PREVIEW_MISSING"));
+        quick->setText(QStringLiteral("%SWOOFRAME_SAVE_PREVIEW_MISSING%.png"));
+        QCOMPARE(quickPreview->text(), QStringLiteral("未找到变量：SWOOFRAME_SAVE_PREVIEW_MISSING"));
         QVERIFY(!open->isEnabled());
         quick->setText(QStringLiteral("missing/image.tif"));
         QCOMPARE(quickPreview->text(), nativePath(QStringLiteral("missing/image.tif")));
         QVERIFY(quickPreview->styleSheet().isEmpty());
         QVERIFY(!open->isEnabled());
-        quick->setText(QStringLiteral("%PIXELPIN_TEST_SAVE_FOLDER&%/image.tif"));
+        quick->setText(QStringLiteral("%SWOOFRAME_TEST_SAVE_FOLDER&%/image.tif"));
         QCOMPARE(quickPreview->text(), nativePath(QStringLiteral("image.tif")));
         QVERIFY(open->isEnabled());
         emit quick->editingFinished();
-        QCOMPARE(store.current().save_quick_template, std::string("%PIXELPIN_TEST_SAVE_FOLDER&%/image.tif"));
+        QCOMPARE(store.current().save_quick_template, std::string("%SWOOFRAME_TEST_SAVE_FOLDER&%/image.tif"));
 
         recording->setText(QStringLiteral("video"));
         QCOMPARE(recordingPreview->text(), nativePath(QStringLiteral("video.mp4")));
@@ -125,20 +125,20 @@ private slots:
 
     void savedFilenameUsesTheSharedLegacySyntaxAndSourceContext() {
         const QDateTime timestamp(QDate(2026, 12, 11), QTime(20, 30, 40), Qt::UTC);
-        const pixelpin::SaveFilenameContext variables{QStringLiteral("A/B? C"), QStringLiteral("paint.exe"), QSize(84, 63)};
-        QCOMPARE(pixelpin::expandSaveTemplate(QStringLiteral("%process!%_%title#3%_%width%x%height%_$HH-mm$"),
+        const swooframe::SaveFilenameContext variables{QStringLiteral("A/B? C"), QStringLiteral("paint.exe"), QSize(84, 63)};
+        QCOMPARE(swooframe::expandSaveTemplate(QStringLiteral("%process!%_%title#3%_%width%x%height%_$HH-mm$"),
                                              QStringLiteral("png"), variables, timestamp),
                  QStringLiteral("paint_A-B_84x63_20-30.png"));
-        QCOMPARE(pixelpin::expandSaveTemplate(QStringLiteral("$$-%%-%timestampS%"), QStringLiteral("webp"), variables, timestamp),
+        QCOMPARE(swooframe::expandSaveTemplate(QStringLiteral("$$-%%-%timestampS%"), QStringLiteral("webp"), variables, timestamp),
                  QStringLiteral("$-%-%1.webp").arg(timestamp.toSecsSinceEpoch()));
-        QVERIFY(pixelpin::expandSaveTemplate(QStringLiteral("%API_KEY%"), QStringLiteral("png"), variables).isEmpty());
-        QVERIFY(!pixelpin::isValidSaveFilename(QStringLiteral("CON.png")));
+        QVERIFY(swooframe::expandSaveTemplate(QStringLiteral("%API_KEY%"), QStringLiteral("png"), variables).isEmpty());
+        QVERIFY(!swooframe::isValidSaveFilename(QStringLiteral("CON.png")));
 
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("save-template-XXXXXX")));
         QVERIFY(dir.isValid());
-        pixelpin::contracts::SettingsData cfg;
+        swooframe::contracts::SettingsData cfg;
         cfg.save_manual_template = "%process!%_%width%x%height%.bmp";
-        pixelpin::contracts::ImageBuffer image(84, 63);
+        swooframe::contracts::ImageBuffer image(84, 63);
         image.fillRgba(1, 2, 3, 255);
         OverlaySaveDialog dialog(image, cfg, dir.path(), nullptr, {}, nullptr, variables);
         QCOMPARE(dialog.selectedFormat(), QStringLiteral("bmp"));
@@ -158,7 +158,7 @@ private slots:
             std::atomic<bool> matched = false;
         };
         QWidget owner;
-        owner.setWindowTitle(QStringLiteral("PixelPin classic save test owner"));
+        owner.setWindowTitle(QStringLiteral("Swooframe classic save test owner"));
         Search search{reinterpret_cast<HWND>(owner.winId())};
         const auto guiThread = GetCurrentThreadId();
         const auto dismiss = [&search, guiThread](std::stop_token stop) {
@@ -179,9 +179,9 @@ private slots:
             }
         };
         std::jthread closer(dismiss);
-        pixelpin::contracts::SettingsData settings;
+        swooframe::contracts::SettingsData settings;
         settings.save_dialog_style = 0;
-        pixelpin::contracts::ImageBuffer image(48, 28);
+        swooframe::contracts::ImageBuffer image(48, 28);
         image.fillRgba(13, 77, 99, 255);
         OverlaySaveDialog dialog(image, settings, dir.path());
         QSignalSpy finished(&dialog, &QDialog::finished);
@@ -198,23 +198,23 @@ private slots:
         QVERIFY(dir.isValid());
         QVERIFY(QDir(dir.path()).mkdir(QStringLiteral("tagged")));
         const QString tagged = QDir::toNativeSeparators(dir.filePath(QStringLiteral("tagged")));
-        const bool hadRoot = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
-        const auto previousRoot = qgetenv("PIXELPIN_DATA_DIR");
+        const bool hadRoot = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
+        const auto previousRoot = qgetenv("SWOOFRAME_DATA_DIR");
         const auto reset = qScopeGuard([&]() {
-            if (hadRoot) qputenv("PIXELPIN_DATA_DIR", previousRoot);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadRoot) qputenv("SWOOFRAME_DATA_DIR", previousRoot);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         QSettings preferences(dir.filePath(QStringLiteral("save-dialog.ini")), QSettings::IniFormat);
         preferences.setValue(QStringLiteral("last_folder"), dir.path());
         preferences.setValue(QStringLiteral("lock_aspect"), true);
         preferences.setValue(QStringLiteral("directory_tags"), QVariantMap{{tagged, QStringLiteral("收藏目录")}});
         preferences.sync();
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         auto cfg = store.current();
         cfg.save_after_actions = 3;
         QVERIFY(store.save(cfg).ok);
-        pixelpin::contracts::ImageBuffer image(48, 29);
+        swooframe::contracts::ImageBuffer image(48, 29);
         image.fillRgba(42, 51, 89, 255);
         OverlaySaveDialog dialog(image, cfg, tagged, &store);
         dialog.openForSettings();
@@ -249,7 +249,7 @@ private slots:
     void pinIsRestoredAfterCancelAndStaysClosedIfClosedDuringSave() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("pin-save-owner-XXXXXX")));
         QVERIFY(dir.isValid());
-        pixelpin::contracts::SettingsData settings;
+        swooframe::contracts::SettingsData settings;
         settings.capture_directory = dir.path().toStdString();
         QImage source(72, 45, QImage::Format_RGBA8888);
         source.fill(Qt::red);
@@ -276,7 +276,7 @@ private slots:
     void pinMarkupToolbarHasLegacyPlacementSaveAndDoneActions() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("pin-markup-save-XXXXXX")));
         QVERIFY(dir.isValid());
-        pixelpin::contracts::SettingsData settings;
+        swooframe::contracts::SettingsData settings;
         settings.capture_directory = dir.path().toStdString();
         QImage source(360, 100, QImage::Format_RGBA8888);
         source.fill(Qt::red);
@@ -333,7 +333,7 @@ private slots:
     void editedDimensionsReplaceInFlightEncodingAndDoNotRepeatWorkOnSave() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("save-worker-XXXXXX")));
         QVERIFY(dir.isValid());
-        pixelpin::contracts::ImageBuffer image(80, 35);
+        swooframe::contracts::ImageBuffer image(80, 35);
         image.fillRgba(42, 51, 89, 155);
         const auto codec = std::make_shared<DelayedSaveCodec>();
         OverlaySaveDialog dialog(image, {}, dir.path(), nullptr, codec);
@@ -375,7 +375,7 @@ private slots:
     }
 
     void pdfPaginationUsesMatchingPreviewAndPageContent() {
-        pixelpin::contracts::ImageBuffer image(96, 430);
+        swooframe::contracts::ImageBuffer image(96, 430);
         image.fillRgba(20, 126, 211, 255);
         const QImage view(image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
         SavePdfOptions options;

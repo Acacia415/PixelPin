@@ -7,7 +7,7 @@
 
 #include "ui/pin/pin_window.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 PinLiveWindowMirror::PinLiveWindowMirror(
     PinWindow* targetPin, std::unique_ptr<PinNativeWindowSource> source, QObject* parent)
@@ -148,4 +148,4 @@ bool PinLiveWindowMirror::freezeToStaticImage() {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

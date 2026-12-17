@@ -12,12 +12,12 @@
 #include <QWheelEvent>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_ocr_engine.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_ocr_engine.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/foundation/ocr_worker.hpp"
 #include "ui/pin/pin_window.hpp"
 
-using namespace pixelpin;
+using namespace swooframe;
 
 namespace {
 

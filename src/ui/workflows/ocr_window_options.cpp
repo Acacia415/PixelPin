@@ -12,12 +12,12 @@
 #include <QScreen>
 #include <QVBoxLayout>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 #include "ui/foundation/ocr_window_preferences.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 #include "ui/workflows/workflow_title_bar.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 class OcrOptionsPopup final : public GlassCard {
@@ -90,7 +90,7 @@ QWidget* OcrSplitWindow::buildTitleBar() {
     auto* title = new QHBoxLayout(host);
     title->setContentsMargins(12, 7, 7, 7);
     title->setSpacing(8);
-    title->addWidget(new QLabel(QStringLiteral("PixelPin 文字识别"), host));
+    title->addWidget(new QLabel(QStringLiteral("Swooframe 文字识别"), host));
     title->addStretch(1);
 
     auto* layoutButton = titleIcon(host, QStringLiteral("image_edit"), QStringLiteral("布局"));
@@ -229,4 +229,4 @@ void OcrSplitWindow::saveWindowOption(const QString& key, const QJsonValue& valu
         statusLabel_->setText(QStringLiteral("OCR 窗口偏好未保存"));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

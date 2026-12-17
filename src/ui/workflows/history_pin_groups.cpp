@@ -12,7 +12,7 @@
 #include <QMenu>
 #include <QUuid>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QString HistoryCenterDialog::activeGroupId() const {
     for (const auto& group : store_->listGroups()) {
@@ -154,4 +154,4 @@ void HistoryCenterDialog::rebuildGroupMenu() {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

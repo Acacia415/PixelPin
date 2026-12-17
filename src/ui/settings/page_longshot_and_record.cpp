@@ -21,7 +21,7 @@
 #include "common/save_filename_template.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QString storagePath(const QString& text, const contracts::ISettingsStore& store,
@@ -111,7 +111,7 @@ void SettingsDialogShell::buildSaving() {
                           QStringLiteral("jpg"), QStringLiteral("webp"), QStringLiteral("avif")};
         const auto rootDirectory = [captureDirectory, kind]() {
             const auto root = captureDirectory();
-            return kind == SaveKind::Automatic ? QDir(root).filePath(QStringLiteral("PixelPinAutoSave")) : root;
+            return kind == SaveKind::Automatic ? QDir(root).filePath(QStringLiteral("SwooframeAutoSave")) : root;
         };
 
         auto* section = new QWidget();
@@ -143,12 +143,12 @@ void SettingsDialogShell::buildSaving() {
         field->setText(QString::fromStdString(value));
         registerBoundWidget(key, field, [field, &value]() { field->setText(QString::fromStdString(value)); });
         field->setMaxLength(8192);
-        field->setPlaceholderText(manual ? QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$.png")
+        field->setPlaceholderText(manual ? QStringLiteral("Swooframe_$yyyy-MM-dd_HH-mm-ss$.png")
                                          : QStringLiteral("默认使用截图保存目录"));
         connect(field, &SuffixLineEdit::suffixSelected, this, [field, rootDirectory, manual](const QString& ext) {
             auto text = field->text();
-            if (text.isEmpty()) text = manual ? QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$")
-                : QDir::toNativeSeparators(QDir(rootDirectory()).filePath(QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$")));
+            if (text.isEmpty()) text = manual ? QStringLiteral("Swooframe_$yyyy-MM-dd_HH-mm-ss$")
+                : QDir::toNativeSeparators(QDir(rootDirectory()).filePath(QStringLiteral("Swooframe_$yyyy-MM-dd_HH-mm-ss$")));
             const auto slash = std::max(text.lastIndexOf(u'/'), text.lastIndexOf(u'\\'));
             const auto dot = text.lastIndexOf(u'.');
             if (dot > slash + 1) text.truncate(dot);
@@ -230,7 +230,7 @@ void SettingsDialogShell::buildSaving() {
                     return;
                 }
                 auto filename = QDir::fromNativeSeparators(field->text()).section(u'/', -1);
-                if (filename.isEmpty()) filename = QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$.") + extension;
+                if (filename.isEmpty()) filename = QStringLiteral("Swooframe_$yyyy-MM-dd_HH-mm-ss$.") + extension;
                 field->setText(QDir::toNativeSeparators(QDir(folder).filePath(filename)));
                 emit field->editingFinished();
             });
@@ -299,7 +299,7 @@ bool SettingsDialogShell::applyPendingSaveEdits() {
         {"save_manual_template", candidate.save_manual_template, root, imageExtension, true},
         {"save_quick_template", candidate.save_quick_template, root, imageExtension},
         {"save_quick_recording_template", candidate.save_quick_recording_template, root, QStringLiteral("mp4")},
-        {"save_auto_template", candidate.save_auto_template, QDir(root).filePath(QStringLiteral("PixelPinAutoSave")), imageExtension},
+        {"save_auto_template", candidate.save_auto_template, QDir(root).filePath(QStringLiteral("SwooframeAutoSave")), imageExtension},
     };
     for (const auto& item : templates) {
         const auto text = fieldControl<QLineEdit>(item.key)->text().trimmed();
@@ -342,8 +342,8 @@ void SettingsDialogShell::buildTransfer() {
     connect(exportButton, &QPushButton::clicked, this, [this, dataPath, feedback]() {
         QString filter;
         auto file = QFileDialog::getSaveFileName(this, QStringLiteral("导出配置"),
-            QDir(dataPath).filePath(QStringLiteral("PixelPin-settings.json")),
-            QStringLiteral("PixelPin JSON (*.json);;PixPin 配置 (*.pixconf)"), &filter, QFileDialog::DontUseNativeDialog);
+            QDir(dataPath).filePath(QStringLiteral("Swooframe-settings.json")),
+            QStringLiteral("Swooframe JSON (*.json);;PixPin 配置 (*.pixconf)"), &filter, QFileDialog::DontUseNativeDialog);
         if (file.isEmpty()) return;
         if (!file.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive) && !file.endsWith(QStringLiteral(".pixconf"), Qt::CaseInsensitive)) {
             file += filter.contains(QStringLiteral("*.pixconf")) ? QStringLiteral(".pixconf") : QStringLiteral(".json");
@@ -352,7 +352,7 @@ void SettingsDialogShell::buildTransfer() {
     });
     connect(importButton, &QPushButton::clicked, this, [this, dataPath, backup, restore, feedback]() {
         const auto file = QFileDialog::getOpenFileName(this, QStringLiteral("导入配置"), dataPath,
-            QStringLiteral("本地配置 (*.json *.pixconf);;PixelPin JSON (*.json);;PixPin 配置 (*.pixconf)"),
+            QStringLiteral("本地配置 (*.json *.pixconf);;Swooframe JSON (*.json);;PixPin 配置 (*.pixconf)"),
             nullptr, QFileDialog::DontUseNativeDialog);
         if (file.isEmpty()) return;
         feedback(importPixconfFile(file), QStringLiteral("配置已导入并保留原桌面显示模式。关闭配置窗口时保存。"), QStringLiteral("导入配置失败。"));
@@ -363,4 +363,4 @@ void SettingsDialogShell::buildTransfer() {
     });
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

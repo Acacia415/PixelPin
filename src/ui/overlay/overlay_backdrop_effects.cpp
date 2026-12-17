@@ -5,7 +5,7 @@
 
 #include <QPainter>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using namespace contracts;
@@ -77,4 +77,4 @@ bool OverlayCanvasBridge::paintBackdropEffectPreview(
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

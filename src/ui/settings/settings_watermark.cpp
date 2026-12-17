@@ -4,7 +4,7 @@
 
 #include <QPushButton>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void SettingsDialogShell::addWatermarkTemplate(SettingsRows* rows) {
     auto* button = new QPushButton();
@@ -27,4 +27,4 @@ void SettingsDialogShell::addWatermarkTemplate(SettingsRows* rows) {
     });
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

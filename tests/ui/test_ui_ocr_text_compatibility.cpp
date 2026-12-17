@@ -8,11 +8,11 @@
 #include <QtTest>
 
 #include "common/ocr_text_format.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/workflows/ocr_split_window.hpp"
 
-using pixelpin::ocr_text::formatOcrClipboardText;
-using pixelpin::ocr_text::formatOcrText;
+using swooframe::ocr_text::formatOcrClipboardText;
+using swooframe::ocr_text::formatOcrText;
 
 class OcrTextCompatibilityTest final : public QObject {
     Q_OBJECT
@@ -33,7 +33,7 @@ private slots:
     }
 
     void verticalOcrColumnsKeepSourceCoordinatesInEitherReadingOrder() {
-        using namespace pixelpin::contracts;
+        using namespace swooframe::contracts;
         OcrResult result;
         OcrLine left;
         left.text = "左列";
@@ -42,7 +42,7 @@ private slots:
         right.text = "右列";
         right.bounds = {133, 20, 18, 70};
         result.lines = {left, right};
-        pixelpin::ui::PinOcrTextLayer layer;
+        swooframe::ui::PinOcrTextLayer layer;
         layer.setOcrResult(result);
         QCOMPARE(layer.fullText(), QStringLiteral("右列\n左列"));
         QCOMPARE(layer.cells()[0].sourceBounds.x(), 133.0);
@@ -58,7 +58,7 @@ private slots:
     }
 
     void sourceSelectionUsesMeasuredCharacterPolygonsAndWholeFallbackWords() {
-        using namespace pixelpin::contracts;
+        using namespace swooframe::contracts;
         OcrResult result;
         OcrLine line;
         line.text = "ab word";
@@ -69,7 +69,7 @@ private slots:
             {"word", {201, 10, 43, 14}},
         };
         result.lines.push_back(line);
-        pixelpin::ui::PinOcrTextLayer layer;
+        swooframe::ui::PinOcrTextLayer layer;
         layer.setOcrResult(result);
         QCOMPARE(layer.characterAt(QPointF(97, 11)), -1);
         QCOMPARE(layer.characterAt(QPointF(118, 16)), -1);
@@ -84,20 +84,20 @@ private slots:
     }
 
     void legacyWindowOptionsKeepImageSelectionLinkedToExpandedPunctuation() {
-        using namespace pixelpin::contracts;
+        using namespace swooframe::contracts;
         const QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const auto original = qgetenv("PIXELPIN_DATA_DIR");
+        const auto original = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([original] {
-            if (original.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", original);
+            if (original.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", original);
         });
-        qputenv("PIXELPIN_DATA_DIR", directory.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", directory.path().toUtf8());
         QFile file(directory.filePath(QStringLiteral("ocr_window.json")));
         QVERIFY(file.open(QIODevice::WriteOnly));
         QVERIFY(file.write(R"({"layout":2,"punctuation":1,"show_original":true,"topmost":false,"font_size":1,"legacy_extra":7})") > 0);
         file.close();
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         SettingsData settings;
         settings.ocr_punctuation = 2;
         OcrResult result;
@@ -106,7 +106,7 @@ private slots:
         line.bounds = {20, 25, 120, 24};
         line.text = result.fullText;
         result.lines = {line};
-        pixelpin::ui::OcrSplitWindow dialog(ImageBuffer(180, 100), settings, nullptr, result);
+        swooframe::ui::OcrSplitWindow dialog(ImageBuffer(180, 100), settings, nullptr, result);
         dialog.loadWindowPreferences(&store);
         QCOMPARE(dialog.paragraphLayoutMode(), 2);
         QVERIFY(!dialog.windowFlags().testFlag(Qt::WindowStaysOnTopHint));

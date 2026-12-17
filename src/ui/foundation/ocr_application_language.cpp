@@ -5,7 +5,7 @@
 #include <QGuiApplication>
 #include <QLocale>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 std::string ocrApplicationLanguage(std::string_view appLanguage) {
     auto locale = QString::fromUtf8(appLanguage).trimmed().toLower();
@@ -26,4 +26,4 @@ std::string ocrApplicationLanguage(std::string_view appLanguage) {
     return "zh-Hans-CN";
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -18,7 +18,7 @@
 #include "ui/pin/pin_live_window_mirror.hpp"
 #include "ui/pin/pin_multi_selection.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QString PinWindow::selectedOcrText() const {
     if (!isOcrLayerActive() || !ocrLayer_.hasSelection()) return {};
@@ -347,4 +347,4 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
     event->accept();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

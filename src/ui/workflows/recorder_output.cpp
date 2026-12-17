@@ -9,7 +9,7 @@
 #include <QPushButton>
 #include <QScopeGuard>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -142,4 +142,4 @@ void RecorderHudWindow::completeExport(const RecordExportResult& result, bool qu
     emit recordingSaved(path, stats, quick);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

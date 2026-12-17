@@ -9,7 +9,7 @@
 
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 class SuffixSeparator final : public QWidget {
@@ -74,4 +74,4 @@ void SuffixLineEdit::updateSelectorGeometry() {
     setTextMargins(0, 0, selector_->width() + 6, 0);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui
