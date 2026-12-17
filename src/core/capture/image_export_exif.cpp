@@ -62,7 +62,8 @@ QByteArray imageExifPayload(int width, int height) {
 
     out.writeRawData("II", 2);
     out << quint16{42} << quint32{8} << quint16{3};
-    text(0x0131, ascii, QByteArrayView("Swooframe 1.0", sizeof("Swooframe 1.0")));
+    static constexpr char software[] = "Swooframe " SWOOFRAME_VERSION;
+    text(0x0131, ascii, QByteArrayView(software, sizeof(software)));
     text(0x0132, ascii, time);
     entry(0x8769, subIfd);
     out << quint32{0} << quint16{8};
