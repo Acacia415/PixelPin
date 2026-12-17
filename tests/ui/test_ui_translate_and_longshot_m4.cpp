@@ -10,6 +10,7 @@
 #include <QMargins>
 #include <QPainter>
 #include <QPrinter>
+#include <QScopeGuard>
 #include <QPushButton>
 #include <QSignalSpy>
 #include <QSpinBox>
@@ -21,6 +22,7 @@
 #include "pixelpin/fakes/fake_longshot_stitcher.hpp"
 #include "pixelpin/fakes/fake_ocr_engine.hpp"
 #include "pixelpin/fakes/fake_translator_service.hpp"
+#include "ui/foundation/ui_theme_tokens.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/overlay/overlay_translate_layer.hpp"
@@ -61,6 +63,41 @@ class TranslateAndLongshotM4SuiteTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void translatedImageUsesTheSameReadableInkInBothThemes() {
+        using namespace pixelpin;
+        const auto original = qApp->palette();
+        const auto restore = qScopeGuard([original] { qApp->setPalette(original); });
+        QImage source(700, 124, QImage::Format_RGBA8888);
+        source.fill(Qt::white);
+        source.setDevicePixelRatio(1.5);
+        const std::vector<contracts::TranslatedBlock> blocks{
+            {0, {8, 8, 204, 24}, {}, "你好，Irish：", true},
+            {1, {8, 44, 672, 70}, {}, "感谢你的更新！\n请确认订阅状态。", true}};
+        QImage reference;
+        for (bool dark : {false, true}) {
+            auto palette = original;
+            palette.setColor(QPalette::Text, dark ? QColor("#eaf2fc") : QColor("#1b2d44"));
+            qApp->setPalette(palette);
+            const auto image = ui::renderInPlaceTranslatedImage(source, blocks);
+            if (qEnvironmentVariableIsSet("PIXELPIN_RELEASE_PREVIEWS")) {
+                const auto name = dark ? "translated-dark.png" : "translated-light.png";
+                QVERIFY(image.save(QDir(qEnvironmentVariable("PIXELPIN_RELEASE_PREVIEWS")).filePath(name)));
+            }
+            QCOMPARE(image.devicePixelRatio(), source.devicePixelRatio());
+            QCOMPARE(image.pixelColor(0, 0), QColor(Qt::white));
+            for (const auto& block : blocks) {
+                const auto r = block.bounds;
+                int legible = 0;
+                for (int y = r.y; y < r.y + r.height; ++y)
+                    for (int x = r.x; x < r.x + r.width; ++x)
+                        if (ui::contrastRatio(image.pixelColor(x, y), QColor("#f8fafc")) >= 4.5) ++legible;
+                QVERIFY2(legible > 40, dark ? "Dark UI washed out translated text" : "Missing translated text");
+            }
+            if (reference.isNull()) reference = image;
+            else QCOMPARE(image, reference);
+        }
+    }
+
     void initTestCase() {
         Q_INIT_RESOURCE(assets);
         qRegisterMetaType<pixelpin::contracts::TranslatedBlock>();

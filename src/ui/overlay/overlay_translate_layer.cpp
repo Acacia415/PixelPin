@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include <QAbstractTextDocumentLayout>
 #include <QColor>
 #include <QFont>
 #include <QFontMetrics>
@@ -49,7 +50,11 @@ void drawSingleTranslatedBlock(
         if (document.size().height() <= targetWorldRect.height()) break;
     }
     painter.translate(targetWorldRect.topLeft());
-    document.drawContents(&painter, QRectF(QPointF{}, targetWorldRect.size()));
+    // This text belongs to the light image patch, independent of the application's palette.
+    QAbstractTextDocumentLayout::PaintContext context;
+    context.palette.setColor(QPalette::Text, QColor(27, 45, 68));
+    context.clip = QRectF(QPointF{}, targetWorldRect.size());
+    document.documentLayout()->draw(&painter, context);
     painter.restore();
 }
 

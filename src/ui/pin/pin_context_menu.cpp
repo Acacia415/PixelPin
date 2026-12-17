@@ -264,6 +264,10 @@ void PinWindow::keyPressEvent(QKeyEvent* event) {
         } else if (ocrLayer_.hasSelection()) {
             ocrLayer_.clearSelection();
             update();
+        } else if (property("translationPreview").toBool() && !isLocked() && !canvas.canUndo() &&
+                   event->key() == Qt::Key_Escape && event->modifiers() == Qt::NoModifier) {
+            // Dismiss only this preview. A selected group must not be closed along with it.
+            closeAsReplacedSource(false);
         } else requestClose(false, PinCloseSource::Key);
     } else if (id == "pin.copy") {
         if (!copySelectedTextToClipboard()) copyImageToClipboard();
