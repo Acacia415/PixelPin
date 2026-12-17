@@ -1,4 +1,4 @@
-#pragma code_page(65001)
+// Use UTF-16 escapes for 衔帧 with both llvm-rc and windres.
 #include <winver.h>
 
 IDI_ICON1 ICON "swooframe.ico"
@@ -14,11 +14,11 @@ BEGIN
         BLOCK "080404B0"
         BEGIN
             VALUE "CompanyName", "Swooframe Contributors\0"
-            VALUE "FileDescription", "衔帧 Swooframe\0"
+            VALUE "FileDescription", L"\x8854\x5E27 Swooframe\0"
             VALUE "FileVersion", "@PROJECT_VERSION@\0"
             VALUE "InternalName", "Swooframe\0"
             VALUE "OriginalFilename", "Swooframe.exe\0"
-            VALUE "ProductName", "衔帧 Swooframe\0"
+            VALUE "ProductName", L"\x8854\x5E27 Swooframe\0"
             VALUE "ProductVersion", "@PROJECT_VERSION@\0"
         END
     END

@@ -7,7 +7,7 @@ $archiveHash = '9F8A6CDD7DE86CD2EC48BB45E34E2347E8C5AD6E56F264003DE69542838FD33E
 $install = Join-Path $repoRoot 'runtime\opencv'
 $ready = Join-Path $install 'swooframe-build.txt'
 $configuration = Join-Path $install 'x64\mingw\staticlib\OpenCVModules.cmake'
-$buildId = "$archiveHash core,imgproc,photo,imgcodecs webp,tiff relative-paths"
+$buildId = "$archiveHash core,imgproc,photo,imgcodecs webp,tiff relative-paths-c-cxx"
 $codecLibrary = Join-Path $install 'x64\mingw\staticlib\libopencv_imgcodecs510.a'
 if ((Test-Path -LiteralPath $codecLibrary -PathType Leaf) -and (Test-Path -LiteralPath $configuration -PathType Leaf) -and (Test-Path -LiteralPath $ready -PathType Leaf) -and
     (Get-Content -LiteralPath $ready -Raw).Trim() -eq $buildId) { return }
@@ -38,7 +38,8 @@ Invoke-SwooframeNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'opencv' -A
     $flags = @(
         '-S', $source, '-B', $build, '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release',
         "-DCMAKE_C_COMPILER=$compiler/clang.exe", "-DCMAKE_CXX_COMPILER=$compiler/clang++.exe",
-        "-DCMAKE_INSTALL_PREFIX=$install", "-DCMAKE_CXX_FLAGS=-ffunction-sections -fdata-sections `"-ffile-prefix-map=$prefix=.`"",
+        "-DCMAKE_INSTALL_PREFIX=$install", "-DCMAKE_C_FLAGS=`"-ffile-prefix-map=$prefix=.`"",
+        "-DCMAKE_CXX_FLAGS=-ffunction-sections -fdata-sections `"-ffile-prefix-map=$prefix=.`"",
         '-DBUILD_LIST=core,imgproc,photo,imgcodecs', '-DBUILD_opencv_imgcodecs=ON', '-DBUILD_SHARED_LIBS=OFF', '-DBUILD_TESTS=OFF',
         '-DBUILD_PERF_TESTS=OFF', '-DBUILD_DOCS=OFF', '-DBUILD_EXAMPLES=OFF', '-DBUILD_opencv_apps=OFF',
         '-DBUILD_JAVA=OFF', '-DBUILD_opencv_python2=OFF', '-DBUILD_opencv_python3=OFF',
