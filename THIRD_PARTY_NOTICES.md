@@ -1,4 +1,4 @@
-# Third-party components in Swooframe 2.0
+# Third-party components in Swooframe
 
 Swooframe's own code is distributed under the [MIT license](LICENSE). The following components retain their upstream notices and license terms.
 

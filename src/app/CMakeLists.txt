@@ -88,5 +88,7 @@ if(WIN32)
 endif()
 
 add_executable(Swooframe WIN32 ${_app_sources})
+target_compile_definitions(Swooframe PRIVATE
+    SWOOFRAME_FILE_VERSION=${PROJECT_VERSION_MAJOR},${PROJECT_VERSION_MINOR},${PROJECT_VERSION_PATCH},0)
 target_include_directories(Swooframe PRIVATE "${CMAKE_SOURCE_DIR}/assets/icons")
 target_link_libraries(Swooframe PRIVATE swooframe_app_shell)

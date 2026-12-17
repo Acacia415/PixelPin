@@ -105,7 +105,7 @@ int main(int argc, char* argv[]) {
     QApplication::setApplicationName(QStringLiteral("Swooframe"));
     QApplication::setApplicationDisplayName(QStringLiteral("衔帧 Swooframe"));
     QApplication::setOrganizationName(QStringLiteral("Swooframe"));
-    QApplication::setApplicationVersion(QStringLiteral("3.0.0"));
+    QApplication::setApplicationVersion(QStringLiteral(SWOOFRAME_VERSION));
     QApplication::setQuitOnLastWindowClosed(false);
 
     swooframe::app::LocalCrashDiagnostics diagnostics(QCoreApplication::applicationVersion());

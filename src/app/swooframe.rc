@@ -1,1 +1,29 @@
+#pragma code_page(65001)
+#include <winver.h>
+
 IDI_ICON1 ICON "swooframe.ico"
+
+1 VERSIONINFO
+ FILEVERSION SWOOFRAME_FILE_VERSION
+ PRODUCTVERSION SWOOFRAME_FILE_VERSION
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404B0"
+        BEGIN
+            VALUE "CompanyName", "Swooframe Contributors\0"
+            VALUE "FileDescription", "衔帧 Swooframe\0"
+            VALUE "FileVersion", SWOOFRAME_VERSION "\0"
+            VALUE "InternalName", "Swooframe\0"
+            VALUE "OriginalFilename", "Swooframe.exe\0"
+            VALUE "ProductName", "衔帧 Swooframe\0"
+            VALUE "ProductVersion", SWOOFRAME_VERSION "\0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0804, 1200
+    END
+END
