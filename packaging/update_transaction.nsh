@@ -114,6 +114,7 @@ Function PrepareAppUpdate
   IfErrors update_backup_error
 
   !insertmacro MoveUpdateRuntime "$INSTDIR" "$UpdateBackup\runtime_snapshot" update_backup_interrupted
+  Delete "$INSTDIR\.pixelpin-update-complete"
   StrCpy $UpdatePrepared 1
   Return
 
