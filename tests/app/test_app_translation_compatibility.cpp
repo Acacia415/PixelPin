@@ -252,6 +252,83 @@ private slots:
         QVERIFY(dialog->connectivityStatusLabel()->isHidden());
     }
 
+    void escapeDismissesOnlyTheActiveTranslatedPreview() {
+        auto services = app::ServiceRegistry::createDefault(true);
+        services.translator = std::make_unique<PictureTranslator>();
+        app::AppController controller(std::move(services));
+        auto settings = controller.currentSettings();
+        settings.translate_mode = 2;
+        settings.translate_provider = "baidu";
+        settings.pin_export_original = false;
+        settings.pin_confirmation_flags = 15;
+        settings.pin_lock_type = 15;
+        controller.applyUpdatedSettings(settings);
+        controller.setInteractiveUiEnabled(true);
+        QImage existing(148, 80, QImage::Format_RGBA8888);
+        existing.fill(Qt::yellow);
+        QPointer<ui::PinWindow> other = controller.spawnPinFromImage(existing);
+        QVERIFY(other);
+        other->activateWindow();
+        auto* capture = controller.startCaptureSession({}, false);
+        QVERIFY(capture);
+        capture->setSelection(contracts::PixelRect{50, 45, 240, 160});
+        QVERIFY(capture->commit("translate"));
+        QCOMPARE(controller.openPinCount(), std::size_t(2));
+        QTRY_VERIFY(qobject_cast<ui::PinWindow*>(QApplication::focusWidget()));
+        QPointer<ui::PinWindow> pin = qobject_cast<ui::PinWindow*>(QApplication::focusWidget());
+        QVERIFY(pin && pin != other);
+        QTRY_COMPARE(pin->exportImage(false).pixelColor(0, 0), QColor("#abcdef"));
+        pin->setLocked(true);
+        QTest::keyClick(pin, Qt::Key_Escape);
+        QVERIFY(!pin->isClosed());
+        pin->setLocked(false);
+        QTest::keyClick(pin, Qt::Key_Escape);
+        QTRY_COMPARE(controller.openPinCount(), std::size_t(1));
+        QVERIFY(other && !other->isClosed());
+        QTest::keyClick(other, Qt::Key_Escape);
+        auto* prompt = other->findChild<QDialog*>("pinConfirmDialog");
+        QVERIFY(prompt && prompt->isVisible());
+        prompt->reject();
+        other->close();
+    }
+
+    void escapeWhileTranslatingCancelsWithoutReopeningThePin() {
+        class SlowTranslator final : public contracts::ITranslatorService {
+        public:
+            std::atomic_bool running{false}, stopped{false};
+            contracts::TranslationOutcome translate(const contracts::TranslateRequest&, StreamCallback stream,
+                                                    std::stop_token stop) override {
+                running = true;
+                if (stream) stream({0, {1, 1, 140, 32}, "Hello", "你好", true});
+                while (!stop.stop_requested()) QThread::msleep(5);
+                stopped = true;
+                return {};
+            }
+            contracts::ConnectivityReport verifyConnectivity(const contracts::TranslateRequest&, std::stop_token) override {
+                return {};
+            }
+            void clearCache() override {}
+        };
+        auto services = app::ServiceRegistry::createDefault(true);
+        auto translator = std::make_unique<SlowTranslator>();
+        auto* worker = translator.get();
+        services.translator = std::move(translator);
+        app::AppController controller(std::move(services));
+        auto settings = controller.currentSettings();
+        settings.translate_mode = 2;
+        settings.translate_provider = "baidu";
+        controller.applyUpdatedSettings(settings);
+        controller.setInteractiveUiEnabled(true);
+        auto* capture = controller.startCaptureSession("translate", false);
+        QVERIFY(capture);
+        capture->setSelection(contracts::PixelRect{50, 45, 240, 160});
+        QTRY_VERIFY(worker->running.load());
+        QTRY_VERIFY(qobject_cast<ui::PinWindow*>(QApplication::focusWidget()));
+        QTest::keyClick(QApplication::focusWidget(), Qt::Key_Escape);
+        QTRY_VERIFY(worker->stopped.load());
+        QCOMPARE(controller.openPinCount(), std::size_t(0));
+    }
+
     void screenshotPresetCreatesAnImagePinWithTheOriginalSource() {
         app::AppController controller(app::ServiceRegistry::createDefault(true));
         auto settings = controller.currentSettings();

@@ -55,6 +55,13 @@ bool AppController::openTranslation(const contracts::ImageBuffer& image, const c
     const QImage input(image.data(), image.width(), image.height(), image.stride(), QImage::Format_RGBA8888);
     auto* pin = spawnPinFromImage(input.copy(), origin, false, false);
     if (!pin) return false;
+    pin->setProperty("translationPreview", true);
+    if (interactiveUi_ && pin->isVisible()) {
+        // The screenshot overlay just closed. Hand its keyboard focus to the preview once,
+        // never when an asynchronous result arrives after the user has moved on.
+        pin->activateWindow();
+        pin->setFocus(Qt::OtherFocusReason);
+    }
     const QImage source = pin->exportImage(true);
 
     auto* timer = new QTimer(pin);
@@ -62,7 +69,7 @@ bool AppController::openTranslation(const contracts::ImageBuffer& image, const c
     timer->setSingleShot(true);
     auto partial = std::make_shared<std::vector<contracts::TranslatedBlock>>();
     connect(timer, &QTimer::timeout, pin, [pin, source, partial] {
-        if (pin->isClosed()) return;
+        if (pin->isClosed() || !pin->property("translationPreview").toBool()) return;
         const QSignalBlocker disabledSignals(pin);
         pin->setDisplayImage(ui::renderInPlaceTranslatedImage(source, *partial));
     });
@@ -71,7 +78,7 @@ bool AppController::openTranslation(const contracts::ImageBuffer& image, const c
         [this, pin, source, timer](contracts::TranslationOutcome result) {
             timer->stop();
             timer->deleteLater();
-            if (pin->isClosed()) return;
+            if (pin->isClosed() || !pin->property("translationPreview").toBool()) return;
             const auto error = inPlaceTranslationError(result, source);
             pin->setTranslationStatus(error);
             if (!error.isEmpty()) {
