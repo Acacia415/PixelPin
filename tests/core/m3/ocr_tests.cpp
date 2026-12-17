@@ -174,7 +174,7 @@ TEST(OcrTest, WideScreenshotStripMapsDetectedTextAndCharactersToTheSource) {
     EXPECT_NE(line.text.find("Swooframe"), std::string::npos) << line.text;
     EXPECT_TRUE(line.bounds.contains({188, 75}));
     ASSERT_FALSE(line.words.empty());
-    EXPECT_EQ(line.words.front().text, "P");
+    EXPECT_EQ(line.words.front().text, "S");
     EXPECT_TRUE(line.bounds.contains({line.words.front().bounds.x, line.words.front().bounds.y}));
 }
 

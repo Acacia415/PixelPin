@@ -296,7 +296,7 @@ SettingsIoResult applyProfile(const QJsonObject& object, bool pixconfExtension,
     const auto defaults = profileValues({}, {{"global_shortcut_actions", ""}, {"builtin_shortcut_overrides", ""}});
     QJsonObject values;
     if (object.contains("schema")) {
-        if (object.value("schema") != QStringLiteral("swooframe-settings") ||
+        if (!supportedProfileSchema(object.value("schema")) ||
             object.value("version").toInteger() != 1 || !object.value("settings").isObject())
             return {false, "Invalid Swooframe settings profile", {}};
         values = object.value("settings").toObject();
@@ -361,6 +361,7 @@ SettingsIoResult applyProfile(const QJsonObject& object, bool pixconfExtension,
         }
     }
     auto result = decode(values, data, true);
+    if (result.ok && values.contains("save_manual_template")) migrateSaveTemplate(data);
     if (result.ok && values.contains("capture_hotkey") && !values.contains("delay_capture_hotkey")) preserveShortcutOverrides(data, extras, values);
     return result;
 }

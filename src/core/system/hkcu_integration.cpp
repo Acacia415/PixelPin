@@ -58,9 +58,9 @@ bool setRunEntry(const std::wstring& command) {
 std::wstring shellLabel() {
     const auto* app = QCoreApplication::instance();
     const auto language = app ? app->property("appLanguage").toString() : QString{};
-    if (language.isEmpty() || language == QStringLiteral("zh-Hans-CN")) return L"使用 PixPin 贴图";
-    if (language == QStringLiteral("zh-Hant-TW")) return L"使用 PixPin 貼圖";
-    return L"Pin with PixPin";
+    if (language.isEmpty() || language == QStringLiteral("zh-Hans-CN")) return L"使用衔帧 Swooframe 贴图";
+    if (language == QStringLiteral("zh-Hant-TW")) return L"使用銜幀 Swooframe 貼圖";
+    return L"Pin with Swooframe";
 }
 
 bool setShellEntry(const std::wstring& key, const std::wstring& command, const std::wstring& icon,
