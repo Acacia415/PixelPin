@@ -6,7 +6,7 @@ ManifestDPIAware true
   !define APP_NAME "Swooframe"
 !endif
 !ifndef APP_VERSION
-  !define APP_VERSION "2.0.0"
+  !define APP_VERSION "3.0.0"
 !endif
 !ifndef APP_PUBLISHER
   !define APP_PUBLISHER "Swooframe Contributors"
@@ -52,10 +52,10 @@ SetCompressorDictSize 64
 !insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
 
-LangString RequestAppExit ${LANG_SIMPCHINESE} "此目录下的 Swooframe 正在运行。请先保存正在编辑的内容并结束录屏。$\r$\n$\r$\n是否允许安装程序请求 Swooframe 正常退出并继续安装？选择“否”可手动从托盘退出。"
-LangString RequestAppExit ${LANG_ENGLISH} "Swooframe is running in this folder. Save your work and finish any recording first.$\r$\n$\r$\nAllow setup to ask Swooframe to exit and continue installation? Choose No to exit manually from the tray."
-LangString ExistingInstallBusy ${LANG_SIMPCHINESE} "Swooframe 尚未退出，或安装目录不可写。请从托盘退出 Swooframe 并确认目录可写，然后点击“重试”继续安装。"
-LangString ExistingInstallBusy ${LANG_ENGLISH} "Swooframe is still running or the installation folder is not writable. Exit Swooframe from the tray, check folder permissions, then click Retry to continue."
+LangString RequestAppExit ${LANG_SIMPCHINESE} "此目录下的旧版程序正在运行。请先保存正在编辑的内容并结束录屏。$\r$\n$\r$\n是否允许安装程序请求它正常退出并继续安装？选择“否”可手动从托盘退出。"
+LangString RequestAppExit ${LANG_ENGLISH} "The installed app is running in this folder. Save your work and finish any recording first.$\r$\n$\r$\nAllow setup to ask it to exit and continue installation? Choose No to exit manually from the tray."
+LangString ExistingInstallBusy ${LANG_SIMPCHINESE} "原程序尚未退出，或安装目录不可写。请从托盘退出 Swooframe 并确认目录可写，然后点击“重试”继续安装。"
+LangString ExistingInstallBusy ${LANG_ENGLISH} "The installed app is still running or the installation folder is not writable. Exit Swooframe from the tray, check folder permissions, then click Retry to continue."
 
 VIProductVersion "${APP_VERSION}.0"
 VIAddVersionKey /LANG=${LANG_SIMPCHINESE} "ProductName" "${APP_NAME}"
@@ -69,6 +69,7 @@ Var PortableTestMode
 Var DetectedAutorun
 Var UpdatePid
 
+!include "legacy_install.nsh"
 !include "update_transaction.nsh"
 !include "close_running_app.nsh"
 
@@ -133,6 +134,7 @@ FunctionEnd
 
 Section "!${APP_NAME} 原生主程序 (必选)" SecCore
   SectionIn RO
+  Call DetectInstalledExecutable
 
   ${If} $UpdatePid > 0
     System::Call 'kernel32::OpenProcess(i 0x00100000, i 0, i $UpdatePid) p .r0 ?e'
@@ -149,7 +151,7 @@ Section "!${APP_NAME} 原生主程序 (必选)" SecCore
       Abort
     ${EndIf}
     Call PrepareAppUpdate
-  ${ElseIf} ${FileExists} "$INSTDIR\${APP_EXE}"
+  ${ElseIf} ${FileExists} "$INSTDIR\$PreviousExe"
     Call WaitForWritableInstallation
     Call PrepareAppUpdate
   ${EndIf}
@@ -183,7 +185,7 @@ Section "!${APP_NAME} 原生主程序 (必选)" SecCore
     CreateShortcut "$SMPROGRAMS\${APP_NAME}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "--tray" "$INSTDIR\${APP_EXE}" 0
     CreateShortcut "$SMPROGRAMS\${APP_NAME}\卸载 ${APP_NAME}.lnk" "$INSTDIR\Uninstall.exe" "" "$INSTDIR\Uninstall.exe" 0
 
-    WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "${APP_NAME}"
+    WriteRegStr HKCU "${UNINST_KEY}" "DisplayName" "衔帧 ${APP_NAME}"
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayIcon" "$INSTDIR\${APP_EXE},0"
     WriteRegStr HKCU "${UNINST_KEY}" "DisplayVersion" "${APP_VERSION}"
     WriteRegStr HKCU "${UNINST_KEY}" "Publisher" "${APP_PUBLISHER}"
@@ -196,6 +198,7 @@ Section "!${APP_NAME} 原生主程序 (必选)" SecCore
     ${GetSize} "$INSTDIR" "/S=0K" $0 $1 $2
     IntFmt $0 "0x%08X" $0
     WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
+    Call CommitPreviousInstallation
   ${EndIf}
 SectionEnd
 
@@ -264,6 +267,7 @@ Function .onInit
   ${IfNot} ${Errors}
     StrCpy $PortableTestMode "1"
   ${EndIf}
+  Call FindPreviousInstallation
   ${If} $UpdatePid > 0
     Return
   ${EndIf}
@@ -292,11 +296,18 @@ Function .onInit
   check_normal_cfg:
   ${If} $PortableTestMode == "0"
     ReadRegStr $R2 HKCU "${RUN_KEY}" "${APP_NAME}"
+    ${If} $R2 == ""
+    ${AndIf} $PreviousLocation == $INSTDIR
+      ReadRegStr $R2 HKCU "${RUN_KEY}" "${PREVIOUS_NAME}"
+    ${EndIf}
     ${If} $R2 != ""
       StrCpy $DetectedAutorun "1"
     ${EndIf}
     ${If} $DetectedAutorun == "0"
       StrCpy $R3 "$LOCALAPPDATA\${APP_NAME}\data\settings.json"
+      ${IfNot} ${FileExists} "$LOCALAPPDATA\${APP_NAME}\data\*.*"
+        StrCpy $R3 "$LOCALAPPDATA\${PREVIOUS_NAME}\data\settings.json"
+      ${EndIf}
       Call CheckSettingsFileAutorun
     ${EndIf}
   ${EndIf}

@@ -3,7 +3,7 @@
 ; tray-only Qt applications without a visible top-level window.
 Function AskRunningAppToExit
   System::Store S
-  GetFullPathName $9 "$INSTDIR\${APP_EXE}"
+  GetFullPathName $9 "$INSTDIR\$PreviousExe"
   System::Call 'kernel32::CreateToolhelp32Snapshot(i 2, i 0) p .r0'
   ${If} $0 == -1
     Goto done
@@ -70,7 +70,7 @@ FunctionEnd
 Function WaitForWritableInstallation
   StrCpy $1 0
   check:
-  System::Call 'kernel32::CreateFileW(w "$INSTDIR\${APP_EXE}", i 0x40000000, i 0, p 0, i 3, i 0x80, p 0) p .r0'
+  System::Call 'kernel32::CreateFileW(w "$INSTDIR\$PreviousExe", i 0x40000000, i 0, p 0, i 3, i 0x80, p 0) p .r0'
   ${If} $0 != -1
     System::Call 'kernel32::CloseHandle(p r0)'
     ClearErrors

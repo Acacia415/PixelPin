@@ -90,7 +90,7 @@ FunctionEnd
 Function RestoreUpdateBackup
   !insertmacro MoveUpdateRuntime "$UpdateBackup\runtime_snapshot" "$INSTDIR" restore_backup_failed
   ClearErrors
-  Rename "$UpdateBackup\${APP_EXE}" "$INSTDIR\${APP_EXE}"
+  Rename "$UpdateBackup\${APP_EXE}" "$INSTDIR\$PreviousExe"
   Return
 
   restore_backup_failed:
@@ -110,7 +110,7 @@ Function PrepareAppUpdate
   CreateDirectory "$UpdateBackup\runtime_snapshot"
   IfErrors update_backup_error
   ClearErrors
-  Rename "$INSTDIR\${APP_EXE}" "$UpdateBackup\${APP_EXE}"
+  Rename "$INSTDIR\$PreviousExe" "$UpdateBackup\${APP_EXE}"
   IfErrors update_backup_error
 
   !insertmacro MoveUpdateRuntime "$INSTDIR" "$UpdateBackup\runtime_snapshot" update_backup_interrupted
@@ -172,13 +172,13 @@ Function RestoreAppUpdate
   RMDir /r "$UpdateBackup"
   IfErrors update_restore_error
   ClearErrors
-  FileOpen $0 "$INSTDIR\.swooframe-update-failed" w
+  FileOpen $0 "$INSTDIR\$FailureMarker" w
   IfErrors update_restore_error
   FileWrite $0 "${APP_VERSION}"
   FileClose $0
   IfErrors update_restore_error
   ${If} $PortableTestMode == "0"
-    Exec '"$INSTDIR\${APP_EXE}" --tray'
+    Exec '"$INSTDIR\$PreviousExe" --tray'
   ${EndIf}
   SetErrorLevel 3
   Return
