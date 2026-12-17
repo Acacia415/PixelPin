@@ -87,6 +87,7 @@ public:
         const std::scoped_lock lock(mutex_);
         const auto path = settingsPath();
         if (path.empty()) return {false, "Settings path violates storage policy", {}};
+        if (const auto migration = inheritPreviousData(policy_); !migration.ok) return migration;
         SettingsData candidate;
         if (!QFile::exists(fileName(path))) {
             data_ = candidate;
@@ -98,6 +99,7 @@ public:
         auto result = readObject(path, object, maxSettingsBytes, true);
         if (!result.ok) return result;
         result = decode(object, candidate, false);
+        migrateSaveTemplate(candidate);
         beforeEdit_.reset();
         unknown_ = object;
         if (!object.contains("delay_capture_hotkey")) preserveShortcutOverrides(candidate, unknown_, object);

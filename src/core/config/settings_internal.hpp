@@ -13,6 +13,9 @@ using contracts::StoragePolicyInfo;
 using Path = std::filesystem::path;
 
 StoragePolicyInfo resolveStoragePolicy();
+SettingsIoResult inheritPreviousData(const StoragePolicyInfo& policy);
+bool supportedProfileSchema(const QJsonValue& schema);
+void migrateSaveTemplate(SettingsData& data);
 Path permittedPath(const StoragePolicyInfo& policy, const Path& path, bool requireAbsolute = false);
 QString fileName(const Path& path);
 Path nativePath(const QString& path);

@@ -10,7 +10,7 @@ namespace {
 using namespace swooframe::contracts;
 using namespace swooframe::core::input;
 
-TEST(InputTest, PixPinDefaultPunctuationAndPrintKeys) {
+TEST(InputTest, SwooframeDefaultPunctuationAndPrintKeys) {
     ASSERT_TRUE(parseHotkey("Ctrl+`"));
     EXPECT_EQ(parseHotkey("Alt+`")->key, 0xc0u);
     EXPECT_EQ(parseHotkey("Print")->key, 0x2cu);

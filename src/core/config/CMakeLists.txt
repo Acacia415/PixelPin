@@ -1,5 +1,6 @@
 add_library(swooframe_core_config STATIC
     storage_policy.cpp
+    legacy_migration.cpp
     settings_schema.cpp
     settings_validation.cpp
     settings_shortcuts.cpp
