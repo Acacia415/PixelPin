@@ -343,7 +343,7 @@ void SettingsDialogShell::buildTransfer() {
         QString filter;
         auto file = QFileDialog::getSaveFileName(this, QStringLiteral("导出配置"),
             QDir(dataPath).filePath(QStringLiteral("Swooframe-settings.json")),
-            QStringLiteral("Swooframe JSON (*.json);;PixPin 配置 (*.pixconf)"), &filter, QFileDialog::DontUseNativeDialog);
+            QStringLiteral("Swooframe JSON (*.json);;Swooframe 配置 (*.pixconf)"), &filter, QFileDialog::DontUseNativeDialog);
         if (file.isEmpty()) return;
         if (!file.endsWith(QStringLiteral(".json"), Qt::CaseInsensitive) && !file.endsWith(QStringLiteral(".pixconf"), Qt::CaseInsensitive)) {
             file += filter.contains(QStringLiteral("*.pixconf")) ? QStringLiteral(".pixconf") : QStringLiteral(".json");
@@ -352,7 +352,7 @@ void SettingsDialogShell::buildTransfer() {
     });
     connect(importButton, &QPushButton::clicked, this, [this, dataPath, backup, restore, feedback]() {
         const auto file = QFileDialog::getOpenFileName(this, QStringLiteral("导入配置"), dataPath,
-            QStringLiteral("本地配置 (*.json *.pixconf);;Swooframe JSON (*.json);;PixPin 配置 (*.pixconf)"),
+            QStringLiteral("本地配置 (*.json *.pixconf);;Swooframe JSON (*.json);;Swooframe 配置 (*.pixconf)"),
             nullptr, QFileDialog::DontUseNativeDialog);
         if (file.isEmpty()) return;
         feedback(importPixconfFile(file), QStringLiteral("配置已导入并保留原桌面显示模式。关闭配置窗口时保存。"), QStringLiteral("导入配置失败。"));

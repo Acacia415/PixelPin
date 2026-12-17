@@ -130,7 +130,7 @@ private slots:
     void originalPaneAndFormulaPinFollowLegacyControls() {
         TableMarkdownDialog dialog(ImageBuffer(32, 32), AiRecognitionMode::Formula);
         dialog.show();
-        QCOMPARE(dialog.windowTitle(), QStringLiteral("PixPin 公式识别"));
+        QCOMPARE(dialog.windowTitle(), QStringLiteral("Swooframe 公式识别"));
         QVERIFY(dialog.windowFlags().testFlag(Qt::FramelessWindowHint));
         QVERIFY(dialog.windowFlags().testFlag(Qt::WindowStaysOnTopHint));
         auto* original = dialog.findChild<QWidget*>(QStringLiteral("aiOriginalPane"));

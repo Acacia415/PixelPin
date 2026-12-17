@@ -182,12 +182,15 @@ private slots:
         QCOMPARE(ball.size(), QSize(104, 104));
         QVERIFY(std::abs(ball.paintOpacity() - 0.60) < 1e-3);
 
-        // Render resting shaped 01_透明异形版 brand icon: corners transparent, center non-transparent
+        // Check the kingfisher's raised wing, lower body and detached orange pixel.
         QImage rendered(ball.size(), QImage::Format_ARGB32_Premultiplied);
         rendered.fill(Qt::transparent);
         ball.render(&rendered);
         QCOMPARE(rendered.pixelColor(2, 2).alpha(), 0);
-        QVERIFY(rendered.pixelColor(52, 52).alpha() > 0);
+        QVERIFY(rendered.pixelColor(46, 47).alpha() > 0);
+        QVERIFY(rendered.pixelColor(51, 57).alpha() > 0);
+        const auto pixel = rendered.pixelColor(66, 64);
+        QVERIFY(pixel.alpha() > 0 && pixel.red() > pixel.blue());
 
         // Hover expands drawer; clicking pin button triggers actionRequested("pin")
         ball.expandDrawer();

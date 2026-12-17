@@ -132,7 +132,7 @@ private slots:
         QCoreApplication::sendEvent(&pin, &moveLeft);
         QCOMPARE(pin.pos(), QPoint(lockedStart.x() - 1, lockedStart.y()));
 
-        // Context menu exposes full PixPin actions
+        // Context menu exposes full Swooframe actions
         QMenu* menu = pin.buildContextMenu();
         QVERIFY(menu != nullptr);
         QVERIFY(menu->actions().size() >= 10);
