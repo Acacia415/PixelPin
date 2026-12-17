@@ -1,10 +1,18 @@
 #include <gtest/gtest.h>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QTemporaryDir>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <objbase.h>
+#include <shellapi.h>
+#endif
+
+#include "hkcu_integration_internal.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
 
 namespace {
@@ -442,5 +450,66 @@ TEST_F(SettingsTest, SandboxSystemIntegrationSyncsWithoutTouchingRegistry) {
     EXPECT_EQ(system->explorerContextMenuMode(), 0);
     EXPECT_FALSE(system->requestRestartAsAdmin());
 }
+
+#ifdef _WIN32
+TEST_F(SettingsTest, WindowsRegistryCommandsUseNativeSeparatorsAndPassShellEvaluation) {
+    auto expectShellEvaluates = [](const std::wstring& command, const std::wstring& expectedApp,
+                                   const std::wstring& expectedParams) {
+        PWSTR application = nullptr;
+        PWSTR commandLine = nullptr;
+        PWSTR parameters = nullptr;
+        const HRESULT hr = SHEvaluateSystemCommandTemplate(command.c_str(), &application, &commandLine, &parameters);
+        EXPECT_EQ(hr, S_OK);
+        EXPECT_NE(application, nullptr);
+        if (application) EXPECT_EQ(std::wstring(application), expectedApp);
+        EXPECT_NE(parameters, nullptr);
+        if (parameters) EXPECT_EQ(std::wstring(parameters), expectedParams);
+        CoTaskMemFree(application);
+        CoTaskMemFree(commandLine);
+        CoTaskMemFree(parameters);
+    };
+
+    const auto currentExe = core::system::resolveExecutable();
+    ASSERT_FALSE(currentExe.empty());
+    EXPECT_EQ(currentExe.find(L'/'), std::wstring::npos);
+    EXPECT_NE(currentExe.find(L'\\'), std::wstring::npos);
+    EXPECT_EQ(currentExe, QDir::toNativeSeparators(QCoreApplication::applicationFilePath()).toStdWString());
+
+    const auto currentAutorun = core::system::autorunCommand();
+    const auto currentMenuCommand = core::system::explorerMenuCommand();
+    const auto currentMenuIcon = core::system::explorerMenuIcon();
+    EXPECT_EQ(currentAutorun, L"\"" + currentExe + L"\" --tray");
+    EXPECT_EQ(currentMenuCommand, L"\"" + currentExe + L"\" --pin-file \"%1\"");
+    EXPECT_EQ(currentMenuIcon, L"\"" + currentExe + L"\",0");
+    EXPECT_EQ(currentAutorun.find(L'/'), std::wstring::npos);
+    EXPECT_EQ(currentMenuCommand.find(L'/'), std::wstring::npos);
+    EXPECT_EQ(currentMenuIcon.find(L'/'), std::wstring::npos);
+    expectShellEvaluates(currentAutorun, currentExe, L"--tray");
+    expectShellEvaluates(currentMenuCommand, currentExe, L"--pin-file \"%1\"");
+
+    ASSERT_TRUE(QDir(dir_.path()).mkpath(QStringLiteral("Program Files (x86)/PixelPin")));
+    const QString forwardSlashPath = dir_.filePath(QStringLiteral("Program Files (x86)/PixelPin/PixelPin.exe"));
+    ASSERT_TRUE(forwardSlashPath.contains(u'/'));
+    writeFile(QStringLiteral("Program Files (x86)/PixelPin/PixelPin.exe"), {});
+
+    const Path supplied = pathFromQt(forwardSlashPath);
+    const auto normalized = core::system::resolveExecutable(supplied);
+    const auto expectedNormalized = QDir::toNativeSeparators(forwardSlashPath).toStdWString();
+    EXPECT_EQ(normalized, expectedNormalized);
+    EXPECT_EQ(normalized.find(L'/'), std::wstring::npos);
+
+    const auto suppliedAutorun = core::system::autorunCommand(supplied);
+    const auto suppliedMenuCommand = core::system::explorerMenuCommand(supplied);
+    const auto suppliedMenuIcon = core::system::explorerMenuIcon(supplied);
+    EXPECT_EQ(suppliedAutorun, L"\"" + expectedNormalized + L"\" --tray");
+    EXPECT_EQ(suppliedMenuCommand, L"\"" + expectedNormalized + L"\" --pin-file \"%1\"");
+    EXPECT_EQ(suppliedMenuIcon, L"\"" + expectedNormalized + L"\",0");
+    expectShellEvaluates(suppliedAutorun, expectedNormalized, L"--tray");
+    expectShellEvaluates(suppliedMenuCommand, expectedNormalized, L"--pin-file \"%1\"");
+
+    EXPECT_TRUE(core::system::resolveExecutable(Path(L"C:\\bad\"path\\PixelPin.exe")).empty());
+    EXPECT_TRUE(core::system::autorunCommand(Path(L"C:\\bad\"path\\PixelPin.exe")).empty());
+}
+#endif
 
 }  // namespace

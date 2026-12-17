@@ -1,3 +1,4 @@
+#include "hkcu_integration_internal.hpp"
 #include "pixelpin/contracts/core_factories.hpp"
 
 #include <QCoreApplication>
@@ -95,35 +96,6 @@ bool updateShellEntries(int mode, const std::wstring& command, const std::wstrin
     SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, nullptr, nullptr);
     return ok;
 }
-
-std::wstring quoteArgument(const std::wstring& text) {
-    std::wstring out = L"\"";
-    std::size_t backslashes = 0;
-    for (wchar_t ch : text) {
-        if (ch == L'\\') {
-            ++backslashes;
-            continue;
-        }
-        out.append(backslashes * (ch == L'"' ? 2 : 1), L'\\');
-        if (ch == L'"') out += L'\\';
-        out += ch;
-        backslashes = 0;
-    }
-    out.append(backslashes * 2, L'\\');
-    out += L'"';
-    return out;
-}
-
-std::wstring executable(const Path& supplied) {
-    if (supplied.empty()) return QCoreApplication::applicationFilePath().toStdWString();
-    std::error_code error;
-    auto path = std::filesystem::absolute(supplied, error);
-    if (error) return {};
-    path.make_preferred();
-    auto result = path.native();
-    if (result.find(L'"') != std::wstring::npos || result.find(L'\0') != std::wstring::npos) return {};
-    return result;
-}
 #endif
 
 bool hostIntegrationEnabled() {
@@ -151,8 +123,8 @@ public:
 #ifdef _WIN32
         if (useRegistry_) {
             if (!enabled) return setRunEntry({});
-            const auto exe = executable(path);
-            return !exe.empty() && setRunEntry(quoteArgument(exe) + L" --tray");
+            const auto command = system::autorunCommand(path);
+            return !command.empty() && setRunEntry(command);
         }
 #endif
         localAutorun_ = enabled;
@@ -203,10 +175,10 @@ public:
         const std::scoped_lock lock(mutex_);
 #ifdef _WIN32
         if (useRegistry_) {
-            const auto exe = executable(path);
-            if (mode && exe.empty()) return false;
-            const auto icon = quoteArgument(exe) + L",0";
-            const auto command = quoteArgument(exe) + L" --pin-file \"%1\"";
+            if (mode == 0) return updateShellEntries(0, {}, {});
+            const auto command = system::explorerMenuCommand(path);
+            const auto icon = system::explorerMenuIcon(path);
+            if (command.empty() || icon.empty()) return false;
             return updateShellEntries(mode, command, icon);
         }
 #endif
@@ -233,12 +205,12 @@ public:
     bool requestRestartAsAdmin(std::span<const std::string> args) override {
 #ifdef _WIN32
         if (!useRegistry_) return false;
-        const auto exe = executable({});
+        const auto exe = system::resolveExecutable({});
         if (exe.empty()) return false;
         std::wstring parameters;
         for (const auto& arg : args) {
             if (!parameters.empty()) parameters += L' ';
-            parameters += quoteArgument(QString::fromStdString(arg).toStdWString());
+            parameters += system::quoteArgument(QString::fromStdString(arg).toStdWString());
         }
         return reinterpret_cast<INT_PTR>(ShellExecuteW(nullptr, L"runas", exe.c_str(),
             parameters.c_str(), nullptr, SW_SHOWNORMAL)) > 32;
@@ -255,6 +227,59 @@ private:
 };
 
 }  // namespace
+
+#ifdef _WIN32
+namespace system {
+
+std::wstring quoteArgument(const std::wstring& text) {
+    std::wstring out = L"\"";
+    std::size_t backslashes = 0;
+    for (wchar_t ch : text) {
+        if (ch == L'\\') {
+            ++backslashes;
+            continue;
+        }
+        out.append(backslashes * (ch == L'"' ? 2 : 1), L'\\');
+        if (ch == L'"') out += L'\\';
+        out += ch;
+        backslashes = 0;
+    }
+    out.append(backslashes * 2, L'\\');
+    out += L'"';
+    return out;
+}
+
+std::wstring resolveExecutable(const Path& supplied) {
+    const Path candidate = supplied.empty()
+        ? (QCoreApplication::instance() ? Path(QCoreApplication::applicationFilePath().toStdWString()) : Path{})
+        : supplied;
+    if (candidate.empty()) return {};
+    std::error_code error;
+    auto path = std::filesystem::absolute(candidate, error);
+    if (error) return {};
+    path.make_preferred();
+    auto result = path.native();
+    if (result.find(L'"') != std::wstring::npos || result.find(L'\0') != std::wstring::npos) return {};
+    return result;
+}
+
+std::wstring autorunCommand(const Path& supplied) {
+    const auto exe = resolveExecutable(supplied);
+    return exe.empty() ? std::wstring{} : quoteArgument(exe) + L" --tray";
+}
+
+std::wstring explorerMenuCommand(const Path& supplied) {
+    const auto exe = resolveExecutable(supplied);
+    return exe.empty() ? std::wstring{} : quoteArgument(exe) + L" --pin-file \"%1\"";
+}
+
+std::wstring explorerMenuIcon(const Path& supplied) {
+    const auto exe = resolveExecutable(supplied);
+    return exe.empty() ? std::wstring{} : quoteArgument(exe) + L",0";
+}
+
+}  // namespace system
+#endif
 
 std::unique_ptr<contracts::ISystemIntegration> createSystemIntegration() {
     return std::make_unique<SystemIntegration>();
