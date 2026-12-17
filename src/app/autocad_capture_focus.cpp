@@ -7,7 +7,7 @@
 #include <dwmapi.h>
 #endif
 
-namespace pixelpin::app {
+namespace swooframe::app {
 namespace {
 
 bool isWinDrag(const contracts::MouseGestureEvent* gesture) {
@@ -46,7 +46,7 @@ bool AutoCadCaptureFocus::matches(const contracts::MouseGestureEvent* gesture, Q
 AutoCadCaptureFocus::AutoCadCaptureFocus(const contracts::MouseGestureEvent* gesture) {
 #ifdef _WIN32
     if (!isWinDrag(gesture) || QGuiApplication::platformName() != QStringLiteral("windows") ||
-        qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION")) return;
+        qEnvironmentVariableIsSet("SWOOFRAME_DISABLE_HOST_SYSTEM_INTEGRATION")) return;
     const auto start = gesture->startPoint;
     HWND frame = GetForegroundWindow();
     HWND surface = WindowFromPhysicalPoint({start.x, start.y});
@@ -98,4 +98,4 @@ AutoCadCaptureFocus::~AutoCadCaptureFocus() {
 #endif
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

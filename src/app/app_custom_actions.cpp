@@ -7,7 +7,7 @@
 
 #include "ui/pin/pin_window.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 void AppController::togglePinsVisibility() {
     const bool anyHidden = std::ranges::any_of(openPins_, [](const auto& pin) {
@@ -83,4 +83,4 @@ void AppController::dispatchCustomAction(const QJsonObject& action) {
     }
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

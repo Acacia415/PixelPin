@@ -22,14 +22,14 @@
 #include <QWidget>
 
 #include "common/save_filename_template.hpp"
-#include "pixelpin/contracts/geometry.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/geometry.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "service_registry.hpp"
 
 class QJsonObject;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 class CaptureSession;
 class DesktopEntryController;
 class HistoryCenterDialog;
@@ -43,9 +43,9 @@ class SettingsDialogShell;
 class TableMarkdownDialog;
 class TranslationWorker;
 enum class AiRecognitionMode : uint8_t;
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 class ReleaseUpdates;
 
@@ -232,4 +232,4 @@ private:
     std::optional<std::pair<int, std::string>> appliedExplorerMenu_;
 };
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

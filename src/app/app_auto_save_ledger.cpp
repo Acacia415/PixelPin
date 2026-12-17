@@ -11,7 +11,7 @@
 #include <QJsonDocument>
 #include <QSaveFile>
 
-namespace pixelpin::app {
+namespace swooframe::app {
 namespace {
 
 constexpr qsizetype ledgerLimit = 2'000'000;
@@ -98,4 +98,4 @@ bool AutoSaveLedger::save() const {
     return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size() && file.commit();
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

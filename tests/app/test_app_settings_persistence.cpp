@@ -16,18 +16,18 @@
 #include "../core/a7/local_http_server.hpp"
 #include "app/service_registry.hpp"
 #include "app/app_controller.hpp"
-#include "pixelpin/fakes/fake_global_input.hpp"
-#include "pixelpin/contracts/global_shortcuts.hpp"
+#include "swooframe/fakes/fake_global_input.hpp"
+#include "swooframe/contracts/global_shortcuts.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
-using namespace pixelpin;
+using namespace swooframe;
 
 class AppSettingsPersistenceTest final : public QObject {
     Q_OBJECT
 
-    const QByteArray originalData_ = qgetenv("PIXELPIN_DATA_DIR");
+    const QByteArray originalData_ = qgetenv("SWOOFRAME_DATA_DIR");
     std::unique_ptr<QTemporaryDir> data_;
     std::unique_ptr<contracts::ISettingsStore> store_;
 
@@ -44,15 +44,15 @@ private slots:
     void init() {
         data_ = std::make_unique<QTemporaryDir>();
         QVERIFY(data_->isValid());
-        qputenv("PIXELPIN_DATA_DIR", data_->path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", data_->path().toUtf8());
         store_ = core::createSettingsStore();
     }
 
     void cleanup() {
         store_.reset();
         data_.reset();
-        if (originalData_.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-        else qputenv("PIXELPIN_DATA_DIR", originalData_);
+        if (originalData_.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+        else qputenv("SWOOFRAME_DATA_DIR", originalData_);
     }
 
     void hotkeysRecordWithoutFiringAndClearedKeysStayUnbound() {
@@ -308,7 +308,7 @@ private slots:
         QCOMPARE(reader->current().ai_model, std::string("edited"));
     }
 
-#if defined(PIXELPIN_HAS_CORE_AITOOLBOX)
+#if defined(SWOOFRAME_HAS_CORE_AITOOLBOX)
     void recognitionUsesTheEditedModelBeforeTheSettingsWindowCloses() {
         QStringList requested;
         LocalHttpServer server([&](QTcpSocket& socket, const TestRequest& request) {
@@ -371,7 +371,7 @@ private slots:
         const auto path = data_->filePath("profile.json");
         QFile profile(path);
         QVERIFY(profile.open(QIODevice::WriteOnly));
-        profile.write(R"({"schema":"pixelpin-settings","version":1,"settings":{"shortcuts_disabled":false}})");
+        profile.write(R"({"schema":"swooframe-settings","version":1,"settings":{"shortcuts_disabled":false}})");
         profile.close();
         QSignalSpy changes(&dialog, &ui::SettingsDialogShell::settingsChanged);
         QVERIFY(dialog.importPixconfFile(path));

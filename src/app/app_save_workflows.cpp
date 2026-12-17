@@ -19,7 +19,7 @@
 #include "ui/pin/pin_window.hpp"
 #include "ui/workflows/image_edit_window.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 namespace {
 
 struct CaptureSaveJob {
@@ -50,7 +50,7 @@ std::optional<CaptureSaveJob> captureSaveJob(const contracts::SettingsData& sett
     if (directory.isEmpty() && store)
         directory = QString::fromStdU16String((store->storagePolicy().dataDirectory / "captures").u16string());
     if (directory.isEmpty()) directory = QDir::tempPath();
-    if (automatic) directory = QDir(directory).filePath(QStringLiteral("PixelPinAutoSave"));
+    if (automatic) directory = QDir(directory).filePath(QStringLiteral("SwooframeAutoSave"));
     context.imageSize = QSize(image.width(), image.height());
     const auto& pattern = automatic ? settings.save_auto_template : settings.save_quick_template;
     const auto rendered = expandSaveTemplate(QString::fromStdString(pattern), QStringLiteral("png"), context);
@@ -69,7 +69,7 @@ QString writeCaptureSave(const CaptureSaveJob& job, const contracts::ImageBuffer
     if (job.automatic) {
         ledger.emplace(*store);
         if (!ledger->load()) {
-            qWarning("PixelPin: failed to read automatic-save ledger");
+            qWarning("Swooframe: failed to read automatic-save ledger");
             return {};
         }
     }
@@ -87,7 +87,7 @@ QString writeCaptureSave(const CaptureSaveJob& job, const contracts::ImageBuffer
             if (ledger) {
                 if (track) ledger->record(path);
                 if (job.cleanup) ledger->removeExpiredFiles(job.cleanupDays);
-                if (!ledger->save()) qWarning("PixelPin: failed to update automatic-save ledger");
+                if (!ledger->save()) qWarning("Swooframe: failed to update automatic-save ledger");
             }
             return path;
         }
@@ -153,7 +153,7 @@ bool AppController::queueQuickSave(const contracts::ImageBuffer& image) {
                             codec = services_.imageCodec, store = services_.settings.get()]() mutable {
         QString path;
         try { path = writeCaptureSave(job, image, *codec, store); }
-        catch (...) { qWarning("PixelPin: failed to write quick save"); }
+        catch (...) { qWarning("Swooframe: failed to write quick save"); }
         promise.addResult(std::move(path));
         promise.finish();
     });
@@ -167,7 +167,7 @@ void AppController::queueAutomaticSave(const contracts::ImageBuffer& image, int 
     if (!job) return;
     captureSavePool_.start([job = *job, image, codec = services_.imageCodec, store = services_.settings.get()]() {
         try { (void)writeCaptureSave(job, image, *codec, store); }
-        catch (...) { qWarning("PixelPin: failed to write automatic save"); }
+        catch (...) { qWarning("Swooframe: failed to write automatic save"); }
     });
 }
 
@@ -186,7 +186,7 @@ void AppController::completeQuickSave(const QString& path, const contracts::Sett
 void AppController::showTrayMessage(const QString& message, QSystemTrayIcon::MessageIcon icon, int milliseconds) {
     quickSaveNotice_.reset();
     if (trayIcon_ && trayIcon_->isVisible())
-        trayIcon_->showMessage(QStringLiteral("PixelPin"), message, icon, milliseconds);
+        trayIcon_->showMessage(QStringLiteral("Swooframe"), message, icon, milliseconds);
 }
 
 void AppController::handleQuickSaveNotice() {
@@ -199,4 +199,4 @@ void AppController::handleQuickSaveNotice() {
     }
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

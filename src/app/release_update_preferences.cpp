@@ -8,7 +8,7 @@
 #include <QLockFile>
 #include <QSaveFile>
 
-namespace pixelpin::app {
+namespace swooframe::app {
 namespace {
 
 QString allowedPath(const contracts::ISettingsStore& store, const std::filesystem::path& path) {
@@ -48,10 +48,10 @@ void ReleaseUpdates::setSkippedVersion(const QString& version) {
 }
 
 QString ReleaseUpdates::failedVersion() const {
-    const auto path = allowedPath(settingsStore_, settingsStore_.storagePolicy().executableDir / ".pixelpin-update-failed");
+    const auto path = allowedPath(settingsStore_, settingsStore_.storagePolicy().executableDir / ".swooframe-update-failed");
     QFile file(path);
     if (path.isEmpty() || !file.open(QIODevice::ReadOnly)) return {};
     return QString::fromLatin1(file.read(64)).trimmed();
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

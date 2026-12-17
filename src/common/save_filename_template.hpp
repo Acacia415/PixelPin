@@ -4,7 +4,7 @@
 #include <QSize>
 #include <QString>
 
-namespace pixelpin {
+namespace swooframe {
 
 struct SaveFilenameContext {
     QString title;
@@ -16,4 +16,4 @@ QString expandSaveTemplate(const QString& text, const QString& extension, const 
                            const QDateTime& now = QDateTime::currentDateTime(), QString* error = nullptr);
 [[nodiscard]] bool isValidSaveFilename(const QString& name);
 
-}  // namespace pixelpin
+}  // namespace swooframe

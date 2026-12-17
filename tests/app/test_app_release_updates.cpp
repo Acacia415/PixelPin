@@ -13,14 +13,14 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "app_controller.hpp"
 #include "release_updates.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
 namespace {
 
-using namespace pixelpin;
+using namespace swooframe;
 
 class UpdateFixture final : public contracts::IUpdateCoordinator {
 public:
@@ -81,9 +81,9 @@ private slots:
         UpdateFixture fixture;
         app::ReleaseUpdates updates(fixture, store, "2.1.0", true, [] { return true; }, {});
         QSignalSpy status(&updates, &app::ReleaseUpdates::statusChanged);
-        const auto pending = dir.filePath(".pixelpin-update");
-        const auto failed = dir.filePath(".pixelpin-update-failed");
-        const auto receipt = dir.filePath(".pixelpin-update-complete");
+        const auto pending = dir.filePath(".swooframe-update");
+        const auto failed = dir.filePath(".swooframe-update-failed");
+        const auto receipt = dir.filePath(".swooframe-update-complete");
         QVERIFY(QDir().mkdir(pending));
         updates.awaitInstallerCommit(dir.path());
         QFile marker(receipt);
@@ -114,12 +114,12 @@ private slots:
     void settingsInheritsTheLocalManifestWithoutDownloadingAnInstaller() {
         QTemporaryDir data;
         QVERIFY(data.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        QVERIFY(qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8()));
+        QVERIFY(qputenv("SWOOFRAME_DATA_DIR", data.path().toUtf8()));
         QFile manifest(data.filePath(QStringLiteral("release_manifest.json")));
         QVERIFY(manifest.open(QIODevice::WriteOnly));
         QVERIFY(manifest.write(R"({"channels":{"0":"3.1.0","1":"3.2.0-beta.1"}})") > 0);
@@ -173,12 +173,12 @@ private slots:
     void popupModeAsksBeforeDownloadingAndPersistsTheSkippedVersion() {
         QTemporaryDir data;
         QVERIFY(data.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", data.path().toUtf8());
         QFile state(data.filePath(QStringLiteral("local_state.json")));
         QVERIFY(state.open(QIODevice::WriteOnly));
         QVERIFY(state.write(R"({"unrelated":true})") > 0);
@@ -206,12 +206,12 @@ private slots:
     void closingGlassProgressCancelsTheActualDownload() {
         QTemporaryDir data;
         QVERIFY(data.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", data.path().toUtf8());
         fakes::FakeSettingsStore store;
         UpdateFixture fixture;
         fixture.pauseDownload = true;
@@ -235,12 +235,12 @@ private slots:
     void automaticDownloadWaitsForTheUserBeforeStagingOrInstalling() {
         QTemporaryDir data;
         QVERIFY(data.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", data.path().toUtf8());
         fakes::FakeSettingsStore store;
         UpdateFixture fixture;
         QString launched;

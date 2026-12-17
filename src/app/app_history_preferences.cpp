@@ -7,7 +7,7 @@
 #include "ui/pin/pin_window.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 void AppController::applyUpdatedSettings(const contracts::SettingsData& updated, bool persistToStore) {
     if (persistToStore && services_.settings) {
@@ -69,4 +69,4 @@ void AppController::applyHistoryLimits(const contracts::SettingsData& settings) 
     historyLimits_ = next;
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

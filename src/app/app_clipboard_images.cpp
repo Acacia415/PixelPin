@@ -23,7 +23,7 @@
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/save_export_job.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 namespace {
 
 std::optional<quint32> windowsClipboardSequence() {
@@ -70,7 +70,7 @@ QString clipboardFilePath(const QString& extension, const contracts::SettingsDat
                          SaveFilenameContext context, const contracts::ImageBuffer& image,
                          const contracts::ISettingsStore& store) {
     QString pattern = QString::fromStdString(settings.save_manual_template);
-    if (pattern.isEmpty()) pattern = QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$.png");
+    if (pattern.isEmpty()) pattern = QStringLiteral("Swooframe_$yyyy-MM-dd_HH-mm-ss$.png");
     const auto slash = std::max(pattern.lastIndexOf(u'/'), pattern.lastIndexOf(u'\\'));
     const auto dot = pattern.lastIndexOf(u'.');
     if (dot > slash + 1) pattern.truncate(dot);
@@ -179,7 +179,7 @@ bool AppController::copyClipboardImage(const contracts::ImageBuffer& image, bool
                             quality = settings.save_quality, writeExif = settings.save_write_exif]() mutable {
         FileResult result;
         try { result = stageClipboardFile(path, image, *codec, quality, writeExif); }
-        catch (...) { qWarning("PixelPin: failed to encode clipboard image"); }
+        catch (...) { qWarning("Swooframe: failed to encode clipboard image"); }
         promise.addResult(std::move(result));
         promise.finish();
     });
@@ -227,4 +227,4 @@ contracts::ImageBuffer AppController::scaleCopyForDisplay(const contracts::Image
     return contracts::ImageBuffer::fromRaw(reduced.constBits(), reduced.width(), reduced.height(), reduced.bytesPerLine());
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

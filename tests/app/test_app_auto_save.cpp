@@ -21,9 +21,9 @@
 
 #include "app/app_auto_save_ledger.hpp"
 #include "app/app_controller.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
-#include "pixelpin/fakes/fake_translator_service.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_translator_service.hpp"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -32,7 +32,7 @@
 #include "ui/pin/pin_window.hpp"
 #include "ui/workflows/longshot_preview_hud.hpp"
 
-using namespace pixelpin::app;
+using namespace swooframe::app;
 
 namespace {
 
@@ -78,7 +78,7 @@ class AutoSaveTest final : public QObject {
 
 private slots:
     void quitWaitsForTheQueuedCaptureFile() {
-        using namespace pixelpin::contracts;
+        using namespace swooframe::contracts;
         class PausedCodec final : public IImageCodec {
         public:
             explicit PausedCodec(std::shared_ptr<const IImageCodec> codec) : codec_(std::move(codec)) {}
@@ -97,12 +97,12 @@ private slots:
         };
         const QTemporaryDir dir;
         QVERIFY(dir.isValid());
-        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
+        const auto oldRoot = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([oldRoot] {
-            if (oldRoot.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", oldRoot);
+            if (oldRoot.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", oldRoot);
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         auto services = ServiceRegistry::createDefault(false);
         QVERIFY(services.imageCodec);
         auto pending = std::make_shared<PausedCodec>(services.imageCodec);
@@ -132,21 +132,21 @@ private slots:
     void translatingAnEditedImageKeepsOriginalPixelsInThePin() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("translated-pin-XXXXXX")));
         QVERIFY(dir.isValid());
-        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
-        const bool hadRoot = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto oldRoot = qgetenv("SWOOFRAME_DATA_DIR");
+        const bool hadRoot = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([&]() {
-            if (hadRoot) qputenv("PIXELPIN_DATA_DIR", oldRoot);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadRoot) qputenv("SWOOFRAME_DATA_DIR", oldRoot);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         auto services = ServiceRegistry::createDefault(false);
-        services.translator = std::make_unique<pixelpin::fakes::FakeTranslatorService>();
+        services.translator = std::make_unique<swooframe::fakes::FakeTranslatorService>();
         AppController app(std::move(services));
         auto settings = app.currentSettings();
         settings.translate_provider = "youdao_image";
         settings.pin_default_text_selectable = false;
         app.applyUpdatedSettings(settings);
-        pixelpin::contracts::ImageBuffer image(260, 88);
+        swooframe::contracts::ImageBuffer image(260, 88);
         image.fillRgba(31, 53, 72, 255);
         QVERIFY(app.dispatchSelectionAction({}, image, QStringLiteral("translate")));
         QCOMPARE(app.openPinCount(), std::size_t(1));
@@ -164,13 +164,13 @@ private slots:
     void transparentClipboardCopyPublishesBothMimeTypesAndDiscardsStaleFiles() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("capture-clipboard-XXXXXX")));
         QVERIFY(dir.isValid());
-        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
-        const bool hadRoot = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto oldRoot = qgetenv("SWOOFRAME_DATA_DIR");
+        const bool hadRoot = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([&]() {
-            if (hadRoot) qputenv("PIXELPIN_DATA_DIR", oldRoot);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadRoot) qputenv("SWOOFRAME_DATA_DIR", oldRoot);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         AppController app(ServiceRegistry::createDefault(false));
         auto settings = app.currentSettings();
         settings.capture_directory = dir.path().toStdString();
@@ -179,7 +179,7 @@ private slots:
         app.applyUpdatedSettings(settings);
         auto* clipboard = QApplication::clipboard();
         clipboard->setText(QStringLiteral("before"));
-        pixelpin::contracts::ImageBuffer image(41, 28);
+        swooframe::contracts::ImageBuffer image(41, 28);
         image.fillRgba(23, 91, 227, 180);
         QVERIFY(app.dispatchSelectionAction({}, image, QStringLiteral("copy")));
         QTRY_VERIFY(clipboard->mimeData()->hasImage() && clipboard->mimeData()->hasUrls());
@@ -205,14 +205,14 @@ private slots:
 
     void copyUsesTheDpiOfTheSelectedMonitor() {
         auto services = ServiceRegistry::createDefault(false);
-        services.capture = std::make_unique<pixelpin::fakes::FakeCaptureBackend>();
+        services.capture = std::make_unique<swooframe::fakes::FakeCaptureBackend>();
         AppController app(std::move(services));
         auto settings = app.currentSettings();
         settings.capture_zoom_out_on_copy = 100;
         settings.clipboard_image_file_format = -1;
         app.applyUpdatedSettings(settings);
         QVERIFY(app.startCaptureSession({}, false));
-        pixelpin::contracts::ImageBuffer image(100, 50);
+        swooframe::contracts::ImageBuffer image(100, 50);
         image.fillRgba(10, 20, 30, 255);
         QVERIFY(app.dispatchSelectionAction({-200, 50, 100, 50}, image, QStringLiteral("copy")));
         QCOMPARE(QApplication::clipboard()->image().size(), QSize(80, 40));
@@ -222,13 +222,13 @@ private slots:
     void actionFlagsRouteAutomaticFilesAndLeaveQuickSaveStateIndependent() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("capture-autosave-XXXXXX")));
         QVERIFY(dir.isValid());
-        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
-        const bool hadRoot = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto oldRoot = qgetenv("SWOOFRAME_DATA_DIR");
+        const bool hadRoot = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([&]() {
-            if (hadRoot) qputenv("PIXELPIN_DATA_DIR", oldRoot);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadRoot) qputenv("SWOOFRAME_DATA_DIR", oldRoot);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         AppController app(ServiceRegistry::createDefault(false));
         auto settings = app.currentSettings();
         settings.capture_directory = dir.path().toStdString();
@@ -239,12 +239,12 @@ private slots:
         settings.save_quick_template = "quick_%width%.png";
         app.applyUpdatedSettings(settings);
         QSignalSpy quick(&app, &AppController::quickSaveCompleted);
-        const QString autoDir = dir.filePath(QStringLiteral("PixelPinAutoSave"));
+        const QString autoDir = dir.filePath(QStringLiteral("SwooframeAutoSave"));
         QVERIFY(QDir().mkpath(autoDir));
         const QString priorFile = QDir(autoDir).filePath(QStringLiteral("automatic_32.png"));
         QVERIFY(writeDatedFile(priorFile, QByteArrayLiteral("keep prior file"), QDateTime::currentDateTime()));
 
-        pixelpin::contracts::ImageBuffer image(32, 24);
+        swooframe::contracts::ImageBuffer image(32, 24);
         image.fillRgba(29, 56, 124, 255);
         QVERIFY(app.dispatchSelectionAction({}, image, QStringLiteral("copy")));
         QVERIFY(app.dispatchSelectionAction({}, image, QStringLiteral("quick_save")));
@@ -273,12 +273,12 @@ private slots:
     void longshotSeedAndEditRouteCreateAnAnnotatedPinAndAutosave() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("longshot-routing-XXXXXX")));
         QVERIFY(dir.isValid());
-        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
+        const auto oldRoot = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([&]() {
-            if (oldRoot.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", oldRoot);
+            if (oldRoot.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", oldRoot);
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         AppController app(ServiceRegistry::createDefault(false));
         auto settings = app.currentSettings();
         settings.capture_directory = dir.path().toStdString();
@@ -289,7 +289,7 @@ private slots:
         settings.capture_pin_copy = false;
         app.applyUpdatedSettings(settings);
 
-        pixelpin::contracts::ImageBuffer initial(134, 112);
+        swooframe::contracts::ImageBuffer initial(134, 112);
         initial.fillRgba(79, 100, 64);
         QVERIFY(app.dispatchSelectionAction({50, 60, 134, 112}, initial, QStringLiteral("long_shot")));
         auto* hud = app.activeLongShotHud();
@@ -300,10 +300,10 @@ private slots:
         QCOMPARE(app.openPinCount(), std::size_t(1));
         const auto widgets = QApplication::topLevelWidgets();
         QVERIFY(std::ranges::any_of(widgets, [](QWidget* widget) {
-            const auto* pin = qobject_cast<pixelpin::ui::PinWindow*>(widget);
+            const auto* pin = qobject_cast<swooframe::ui::PinWindow*>(widget);
             return pin && pin->isMarkupToolbarVisible() && pin->exportImageBuffer().width() == 134;
         }));
-        const auto output = dir.filePath(QStringLiteral("PixelPinAutoSave/longshot_112.png"));
+        const auto output = dir.filePath(QStringLiteral("SwooframeAutoSave/longshot_112.png"));
         QTRY_VERIFY(QFileInfo::exists(output));
         QCOMPARE(QImage(output).size(), QSize(134, 112));
         QCOMPARE(QImage(output).pixelColor(0, 0), QColor(79, 100, 64));
@@ -314,7 +314,7 @@ private slots:
         auto services = ServiceRegistry::createDefault(false);
         if (services.usingFakeCapture) QSKIP("Requires the native capture backend");
         const auto screens = services.capture->enumerateDisplays();
-        const auto display = std::ranges::find_if(screens, &pixelpin::contracts::DisplayGeometry::isPrimary);
+        const auto display = std::ranges::find_if(screens, &swooframe::contracts::DisplayGeometry::isPrimary);
         QVERIFY(display != screens.end());
         ScrollPreviewSource source;
         const QRect workArea = QApplication::primaryScreen()->availableGeometry();
@@ -328,14 +328,14 @@ private slots:
         };
         const auto topLeft = local(origin.x(), origin.y());
         const auto end = local(origin.x() + 192, origin.y() + 128);
-        const pixelpin::contracts::PixelRect region{topLeft.x, topLeft.y, end.x - topLeft.x, end.y - topLeft.y};
+        const swooframe::contracts::PixelRect region{topLeft.x, topLeft.y, end.x - topLeft.x, end.y - topLeft.y};
         const auto seed = services.capture->captureRegion(region);
         QVERIFY(!seed.empty());
         QCOMPARE(seed.width(), region.width);
         QCOMPARE(seed.height(), region.height);
-        pixelpin::contracts::SettingsData settings;
+        swooframe::contracts::SettingsData settings;
         settings.long_shot_init_action = 3;
-        pixelpin::ui::LongShotPreviewHud hud(region, settings, services.longShot.get(), services.capture.get());
+        swooframe::ui::LongShotPreviewHud hud(region, settings, services.longShot.get(), services.capture.get());
         QVERIFY(hud.startSession(seed));
         source.setOffset(36);
         QTest::qWait(100);
@@ -343,17 +343,17 @@ private slots:
         QTRY_COMPARE(hud.frameCount(), 2);
         const int expected = local(origin.x(), origin.y() + 36).y - topLeft.y;
         QVERIFY(std::abs(hud.totalHeightPx() - region.height - expected) <= 2);
-        QSignalSpy result(&hud, &pixelpin::ui::LongShotPreviewHud::finishedWithImage);
+        QSignalSpy result(&hud, &swooframe::ui::LongShotPreviewHud::finishedWithImage);
         QVERIFY(hud.finishAndCommit());
         QTRY_COMPARE(result.count(), 1);
-        const auto stitched = result.first().at(0).value<pixelpin::contracts::ImageBuffer>();
+        const auto stitched = result.first().at(0).value<swooframe::contracts::ImageBuffer>();
         QCOMPARE(stitched.width(), region.width);
         QVERIFY(std::memcmp(stitched.rowPtr(6), seed.rowPtr(6), region.width * 4) == 0);
     }
 
     void windowsRecordingSaveDialogCancelsWithoutWriting() {
 #ifdef _WIN32
-        if (!pixelpin::ui::hasNativeSaveDialog()) QSKIP("Requires the Windows Qt platform");
+        if (!swooframe::ui::hasNativeSaveDialog()) QSKIP("Requires the Windows Qt platform");
         const QTemporaryDir temp;
         QVERIFY(temp.isValid());
         std::atomic_bool found = false;
@@ -375,7 +375,7 @@ private slots:
         QWidget owner;
         owner.show();
         const QString proposal = temp.filePath(QStringLiteral("test.webp"));
-        const auto selected = pixelpin::ui::pickNativeRecordingPath(&owner, proposal, QStringLiteral("webp"));
+        const auto selected = swooframe::ui::pickNativeRecordingPath(&owner, proposal, QStringLiteral("webp"));
         QVERIFY(found.load());
         QVERIFY(selected.isEmpty());
         QVERIFY(!QFileInfo::exists(proposal));
@@ -387,13 +387,13 @@ private slots:
     void cleanupUsesRecordedSizeTimeAndDigestAndKeepsModifiedFiles() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("autosave-ledger-XXXXXX")));
         QVERIFY(dir.isValid());
-        const auto oldRoot = qgetenv("PIXELPIN_DATA_DIR");
-        const bool hadRoot = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
+        const auto oldRoot = qgetenv("SWOOFRAME_DATA_DIR");
+        const bool hadRoot = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([&]() {
-            if (hadRoot) qputenv("PIXELPIN_DATA_DIR", oldRoot);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadRoot) qputenv("SWOOFRAME_DATA_DIR", oldRoot);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
 
         const QString old = dir.filePath(QStringLiteral("expired.png"));
         const QString changed = dir.filePath(QStringLiteral("edited.png"));
@@ -403,7 +403,7 @@ private slots:
         QVERIFY(writeDatedFile(changed, QByteArrayLiteral("one"), past));
         QVERIFY(writeDatedFile(current, QByteArrayLiteral("new"), QDateTime::currentDateTimeUtc()));
 
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         AutoSaveLedger first(store);
         QVERIFY(first.load());
         first.record(old);

@@ -6,12 +6,12 @@ $avifHash = '2B645287340BA5A631D268B551DC2D72BD73AC33335962DD36DCDB6D8366921D'
 $aomHash = '8CA0C52746174603500F0ADB6F2A215D69C9CA2AAB2ACB3CAA06FB791D8D01BF'
 $buildId = "$avifHash $aomHash static size-optimized"
 $install = Join-Path $repoRoot 'runtime\avif'
-$ready = Join-Path $install 'pixelpin-build.txt'
+$ready = Join-Path $install 'swooframe-build.txt'
 $library = Join-Path $install 'lib\libavif.a'
 if ((Test-Path -LiteralPath $library -PathType Leaf) -and (Test-Path -LiteralPath $ready -PathType Leaf) -and
     (Get-Content -LiteralPath $ready -Raw).Trim() -eq $buildId) { return }
 
-Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'image-codecs' -Action {
+Invoke-SwooframeNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'image-codecs' -Action {
     $cache = Join-Path $repoRoot 'work\toolchain-cache'
     New-Item -ItemType Directory -Force -Path $cache | Out-Null
     $sources = @(

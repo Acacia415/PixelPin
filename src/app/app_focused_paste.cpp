@@ -10,7 +10,7 @@
 #include "ui/overlay/capture_session.hpp"
 #include "ui/workflows/longshot_preview_hud.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 #ifdef _WIN32
 namespace {
@@ -75,4 +75,4 @@ void AppController::executePasteAfterCopy() {
 #endif
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

@@ -11,7 +11,7 @@
 #include <QJsonObject>
 #include <QRegularExpression>
 
-namespace pixelpin::app {
+namespace swooframe::app {
 namespace {
 
 QString plainVersion(QString version) {
@@ -295,4 +295,4 @@ void ReleaseUpdates::cancelOperation() {
     if (offerDialog_) offerDialog_->reject();
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

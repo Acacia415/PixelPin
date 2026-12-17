@@ -9,7 +9,7 @@
 #include <QtTest>
 
 #include "local_crash_diagnostics.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 
 class AppCrashDiagnosticsTest final : public QObject {
     Q_OBJECT
@@ -18,14 +18,14 @@ private slots:
     void storesOnlyLocalNonSensitiveDiagnosticsWhenEnabled() {
         const QTemporaryDir data;
         QVERIFY(data.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8());
-        pixelpin::fakes::FakeSettingsStore store;
-        pixelpin::app::LocalCrashDiagnostics diagnostics(QStringLiteral("2.0.0"));
+        qputenv("SWOOFRAME_DATA_DIR", data.path().toUtf8());
+        swooframe::fakes::FakeSettingsStore store;
+        swooframe::app::LocalCrashDiagnostics diagnostics(QStringLiteral("2.0.0"));
         const std::string sensitive = "secret-value from a private screenshot";
         const auto error = std::make_exception_ptr(std::invalid_argument(sensitive));
         const QDir reports(data.filePath(QStringLiteral("crash_reports")));
@@ -42,7 +42,7 @@ private slots:
         file.close();
         QVERIFY(!bytes.contains(QByteArray::fromStdString(sensitive)));
         const auto report = QJsonDocument::fromJson(bytes).object();
-        QCOMPARE(report.value("schema").toString(), QStringLiteral("pixelpin-local-crash-report"));
+        QCOMPARE(report.value("schema").toString(), QStringLiteral("swooframe-local-crash-report"));
         QCOMPARE(report.value("exception_type").toString(), QStringLiteral("std::invalid_argument"));
         QCOMPARE(report.value("app_version").toString(), QStringLiteral("2.0.0"));
         QVERIFY(!report.value("timestamp_utc").toString().isEmpty());

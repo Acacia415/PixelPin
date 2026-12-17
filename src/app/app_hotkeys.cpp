@@ -8,7 +8,7 @@
 #include <QKeyEvent>
 #include <QTimer>
 
-#include "pixelpin/contracts/global_shortcuts.hpp"
+#include "swooframe/contracts/global_shortcuts.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
@@ -21,7 +21,7 @@
 #include <wrl/client.h>
 #endif
 
-namespace pixelpin::app {
+namespace swooframe::app {
 namespace {
 constexpr int firstCustomBinding = 32;
 
@@ -208,4 +208,4 @@ void AppController::bindConfiguredHotkeys() {
     services_.globalInput->setWinDragBindings(dragMasks, cfg.global_mouse_ignore_processes);
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

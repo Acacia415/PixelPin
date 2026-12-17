@@ -10,12 +10,12 @@
 #include "ui/overlay/capture_session.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 void AppController::setupReleaseUpdates(bool allowAutomatic) {
     if (!services_.updater || !services_.settings) return;
-    automaticReleaseChecks_ = allowAutomatic && !qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION")
-        && qEnvironmentVariable("PIXELPIN_ENFORCE_DRIVE").isEmpty()
+    automaticReleaseChecks_ = allowAutomatic && !qEnvironmentVariableIsSet("SWOOFRAME_DISABLE_HOST_SYSTEM_INTEGRATION")
+        && qEnvironmentVariable("SWOOFRAME_ENFORCE_DRIVE").isEmpty()
         && QGuiApplication::platformName() != QStringLiteral("offscreen");
     if (!releaseUpdates_) {
         const auto installation = QCoreApplication::applicationDirPath();
@@ -65,7 +65,7 @@ void AppController::setupReleaseUpdates(bool allowAutomatic) {
 
 void ReleaseUpdates::awaitInstallerCommit(const QString& installation) {
     const QDir folder(installation);
-    const auto backup = folder.filePath(QStringLiteral(".pixelpin-update"));
+    const auto backup = folder.filePath(QStringLiteral(".swooframe-update"));
     if (!QFileInfo(backup).isDir()) return;
 
     // A healthy process can still be rolled back. Only NSIS publishes the receipt on commit.
@@ -75,8 +75,8 @@ void ReleaseUpdates::awaitInstallerCommit(const QString& installation) {
             timer->deleteLater();
             return;
         }
-        if (QFileInfo::exists(backup) || folder.exists(QStringLiteral(".pixelpin-update-failed"))) return;
-        const auto path = folder.filePath(QStringLiteral(".pixelpin-update-complete"));
+        if (QFileInfo::exists(backup) || folder.exists(QStringLiteral(".swooframe-update-failed"))) return;
+        const auto path = folder.filePath(QStringLiteral(".swooframe-update-complete"));
         QFile receipt(path);
         if (!receipt.open(QIODevice::ReadOnly)) return;
         const auto version = QString::fromLatin1(receipt.read(64)).trimmed();
@@ -96,4 +96,4 @@ void AppController::syncReleasePreferences(const contracts::SettingsData& settin
     if (releaseUpdates_) releaseUpdates_->configure(settings.upgrade_mode, settings.upgrade_type, automaticReleaseChecks_);
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

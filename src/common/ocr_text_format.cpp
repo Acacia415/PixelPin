@@ -8,7 +8,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 
-namespace pixelpin::ocr_text {
+namespace swooframe::ocr_text {
 namespace {
 
 constexpr QStringView halfWide = u"、。〈〉《》【】〔〕！（），．／：；＜＞？＠［＼］～";
@@ -173,4 +173,4 @@ QString formatOcrClipboardText(QString text, int layout, int punctuationMode, bo
     return formatOcrText(std::move(text), punctuationMode, removeSpaces);
 }
 
-}  // namespace pixelpin::ocr_text
+}  // namespace swooframe::ocr_text

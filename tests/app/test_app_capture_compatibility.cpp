@@ -2,14 +2,14 @@
 
 #include "app_controller.hpp"
 #include "autocad_capture_focus.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 #include "ui/workflows/longshot_preview_hud.hpp"
 #include "ui/workflows/recorder_hud_window.hpp"
 
-using namespace pixelpin;
+using namespace swooframe;
 
 namespace {
 

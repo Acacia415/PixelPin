@@ -9,7 +9,7 @@
 #include "ui/workflows/ocr_split_window.hpp"
 #include "ui/workflows/table_markdown_dialog.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 ui::OcrSplitWindow* AppController::openOcrWindow(
     const contracts::ImageBuffer& image, std::optional<contracts::OcrResult> cachedResult) {
@@ -88,4 +88,4 @@ ui::TableMarkdownDialog* AppController::openAiRecognitionDialog(
 ui::OcrSplitWindow* AppController::lastOcrWindow() const noexcept { return lastOcrWindow_.data(); }
 ui::TableMarkdownDialog* AppController::lastAiDialog() const noexcept { return lastAiDialog_.data(); }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

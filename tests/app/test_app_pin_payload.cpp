@@ -31,7 +31,7 @@
 
 #include "app/app_controller.hpp"
 #include "app/service_registry.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
 #include "ui/pin/pin_mime_data.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
@@ -40,31 +40,31 @@
 #include "ui/workflows/image_edit_window.hpp"
 #include "ui/workflows/ocr_split_window.hpp"
 
-using pixelpin::app::AppController;
-using pixelpin::app::ServiceRegistry;
-using pixelpin::ui::PinWindow;
+using swooframe::app::AppController;
+using swooframe::app::ServiceRegistry;
+using swooframe::ui::PinWindow;
 
 namespace {
 
-class ControlledOcr final : public pixelpin::contracts::IOcrEngine {
+class ControlledOcr final : public swooframe::contracts::IOcrEngine {
 public:
-    pixelpin::contracts::OcrResult recognize(const pixelpin::contracts::ImageBuffer&,
-        const pixelpin::contracts::OcrOptions&, std::stop_token stop) override {
+    swooframe::contracts::OcrResult recognize(const swooframe::contracts::ImageBuffer&,
+        const swooframe::contracts::OcrOptions&, std::stop_token stop) override {
         const int request = ++started;
         std::unique_lock lock(mutex);
         if (!ready.wait(lock, stop, [&]() { return released >= request; })) {
             ++cancelled;
             return {};
         }
-        pixelpin::contracts::OcrResult result;
+        swooframe::contracts::OcrResult result;
         result.ok = true;
         result.fullText = "OCR output";
         return result;
     }
 
-    std::vector<pixelpin::contracts::QrCodeHit> scanQrCodes(
-        const pixelpin::contracts::ImageBuffer&, std::stop_token) override { return {}; }
-    std::vector<pixelpin::contracts::OcrLanguageComponent> languageCatalog() const override { return {}; }
+    std::vector<swooframe::contracts::QrCodeHit> scanQrCodes(
+        const swooframe::contracts::ImageBuffer&, std::stop_token) override { return {}; }
+    std::vector<swooframe::contracts::OcrLanguageComponent> languageCatalog() const override { return {}; }
     void releaseIdleResources() override {}
 
     void release(int request) {
@@ -90,15 +90,15 @@ private slots:
     void manualCaptureSaveWritesOnlyTheChosenFile() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("capture-manual-save-XXXXXX")));
         QVERIFY(dir.isValid());
-        const bool hadData = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const bool hadData = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto reset = qScopeGuard([&]() {
-            if (hadData) qputenv("PIXELPIN_DATA_DIR", previous);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadData) qputenv("SWOOFRAME_DATA_DIR", previous);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         auto services = ServiceRegistry::createDefault(false);
-        services.capture = std::make_unique<pixelpin::fakes::FakeCaptureBackend>();
+        services.capture = std::make_unique<swooframe::fakes::FakeCaptureBackend>();
         AppController controller(std::move(services));
         controller.setInteractiveUiEnabled(true);
         auto cfg = controller.currentSettings();
@@ -109,7 +109,7 @@ private slots:
 
         auto* capture = controller.startCaptureSession({}, false);
         QVERIFY(capture);
-        capture->setSelection(pixelpin::contracts::PixelRect{15, 20, 78, 62});
+        capture->setSelection(swooframe::contracts::PixelRect{15, 20, 78, 62});
         auto* save = capture->openSaveDialog();
         QVERIFY(save);
         auto* width = save->findChild<QSpinBox*>(QStringLiteral("saveWidth"));
@@ -135,17 +135,17 @@ private slots:
     void quickSaveUsesTheConfiguredRasterFormat() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("capture-formats-XXXXXX")));
         QVERIFY(dir.isValid());
-        const bool hadData = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const bool hadData = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto reset = qScopeGuard([&]() {
-            if (hadData) qputenv("PIXELPIN_DATA_DIR", previous);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadData) qputenv("SWOOFRAME_DATA_DIR", previous);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         AppController controller(ServiceRegistry::createDefault(false));
         auto cfg = controller.currentSettings();
         cfg.capture_directory = dir.path().toStdString();
-        pixelpin::contracts::ImageBuffer image(32, 24);
+        swooframe::contracts::ImageBuffer image(32, 24);
         image.fillRgba(24, 98, 213, 137);
         for (const auto* extension : {"webp", "tiff", "bmp", "avif"}) {
             cfg.save_quick_template = std::string("export_%width%x%height%.") + extension;
@@ -163,9 +163,9 @@ private slots:
         auto services = ServiceRegistry::createDefault(false);
         services.ocr = engine;
         AppController controller(std::move(services));
-        pixelpin::contracts::ImageBuffer image(32, 24);
+        swooframe::contracts::ImageBuffer image(32, 24);
         image.fillRgba(10, 30, 50, 255);
-        const pixelpin::contracts::PixelRect bounds{0, 0, image.width(), image.height()};
+        const swooframe::contracts::PixelRect bounds{0, 0, image.width(), image.height()};
         auto* clipboard = QApplication::clipboard();
         clipboard->setText(QStringLiteral("before"));
         QVERIFY(controller.dispatchSelectionAction(bounds, image, QStringLiteral("ocr_copy")));
@@ -200,7 +200,7 @@ private slots:
         QTRY_COMPARE(engine->cancelled.load(), 1);
         QCOMPARE(controller.openPinCount(), std::size_t(0));
 
-        pixelpin::contracts::ImageBuffer image(32, 24);
+        swooframe::contracts::ImageBuffer image(32, 24);
         image.fillRgba(60, 60, 80, 255);
         auto* window = controller.openOcrWindow(image);
         QVERIFY(window);
@@ -213,13 +213,13 @@ private slots:
     void unpinPromptsOnceAndUsesTheSavedTaskbarPreference() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("pin-taskbar-XXXXXX")));
         QVERIFY(dir.isValid());
-        const bool hadData = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const bool hadData = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto reset = qScopeGuard([&]() {
-            if (hadData) qputenv("PIXELPIN_DATA_DIR", previous);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadData) qputenv("SWOOFRAME_DATA_DIR", previous);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         AppController controller(ServiceRegistry::createDefault(false));
         controller.setInteractiveUiEnabled(true);
         auto cfg = controller.currentSettings();
@@ -272,19 +272,19 @@ private slots:
     void pinMimeTypesFollowTheLegacyMask() {
         QMimeData mime;
         mime.setText(QStringLiteral("#336699"));
-        const QImage color = pixelpin::ui::resolvePinMime(&mime, 8);
+        const QImage color = swooframe::ui::resolvePinMime(&mime, 8);
         QCOMPARE(color.size(), QSize(236, 144));
         QCOMPARE(color.pixelColor(32, 32), QColor("#336699"));
-        const QImage literal = pixelpin::ui::resolvePinMime(&mime, 2);
+        const QImage literal = swooframe::ui::resolvePinMime(&mime, 2);
         QVERIFY(!literal.isNull());
         QVERIFY(literal.size() != color.size());
-        QVERIFY(pixelpin::ui::resolvePinMime(&mime, 1).isNull());
+        QVERIFY(swooframe::ui::resolvePinMime(&mime, 1).isNull());
 
         mime.setText(QStringLiteral(R"($\frac{1}{2}+\theta^2$)"));
-        const auto formula = pixelpin::ui::resolvePinMime(&mime, 16);
+        const auto formula = swooframe::ui::resolvePinMime(&mime, 16);
         QVERIFY(formula.width() >= 200);
         QVERIFY(formula.height() >= 78);
-        QVERIFY(pixelpin::ui::resolvePinMime(&mime, 8).isNull());
+        QVERIFY(swooframe::ui::resolvePinMime(&mime, 8).isNull());
 
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("pin-mime-file-XXXXXX")));
         QVERIFY(dir.isValid());
@@ -293,22 +293,22 @@ private slots:
         QCOMPARE(file.write("file contents"), 13);
         file.close();
         mime.setUrls({QUrl::fromLocalFile(file.fileName())});
-        const QImage fileCard = pixelpin::ui::resolvePinMime(&mime, 4);
+        const QImage fileCard = swooframe::ui::resolvePinMime(&mime, 4);
         QCOMPARE(fileCard.height(), 76);
         QVERIFY(fileCard.width() >= 240);
-        QVERIFY(pixelpin::ui::resolvePinMime(&mime, 1).isNull());
+        QVERIFY(swooframe::ui::resolvePinMime(&mime, 1).isNull());
     }
 
     void repeatAndReplacementUseTheInstalledSettings() {
         const QTemporaryDir dir(QDir::temp().filePath(QStringLiteral("pin-mime-app-XXXXXX")));
         QVERIFY(dir.isValid());
-        const bool hadData = qEnvironmentVariableIsSet("PIXELPIN_DATA_DIR");
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const bool hadData = qEnvironmentVariableIsSet("SWOOFRAME_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto reset = qScopeGuard([&]() {
-            if (hadData) qputenv("PIXELPIN_DATA_DIR", previous);
-            else qunsetenv("PIXELPIN_DATA_DIR");
+            if (hadData) qputenv("SWOOFRAME_DATA_DIR", previous);
+            else qunsetenv("SWOOFRAME_DATA_DIR");
         });
-        qputenv("PIXELPIN_DATA_DIR", dir.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir.path().toUtf8());
         AppController controller(ServiceRegistry::createDefault(false));
         controller.setInteractiveUiEnabled(true);
         auto cfg = controller.currentSettings();
@@ -409,10 +409,10 @@ private slots:
         QImage checked = replacement->exportImage(true);
         QCOMPARE(checked.pixelColor(32, 32), QColor("#336699"));
 
-        pixelpin::contracts::OcrResult result;
+        swooframe::contracts::OcrResult result;
         result.ok = true;
         result.fullText = "Legacy pin";
-        pixelpin::contracts::OcrLine line;
+        swooframe::contracts::OcrLine line;
         line.text = "Legacy pin";
         line.bounds = {4, 4, 120, 20};
         result.lines.push_back(line);

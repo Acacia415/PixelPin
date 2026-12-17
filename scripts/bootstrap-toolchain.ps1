@@ -66,7 +66,7 @@ function Expand-FlattenedArchive([string]$ArchivePath, [string]$TargetDir) {
 }
 
 $proxyExtra = Get-SystemProxyExtra
-Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'bootstrap' -Extra $proxyExtra -Action {
+Invoke-SwooframeNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'bootstrap' -Extra $proxyExtra -Action {
     $runtimeRoot = Join-Path $repoRoot 'runtime'
     $cacheDir = Join-Path $repoRoot 'work\toolchain-cache'
     New-Item -ItemType Directory -Force -Path $runtimeRoot, $cacheDir | Out-Null
@@ -95,8 +95,8 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'bootstrap' 
         Expand-FlattenedArchive $llvmZip $llvmDir
     }
 
-    # 4. Match the Qt version of Python PixelPin using the official LLVM-MinGW archives.
-    $qtDir = Get-PixelPinQtRoot $repoRoot
+    # 4. Match the Qt version of Python Swooframe using the official LLVM-MinGW archives.
+    $qtDir = Get-SwooframeQtRoot $repoRoot
     $qtConfig = Join-Path $qtDir 'lib\cmake\Qt6\Qt6Config.cmake'
     if ($Force -or !(Test-Path -LiteralPath $qtConfig)) {
         $qtRepository = 'https://download.qt.io/online/qtsdkrepository/windows_x86/desktop/qt6_6120/qt6_6120_llvm_mingw/qt.qt6.6120.win64_llvm_mingw'

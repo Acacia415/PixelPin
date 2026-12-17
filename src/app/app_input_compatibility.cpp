@@ -5,7 +5,7 @@
 
 #include "ui/overlay/capture_session.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 namespace {
 
@@ -76,4 +76,4 @@ bool AppController::eventFilter(QObject* watched, QEvent* event) {
     return QObject::eventFilter(watched, event);
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

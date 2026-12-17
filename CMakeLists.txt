@@ -1,13 +1,13 @@
 cmake_minimum_required(VERSION 3.24)
-project(PixelPinNative VERSION 2.0.5 LANGUAGES C CXX)
+project(SwooframeNative VERSION 2.0.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-set(PIXELPIN_USE_FAKE_CORE "AUTO" CACHE STRING "Core provider binding mode: AUTO, ON, or OFF")
-set_property(CACHE PIXELPIN_USE_FAKE_CORE PROPERTY STRINGS AUTO ON OFF)
-option(PIXELPIN_ENABLE_ASAN "Enable AddressSanitizer instrumentation" OFF)
+set(SWOOFRAME_USE_FAKE_CORE "AUTO" CACHE STRING "Core provider binding mode: AUTO, ON, or OFF")
+set_property(CACHE SWOOFRAME_USE_FAKE_CORE PROPERTY STRINGS AUTO ON OFF)
+option(SWOOFRAME_ENABLE_ASAN "Enable AddressSanitizer instrumentation" OFF)
 include(CTest)
 
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
@@ -15,7 +15,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
     if(WIN32)
         add_compile_definitions(UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
     endif()
-    if(PIXELPIN_ENABLE_ASAN)
+    if(SWOOFRAME_ENABLE_ASAN)
         add_compile_options(-fsanitize=address -fno-omit-frame-pointer -g)
         add_link_options(-fsanitize=address)
     elseif(CMAKE_BUILD_TYPE STREQUAL "Release")
@@ -25,36 +25,36 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
 endif()
 
 # 1. Frozen pure-C++20 contracts & header-only deterministic fakes
-add_library(pixelpin_contracts INTERFACE)
-target_include_directories(pixelpin_contracts INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
-target_compile_features(pixelpin_contracts INTERFACE cxx_std_20)
+add_library(swooframe_contracts INTERFACE)
+target_include_directories(swooframe_contracts INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/include")
+target_compile_features(swooframe_contracts INTERFACE cxx_std_20)
 
-add_library(pixelpin_fakes INTERFACE)
-target_link_libraries(pixelpin_fakes INTERFACE pixelpin_contracts)
+add_library(swooframe_fakes INTERFACE)
+target_link_libraries(swooframe_fakes INTERFACE swooframe_contracts)
 
 # 2. Portable ONNX Runtime C/C++ SDK hook (for Track A M3 offline OCR)
-set(PIXELPIN_ORT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/runtime/onnxruntime")
-if(EXISTS "${PIXELPIN_ORT_ROOT}/include/onnxruntime_cxx_api.h" AND NOT TARGET pixelpin::onnxruntime)
-    add_library(pixelpin::onnxruntime SHARED IMPORTED)
-    set_target_properties(pixelpin::onnxruntime PROPERTIES
-        INTERFACE_INCLUDE_DIRECTORIES "${PIXELPIN_ORT_ROOT}/include"
-        IMPORTED_LOCATION "${PIXELPIN_ORT_ROOT}/lib/onnxruntime.dll"
+set(SWOOFRAME_ORT_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/runtime/onnxruntime")
+if(EXISTS "${SWOOFRAME_ORT_ROOT}/include/onnxruntime_cxx_api.h" AND NOT TARGET swooframe::onnxruntime)
+    add_library(swooframe::onnxruntime SHARED IMPORTED)
+    set_target_properties(swooframe::onnxruntime PROPERTIES
+        INTERFACE_INCLUDE_DIRECTORIES "${SWOOFRAME_ORT_ROOT}/include"
+        IMPORTED_LOCATION "${SWOOFRAME_ORT_ROOT}/lib/onnxruntime.dll"
     )
-    if(EXISTS "${PIXELPIN_ORT_ROOT}/lib/libonnxruntime.dll.a")
-        set_target_properties(pixelpin::onnxruntime PROPERTIES
-            IMPORTED_IMPLIB "${PIXELPIN_ORT_ROOT}/lib/libonnxruntime.dll.a")
-    elseif(EXISTS "${PIXELPIN_ORT_ROOT}/lib/onnxruntime.lib")
-        set_target_properties(pixelpin::onnxruntime PROPERTIES
-            IMPORTED_IMPLIB "${PIXELPIN_ORT_ROOT}/lib/onnxruntime.lib")
+    if(EXISTS "${SWOOFRAME_ORT_ROOT}/lib/libonnxruntime.dll.a")
+        set_target_properties(swooframe::onnxruntime PROPERTIES
+            IMPORTED_IMPLIB "${SWOOFRAME_ORT_ROOT}/lib/libonnxruntime.dll.a")
+    elseif(EXISTS "${SWOOFRAME_ORT_ROOT}/lib/onnxruntime.lib")
+        set_target_properties(swooframe::onnxruntime PROPERTIES
+            IMPORTED_IMPLIB "${SWOOFRAME_ORT_ROOT}/lib/onnxruntime.lib")
     endif()
 endif()
 
-# 3. Qt 6 minimal module set (never linked into pixelpin_contracts or pure core modules)
-set(PIXELPIN_QT_COMPONENTS Core Gui Widgets Network Svg PrintSupport)
+# 3. Qt 6 minimal module set (never linked into swooframe_contracts or pure core modules)
+set(SWOOFRAME_QT_COMPONENTS Core Gui Widgets Network Svg PrintSupport)
 if(BUILD_TESTING)
-    list(APPEND PIXELPIN_QT_COMPONENTS Test)
+    list(APPEND SWOOFRAME_QT_COMPONENTS Test)
 endif()
-find_package(Qt6 REQUIRED COMPONENTS ${PIXELPIN_QT_COMPONENTS})
+find_package(Qt6 REQUIRED COMPONENTS ${SWOOFRAME_QT_COMPONENTS})
 
 # 4. GoogleTest offline portable bundle (for Track A core & contract unit tests)
 if(BUILD_TESTING AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/runtime/googletest/CMakeLists.txt")

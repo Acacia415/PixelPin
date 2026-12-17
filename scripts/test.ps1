@@ -21,7 +21,7 @@ if (-not $NoBuild) {
     & (Join-Path $PSScriptRoot 'build.ps1') -Config $Config -BuildDir $BuildDir
 }
 
-Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -Extra @{
+Invoke-SwooframeNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -Extra @{
     QT_QPA_PLATFORM         = 'offscreen'
     QT_LOGGING_TO_CONSOLE   = '1'
     QT_FORCE_STDERR_LOGGING = '1'

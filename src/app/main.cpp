@@ -14,10 +14,10 @@
 
 namespace {
 
-int runPixelPin(QApplication& app, pixelpin::app::LocalCrashDiagnostics& diagnostics) {
+int runSwooframe(QApplication& app, swooframe::app::LocalCrashDiagnostics& diagnostics) {
     const QStringList args = QCoreApplication::arguments();
     const bool healthLaunch = args.contains(QStringLiteral("--update-health"));
-    auto services = pixelpin::app::ServiceRegistry::createDefault();
+    auto services = swooframe::app::ServiceRegistry::createDefault();
 
     if (!healthLaunch && services.updater) {
         services.updater->rollbackPendingTransactionIfBroken();
@@ -39,17 +39,17 @@ int runPixelPin(QApplication& app, pixelpin::app::LocalCrashDiagnostics& diagnos
         if (!services.allInitialized()) {
             return 3;
         }
-        pixelpin::app::AppController controller(std::move(services));
+        swooframe::app::AppController controller(std::move(services));
         const bool trayReady = controller.initializeTray(false);
         const QImage preview = controller.capturePrimaryPreview();
         bool captureReady = !preview.isNull();
         if (!captureReady && controller.services().capture && controller.services().imageCodec) {
-            pixelpin::contracts::ScreenFrame synthFrame;
+            swooframe::contracts::ScreenFrame synthFrame;
             synthFrame.display.physical = {0, 0, 32, 24};
             synthFrame.display.logical = {0, 0, 32, 24};
-            synthFrame.image = pixelpin::contracts::ImageBuffer(32, 24);
+            synthFrame.image = swooframe::contracts::ImageBuffer(32, 24);
             synthFrame.image.fillRgba(51, 136, 255, 255);
-            const pixelpin::contracts::CaptureSnapshot synthSnap{{synthFrame}, {0, 0, 32, 24}, 1};
+            const swooframe::contracts::CaptureSnapshot synthSnap{{synthFrame}, {0, 0, 32, 24}, 1};
             const auto composed = controller.services().capture->composeSelection(synthSnap, {4, 4, 16, 12});
             const auto encoded = controller.services().imageCodec->encode(composed);
             const auto decoded = controller.services().imageCodec->decode(encoded);
@@ -60,8 +60,8 @@ int runPixelPin(QApplication& app, pixelpin::app::LocalCrashDiagnostics& diagnos
             : 3;
     }
 
-    const auto storage = services.settings ? services.settings->storagePolicy() : pixelpin::contracts::StoragePolicyInfo{};
-    pixelpin::app::SingleInstanceIpc ipc(pixelpin::app::singleInstanceKey(storage));
+    const auto storage = services.settings ? services.settings->storagePolicy() : swooframe::contracts::StoragePolicyInfo{};
+    swooframe::app::SingleInstanceIpc ipc(swooframe::app::singleInstanceKey(storage));
     const bool takingOver = args.contains(QStringLiteral("--wait-for-primary-release"))
         && services.systemIntegration && services.systemIntegration->isRunningAsAdmin();
     if (!ipc.acquirePrimary(takingOver ? 30000 : 50)) {
@@ -71,11 +71,11 @@ int runPixelPin(QApplication& app, pixelpin::app::LocalCrashDiagnostics& diagnos
         return 0;
     }
 
-    pixelpin::app::AppController controller(std::move(services));
-    QObject::connect(&controller, &pixelpin::app::AppController::quitRequested, &app, [] { QApplication::quit(); });
+    swooframe::app::AppController controller(std::move(services));
+    QObject::connect(&controller, &swooframe::app::AppController::quitRequested, &app, [] { QApplication::quit(); });
     diagnostics.configure(controller.services().settings.get(), controller.currentSettings().upload_crash_information);
-    QObject::connect(&controller, &pixelpin::app::AppController::applicationSettingsChanged, &controller,
-        [&](const pixelpin::contracts::SettingsData& settings) {
+    QObject::connect(&controller, &swooframe::app::AppController::applicationSettingsChanged, &controller,
+        [&](const swooframe::contracts::SettingsData& settings) {
             diagnostics.configure(controller.services().settings.get(), settings.upload_crash_information);
         });
     app.setWindowIcon(controller.appIcon());
@@ -92,8 +92,8 @@ int runPixelPin(QApplication& app, pixelpin::app::LocalCrashDiagnostics& diagnos
     }
     controller.handleCliArguments(args.mid(1));
 
-    QObject::connect(&ipc, &pixelpin::app::SingleInstanceIpc::secondaryArgumentsReceived,
-                     &controller, &pixelpin::app::AppController::handleCliArguments);
+    QObject::connect(&ipc, &swooframe::app::SingleInstanceIpc::secondaryArgumentsReceived,
+                     &controller, &swooframe::app::AppController::handleCliArguments);
 
     return app.exec();
 }
@@ -102,14 +102,15 @@ int runPixelPin(QApplication& app, pixelpin::app::LocalCrashDiagnostics& diagnos
 
 int main(int argc, char* argv[]) {
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QStringLiteral("PixelPin"));
-    QApplication::setOrganizationName(QStringLiteral("PixelPin"));
+    QApplication::setApplicationName(QStringLiteral("Swooframe"));
+    QApplication::setApplicationDisplayName(QStringLiteral("衔帧 Swooframe"));
+    QApplication::setOrganizationName(QStringLiteral("Swooframe"));
     QApplication::setApplicationVersion(QStringLiteral("2.0.5"));
     QApplication::setQuitOnLastWindowClosed(false);
 
-    pixelpin::app::LocalCrashDiagnostics diagnostics(QCoreApplication::applicationVersion());
+    swooframe::app::LocalCrashDiagnostics diagnostics(QCoreApplication::applicationVersion());
     try {
-        return runPixelPin(app, diagnostics);
+        return runSwooframe(app, diagnostics);
     } catch (...) {
         (void)diagnostics.record(std::current_exception());
         return EXIT_FAILURE;

@@ -1,6 +1,6 @@
-# Third-party components in PixelPin 2.0
+# Third-party components in Swooframe 2.0
 
-PixelPin's own code is distributed under the [MIT license](LICENSE). The following components retain their upstream notices and license terms.
+Swooframe's own code is distributed under the [MIT license](LICENSE). The following components retain their upstream notices and license terms.
 
 | Component | Use | Source and notices |
 | --- | --- | --- |

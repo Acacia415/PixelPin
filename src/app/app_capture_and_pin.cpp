@@ -26,7 +26,7 @@
 #include "ui/pin/pin_mime_data.hpp"
 #include "ui/pin/pin_window.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 namespace {
 
@@ -393,4 +393,4 @@ std::size_t AppController::openPinCount() const noexcept {
     return count;
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

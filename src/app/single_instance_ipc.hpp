@@ -8,9 +8,9 @@
 #include <QString>
 #include <QStringList>
 
-namespace pixelpin::contracts { struct StoragePolicyInfo; }
+namespace swooframe::contracts { struct StoragePolicyInfo; }
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 [[nodiscard]] QString singleInstanceKey(const contracts::StoragePolicyInfo& storage);
 
@@ -38,4 +38,4 @@ private:
     std::unique_ptr<QLocalServer> server_;
 };
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

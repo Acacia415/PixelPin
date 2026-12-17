@@ -5,14 +5,14 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $commit = 'e4f78fbcf1a773fbed69e14500e8b734963eb585'
 $archiveHash = '9F8A6CDD7DE86CD2EC48BB45E34E2347E8C5AD6E56F264003DE69542838FD33E'
 $install = Join-Path $repoRoot 'runtime\opencv'
-$ready = Join-Path $install 'pixelpin-build.txt'
+$ready = Join-Path $install 'swooframe-build.txt'
 $configuration = Join-Path $install 'x64\mingw\staticlib\OpenCVModules.cmake'
 $buildId = "$archiveHash core,imgproc,photo,imgcodecs webp,tiff"
 $codecLibrary = Join-Path $install 'x64\mingw\staticlib\libopencv_imgcodecs510.a'
 if ((Test-Path -LiteralPath $codecLibrary -PathType Leaf) -and (Test-Path -LiteralPath $configuration -PathType Leaf) -and (Test-Path -LiteralPath $ready -PathType Leaf) -and
     (Get-Content -LiteralPath $ready -Raw).Trim() -eq $buildId) { return }
 
-Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'opencv' -Action {
+Invoke-SwooframeNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag 'opencv' -Action {
     $cache = Join-Path $repoRoot 'work\toolchain-cache'
     New-Item -ItemType Directory -Force -Path $cache | Out-Null
     $archive = Join-Path $cache "opencv-$commit.tar.gz"

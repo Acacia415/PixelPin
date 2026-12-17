@@ -17,7 +17,7 @@
 #include "ui/settings/settings_dialog_shell.hpp"
 #include "ui/workflows/translation_window.hpp"
 
-using namespace pixelpin;
+using namespace swooframe;
 
 namespace {
 
@@ -191,7 +191,7 @@ private slots:
                     started.release();
                     while (!stop.stop_requested() && !finish.tryAcquire(1, 10)) {}
                 }
-                return {true, 200, 5, "你好，PixelPin！"};
+                return {true, 200, 5, "你好，Swooframe！"};
             }
             void clearCache() override {}
         };
@@ -219,7 +219,7 @@ private slots:
         youdao->setText(QStringLiteral("test-youdao-id"));
         QTest::keyClick(youdao, Qt::Key_Return);
         QVERIFY(dialog->probeTranslationConnectivity().ok);
-        QCOMPARE(dialog->connectivityStatusLabel()->text(), QStringLiteral("连接成功 · 5 ms · 你好，PixelPin！"));
+        QCOMPARE(dialog->connectivityStatusLabel()->text(), QStringLiteral("连接成功 · 5 ms · 你好，Swooframe！"));
         QCOMPARE(probe->lastRequest.provider, contracts::TranslateProviderKind::YoudaoImage);
         QCOMPARE(probe->lastRequest.appIdOrKey, std::string("test-youdao-id"));
         QCOMPARE(probe->lastRequest.appSecret, std::string("test-youdao-secret"));

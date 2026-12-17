@@ -2,19 +2,19 @@
 
 #include <memory>
 
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
-#include "pixelpin/contracts/i_annotation_engine.hpp"
-#include "pixelpin/contracts/i_capture_backend.hpp"
-#include "pixelpin/contracts/i_element_detector.hpp"
-#include "pixelpin/contracts/i_global_input.hpp"
-#include "pixelpin/contracts/i_longshot_stitcher.hpp"
-#include "pixelpin/contracts/i_ocr_engine.hpp"
-#include "pixelpin/contracts/i_screen_recorder.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
-#include "pixelpin/contracts/i_translator_service.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_annotation_engine.hpp"
+#include "swooframe/contracts/i_capture_backend.hpp"
+#include "swooframe/contracts/i_element_detector.hpp"
+#include "swooframe/contracts/i_global_input.hpp"
+#include "swooframe/contracts/i_longshot_stitcher.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_screen_recorder.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_translator_service.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 struct ServiceRegistry {
     std::shared_ptr<contracts::ISettingsStore> settings;
@@ -41,4 +41,4 @@ struct ServiceRegistry {
     [[nodiscard]] static ServiceRegistry createDefault(bool forceFakes = false);
 };
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

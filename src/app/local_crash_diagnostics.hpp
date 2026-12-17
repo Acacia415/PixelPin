@@ -4,9 +4,9 @@
 
 #include <QString>
 
-namespace pixelpin::contracts { class ISettingsStore; }
+namespace swooframe::contracts { class ISettingsStore; }
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 class LocalCrashDiagnostics final {
 public:
@@ -19,4 +19,4 @@ private:
     QString directory_;
 };
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

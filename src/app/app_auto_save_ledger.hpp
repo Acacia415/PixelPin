@@ -3,9 +3,9 @@
 #include <QJsonObject>
 #include <QString>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 class AutoSaveLedger {
 public:
@@ -22,4 +22,4 @@ private:
     QJsonObject files_;
 };
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

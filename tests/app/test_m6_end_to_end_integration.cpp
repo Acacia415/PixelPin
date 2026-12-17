@@ -20,8 +20,8 @@
 #include <QtTest>
 
 #include "app_controller.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_global_input.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_global_input.hpp"
 #include "service_registry.hpp"
 #include "ui/desktop/fixed_toolbar_widget.hpp"
 #include "ui/overlay/capture_session.hpp"
@@ -53,9 +53,9 @@ private:
     bool hadOld_ = false;
 };
 
-pixelpin::contracts::ImageBuffer qimageToBuffer(const QImage& src) {
+swooframe::contracts::ImageBuffer qimageToBuffer(const QImage& src) {
     const QImage rgba = src.convertToFormat(QImage::Format_RGBA8888);
-    pixelpin::contracts::ImageBuffer out(rgba.width(), rgba.height());
+    swooframe::contracts::ImageBuffer out(rgba.width(), rgba.height());
     for (int y = 0; y < rgba.height(); ++y) {
         std::memcpy(out.rowPtr(y), rgba.constScanLine(y), static_cast<std::size_t>(rgba.width()) * 4);
     }
@@ -74,19 +74,19 @@ private slots:
     }
 
     void testZeroFakeRealCoreServiceBinding() {
-        auto reg = pixelpin::app::ServiceRegistry::createDefault(false);
+        auto reg = swooframe::app::ServiceRegistry::createDefault(false);
         QVERIFY(reg.allInitialized());
         QVERIFY(!reg.usingFakeConfig);
         QVERIFY(!reg.usingFakeCapture);
         QVERIFY(!reg.usingFakeOcr);
-        QVERIFY2(!reg.anyFakeBound(), "Merged main build must bind 100% real pixelpin_core_* implementations");
+        QVERIFY2(!reg.anyFakeBound(), "Merged main build must bind 100% real swooframe_core_* implementations");
     }
 
     void testLegacyPythonSettingsAndPixconfCompatibility() {
         const QString sandboxBase = QDir::tempPath() + QStringLiteral("/m6_legacy_cfg_check");
         QDir(sandboxBase).removeRecursively();
         QVERIFY(QDir().mkpath(sandboxBase));
-        const ScopedEnvVar dataEnv("PIXELPIN_DATA_DIR", sandboxBase.toUtf8());
+        const ScopedEnvVar dataEnv("SWOOFRAME_DATA_DIR", sandboxBase.toUtf8());
 
         // 1. Craft legacy Python v1.0.10 settings.json with extra legacy keys & custom fields
         QJsonObject legacyObj;
@@ -112,7 +112,7 @@ private slots:
             f.write(QJsonDocument(legacyObj).toJson(QJsonDocument::Indented));
         }
 
-        auto reg = pixelpin::app::ServiceRegistry::createDefault(false);
+        auto reg = swooframe::app::ServiceRegistry::createDefault(false);
         QVERIFY(!reg.anyFakeBound());
         const auto loadRes = reg.settings->load();
         QVERIFY2(loadRes.ok, loadRes.errorMessage.c_str());
@@ -126,7 +126,7 @@ private slots:
         QCOMPARE(QString::fromStdString(loaded.translate_target_lang), QStringLiteral("en"));
 
         // Verify .pixconf export (redacting secrets) & import via real SettingsDialogShell + real ConfigStore
-        pixelpin::ui::SettingsDialogShell dlg(
+        swooframe::ui::SettingsDialogShell dlg(
             loaded, reg.settings.get(), reg.translator.get(), reg.systemIntegration.get(), reg.updater.get());
         QCOMPARE(dlg.pageCount(), 9);
         QCOMPARE(dlg.currentSettings(), loaded);
@@ -152,10 +152,10 @@ private slots:
         QVERIFY(backupFile.open(QIODevice::ReadOnly));
         QCOMPARE(backupFile.readAll(), savedBackup);
 
-        // 2. If host %LOCALAPPDATA%\PixelPin\data\settings.json exists on this machine, verify zero-loss read-only load
+        // 2. If host %LOCALAPPDATA%\Swooframe\data\settings.json exists on this machine, verify zero-loss read-only load
         const QString hostLocalAppData = qEnvironmentVariable("LOCALAPPDATA");
         if (!hostLocalAppData.isEmpty()) {
-            const QString hostSettings = QDir(hostLocalAppData).filePath(QStringLiteral("PixelPin/data/settings.json"));
+            const QString hostSettings = QDir(hostLocalAppData).filePath(QStringLiteral("Swooframe/data/settings.json"));
             QFile hostFile(hostSettings);
             if (hostFile.exists() && hostFile.open(QIODevice::ReadOnly)) {
                 const QByteArray rawBytes = hostFile.readAll();
@@ -168,8 +168,8 @@ private slots:
                 mirrorFile.write(rawBytes);
                 mirrorFile.close();
 
-                const ScopedEnvVar mirrorEnv("PIXELPIN_DATA_DIR", hostMirrorDir.toUtf8());
-                auto hostReg = pixelpin::app::ServiceRegistry::createDefault(false);
+                const ScopedEnvVar mirrorEnv("SWOOFRAME_DATA_DIR", hostMirrorDir.toUtf8());
+                auto hostReg = swooframe::app::ServiceRegistry::createDefault(false);
                 const auto hostRes = hostReg.settings->load();
                 QVERIFY2(hostRes.ok, hostRes.errorMessage.c_str());
             }
@@ -177,13 +177,13 @@ private slots:
     }
 
     void testStartupArchiveAndF1AreIndependent() {
-        using namespace pixelpin::contracts;
+        using namespace swooframe::contracts;
         QTemporaryDir sandbox;
         QVERIFY(sandbox.isValid());
-        const ScopedEnvVar dataEnv("PIXELPIN_DATA_DIR", sandbox.path().toUtf8());
-        auto registry = pixelpin::app::ServiceRegistry::createDefault(false);
-        registry.capture = std::make_unique<pixelpin::fakes::FakeCaptureBackend>();
-        auto input = std::make_unique<pixelpin::fakes::FakeGlobalInputManager>();
+        const ScopedEnvVar dataEnv("SWOOFRAME_DATA_DIR", sandbox.path().toUtf8());
+        auto registry = swooframe::app::ServiceRegistry::createDefault(false);
+        registry.capture = std::make_unique<swooframe::fakes::FakeCaptureBackend>();
+        auto input = std::make_unique<swooframe::fakes::FakeGlobalInputManager>();
         auto* hotkeys = input.get();
         registry.globalInput = std::move(input);
         registry.ocr.reset();
@@ -209,14 +209,14 @@ private slots:
         const auto visibleTitles = [] {
             QStringList titles;
             for (auto* widget : QApplication::topLevelWidgets()) {
-                auto* pin = qobject_cast<pixelpin::ui::PinWindow*>(widget);
+                auto* pin = qobject_cast<swooframe::ui::PinWindow*>(widget);
                 if (pin && pin->isVisible()) titles.push_back(pin->pinTitle());
             }
             titles.sort();
             return titles;
         };
         {
-            pixelpin::app::AppController controller(std::move(registry));
+            swooframe::app::AppController controller(std::move(registry));
             QVERIFY(controller.initializeTray(false));
             QCOMPARE(controller.openPinCount(), std::size_t(0));
             controller.setInteractiveUiEnabled(true);
@@ -268,7 +268,7 @@ private slots:
             QCOMPARE(controller.openPinCount(), std::size_t(4));
             QCOMPARE(controller.services().pinArchive->loadGroupPins("default", false).size(), std::size_t(3));
             for (auto* widget : QApplication::topLevelWidgets()) {
-                auto* pin = qobject_cast<pixelpin::ui::PinWindow*>(widget);
+                auto* pin = qobject_cast<swooframe::ui::PinWindow*>(widget);
                 if (pin && pin->pinTitle() == QStringLiteral("closed")) pin->close();
             }
             QCOMPARE(controller.openPinCount(), std::size_t(3));
@@ -279,13 +279,13 @@ private slots:
             controller.applyUpdatedSettings(settings);
         }
 
-        auto reopened = pixelpin::app::ServiceRegistry::createDefault(false);
+        auto reopened = swooframe::app::ServiceRegistry::createDefault(false);
         QVERIFY(reopened.pinArchive);
         const auto work = reopened.pinArchive->loadGroupPins("work", false);
         QCOMPARE(work.size(), std::size_t(1));
         QVERIFY(work.front().hidden);
-        reopened.globalInput = std::make_unique<pixelpin::fakes::FakeGlobalInputManager>();
-        pixelpin::app::AppController controller(std::move(reopened));
+        reopened.globalInput = std::make_unique<swooframe::fakes::FakeGlobalInputManager>();
+        swooframe::app::AppController controller(std::move(reopened));
         QVERIFY(controller.initializeTray(false));
         controller.setInteractiveUiEnabled(true);
         QCOMPARE(controller.openPinCount(), std::size_t(0));
@@ -293,11 +293,11 @@ private slots:
     }
 
     void testGroupTransferAndClearUpdateTheOpenPinWindows() {
-        using pixelpin::app::AppController;
-        using pixelpin::app::ServiceRegistry;
+        using swooframe::app::AppController;
+        using swooframe::app::ServiceRegistry;
         const QTemporaryDir sandbox(QDir::temp().filePath(QStringLiteral("m6-pin-groups-XXXXXX")));
         QVERIFY(sandbox.isValid());
-        const ScopedEnvVar data("PIXELPIN_DATA_DIR", sandbox.path().toUtf8());
+        const ScopedEnvVar data("SWOOFRAME_DATA_DIR", sandbox.path().toUtf8());
         AppController controller(ServiceRegistry::createDefault(false));
         controller.setInteractiveUiEnabled(true);
         auto* history = controller.openHistoryCenter();
@@ -312,7 +312,7 @@ private slots:
         QCOMPARE(pin->groupId(), QStringLiteral("work"));
         auto* other = controller.spawnPinFromImage(image);
         QVERIFY(other);
-        pixelpin::contracts::AnnotationPrimitive mark;
+        swooframe::contracts::AnnotationPrimitive mark;
         mark.bounds = {3, 4, 12, 8};
         QVERIFY(pin->markup().canvas().engine().addPrimitive(mark) != 0);
         QVERIFY(other->markup().canvas().engine().primitives().empty());
@@ -331,22 +331,22 @@ private slots:
         const QString sandboxBase = QDir::tempPath() + QStringLiteral("/m6_e2e_workflows");
         QDir(sandboxBase).removeRecursively();
         QVERIFY(QDir().mkpath(sandboxBase));
-        const ScopedEnvVar dataEnv("PIXELPIN_DATA_DIR", sandboxBase.toUtf8());
+        const ScopedEnvVar dataEnv("SWOOFRAME_DATA_DIR", sandboxBase.toUtf8());
 
-        const QString sourceRoot = QStringLiteral(PIXELPIN_SOURCE_ROOT);
+        const QString sourceRoot = QStringLiteral(SWOOFRAME_SOURCE_ROOT);
         const QString modelsDir = QDir(sourceRoot).filePath(QStringLiteral("runtime/models"));
-        const ScopedEnvVar modelEnv("PIXELPIN_OCR_MODEL_DIR", modelsDir.toUtf8());
+        const ScopedEnvVar modelEnv("SWOOFRAME_OCR_MODEL_DIR", modelsDir.toUtf8());
 
-        auto reg = pixelpin::app::ServiceRegistry::createDefault(false);
+        auto reg = swooframe::app::ServiceRegistry::createDefault(false);
         QVERIFY(!reg.anyFakeBound());
 
         // In headless offscreen sessions without a Win32 desktop surface, supply a deterministic frame buffer
         // ONLY for display capture while keeping all other 13 Core engines 100% real.
         if (reg.capture->captureAllDisplays().empty()) {
-            reg.capture = std::make_unique<pixelpin::fakes::FakeCaptureBackend>();
+            reg.capture = std::make_unique<swooframe::fakes::FakeCaptureBackend>();
         }
 
-        pixelpin::app::AppController controller(std::move(reg));
+        swooframe::app::AppController controller(std::move(reg));
         QVERIFY(controller.initializeTray(false));
         controller.setInteractiveUiEnabled(true);
         QVERIFY(controller.desktopEntry() != nullptr);
@@ -355,7 +355,7 @@ private slots:
         auto* session = controller.triggerCapture();
         QVERIFY(session != nullptr);
         QVERIFY(session->isActive());
-        const pixelpin::contracts::PixelRect sel{40, 30, 220, 140};
+        const swooframe::contracts::PixelRect sel{40, 30, 220, 140};
         session->setSelection(sel);
         session->canvasBridge().setActiveToolSlot(QStringLiteral("geometry"));
         QVERIFY(session->canvasBridge().beginPointerInteraction({60, 50}, sel, false, false));
@@ -363,7 +363,7 @@ private slots:
         QVERIFY(session->canvasBridge().endPointerInteraction({180, 120}, sel, false));
         QVERIFY(session->canvasBridge().canUndo());
 
-        QSignalSpy dispatchedSpy(&controller, &pixelpin::app::AppController::workflowDispatched);
+        QSignalSpy dispatchedSpy(&controller, &swooframe::app::AppController::workflowDispatched);
         QVERIFY(session->commit(QStringLiteral("pin")));
         QCOMPARE(controller.openPinCount(), static_cast<std::size_t>(1));
         QCOMPARE(dispatchedSpy.count(), 1);

@@ -5,7 +5,7 @@
 
 #include <vector>
 
-namespace pixelpin {
+namespace swooframe {
 
 inline std::vector<DISPLAYCONFIG_PATH_INFO> activeDisplayPaths() {
     for (int attempt = 0; attempt < 3; ++attempt) {
@@ -33,5 +33,5 @@ inline UINT32 advancedColorFlags(const DISPLAYCONFIG_PATH_TARGET_INFO& target) {
     return DisplayConfigGetDeviceInfo(&info.header) == ERROR_SUCCESS ? info.flags : 0;
 }
 
-}  // namespace pixelpin
+}  // namespace swooframe
 #endif

@@ -2,9 +2,9 @@
 
 #include <QStringView>
 
-#include "pixelpin/contracts/i_global_input.hpp"
+#include "swooframe/contracts/i_global_input.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 // AutoCAD paints its crosshair into the drawing. Let it repaint without
 // focus before freezing the desktop, then hand focus to the normal overlay.
@@ -23,4 +23,4 @@ private:
     void* focusWindow_ = nullptr;
 };
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

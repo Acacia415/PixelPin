@@ -22,7 +22,7 @@
 #include "ui/workflows/table_markdown_dialog.hpp"
 #include "ui/workflows/translation_worker.hpp"
 
-static void ensurePixelPinResourcesInitialized() {
+static void ensureSwooframeResourcesInitialized() {
     static const bool initialized = []() {
         Q_INIT_RESOURCE(assets);
         Q_INIT_RESOURCE(config);
@@ -31,7 +31,7 @@ static void ensurePixelPinResourcesInitialized() {
     (void)initialized;
 }
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 namespace {
 enum class TrayAction { Capture = 1, Pin = 2, Configuration = 4, Shortcuts = 8, PinVisibility = 16 };
@@ -45,7 +45,7 @@ AppController::AppController(ServiceRegistry services, QObject* parent)
           ? std::make_unique<ui::TranslationWorker>(*services_.translator, services_.ocr.get()) : nullptr) {
     captureSavePool_.setMaxThreadCount(1);
     captureSavePool_.setExpiryTimeout(3000);
-    ensurePixelPinResourcesInitialized();
+    ensureSwooframeResourcesInitialized();
     ui::ensureFoundationIconsInitialized();
     connect(QApplication::clipboard(), &QClipboard::dataChanged, this, &AppController::onClipboardChanged);
     if (services_.settings) {
@@ -96,10 +96,10 @@ void AppController::refreshAppearanceAndIcons() {
 
     appIcon_ = ui::appIcon(accent.isValid() ? accent : QColor(QStringLiteral("#3388ff")));
     if (appIcon_.isNull()) {
-        appIcon_ = QIcon(QStringLiteral(":/pixelpin/icons/pixelpin.png"));
+        appIcon_ = QIcon(QStringLiteral(":/swooframe/icons/swooframe.png"));
     }
     if (appIcon_.isNull()) {
-        appIcon_ = QIcon(QStringLiteral(":/pixelpin/icons/pixelpin.ico"));
+        appIcon_ = QIcon(QStringLiteral(":/swooframe/icons/swooframe.ico"));
     }
 
     trayVisualIcon_ = ui::buildTrayIcon(
@@ -296,4 +296,4 @@ QImage AppController::capturePrimaryPreview() {
     return view.copy();
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

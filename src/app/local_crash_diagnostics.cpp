@@ -14,9 +14,9 @@
 #include <QSysInfo>
 #include <QUuid>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 namespace {
 
 QString exceptionCategory(const std::exception_ptr& error) {
@@ -61,7 +61,7 @@ QString LocalCrashDiagnostics::record(std::exception_ptr error) const noexcept {
         const auto path = directory.filePath(name);
         // Exception messages can contain screen text, paths, and service keys.
         const QJsonObject json{
-            {"schema", QStringLiteral("pixelpin-local-crash-report")},
+            {"schema", QStringLiteral("swooframe-local-crash-report")},
             {"version", 1},
             {"app_version", version_},
             {"timestamp_utc", now.toString(Qt::ISODateWithMs)},
@@ -85,4 +85,4 @@ QString LocalCrashDiagnostics::record(std::exception_ptr error) const noexcept {
     }
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

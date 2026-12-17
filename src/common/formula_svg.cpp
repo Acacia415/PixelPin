@@ -9,7 +9,7 @@
 #include <QPainter>
 #include <QSvgGenerator>
 
-namespace pixelpin::formula {
+namespace swooframe::formula {
 namespace {
 
 struct Glyph {
@@ -132,4 +132,4 @@ QString formulaSvg(const MathNode& node) {
     return QString::fromUtf8(output.data());
 }
 
-}  // namespace pixelpin::formula
+}  // namespace swooframe::formula

@@ -9,22 +9,22 @@
 #include <QJsonDocument>
 #include <QLocalSocket>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 namespace {
 
 QString computeServerName(const QString& key) {
     const QByteArray digest = QCryptographicHash::hash(key.toUtf8(), QCryptographicHash::Sha256).toHex().left(16);
-    return QStringLiteral("pixelpin_ipc_") + QString::fromLatin1(digest);
+    return QStringLiteral("swooframe_ipc_") + QString::fromLatin1(digest);
 }
 
 }  // namespace
 
 QString singleInstanceKey(const contracts::StoragePolicyInfo& storage) {
     if (!storage.isPortableMode || storage.dataDirectory.empty()) {
-        return QStringLiteral("PixelPinNative_DefaultInstance");
+        return QStringLiteral("SwooframeNative_DefaultInstance");
     }
     const QDir dataDir(QString::fromStdU16String(storage.dataDirectory.u16string()));
     QString path = dataDir.canonicalPath();
@@ -32,7 +32,7 @@ QString singleInstanceKey(const contracts::StoragePolicyInfo& storage) {
 #ifdef _WIN32
     path = path.toCaseFolded();
 #endif
-    return QStringLiteral("PixelPinNative_PortableInstance:") + path;
+    return QStringLiteral("SwooframeNative_PortableInstance:") + path;
 }
 
 SingleInstanceIpc::SingleInstanceIpc(const QString& instanceKey, QObject* parent)
@@ -139,4 +139,4 @@ void SingleInstanceIpc::handleIncomingConnection() {
     }
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

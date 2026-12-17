@@ -2,7 +2,7 @@
 
 #include <QString>
 
-namespace pixelpin {
+namespace swooframe {
 
 inline QString xmlSafe(QString text) {
     for (qsizetype i = 0; i < text.size(); ++i) {
@@ -18,4 +18,4 @@ inline QString xmlSafe(QString text) {
     return text;
 }
 
-}  // namespace pixelpin
+}  // namespace swooframe

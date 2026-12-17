@@ -11,7 +11,7 @@
 #include "ui/workflows/translation_window.hpp"
 #include "ui/workflows/translation_worker.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 namespace {
 
 QString inPlaceTranslationError(const contracts::TranslationOutcome& result, const QImage& source) {
@@ -102,4 +102,4 @@ bool AppController::openTranslation(const contracts::ImageBuffer& image, const c
     return true;
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

@@ -32,7 +32,7 @@
 #include "ui/workflows/recorder_hud_window.hpp"
 #include "ui/workflows/table_markdown_dialog.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 namespace {
 
@@ -390,4 +390,4 @@ ui::LongShotPreviewHud* AppController::activeLongShotHud() const noexcept { retu
 ui::RecorderHudWindow* AppController::activeRecorderHud() const noexcept { return activeRecorder_.data(); }
 ui::ImageEditWindow* AppController::lastImageEditor() const noexcept { return lastImageEditor_.data(); }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

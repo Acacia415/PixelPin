@@ -6,7 +6,7 @@
 
 #include "ui/foundation/ocr_application_language.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 void AppController::syncSystemPreferences(const contracts::SettingsData& settings) {
     if (!services_.systemIntegration) return;
@@ -31,4 +31,4 @@ void AppController::syncSystemPreferences(const contracts::SettingsData& setting
     if (!ok) showTrayMessage(QStringLiteral("未能同步开机启动或资源管理器右键菜单。"), QSystemTrayIcon::Warning);
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

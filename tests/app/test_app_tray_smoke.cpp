@@ -11,9 +11,9 @@
 #include <QUuid>
 
 #include "app_controller.hpp"
-#include "pixelpin/contracts/global_shortcuts.hpp"
-#include "pixelpin/fakes/fake_global_input.hpp"
-#include "pixelpin/fakes/fake_system_and_archive.hpp"
+#include "swooframe/contracts/global_shortcuts.hpp"
+#include "swooframe/fakes/fake_global_input.hpp"
+#include "swooframe/fakes/fake_system_and_archive.hpp"
 #include "service_registry.hpp"
 #include "single_instance_ipc.hpp"
 #include "ui/overlay/capture_session.hpp"
@@ -31,17 +31,17 @@ private slots:
     }
 
     void testDefaultsJsonResourceParity() {
-        QFile f(QStringLiteral(":/pixelpin/config/defaults.json"));
+        QFile f(QStringLiteral(":/swooframe/config/defaults.json"));
         QVERIFY(f.open(QIODevice::ReadOnly));
         const QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
         QVERIFY(doc.isObject());
         const QJsonObject obj = doc.object();
         QCOMPARE(obj.size(), 242);
         QCOMPARE(obj.value(QStringLiteral("shortcuts_ignore_processes")).toString(),
-                 QString::fromStdString(pixelpin::contracts::SettingsData{}.shortcuts_ignore_processes));
+                 QString::fromStdString(swooframe::contracts::SettingsData{}.shortcuts_ignore_processes));
 
-        const pixelpin::contracts::SettingsData def{};
-        for (const auto& spec : pixelpin::contracts::globalShortcuts) {
+        const swooframe::contracts::SettingsData def{};
+        for (const auto& spec : swooframe::contracts::globalShortcuts) {
             QVERIFY(obj.value(spec.field).isString());
             QCOMPARE(obj.value(spec.field).toString(), QString::fromStdString(def.*spec.key));
         }
@@ -51,13 +51,13 @@ private slots:
     }
 
     void testServiceRegistryAndTrayController() {
-        auto services = pixelpin::app::ServiceRegistry::createDefault(true);
+        auto services = swooframe::app::ServiceRegistry::createDefault(true);
         QVERIFY(services.allInitialized());
 
-        auto* fakeInput = dynamic_cast<pixelpin::fakes::FakeGlobalInputManager*>(services.globalInput.get());
+        auto* fakeInput = dynamic_cast<swooframe::fakes::FakeGlobalInputManager*>(services.globalInput.get());
         QVERIFY(fakeInput != nullptr);
 
-        pixelpin::app::AppController controller(std::move(services));
+        swooframe::app::AppController controller(std::move(services));
         QVERIFY(!controller.appIcon().isNull());
         QVERIFY(controller.initializeTray(false));
         QVERIFY(controller.trayMenu() != nullptr);
@@ -68,8 +68,8 @@ private slots:
         QCOMPARE(preview.width(), 640);
         QCOMPARE(preview.height(), 360);
 
-        QSignalSpy captureSpy(&controller, &pixelpin::app::AppController::captureRequested);
-        fakeInput->simulateHotkey(pixelpin::contracts::GlobalActionId::Capture);
+        QSignalSpy captureSpy(&controller, &swooframe::app::AppController::captureRequested);
+        fakeInput->simulateHotkey(swooframe::contracts::GlobalActionId::Capture);
         QCOMPARE(captureSpy.count(), 1);
         QCOMPARE(controller.captureTriggerCount(), 1);
 
@@ -79,7 +79,7 @@ private slots:
     }
 
     void testTrayClickTimingAndConfiguredActions() {
-        pixelpin::app::AppController controller(pixelpin::app::ServiceRegistry::createDefault(true));
+        swooframe::app::AppController controller(swooframe::app::ServiceRegistry::createDefault(true));
         QVERIFY(controller.initializeTray(false));
         controller.setInteractiveUiEnabled(true);
         auto* tray = controller.findChild<QSystemTrayIcon*>();
@@ -121,13 +121,13 @@ private slots:
     }
 
     void testInheritedCustomActionRegistersHotkeyAndTrayEntry() {
-        auto services = pixelpin::app::ServiceRegistry::createDefault(true);
-        auto* input = dynamic_cast<pixelpin::fakes::FakeGlobalInputManager*>(services.globalInput.get());
+        auto services = swooframe::app::ServiceRegistry::createDefault(true);
+        auto* input = dynamic_cast<swooframe::fakes::FakeGlobalInputManager*>(services.globalInput.get());
         QVERIFY(input);
-        const pixelpin::contracts::ShortcutPreferences preferences{
+        const swooframe::contracts::ShortcutPreferences preferences{
             R"([{"id":"shape","name":"多边形预设","shortcut":"Ctrl+F9","command":"screenshot","variant":"polygon","enabled":true,"show_in_tray":true}])", {}};
         QVERIFY(services.settings->save(services.settings->current(), preferences).ok);
-        pixelpin::app::AppController controller(std::move(services));
+        swooframe::app::AppController controller(std::move(services));
         QVERIFY(controller.initializeTray(false));
         controller.setInteractiveUiEnabled(true);
         const auto bindings = input->registeredBindings();
@@ -147,7 +147,7 @@ private slots:
     }
 
     void testTrayMenuRestoresLegacyOrderPinControlsAndLanguage() {
-        using namespace pixelpin;
+        using namespace swooframe;
         auto services = app::ServiceRegistry::createDefault(true);
         auto* input = dynamic_cast<fakes::FakeGlobalInputManager*>(services.globalInput.get());
         auto* archive = services.pinArchive.get();
@@ -173,7 +173,7 @@ private slots:
         QStringList titles;
         for (auto* action : controller.trayMenu()->actions()) titles.append(action->text());
         QCOMPARE(titles.first(6), captureActions);
-        QCOMPARE(icon->toolTip(), QStringLiteral("PixelPin · 截图与贴图"));
+        QCOMPARE(icon->toolTip(), QStringLiteral("衔帧 Swooframe · 截图与贴图"));
 
         auto* root = controller.trayMenu();
         auto* managerAction = findAction(root, QStringLiteral("贴图管理"));
@@ -227,12 +227,12 @@ private slots:
         settings.app_language = "en-us";
         controller.applyUpdatedSettings(settings);
         QCOMPARE(controller.trayMenu()->actions().first()->text(), QStringLiteral("Capture"));
-        QCOMPARE(icon->toolTip(), QStringLiteral("PixelPin · Capture & Pin"));
+        QCOMPARE(icon->toolTip(), QStringLiteral("Swooframe · Capture & Pin"));
         QVERIFY(findAction(controller.trayMenu(), QStringLiteral("Configuration")));
     }
 
     void testStartupSyncsInheritedShellSettingsOutsideInstallerHealthCheck() {
-        using namespace pixelpin;
+        using namespace swooframe;
         const auto previousLanguage = qApp->property("appLanguage");
         const QLocale previousLocale;
         const auto restore = qScopeGuard([previousLanguage, previousLocale] {
@@ -267,13 +267,13 @@ private slots:
     }
 
     void testAdministratorRestartReleasesTheOriginalInstance() {
-        auto services = pixelpin::app::ServiceRegistry::createDefault(true);
-        auto* system = dynamic_cast<pixelpin::fakes::FakeSystemIntegration*>(services.systemIntegration.get());
+        auto services = swooframe::app::ServiceRegistry::createDefault(true);
+        auto* system = dynamic_cast<swooframe::fakes::FakeSystemIntegration*>(services.systemIntegration.get());
         QVERIFY(system);
-        pixelpin::app::AppController controller(std::move(services));
+        swooframe::app::AppController controller(std::move(services));
         auto* configuration = controller.openSettingsCenter(0, false);
         QVERIFY(configuration && configuration->restartAdminButton());
-        QSignalSpy quit(&controller, &pixelpin::app::AppController::quitRequested);
+        QSignalSpy quit(&controller, &swooframe::app::AppController::quitRequested);
         configuration->restartAdminButton()->click();
         QVERIFY(system->restartRequested());
         QTRY_COMPARE(quit.count(), 1);
@@ -281,7 +281,7 @@ private slots:
     }
 
     void testGlobalMouseDragUsesOneCaptureAndConfiguredMask() {
-        using namespace pixelpin;
+        using namespace swooframe;
         auto services = app::ServiceRegistry::createDefault(true);
         auto* input = dynamic_cast<fakes::FakeGlobalInputManager*>(services.globalInput.get());
         QVERIFY(input);
@@ -366,7 +366,7 @@ private slots:
                 if (event->key() == Qt::Key_C) ++copies;
             }
         } receiver;
-        pixelpin::app::AppController controller(pixelpin::app::ServiceRegistry::createDefault(true));
+        swooframe::app::AppController controller(swooframe::app::ServiceRegistry::createDefault(true));
         auto settings = controller.currentSettings();
         settings.ignore_copy_macros = true;
         controller.applyUpdatedSettings(settings);
@@ -406,32 +406,32 @@ private slots:
     void testPortableInstancesUseSeparateDataDirectories() {
         const QTemporaryDir sandbox(QDir::temp().filePath(QStringLiteral("ipc-portable-XXXXXX")));
         QVERIFY(sandbox.isValid());
-        pixelpin::contracts::StoragePolicyInfo normal;
+        swooframe::contracts::StoragePolicyInfo normal;
         normal.dataDirectory = sandbox.filePath(QStringLiteral("normal")).toStdWString();
-        QCOMPARE(pixelpin::app::singleInstanceKey(normal), QStringLiteral("PixelPinNative_DefaultInstance"));
+        QCOMPARE(swooframe::app::singleInstanceKey(normal), QStringLiteral("SwooframeNative_DefaultInstance"));
         auto first = normal;
         first.isPortableMode = true;
         first.dataDirectory = sandbox.filePath(QStringLiteral("portable-one/data")).toStdWString();
         auto second = first;
         second.dataDirectory = sandbox.filePath(QStringLiteral("portable-two/data")).toStdWString();
 
-        pixelpin::app::SingleInstanceIpc one(pixelpin::app::singleInstanceKey(first));
-        pixelpin::app::SingleInstanceIpc two(pixelpin::app::singleInstanceKey(second));
-        pixelpin::app::SingleInstanceIpc sameFolder(pixelpin::app::singleInstanceKey(first));
+        swooframe::app::SingleInstanceIpc one(swooframe::app::singleInstanceKey(first));
+        swooframe::app::SingleInstanceIpc two(swooframe::app::singleInstanceKey(second));
+        swooframe::app::SingleInstanceIpc sameFolder(swooframe::app::singleInstanceKey(first));
         QVERIFY(one.acquirePrimary());
         QVERIFY(two.acquirePrimary());
         QVERIFY(!sameFolder.acquirePrimary());
     }
 
     void testSingleInstanceIpcForwarding() {
-        const QString uniqueKey = QStringLiteral("pixelpin_test_") + QUuid::createUuid().toString(QUuid::Id128);
-        pixelpin::app::SingleInstanceIpc primary(uniqueKey);
+        const QString uniqueKey = QStringLiteral("swooframe_test_") + QUuid::createUuid().toString(QUuid::Id128);
+        swooframe::app::SingleInstanceIpc primary(uniqueKey);
         QVERIFY(primary.acquirePrimary());
 
-        pixelpin::app::SingleInstanceIpc secondary(uniqueKey);
+        swooframe::app::SingleInstanceIpc secondary(uniqueKey);
         QVERIFY(!secondary.acquirePrimary());
 
-        QSignalSpy argsSpy(&primary, &pixelpin::app::SingleInstanceIpc::secondaryArgumentsReceived);
+        QSignalSpy argsSpy(&primary, &swooframe::app::SingleInstanceIpc::secondaryArgumentsReceived);
         QVERIFY(secondary.sendArgumentsToPrimary({QStringLiteral("--capture")}));
         QVERIFY(argsSpy.count() == 1 || argsSpy.wait(1500));
         QCOMPARE(argsSpy.count(), 1);

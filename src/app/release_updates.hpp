@@ -10,12 +10,12 @@
 #include <QThreadPool>
 #include <QTimer>
 
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::ui { class ReleaseUpdateProgressDialog; }
+namespace swooframe::ui { class ReleaseUpdateProgressDialog; }
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 class ReleaseUpdates final : public QObject {
     Q_OBJECT
@@ -79,4 +79,4 @@ private:
     bool localUpdateAvailable_ = false;
 };
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

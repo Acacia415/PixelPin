@@ -10,7 +10,7 @@
 #include <QUuid>
 #include <QtEndian>
 
-namespace pixelpin {
+namespace swooframe {
 namespace {
 
 QString standardPath(QStandardPaths::StandardLocation type) {
@@ -65,9 +65,9 @@ QString templateVariable(const QString& name, const QProcessEnvironment& env,
         return QDir::home().dirName();
     }
     if (name == "title") return !context.title.isEmpty() ? context.title
-        : (!context.process.isEmpty() ? context.process : QStringLiteral("PixelPin"));
+        : (!context.process.isEmpty() ? context.process : QStringLiteral("Swooframe"));
     if (name == "process") return !context.process.isEmpty() ? context.process
-        : (!context.title.isEmpty() ? context.title : QStringLiteral("PixelPin.exe"));
+        : (!context.title.isEmpty() ? context.title : QStringLiteral("Swooframe.exe"));
     if (name == "os") return QStringLiteral("windows");
     if (name == "width") return QString::number(std::max(0, context.imageSize.width()));
     if (name == "height") return QString::number(std::max(0, context.imageSize.height()));
@@ -94,7 +94,7 @@ QString expandSaveTemplate(const QString& pattern, const QString& extension, con
     QString text = pattern;
     const auto suffix = QStringLiteral(".") + extension;
     if (text.isEmpty() || text.endsWith(u'/') || text.endsWith(u'\\'))
-        text += QStringLiteral("PixelPin_$yyyy-MM-dd_HH-mm-ss$") + suffix;
+        text += QStringLiteral("Swooframe_$yyyy-MM-dd_HH-mm-ss$") + suffix;
     else if (text.endsWith(u'.'))
         text += extension;
     else if (!text.contains(u'.'))
@@ -154,4 +154,4 @@ bool isValidSaveFilename(const QString& name) {
     return !name.isEmpty() && !invalid.match(name).hasMatch();
 }
 
-}  // namespace pixelpin
+}  // namespace swooframe

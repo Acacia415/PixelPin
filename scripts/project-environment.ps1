@@ -1,11 +1,11 @@
-# D-drive sandbox environment helper for PixelPin-Native (zero C-drive temp/cache pollution)
+# D-drive sandbox environment helper for Swooframe-Native (zero C-drive temp/cache pollution)
 $ErrorActionPreference = 'Stop'
 
-function Get-PixelPinQtRoot([string]$WorkspaceRoot) {
+function Get-SwooframeQtRoot([string]$WorkspaceRoot) {
     Join-Path $WorkspaceRoot 'runtime\qt6-6.12.0'
 }
 
-function Invoke-PixelPinNativeEnvironment {
+function Invoke-SwooframeNativeEnvironment {
     param(
         [string]$WorkspaceRoot = (Split-Path -Parent $PSScriptRoot),
         [string]$AgentTag = 'shared',
@@ -27,12 +27,12 @@ function Invoke-PixelPinNativeEnvironment {
         TMP                       = $tempRoot
         TMPDIR                    = $tempRoot
         VCPKG_DEFAULT_BINARY_CACHE = $vcpkgCache
-        PIXELPIN_DATA_DIR         = $testDataDir
+        SWOOFRAME_DATA_DIR         = $testDataDir
     }
     if ($resolvedRoot.StartsWith('D:\', [StringComparison]::OrdinalIgnoreCase)) {
-        $overrides['PIXELPIN_ENFORCE_DRIVE'] = 'D:'
+        $overrides['SWOOFRAME_ENFORCE_DRIVE'] = 'D:'
     }
-    $qtRoot = Get-PixelPinQtRoot $resolvedRoot
+    $qtRoot = Get-SwooframeQtRoot $resolvedRoot
     $qtPluginsDir = Join-Path $qtRoot 'plugins'
     if (Test-Path -LiteralPath $qtPluginsDir) {
         $overrides['QT_PLUGIN_PATH'] = $qtPluginsDir

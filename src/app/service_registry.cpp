@@ -1,20 +1,20 @@
 #include "service_registry.hpp"
 
-#include "pixelpin/contracts/core_factories.hpp"
-#include "pixelpin/fakes/fake_ai_toolbox.hpp"
-#include "pixelpin/fakes/fake_annotation_engine.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_element_detector.hpp"
-#include "pixelpin/fakes/fake_global_input.hpp"
-#include "pixelpin/fakes/fake_image_codec.hpp"
-#include "pixelpin/fakes/fake_longshot_stitcher.hpp"
-#include "pixelpin/fakes/fake_ocr_engine.hpp"
-#include "pixelpin/fakes/fake_screen_recorder.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
-#include "pixelpin/fakes/fake_system_and_archive.hpp"
-#include "pixelpin/fakes/fake_translator_service.hpp"
+#include "swooframe/contracts/core_factories.hpp"
+#include "swooframe/fakes/fake_ai_toolbox.hpp"
+#include "swooframe/fakes/fake_annotation_engine.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_element_detector.hpp"
+#include "swooframe/fakes/fake_global_input.hpp"
+#include "swooframe/fakes/fake_image_codec.hpp"
+#include "swooframe/fakes/fake_longshot_stitcher.hpp"
+#include "swooframe/fakes/fake_ocr_engine.hpp"
+#include "swooframe/fakes/fake_screen_recorder.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_system_and_archive.hpp"
+#include "swooframe/fakes/fake_translator_service.hpp"
 
-namespace pixelpin::app {
+namespace swooframe::app {
 
 bool ServiceRegistry::allInitialized() const noexcept {
     return settings && imageCodec && capture && elementDetector && globalInput &&
@@ -43,41 +43,41 @@ ServiceRegistry ServiceRegistry::createDefault(bool forceFakes) {
     ServiceRegistry reg;
 
     if (!forceFakes) {
-#if defined(PIXELPIN_HAS_CORE_CONFIG)
+#if defined(SWOOFRAME_HAS_CORE_CONFIG)
         reg.settings = core::createSettingsStore();
         reg.usingFakeConfig = false;
 #endif
-#if defined(PIXELPIN_HAS_CORE_CAPTURE)
+#if defined(SWOOFRAME_HAS_CORE_CAPTURE)
         reg.capture = core::createCaptureBackend();
         reg.imageCodec = core::createImageCodec();
         reg.usingFakeCapture = false;
 #endif
-#if defined(PIXELPIN_HAS_CORE_DETECTOR)
+#if defined(SWOOFRAME_HAS_CORE_DETECTOR)
         reg.elementDetector = core::createElementDetector();
 #endif
-#if defined(PIXELPIN_HAS_CORE_INPUT)
+#if defined(SWOOFRAME_HAS_CORE_INPUT)
         reg.globalInput = core::createGlobalInputManager();
 #endif
-#if defined(PIXELPIN_HAS_CORE_ANNOTATIONS)
+#if defined(SWOOFRAME_HAS_CORE_ANNOTATIONS)
         reg.annotations = core::createAnnotationEngine();
 #endif
-#if defined(PIXELPIN_HAS_CORE_OCR)
+#if defined(SWOOFRAME_HAS_CORE_OCR)
         reg.ocr = core::createOcrEngine();
         reg.usingFakeOcr = false;
 #endif
-#if defined(PIXELPIN_HAS_CORE_TRANSLATE)
+#if defined(SWOOFRAME_HAS_CORE_TRANSLATE)
         reg.translator = core::createTranslatorService();
 #endif
-#if defined(PIXELPIN_HAS_CORE_LONGSHOT)
+#if defined(SWOOFRAME_HAS_CORE_LONGSHOT)
         reg.longShot = core::createLongShotStitcher();
 #endif
-#if defined(PIXELPIN_HAS_CORE_RECORDER)
+#if defined(SWOOFRAME_HAS_CORE_RECORDER)
         reg.recorder = core::createScreenRecorder(reg.settings);
 #endif
-#if defined(PIXELPIN_HAS_CORE_AITOOLBOX)
+#if defined(SWOOFRAME_HAS_CORE_AITOOLBOX)
         reg.aiToolbox = core::createAiToolboxService(reg.settings);
 #endif
-#if defined(PIXELPIN_HAS_CORE_SYSTEM)
+#if defined(SWOOFRAME_HAS_CORE_SYSTEM)
         reg.pinArchive = core::createPinArchiveStore();
         reg.systemIntegration = core::createSystemIntegration();
         reg.updater = core::createUpdateCoordinator(reg.settings);
@@ -133,4 +133,4 @@ ServiceRegistry ServiceRegistry::createDefault(bool forceFakes) {
     return reg;
 }
 
-}  // namespace pixelpin::app
+}  // namespace swooframe::app

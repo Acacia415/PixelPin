@@ -7,8 +7,8 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $parentDir = Split-Path -Parent $repoRoot
 $codexBranch = 'track/codex-core'
 $agyBranch = 'track/agy-ui'
-$codexWt = Join-Path $parentDir 'PixelPin-Native-codex'
-$agyWt = Join-Path $parentDir 'PixelPin-Native-agy'
+$codexWt = Join-Path $parentDir "$(Split-Path -Leaf $repoRoot)-codex"
+$agyWt = Join-Path $parentDir "$(Split-Path -Leaf $repoRoot)-agy"
 
 function Ensure-Junction([string]$LinkPath, [string]$TargetPath) {
     if (-not (Test-Path -LiteralPath $TargetPath)) {

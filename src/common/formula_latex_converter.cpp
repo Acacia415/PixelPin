@@ -4,7 +4,7 @@
 
 #include <QXmlStreamWriter>
 
-namespace pixelpin::formula {
+namespace swooframe::formula {
 namespace {
 
 bool present(const MathNode& node) { return !node.text.isEmpty() || !node.children.empty(); }
@@ -202,4 +202,4 @@ contracts::FormulaRecognitionResult formatLatex(QString latex) {
     return {true, {}, latex.toStdString(), mathml.toStdString(), formulaSvg(root).toStdString()};
 }
 
-}  // namespace pixelpin::formula
+}  // namespace swooframe::formula

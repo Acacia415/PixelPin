@@ -5,23 +5,23 @@
 
 #include <gtest/gtest.h>
 
-#include "pixelpin/fakes/fake_ai_toolbox.hpp"
-#include "pixelpin/fakes/fake_annotation_engine.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_element_detector.hpp"
-#include "pixelpin/fakes/fake_global_input.hpp"
-#include "pixelpin/fakes/fake_image_codec.hpp"
-#include "pixelpin/fakes/fake_longshot_stitcher.hpp"
-#include "pixelpin/fakes/fake_ocr_engine.hpp"
-#include "pixelpin/fakes/fake_screen_recorder.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
-#include "pixelpin/fakes/fake_system_and_archive.hpp"
-#include "pixelpin/fakes/fake_translator_service.hpp"
+#include "swooframe/fakes/fake_ai_toolbox.hpp"
+#include "swooframe/fakes/fake_annotation_engine.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_element_detector.hpp"
+#include "swooframe/fakes/fake_global_input.hpp"
+#include "swooframe/fakes/fake_image_codec.hpp"
+#include "swooframe/fakes/fake_longshot_stitcher.hpp"
+#include "swooframe/fakes/fake_ocr_engine.hpp"
+#include "swooframe/fakes/fake_screen_recorder.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_system_and_archive.hpp"
+#include "swooframe/fakes/fake_translator_service.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using namespace pixelpin::fakes;
+using namespace swooframe::contracts;
+using namespace swooframe::fakes;
 
 TEST(ContractsGeometryTest, NegativeCoordsAndMixedDpiMapping) {
     const auto dragRect = PixelRect::fromDrag({-10, 20}, {-1, 10});
