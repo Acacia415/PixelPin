@@ -228,7 +228,7 @@ TEST(CaptureTest, ExifIsOptInAndUsesOnlySupportedFormats) {
     const auto codec = createImageCodec();
     ImageBuffer image(37, 29);
     image.fillRgba(16, 41, 90, 255);
-    constexpr std::string_view software = "Swooframe 1.0";
+    constexpr std::string_view software = "Swooframe " SWOOFRAME_VERSION;
     const auto hasSoftware = [&](std::vector<uint8_t> data) {
         return std::search(data.begin(), data.end(), software.begin(), software.end()) != data.end();
     };
