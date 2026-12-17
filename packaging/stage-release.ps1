@@ -150,7 +150,14 @@ Invoke-PixelPinNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -A
         }
         $nsiScript = Join-Path $PSScriptRoot 'installer.nsi'
         $installerOut = Join-Path (Split-Path -Parent $OutDir) ("PixelPin-Setup-" + $AppVersion + "-x64.exe")
-        & $makensis /INPUTCHARSET UTF8 "/DAPP_VERSION=$AppVersion" "/DDIST_SOURCE_DIR=$OutDir" "/DOUTPUT_INSTALLER=$installerOut" $nsiScript
+        # The Unicode NSIS host is x86, independently of the x64 application payload.
+        $themeDir = Join-Path $env:TEMP 'nsis-theme'
+        New-Item -ItemType Directory -Force -Path $themeDir | Out-Null
+        & i686-w64-mingw32-clang++.exe -std=c++20 -Os -shared -static -s -fno-exceptions -fno-rtti `
+            -DUNICODE -D_UNICODE -DNOMINMAX (Join-Path $PSScriptRoot 'setup_theme.cpp') `
+            -o (Join-Path $themeDir 'SetupTheme.dll') -lcomctl32 -ldwmapi -lgdi32 -luxtheme -lmsimg32
+        if ($LASTEXITCODE -ne 0) { throw "Failed to build NSIS theme" }
+        & $makensis /INPUTCHARSET UTF8 "/DSETUP_THEME_DIR=$themeDir" "/DAPP_VERSION=$AppVersion" "/DDIST_SOURCE_DIR=$OutDir" "/DOUTPUT_INSTALLER=$installerOut" $nsiScript
         if ($LASTEXITCODE -ne 0) {
             throw "NSIS compilation failed with exit code $LASTEXITCODE"
         }

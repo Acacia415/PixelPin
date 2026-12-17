@@ -42,14 +42,7 @@ SetCompressorDictSize 64
 !define MUI_UNICON "..\assets\icons\pixelpin.ico"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_PARAMETERS "--tray"
-!define MUI_FINISHPAGE_RUN_TEXT "立即启动 ${APP_NAME}（常驻系统托盘与悬浮球）"
-
-; Wizard Pages
-!insertmacro MUI_PAGE_WELCOME
-!insertmacro MUI_PAGE_COMPONENTS
-!insertmacro MUI_PAGE_DIRECTORY
-!insertmacro MUI_PAGE_INSTFILES
-!insertmacro MUI_PAGE_FINISH
+!include "setup_pages.nsh"
 
 ; Uninstaller Pages
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -177,8 +170,10 @@ Section "!${APP_NAME} 原生主程序 (必选)" SecCore
       Abort
     ${EndIf}
     StrCpy $UpdatePrepared 0
-    RMDir /r "$UpdateBackup"
     Delete "$INSTDIR\.pixelpin-update-failed"
+    ; Only a successful startup may publish this one-shot receipt.
+    Rename "$UpdateBackup\healthy" "$INSTDIR\.pixelpin-update-complete"
+    RMDir /r "$UpdateBackup"
   ${EndIf}
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -256,6 +251,7 @@ Function .onInit
   StrCpy $UpdatePrepared "0"
 
   Call VerifyStagedSha256
+  ; The UI plug-in is loaded only by interactive page callbacks.
 
   ClearErrors
   ${GetOptions} $R0 "/UPDATE=" $R1
@@ -311,11 +307,7 @@ Function .onInit
   ${EndIf}
 FunctionEnd
 
-!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "安装 ${APP_NAME} C++20/Qt6 原生核心程序、离线 OCR 推理组件与精简运行库。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "在桌面创建 ${APP_NAME} 启动快捷方式。"
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecAutorun} "登录 Windows 后自动在后台启动 ${APP_NAME}（与配置中心双向同步）。"
-!insertmacro MUI_FUNCTION_DESCRIPTION_END
+!insertmacro SetupPageCallbacks
 
 Section "Uninstall"
   nsExec::ExecToStack 'taskkill /F /T /IM "${APP_EXE}"'
@@ -351,6 +343,7 @@ Section "Uninstall"
   RMDir /r "$INSTDIR\_internal"
   Delete "$INSTDIR\*.dll"
   Delete "$INSTDIR\${APP_EXE}"
+  Delete "$INSTDIR\.pixelpin-update-complete"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
 SectionEnd
