@@ -424,7 +424,7 @@ private slots:
         QVERIFY(!nshText.isEmpty());
         QVERIFY(!stagePs1.isEmpty());
 
-        // Official 01_透明异形版 icon, bidirectional autorun sync, and upgrade autorun auto-detection
+        // Official kingfisher icon, bidirectional autorun sync, and upgrade autorun auto-detection
         QVERIFY(nsiText.contains(QStringLiteral("assets\\icons\\swooframe.ico")));
         QVERIFY(nsiText.contains(QStringLiteral("SecAutorun")));
         QVERIFY(nsiText.contains(QStringLiteral("--internal-sync-installer-autorun 1")));

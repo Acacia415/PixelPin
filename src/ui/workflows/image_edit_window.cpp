@@ -42,7 +42,7 @@ ImageEditWindow::ImageEditWindow(
       settings_(settings),
       settingsStore_(settingsStore), imageCodec_(std::move(imageCodec)) {
     setObjectName(QStringLiteral("imageEditWindow"));
-    setWindowTitle(QStringLiteral("PixPin 图像编辑"));
+    setWindowTitle(QStringLiteral("Swooframe 图像编辑"));
     setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
     setMinimumSize(680, 440);
     resize(920, 620);

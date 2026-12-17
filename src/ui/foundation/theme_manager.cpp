@@ -322,22 +322,7 @@ QIcon appIcon(const QColor& accentColor) {
 }
 
 QPixmap monochromeTrayPixmap(int size) {
-    const int safeSize = std::max(16, size);
-    QPixmap pixmap(safeSize, safeSize);
-    pixmap.fill(Qt::transparent);
-    QPainter painter(&pixmap);
-    painter.setRenderHint(QPainter::Antialiasing, true);
-    painter.scale(safeSize / 64.0, safeSize / 64.0);
-    painter.setPen(QPen(QColor(QStringLiteral("#ffffff")), 5.2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    painter.setBrush(Qt::NoBrush);
-    for (const auto& c : std::array<std::array<int, 4>, 4>{{{10, 10, 16, 16}, {54, 10, -16, 16}, {10, 54, 16, -16}, {54, 54, -16, -16}}}) {
-        painter.drawLine(c[0], c[1], c[0] + c[2], c[1]);
-        painter.drawLine(c[0], c[1], c[0], c[1] + c[3]);
-    }
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(QColor(QStringLiteral("#ffffff")));
-    painter.drawEllipse(25, 25, 14, 14);
-    return pixmap;
+    return appIcon().pixmap(std::max(16, size));
 }
 
 QPixmap tintTrayPixmap(const QPixmap& tmpl, const QColor& color) {

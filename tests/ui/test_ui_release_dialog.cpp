@@ -25,7 +25,7 @@ class ReleaseDialogTest final : public QObject {
 
 private slots:
     void versionOnEveryPage() {
-        QCoreApplication::setApplicationVersion(QStringLiteral("v2.0.5"));
+        QCoreApplication::setApplicationVersion(QStringLiteral("v3.0.0"));
         contracts::SettingsData settings;
         settings.theme_mode = 0;
         ui::applyTheme(*qApp, settings);
@@ -37,7 +37,7 @@ private slots:
         auto* current = shell.findChild<QLabel*>("updateCurrentVersion");
         QVERIFY(nav && label && current);
         QCOMPARE(current->text(), label->text());
-        QCOMPARE(label->text(), QStringLiteral("Swooframe  v2.0.5"));
+        QCOMPARE(label->text(), QStringLiteral("Swooframe  v3.0.0"));
         for (int row = 0; row < nav->count(); ++row) {
             nav->setCurrentRow(row);
             QCoreApplication::processEvents();
@@ -63,7 +63,7 @@ private slots:
         contracts::SettingsData settings;
         settings.theme_mode = mode;
         ui::applyTheme(*qApp, settings);
-        contracts::ReleaseInfo info{true, "2.0.5", "v2.0.6", "改进安装和更新界面。\n升级成功后将显示版本提醒。",
+        contracts::ReleaseInfo info{true, "3.0.0", "v3.0.1", "改进安装和更新界面。\n升级成功后将显示版本提醒。",
                                     {}, {}, 46898933};
         ui::ReleaseUpdateProgressDialog dialog(info, nullptr);
         dialog.presentOffer(true, false);
@@ -92,7 +92,7 @@ private slots:
         QCOMPARE(dialog.explicitDark().value(), !mode);
         dialog.close();
 
-        ui::showReleaseNotice(QStringLiteral("当前版本 v2.0.6，已自动重启。"));
+        ui::showReleaseNotice(QStringLiteral("当前版本 v3.0.1，已自动重启。"));
         QCoreApplication::processEvents();
         for (auto* widget : QApplication::topLevelWidgets()) {
             if (widget->objectName() != "releaseNotice" || !widget->isVisible()) continue;

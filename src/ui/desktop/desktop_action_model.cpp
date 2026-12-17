@@ -274,19 +274,10 @@ void drawDesktopSymbol(QPainter& painter, const QRectF& rect, const QString& key
             painter.drawEllipse(QRectF(x - 1.4, -1.4, 2.8, 2.8));
         }
     } else {
-        const QPixmap brand = officialBrandPixmap();
-        if (!brand.isNull()) {
-            const qreal w = std::max(24.0, rect.width());
-            const qreal h = std::max(24.0, rect.height());
-            painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
-            painter.drawPixmap(QRectF(-w * 0.5, -h * 0.5, w, h), brand, QRectF(brand.rect()));
-        } else {
-            painter.setPen(QPen(QColor(QStringLiteral("#3388ff")), 4.0, Qt::SolidLine, Qt::RoundCap));
-            painter.drawLine(-7, 10, -3, -10);
-            painter.drawLine(-3, -10, 6, -10);
-            painter.drawArc(QRectF(0.0, -10.0, 11.0, 12.0), -90 * 16, 180 * 16);
-            painter.drawLine(-4, 2, 6, 2);
-        }
+        const qreal side = std::max(24.0, std::min(rect.width(), rect.height()));
+        const auto brand = appIcon().pixmap(QSize(qRound(side), qRound(side)), painter.device()->devicePixelRatioF());
+        painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+        painter.drawPixmap(QRectF(-side * 0.5, -side * 0.5, side, side), brand, QRectF(brand.rect()));
     }
     painter.restore();
 }

@@ -36,7 +36,7 @@ bool openImagePrintDialog(const QImage& image, QWidget* owner, const contracts::
     if (image.isNull() || QApplication::platformName() == QStringLiteral("offscreen")) return false;
     QPrinter printer(QPrinter::HighResolution);
     QPrintDialog dialog(&printer, owner);
-    dialog.setWindowTitle(QStringLiteral("PixPin 打印图像"));
+    dialog.setWindowTitle(QStringLiteral("Swooframe 打印图像"));
     return dialog.exec() == QDialog::Accepted && renderImageToPrinter(image, printer, settings);
 }
 

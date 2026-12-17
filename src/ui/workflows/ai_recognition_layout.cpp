@@ -36,10 +36,10 @@ struct DocumentExport {
 };
 
 constexpr DocumentExport documentExports[] = {
-    {Format::Docx, "导出 Word (.docx) — 保留排版并继续编辑", "PixPinDocument.docx", "Word 文档 (*.docx)"},
-    {Format::Markdown, "导出 Markdown (.md) — 保留 Markdown 源码", "PixPinDocument.md", "Markdown (*.md)"},
-    {Format::LaTeX, "导出 LaTeX (.tex) — 用于公式与学术排版", "PixPinDocument.tex", "LaTeX (*.tex)"},
-    {Format::Pdf, "导出 PDF (.pdf) — 便于阅读与分享", "PixPinDocument.pdf", "PDF (*.pdf)"},
+    {Format::Docx, "导出 Word (.docx) — 保留排版并继续编辑", "SwooframeDocument.docx", "Word 文档 (*.docx)"},
+    {Format::Markdown, "导出 Markdown (.md) — 保留 Markdown 源码", "SwooframeDocument.md", "Markdown (*.md)"},
+    {Format::LaTeX, "导出 LaTeX (.tex) — 用于公式与学术排版", "SwooframeDocument.tex", "LaTeX (*.tex)"},
+    {Format::Pdf, "导出 PDF (.pdf) — 便于阅读与分享", "SwooframeDocument.pdf", "PDF (*.pdf)"},
 };
 
 template <typename Action>
@@ -265,20 +265,20 @@ QWidget* TableMarkdownDialog::buildResultFooter(AiRecognitionMode mode) {
         row->addStretch();
         addButton(*row, "复制 Markdown", [this] { copyPrimaryContent(); });
         addButton(*row, "导出 CSV", [this] {
-            const auto path = chooseExportPath(QStringLiteral("导出 CSV 表格"), QStringLiteral("PixPinTable.csv"),
+            const auto path = chooseExportPath(QStringLiteral("导出 CSV 表格"), QStringLiteral("SwooframeTable.csv"),
                                                QStringLiteral("CSV (*.csv)"));
             if (!path.isEmpty()) exportTableToCsv(path);
         })->setToolTip(QStringLiteral("CSV 不保留单元格样式，完整保留请使用「另存为 XLSX」"));
         addButton(*row, "复制表格", [this] { copyTable(); });
         addButton(*row, "另存为 XLSX", [this] {
-            const auto path = chooseExportPath(QStringLiteral("另存为 Excel 工作簿"), QStringLiteral("PixPinTable.xlsx"),
+            const auto path = chooseExportPath(QStringLiteral("另存为 Excel 工作簿"), QStringLiteral("SwooframeTable.xlsx"),
                                                QStringLiteral("XLSX (*.xlsx)"));
             if (!path.isEmpty()) exportTableToXlsx(path);
         }, true);
     } else if (mode == AiRecognitionMode::Document) {
         row->addStretch();
         addButton(*row, "导出为 Word (.docx)", [this] {
-            const auto path = chooseExportPath(QStringLiteral("导出 Word 文档"), QStringLiteral("PixPinDocument.docx"),
+            const auto path = chooseExportPath(QStringLiteral("导出 Word 文档"), QStringLiteral("SwooframeDocument.docx"),
                                                QStringLiteral("Word 文档 (*.docx)"));
             if (!path.isEmpty()) exportDocumentToFile(path, Format::Docx);
         }, true);
@@ -308,8 +308,8 @@ QWidget* TableMarkdownDialog::buildResultFooter(AiRecognitionMode mode) {
 
 void TableMarkdownDialog::syncRecognitionMode() {
     const int index = static_cast<int>(mode_);
-    const QString titles[] = {QStringLiteral("PixPin 表格识别"), QStringLiteral("PixPin 文档识别"),
-                              QStringLiteral("PixPin 公式识别")};
+    const QString titles[] = {QStringLiteral("Swooframe 表格识别"), QStringLiteral("Swooframe 文档识别"),
+                              QStringLiteral("Swooframe 公式识别")};
     setWindowTitle(titles[index]);
     titleLabel_->setText(titles[index]);
     modeStack_->setCurrentIndex(index);
