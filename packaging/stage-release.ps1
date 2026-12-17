@@ -32,6 +32,10 @@ Invoke-SwooframeNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -
         throw "Swooframe.exe not found at $exeSource"
     }
 
+    if ((Get-Item -LiteralPath $exeSource).VersionInfo.ProductVersion -ne $AppVersion) {
+        throw "Application and installer versions differ. Expected $AppVersion."
+    }
+
     if (Test-Path $OutDir) {
         Remove-Item -Recurse -Force $OutDir
     }
@@ -102,6 +106,10 @@ Invoke-SwooframeNativeEnvironment -WorkspaceRoot $repoRoot -AgentTag $agentTag -
         }
     }
 
+    $licenseDir = Join-Path $OutDir 'licenses'
+    New-Item -ItemType Directory -Force -Path $licenseDir | Out-Null
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'LICENSE') -Destination (Join-Path $licenseDir 'LICENSE')
+    Copy-Item -LiteralPath (Join-Path $repoRoot 'THIRD_PARTY_NOTICES.md') -Destination $licenseDir
     $opencvLicense = Join-Path $repoRoot 'runtime\opencv\LICENSE'
     if (Test-Path -LiteralPath $opencvLicense -PathType Leaf) {
         $licenseDir = Join-Path $OutDir 'licenses'
