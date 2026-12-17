@@ -1,18 +1,14 @@
 #include "release_updates.hpp"
 
-#include <algorithm>
 #include <tuple>
 #include <utility>
 
-#include <QAbstractButton>
+#include "ui/settings/release_update_progress_dialog.hpp"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
-#include <QMessageBox>
-#include <QProgressDialog>
-#include <QPushButton>
 #include <QRegularExpression>
 
 namespace pixelpin::app {
@@ -59,6 +55,8 @@ void ReleaseUpdates::shutdown() {
 }
 
 void ReleaseUpdates::configure(int mode, int channel, bool allowAutomatic) {
+    if (offerDialog_) offerDialog_->syncAppearance();
+    if (progressDialog_) progressDialog_->syncAppearance();
     const bool channelChanged = configured_ && channel_ != channel;
     if (channelChanged || (automatic_ && mode == 0)) cancelOperation();
     if (channelChanged) {
@@ -180,7 +178,7 @@ void ReleaseUpdates::download(bool installWhenReady) {
 
     downloading_ = true;
     installingWhenReady_ = installWhenReady;
-    percent_ = 0;
+    progress_ = {0, offer_->assetSizeBytes, false, {}};
     const auto stop = (stop_ = std::stop_source{}).get_token();
     if (installWhenReady) showProgress();
     pool_.start([this, stop, output, release = *offer_] {
@@ -223,31 +221,22 @@ void ReleaseUpdates::prompt() {
         launchInstaller();
         return;
     }
-    auto* dialog = new QMessageBox(QMessageBox::Information, QStringLiteral("PixelPin 更新"),
-        QStringLiteral("发现新版本 v%1").arg(plainVersion(QString::fromStdString(offer_->latestVersion))));
+    auto* dialog = new ui::ReleaseUpdateProgressDialog(*offer_, nullptr);
     offerDialog_ = dialog;
-    dialog->setObjectName(QStringLiteral("releaseOffer"));
-    dialog->setTextFormat(Qt::PlainText);
-    dialog->setInformativeText(ready ? QStringLiteral("安装包已下载并完成校验。")
-                                    : QStringLiteral("可从这里下载 Windows 安装包。"));
-    const auto acceptLabel = installed_ ? (ready ? QStringLiteral("安装并重启") : QStringLiteral("下载并安装"))
-                                        : (ready ? QStringLiteral("查看保存位置") : QStringLiteral("下载安装包"));
-    auto* install = dialog->addButton(acceptLabel, QMessageBox::AcceptRole);
-    auto* later = dialog->addButton(QStringLiteral("稍后"), QMessageBox::RejectRole);
-    dialog->setDefaultButton(later);
+    dialog->presentOffer(installed_, ready);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
-    connect(dialog, &QMessageBox::finished, this, [this, dialog, install, later] {
-        offerDialog_.clear();
+    connect(dialog, &ui::ReleaseUpdateProgressDialog::deferred, this, [this] {
         if (!offer_) return;
-        if (dialog->clickedButton() == install) {
-            automatic_ = false;
-            if (verifiedPath_.isEmpty()) download(true);
-            else launchInstaller();
-        } else if (dialog->clickedButton() == later) {
-            setSkippedVersion(QString::fromStdString(offer_->latestVersion));
-            offer_.reset();
-            verifiedPath_.clear();
-        }
+        setSkippedVersion(QString::fromStdString(offer_->latestVersion));
+        offer_.reset();
+        verifiedPath_.clear();
+    });
+    connect(dialog, &QDialog::finished, this, [this](int result) {
+        offerDialog_.clear();
+        if (!offer_ || result != QDialog::Accepted) return;
+        automatic_ = false;
+        if (verifiedPath_.isEmpty()) download(true);
+        else launchInstaller();
     });
     dialog->open();
 }
@@ -270,15 +259,11 @@ void ReleaseUpdates::launchInstaller() {
 }
 
 void ReleaseUpdates::showProgress() {
-    if (progressDialog_) return;
-    auto* dialog = new QProgressDialog(QStringLiteral("正在下载更新…"), QStringLiteral("取消下载"), 0, 100);
+    if (progressDialog_ || !offer_) return;
+    auto* dialog = new ui::ReleaseUpdateProgressDialog(*offer_, nullptr);
     progressDialog_ = dialog;
-    dialog->setWindowTitle(QStringLiteral("PixelPin 更新"));
-    dialog->setAutoClose(false);
-    dialog->setAutoReset(false);
-    dialog->setMinimumDuration(0);
-    dialog->setValue(percent_);
-    connect(dialog, &QProgressDialog::canceled, this, [this] {
+    dialog->setProgress(progress_);
+    connect(dialog, &QDialog::rejected, this, [this] {
         stop_.request_stop();
         downloading_ = false;
         installingWhenReady_ = false;
@@ -296,13 +281,8 @@ void ReleaseUpdates::closeProgress() {
 }
 
 void ReleaseUpdates::receiveProgress(const contracts::UpdateProgress& progress) {
-    if (!progress.totalBytes) return;
-    percent_ = std::clamp(int(100.0 * double(progress.downloadedBytes) / double(progress.totalBytes)), 0, 100);
-    if (progressDialog_) {
-        progressDialog_->setLabelText(progress.sha256Verified ? QStringLiteral("安装包已校验")
-            : QStringLiteral("正在下载更新 %1%").arg(percent_));
-        progressDialog_->setValue(percent_);
-    }
+    progress_ = progress;
+    if (progressDialog_) progressDialog_->setProgress(progress_);
 }
 
 void ReleaseUpdates::cancelOperation() {

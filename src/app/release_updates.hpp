@@ -13,8 +13,7 @@
 #include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
 #include "pixelpin/contracts/i_settings_store.hpp"
 
-class QMessageBox;
-class QProgressDialog;
+namespace pixelpin::ui { class ReleaseUpdateProgressDialog; }
 
 namespace pixelpin::app {
 
@@ -33,6 +32,7 @@ public:
     void checkManually();
     void checkAutomatically();
     void shutdown();
+    void awaitInstallerCommit(const QString& installation);
     [[nodiscard]] bool localUpdateAvailable() const noexcept { return localUpdateAvailable_; }
 
 signals:
@@ -63,12 +63,13 @@ private:
     QThreadPool pool_;
     QTimer periodic_;
     QTimer promptRetry_;
-    QPointer<QMessageBox> offerDialog_;
-    QPointer<QProgressDialog> progressDialog_;
+    QPointer<ui::ReleaseUpdateProgressDialog> offerDialog_;
+    QPointer<ui::ReleaseUpdateProgressDialog> progressDialog_;
     std::stop_source stop_;
     std::optional<contracts::ReleaseInfo> offer_;
     QString verifiedPath_;
-    int mode_ = 0, channel_ = 0, percent_ = 0;
+    contracts::UpdateProgress progress_;
+    int mode_ = 0, channel_ = 0;
     bool automaticAllowed_ = false;
     bool configured_ = false;
     bool automatic_ = false;

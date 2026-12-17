@@ -7,7 +7,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLabel>
-#include <QMessageBox>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QScopeGuard>
 #include <QTemporaryDir>
@@ -25,7 +25,7 @@ using namespace pixelpin;
 class UpdateFixture final : public contracts::IUpdateCoordinator {
 public:
     std::atomic_int checks{0}, downloads{0}, staged{0};
-    std::atomic_bool prerelease{false};
+    std::atomic_bool prerelease{false}, pauseDownload{false}, canceled{false};
 
     contracts::ReleaseInfo checkForUpdates(const std::string& version, bool includePrerelease,
                                           std::stop_token) override {
@@ -38,6 +38,12 @@ public:
                            ProgressCallback progress, std::stop_token stop) override {
         if (stop.stop_requested()) return false;
         ++downloads;
+        if (pauseDownload) {
+            progress({1, 3, false, {}});
+            while (!stop.stop_requested() && pauseDownload) QThread::msleep(5);
+            canceled = stop.stop_requested();
+            if (canceled) return false;
+        }
         QFile output(QString::fromStdU16String(file.u16string()));
         if (!QDir().mkpath(QFileInfo(output).absolutePath()) || !output.open(QIODevice::WriteOnly)) return false;
         if (output.write("QA!") != 3) return false;
@@ -54,19 +60,14 @@ public:
     bool rollbackPendingTransactionIfBroken() override { return true; }
 };
 
-QMessageBox* offerDialog() {
+ui::ReleaseUpdateProgressDialog* offerDialog() {
     for (auto* widget : QApplication::topLevelWidgets()) {
         if (widget->objectName() == QStringLiteral("releaseOffer") && widget->isVisible())
-            return qobject_cast<QMessageBox*>(widget);
+            return qobject_cast<ui::ReleaseUpdateProgressDialog*>(widget);
     }
     return nullptr;
 }
 
-QAbstractButton* offerButton(QMessageBox* dialog, QMessageBox::ButtonRole role) {
-    if (!dialog) return nullptr;
-    for (auto* button : dialog->buttons()) if (dialog->buttonRole(button) == role) return button;
-    return nullptr;
-}
 
 }  // namespace
 
@@ -74,6 +75,42 @@ class AppReleaseUpdatesTest final : public QObject {
     Q_OBJECT
 
 private slots:
+    void installerCommitIsRequiredAndConsumedOnce() {
+        QTemporaryDir dir;
+        fakes::FakeSettingsStore store;
+        UpdateFixture fixture;
+        app::ReleaseUpdates updates(fixture, store, "2.1.0", true, [] { return true; }, {});
+        QSignalSpy status(&updates, &app::ReleaseUpdates::statusChanged);
+        const auto pending = dir.filePath(".pixelpin-update");
+        const auto failed = dir.filePath(".pixelpin-update-failed");
+        const auto receipt = dir.filePath(".pixelpin-update-complete");
+        QVERIFY(QDir().mkdir(pending));
+        updates.awaitInstallerCommit(dir.path());
+        QFile marker(receipt);
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        marker.write("2.0.0");
+        marker.close();
+        QTest::qWait(400);
+        QCOMPARE(status.size(), 0);
+        QVERIFY(QDir().rmdir(pending));
+        QTest::qWait(400);
+        QCOMPARE(status.size(), 0);
+        QVERIFY(QFile(failed).open(QIODevice::WriteOnly));
+        QVERIFY(marker.open(QIODevice::WriteOnly));
+        marker.write("2.1.0");
+        marker.close();
+        QTest::qWait(400);
+        QCOMPARE(status.size(), 0);
+        QVERIFY(QFile::remove(failed));
+        QTRY_COMPARE(status.size(), 1);
+        QVERIFY(status.first().at(0).toString().contains("v2.1.0"));
+        QVERIFY(!QFileInfo::exists(receipt));
+        for (auto* widget : QApplication::topLevelWidgets())
+            if (widget->objectName() == "releaseNotice") widget->close();
+        QTest::qWait(400);
+        QCOMPARE(status.size(), 1);
+    }
+
     void settingsInheritsTheLocalManifestWithoutDownloadingAnInstaller() {
         QTemporaryDir data;
         QVERIFY(data.isValid());
@@ -129,7 +166,7 @@ private slots:
         QTRY_VERIFY(offerDialog());
         QCOMPARE(fixture->checks.load(), 1);
         QCOMPARE(fixture->downloads.load(), 0);
-        QVERIFY(offerButton(offerDialog(), QMessageBox::AcceptRole));
+        QVERIFY(offerDialog()->findChild<QPushButton*>("releaseAccept"));
         offerDialog()->close();
     }
 
@@ -156,7 +193,7 @@ private slots:
         QCOMPARE(fixture.checks.load(), 1);
         QVERIFY(fixture.prerelease.load());
         QCOMPARE(fixture.downloads.load(), 0);
-        auto* later = offerButton(offerDialog(), QMessageBox::RejectRole);
+        auto* later = offerDialog()->findChild<QPushButton*>("releaseLater");
         QVERIFY(later);
         later->click();
         QTRY_VERIFY(!offerDialog());
@@ -164,6 +201,35 @@ private slots:
         const auto persisted = QJsonDocument::fromJson(state.readAll()).object();
         QCOMPARE(persisted.value("SkipUpgradeVersion").toString(), QStringLiteral("2.1.0"));
         QVERIFY(persisted.value("unrelated").toBool());
+    }
+
+    void closingGlassProgressCancelsTheActualDownload() {
+        QTemporaryDir data;
+        QVERIFY(data.isValid());
+        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto restore = qScopeGuard([previous] {
+            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
+            else qputenv("PIXELPIN_DATA_DIR", previous);
+        });
+        qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8());
+        fakes::FakeSettingsStore store;
+        UpdateFixture fixture;
+        fixture.pauseDownload = true;
+        app::ReleaseUpdates updates(fixture, store, "2.0.0", true, [] { return true; }, {});
+        updates.checkManually();
+        QTRY_VERIFY(offerDialog());
+        offerDialog()->findChild<QPushButton*>("releaseAccept")->click();
+        QTRY_COMPARE(fixture.downloads.load(), 1);
+        ui::ReleaseUpdateProgressDialog* transfer = nullptr;
+        for (auto* window : QApplication::topLevelWidgets()) {
+            if (window->objectName() == "releaseUpdateProgressDialog" && window->isVisible())
+                transfer = qobject_cast<ui::ReleaseUpdateProgressDialog*>(window);
+        }
+        QVERIFY(transfer);
+        QTRY_COMPARE(transfer->progressBar()->value(), 33);
+        QTest::keyClick(transfer, Qt::Key_Escape);
+        QTRY_VERIFY(fixture.canceled.load());
+        QCOMPARE(fixture.staged.load(), 0);
     }
 
     void automaticDownloadWaitsForTheUserBeforeStagingOrInstalling() {
@@ -193,7 +259,7 @@ private slots:
 
         canPrompt = true;
         QTRY_VERIFY_WITH_TIMEOUT(offerDialog(), 5000);
-        auto* accept = offerButton(offerDialog(), QMessageBox::AcceptRole);
+        auto* accept = offerDialog()->findChild<QPushButton*>("releaseAccept");
         QVERIFY(accept);
         QCOMPARE(accept->text(), QStringLiteral("安装并重启"));
         accept->click();
