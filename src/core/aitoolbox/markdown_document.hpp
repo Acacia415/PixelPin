@@ -7,7 +7,7 @@
 #include <QTextTable>
 #include <QVariant>
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 
 class MarkdownDocument final : public QTextDocument {
 public:
@@ -26,4 +26,4 @@ inline bool orderedList(const QTextList& list) {
 
 inline QString headingId(int level) { return QStringLiteral("Heading%1").arg(std::clamp(level, 1, 6)); }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

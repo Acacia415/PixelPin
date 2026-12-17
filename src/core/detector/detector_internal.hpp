@@ -3,13 +3,13 @@
 #include <memory>
 #include <span>
 
-#include "pixelpin/contracts/i_element_detector.hpp"
+#include "swooframe/contracts/i_element_detector.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
-namespace pixelpin::core::detector {
+namespace swooframe::core::detector {
 
 using namespace contracts;
 
@@ -44,4 +44,4 @@ inline PixelRect toPixelRect(const RECT& rect) {
 std::string utf8(const wchar_t* text, int length);
 #endif
 
-}  // namespace pixelpin::core::detector
+}  // namespace swooframe::core::detector

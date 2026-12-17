@@ -9,7 +9,7 @@
 #include <QNetworkReply>
 #include <QTimer>
 
-namespace pixelpin::core::updates {
+namespace swooframe::core::updates {
 namespace {
 
 using namespace std::chrono_literals;
@@ -36,7 +36,7 @@ Reply get(QNetworkAccessManager& manager, const FetchRequest& input, const QUrl&
     request.setAttribute(QNetworkRequest::CookieLoadControlAttribute, QNetworkRequest::Manual);
     request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
     request.setTransferTimeout(15s);
-    request.setRawHeader("User-Agent", "PixelPin-Native");
+    request.setRawHeader("User-Agent", "Swooframe-Native");
     request.setRawHeader("Accept", input.metadata ? "application/vnd.github+json" : "application/octet-stream");
     request.setRawHeader("Accept-Encoding", "identity");
     if (url.host() == "api.github.com") request.setRawHeader("X-GitHub-Api-Version", "2022-11-28");
@@ -123,4 +123,4 @@ bool fetchRelease(const FetchRequest& request, const QString& repo, std::stop_to
     return false;
 }
 
-}  // namespace pixelpin::core::updates
+}  // namespace swooframe::core::updates

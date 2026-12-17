@@ -7,9 +7,9 @@
 #include <QImage>
 #include <QPointF>
 
-#include "pixelpin/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 
 using namespace contracts;
 using Quad = std::array<QPointF, 4>;
@@ -42,4 +42,4 @@ void assembleText(OcrResult& result, const OcrOptions& options);
 std::vector<QrCodeHit> findQrCodes(const ImageBuffer& image, std::stop_token stop);
 PixelRect boundsFor(const std::array<PixelPoint, 4>& points, int width, int height);
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr

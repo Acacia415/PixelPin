@@ -12,7 +12,7 @@
 #include "../../common/windows_display_config.hpp"
 #endif
 
-namespace pixelpin::core::capture {
+namespace swooframe::core::capture {
 
 bool applyScreenLayout(std::span<Display> displays, std::span<const DisplayGeometry> screens) {
     if (screens.empty() || screens.size() != displays.size()) return false;
@@ -187,4 +187,4 @@ std::vector<Display> displayTopology() {
     return displays;
 }
 
-}  // namespace pixelpin::core::capture
+}  // namespace swooframe::core::capture

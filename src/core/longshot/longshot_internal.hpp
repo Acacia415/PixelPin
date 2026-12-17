@@ -4,9 +4,9 @@
 #include <optional>
 #include <span>
 
-#include "pixelpin/contracts/i_longshot_stitcher.hpp"
+#include "swooframe/contracts/i_longshot_stitcher.hpp"
 
-namespace pixelpin::core::longshot {
+namespace swooframe::core::longshot {
 
 using namespace contracts;
 
@@ -71,4 +71,4 @@ private:
     int length_ = 0;
 };
 
-}  // namespace pixelpin::core::longshot
+}  // namespace swooframe::core::longshot

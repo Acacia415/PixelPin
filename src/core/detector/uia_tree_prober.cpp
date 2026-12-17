@@ -11,7 +11,7 @@
 #include "../windows/physical_dpi_context.hpp"
 #endif
 
-namespace pixelpin::core::detector {
+namespace swooframe::core::detector {
 
 #ifdef _WIN32
 namespace {
@@ -162,4 +162,4 @@ std::vector<ElementHit> AutomationTree::probe(const Window& window, PixelPoint p
 #endif
 }
 
-}  // namespace pixelpin::core::detector
+}  // namespace swooframe::core::detector

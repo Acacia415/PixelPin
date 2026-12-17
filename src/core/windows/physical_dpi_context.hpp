@@ -3,7 +3,7 @@
 #ifdef _WIN32
 #include <windows.h>
 
-namespace pixelpin::core {
+namespace swooframe::core {
 
 class PhysicalDpiContext {
 public:
@@ -15,5 +15,5 @@ private:
     DPI_AWARENESS_CONTEXT previous_;
 };
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core
 #endif

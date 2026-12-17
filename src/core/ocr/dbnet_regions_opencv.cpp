@@ -4,7 +4,7 @@
 #include <opencv2/geometry/2d.hpp>
 #include <opencv2/imgproc.hpp>
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 namespace {
 
 std::array<cv::Point2f, 4> corners(const cv::RotatedRect& rect) {
@@ -98,4 +98,4 @@ std::vector<Quad> textRegions(std::span<const float> probabilities, int width, i
     return regions;
 }
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr

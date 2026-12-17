@@ -2,13 +2,13 @@
 
 #include <QString>
 
-#include "pixelpin/contracts/i_ai_toolbox_progress.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/i_ai_toolbox_progress.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 
 QString recognizeVision(const contracts::ImageBuffer& image, const contracts::SettingsData& settings,
                         contracts::AiRecognitionTask task, const contracts::IAiToolboxProgress::PreviewCallback& onPreview,
                         std::stop_token stop);
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

@@ -20,16 +20,16 @@
 #include <QTimer>
 
 #include "../config/settings_internal.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
-#ifdef PIXELPIN_WITH_ORT
+#ifdef SWOOFRAME_WITH_ORT
 #include <onnxruntime_cxx_api.h>
 #endif
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 namespace {
 
-#ifdef PIXELPIN_WITH_ORT
+#ifdef SWOOFRAME_WITH_ORT
 struct ModelFile {
     const char* name;
     qsizetype bytes;
@@ -49,7 +49,7 @@ void initializeRuntime() {
     std::call_once(initialized, [] {
 #ifdef _WIN32
         const auto policy = config::resolveStoragePolicy();
-        const auto override = qEnvironmentVariable("PIXELPIN_ORT_LIBRARY").trimmed();
+        const auto override = qEnvironmentVariable("SWOOFRAME_ORT_LIBRARY").trimmed();
         const auto binary = QStringLiteral("onnxruntime.dll");
         const auto path = config::nativePath(binary);
         const auto localRuntime = config::Path("onnxruntime") / "lib" / path;
@@ -80,13 +80,13 @@ void initializeRuntime() {
 }
 
 config::Path modelRoot() {
-    const auto explicitPath = qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR").trimmed();
+    const auto explicitPath = qEnvironmentVariable("SWOOFRAME_OCR_MODEL_DIR").trimmed();
     if (!explicitPath.isEmpty()) return config::nativePath(explicitPath);
     const auto base = config::nativePath(QCoreApplication::applicationDirPath());
     const auto bundled = base / "models";
     if (QFile::exists(config::fileName(bundled / files[0].name))) return bundled;
     const auto developerModels = config::nativePath(QDir::current().filePath("runtime/models"));
-    if (qEnvironmentVariableIsSet("PIXELPIN_ENFORCE_DRIVE") &&
+    if (qEnvironmentVariableIsSet("SWOOFRAME_ENFORCE_DRIVE") &&
         QFile::exists(config::fileName(developerModels / files[0].name))) return developerModels;
     return base / "runtime" / "models";
 }
@@ -141,7 +141,7 @@ bool bundledLanguage(std::string_view tag) {
 }
 
 bool modelFilesPresent(bool includeRecognizer) {
-#ifdef PIXELPIN_WITH_ORT
+#ifdef SWOOFRAME_WITH_ORT
     const auto policy = config::resolveStoragePolicy();
     const auto root = modelRoot();
     for (const auto& model : files) {
@@ -234,7 +234,7 @@ private:
         static std::mutex mutex;
         static std::weak_ptr<const Models> shared;
         const std::scoped_lock lock(mutex);
-#ifdef PIXELPIN_WITH_ORT
+#ifdef SWOOFRAME_WITH_ORT
         if (auto existing = shared.lock()) {
             const auto policy = config::resolveStoragePolicy();
             const auto root = modelRoot();
@@ -271,8 +271,8 @@ private:
 }  // namespace
 
 struct Models::State {
-#ifdef PIXELPIN_WITH_ORT
-    Ort::Env environment{ORT_LOGGING_LEVEL_ERROR, "PixelPin OCR"};
+#ifdef SWOOFRAME_WITH_ORT
+    Ort::Env environment{ORT_LOGGING_LEVEL_ERROR, "Swooframe OCR"};
     std::vector<Network> networks;
 #endif
     std::vector<std::string> alphabet;
@@ -287,7 +287,7 @@ struct Models::State {
 };
 
 Models::Models(const std::filesystem::path& recognitionWeights) {
-#ifdef PIXELPIN_WITH_ORT
+#ifdef SWOOFRAME_WITH_ORT
     initializeRuntime();
     auto state = std::make_unique<State>();
     state->environment.DisableTelemetryEvents();
@@ -366,7 +366,7 @@ std::vector<OcrLine> Models::linesFor(const ImageBuffer& image, std::stop_token 
 }
 
 FloatTensor Models::run(Model model, std::span<float> input, int height, int width, std::stop_token stop) const {
-#ifdef PIXELPIN_WITH_ORT
+#ifdef SWOOFRAME_WITH_ORT
     if (stop.stop_requested()) throw std::runtime_error("OCR cancelled");
     auto& network = state_->networks[static_cast<std::size_t>(model)];
     const int64_t shape[]{1, 3, height, width};
@@ -392,8 +392,8 @@ FloatTensor Models::run(Model model, std::span<float> input, int height, int wid
 
 const std::vector<std::string>& Models::symbols() const { return state_->alphabet; }
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr
 
-namespace pixelpin::core {
+namespace swooframe::core {
 std::unique_ptr<contracts::IOcrEngine> createOcrEngine() { return std::make_unique<ocr::OcrEngine>(); }
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

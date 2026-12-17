@@ -7,7 +7,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 namespace {
 
 using namespace std::chrono_literals;
@@ -145,4 +145,4 @@ QString recognizeVision(const ImageBuffer& image, const SettingsData& settings, 
     }
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

@@ -1,11 +1,11 @@
 #include "annotation_internal.hpp"
-#include "pixelpin/annotation_eraser.hpp"
+#include "swooframe/annotation_eraser.hpp"
 
 #include <limits>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
-namespace pixelpin::core {
+namespace swooframe::core {
 namespace {
 
 using namespace annotations;
@@ -138,7 +138,7 @@ public:
         return renderMosaicOverlay(item, sample, viewport);
     }
     bool supportsSmartErase() const noexcept override {
-#ifdef PIXELPIN_WITH_OPENCV
+#ifdef SWOOFRAME_WITH_OPENCV
         return true;
 #else
         return false;
@@ -161,4 +161,4 @@ std::unique_ptr<contracts::IAnnotationEngine> createAnnotationEngine() {
     return std::make_unique<AnnotationDocument>();
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

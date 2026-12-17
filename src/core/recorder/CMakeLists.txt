@@ -1,5 +1,5 @@
 if(WIN32)
-    add_library(pixelpin_core_recorder STATIC
+    add_library(swooframe_core_recorder STATIC
         recorder_controller.cpp
         recorder_configuration.cpp
         recording_spool.cpp
@@ -12,7 +12,7 @@ if(WIN32)
         mf_camera.cpp
         camera_feed.cpp
     )
-    target_link_libraries(pixelpin_core_recorder PUBLIC pixelpin_contracts PRIVATE
-        pixelpin_core_capture pixelpin_core_config Qt6::Gui
+    target_link_libraries(swooframe_core_recorder PUBLIC swooframe_contracts PRIVATE
+        swooframe_core_capture swooframe_core_config Qt6::Gui
         mf mfplat mfreadwrite mfuuid ole32 uuid user32)
 endif()

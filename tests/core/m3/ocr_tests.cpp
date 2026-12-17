@@ -10,39 +10,39 @@
 #include <QTransform>
 
 #include "../../../src/core/ocr/ocr_internal.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using pixelpin::core::createOcrEngine;
-using pixelpin::core::ocr::assembleText;
+using namespace swooframe::contracts;
+using swooframe::core::createOcrEngine;
+using swooframe::core::ocr::assembleText;
 
 TEST(OcrTest, QrCodeIsDecodedWithoutLoadingModels) {
     static constexpr std::string_view modules[]{
         "0000000000000000000000000",
         "0000000000000000000000000",
-        "0011111110110010111111100",
-        "0010000010010010100000100",
-        "0010111010101010101110100",
-        "0010111010100100101110100",
-        "0010111010111100101110100",
-        "0010000010000000100000100",
+        "0011111110001010111111100",
+        "0010000010111010100000100",
+        "0010111010001000101110100",
+        "0010111010110010101110100",
+        "0010111010010110101110100",
+        "0010000010100110100000100",
         "0011111110101010111111100",
-        "0000000000011110000000000",
-        "0011110010101001001110100",
-        "0001101100111111111000100",
-        "0011010110001000010001100",
-        "0011110000011101011101000",
-        "0010011111111010111100000",
-        "0000000000111000101111100",
-        "0011111110011101011000000",
-        "0010000010001011010110100",
-        "0010111010001100100111000",
-        "0010111010101010111101000",
-        "0010111010101011000110000",
-        "0010000010101010100000100",
-        "0011111110111000110010000",
+        "0000000000010110000000000",
+        "0011111011100011010101000",
+        "0000101000110111111111100",
+        "0010010110110111000101000",
+        "0010100001001011000111100",
+        "0011011011101010110000000",
+        "0000000000110001011101000",
+        "0011111110101011000101000",
+        "0010000010010100011111100",
+        "0010111010111010110001100",
+        "0010111010101100001100000",
+        "0010111010101010000100000",
+        "0010000010111111011110000",
+        "0011111110110100000001000",
         "0000000000000000000000000",
         "0000000000000000000000000",
     };
@@ -60,7 +60,7 @@ TEST(OcrTest, QrCodeIsDecodedWithoutLoadingModels) {
     auto engine = createOcrEngine();
     const auto qr = engine->scanQrCodes(image);
     ASSERT_EQ(qr.size(), 1u);
-    EXPECT_EQ(qr[0].payload, "PixelPin M3 QR");
+    EXPECT_EQ(qr[0].payload, "Swooframe M3 QR");
     EXPECT_EQ(qr[0].symbology, "QR");
     EXPECT_NEAR(qr[0].bounds.x, 41, 3);
     EXPECT_NEAR(qr[0].bounds.width, 168, 3);
@@ -89,7 +89,7 @@ TEST(OcrTest, LayoutKeepsColumnsAndJoinsWrappedWords) {
 }
 
 TEST(OcrTest, RecognizesTextAndMappedWordGeometryWithPinnedModels) {
-    const auto model = qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx";
+    const auto model = qEnvironmentVariable("SWOOFRAME_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx";
     if (!QFile::exists(model)) GTEST_SKIP() << "Pinned offline model files are unavailable";
     const auto image = QImage("fixtures/english.png").convertToFormat(QImage::Format_RGBA8888);
     ASSERT_FALSE(image.isNull());
@@ -97,7 +97,7 @@ TEST(OcrTest, RecognizesTextAndMappedWordGeometryWithPinnedModels) {
     const auto engine = createOcrEngine();
     const auto result = engine->recognize(buffer, {.language = "en-US", .detectQrCodes = false});
     ASSERT_TRUE(result.ok) << result.errorMessage;
-    EXPECT_NE(result.fullText.find("PixelPin"), std::string::npos) << result.fullText;
+    EXPECT_NE(result.fullText.find("Swooframe"), std::string::npos) << result.fullText;
     EXPECT_NE(result.fullText.find("012345"), std::string::npos) << result.fullText;
     ASSERT_FALSE(result.lines.empty());
     EXPECT_TRUE(result.lines[0].bounds.contains({65, 75}));
@@ -155,7 +155,7 @@ TEST(OcrTest, RecognizesTextAndMappedWordGeometryWithPinnedModels) {
 }
 
 TEST(OcrTest, WideScreenshotStripMapsDetectedTextAndCharactersToTheSource) {
-    const auto model = qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx";
+    const auto model = qEnvironmentVariable("SWOOFRAME_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx";
     if (!QFile::exists(model)) GTEST_SKIP() << "Pinned offline model files are unavailable";
     const QImage fixture("fixtures/english.png");
     ASSERT_FALSE(fixture.isNull());
@@ -171,7 +171,7 @@ TEST(OcrTest, WideScreenshotStripMapsDetectedTextAndCharactersToTheSource) {
     ASSERT_TRUE(result.ok) << result.errorMessage;
     ASSERT_FALSE(result.lines.empty());
     const auto& line = result.lines.front();
-    EXPECT_NE(line.text.find("PixelPin"), std::string::npos) << line.text;
+    EXPECT_NE(line.text.find("Swooframe"), std::string::npos) << line.text;
     EXPECT_TRUE(line.bounds.contains({188, 75}));
     ASSERT_FALSE(line.words.empty());
     EXPECT_EQ(line.words.front().text, "P");
@@ -179,15 +179,15 @@ TEST(OcrTest, WideScreenshotStripMapsDetectedTextAndCharactersToTheSource) {
 }
 
 TEST(OcrTest, DiscoversLocalPacksAndLoadsTheExplicitRecognizer) {
-    const auto model = qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR") + "/PP-OCRv6_rec_small.onnx";
+    const auto model = qEnvironmentVariable("SWOOFRAME_OCR_MODEL_DIR") + "/PP-OCRv6_rec_small.onnx";
     if (!QFile::exists(model)) GTEST_SKIP() << "Pinned offline model files are unavailable";
-    const QTemporaryDir data(QDir::temp().filePath("pixelpin-ocr-packs-XXXXXX"));
+    const QTemporaryDir data(QDir::temp().filePath("swooframe-ocr-packs-XXXXXX"));
     ASSERT_TRUE(data.isValid());
-    const auto previousDataDirectory = qgetenv("PIXELPIN_DATA_DIR");
-    ASSERT_TRUE(qputenv("PIXELPIN_DATA_DIR", data.path().toUtf8()));
+    const auto previousDataDirectory = qgetenv("SWOOFRAME_DATA_DIR");
+    ASSERT_TRUE(qputenv("SWOOFRAME_DATA_DIR", data.path().toUtf8()));
     const auto restoreEnvironment = qScopeGuard([&] {
-        if (previousDataDirectory.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-        else qputenv("PIXELPIN_DATA_DIR", previousDataDirectory);
+        if (previousDataDirectory.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+        else qputenv("SWOOFRAME_DATA_DIR", previousDataDirectory);
     });
     const QDir models(data.filePath("ocr_models"));
     ASSERT_TRUE(models.mkpath("qa-recognizer"));
@@ -216,7 +216,7 @@ TEST(OcrTest, DiscoversLocalPacksAndLoadsTheExplicitRecognizer) {
     const auto buffer = ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(), image.bytesPerLine());
     const auto result = engine->recognize(buffer, {.language = "ja", .detectQrCodes = false});
     ASSERT_TRUE(result.ok) << result.errorMessage;
-    EXPECT_NE(result.fullText.find("PixelPin"), std::string::npos) << result.fullText;
+    EXPECT_NE(result.fullText.find("Swooframe"), std::string::npos) << result.fullText;
     const auto rejected = engine->recognize(buffer, {.language = "de-DE", .detectQrCodes = false});
     EXPECT_FALSE(rejected.ok);
     EXPECT_FALSE(rejected.errorMessage.empty());
@@ -224,13 +224,13 @@ TEST(OcrTest, DiscoversLocalPacksAndLoadsTheExplicitRecognizer) {
 }
 
 TEST(OcrTest, UsesInstalledWindowsOcrWhenBundledModelsAreUnavailable) {
-    const QTemporaryDir emptyModels(QDir::temp().filePath("pixelpin-ocr-winrt-XXXXXX"));
+    const QTemporaryDir emptyModels(QDir::temp().filePath("swooframe-ocr-winrt-XXXXXX"));
     ASSERT_TRUE(emptyModels.isValid());
-    const auto previousModelDirectory = qgetenv("PIXELPIN_OCR_MODEL_DIR");
-    ASSERT_TRUE(qputenv("PIXELPIN_OCR_MODEL_DIR", emptyModels.path().toUtf8()));
+    const auto previousModelDirectory = qgetenv("SWOOFRAME_OCR_MODEL_DIR");
+    ASSERT_TRUE(qputenv("SWOOFRAME_OCR_MODEL_DIR", emptyModels.path().toUtf8()));
     const auto restoreEnvironment = qScopeGuard([&] {
-        if (previousModelDirectory.isNull()) qunsetenv("PIXELPIN_OCR_MODEL_DIR");
-        else qputenv("PIXELPIN_OCR_MODEL_DIR", previousModelDirectory);
+        if (previousModelDirectory.isNull()) qunsetenv("SWOOFRAME_OCR_MODEL_DIR");
+        else qputenv("SWOOFRAME_OCR_MODEL_DIR", previousModelDirectory);
     });
 
     const auto engine = createOcrEngine();
@@ -246,7 +246,7 @@ TEST(OcrTest, UsesInstalledWindowsOcrWhenBundledModelsAreUnavailable) {
     const auto buffer = ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(), image.bytesPerLine());
     const auto result = engine->recognize(buffer, {.language = language->tag, .detectQrCodes = false, .removeSpaces = true});
     ASSERT_TRUE(result.ok) << result.errorMessage;
-    EXPECT_NE(result.fullText.find(english ? "PixelPin" : "\u50cf\u7d20\u622a\u56fe"), std::string::npos) << result.fullText;
+    EXPECT_NE(result.fullText.find(english ? "Swooframe" : "\u50cf\u7d20\u622a\u56fe"), std::string::npos) << result.fullText;
     ASSERT_FALSE(result.lines.empty());
     ASSERT_FALSE(result.lines.front().words.empty());
     EXPECT_TRUE((PixelRect{0, 0, image.width(), image.height()}).intersection(result.lines.front().words.front().bounds).has_value());

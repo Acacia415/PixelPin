@@ -4,7 +4,7 @@
 #include <QPixmap>
 #include <QScreen>
 
-namespace pixelpin::core::capture {
+namespace swooframe::core::capture {
 
 #ifdef _WIN32
 namespace {
@@ -65,4 +65,4 @@ ImageBuffer captureGdi(const Display& display) {
 #endif
 }
 
-}  // namespace pixelpin::core::capture
+}  // namespace swooframe::core::capture

@@ -3,9 +3,9 @@
 #include <mutex>
 #include <thread>
 
-#include "pixelpin/contracts/i_screen_recorder.hpp"
+#include "swooframe/contracts/i_screen_recorder.hpp"
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 class CameraFeed final {
 public:
@@ -23,4 +23,4 @@ private:
     std::jthread worker_;
 };
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

@@ -9,12 +9,12 @@
 #include <QTransform>
 #include <QtMath>
 
-#ifdef PIXELPIN_WITH_OPENCV_OCR
+#ifdef SWOOFRAME_WITH_OPENCV_OCR
 #include <opencv2/geometry/2d.hpp>
 #include <opencv2/imgproc.hpp>
 #endif
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 namespace {
 
 struct Token {
@@ -35,7 +35,7 @@ QImage withoutAlpha(const QImage& source) {
 }
 
 QImage resizeRaster(const QImage& source, QSize size) {
-#ifdef PIXELPIN_WITH_OPENCV_OCR
+#ifdef SWOOFRAME_WITH_OPENCV_OCR
     const auto rgb = withoutAlpha(source);
     QImage image(size, QImage::Format_RGB32);
     if (rgb.isNull() || image.isNull()) return {};
@@ -84,7 +84,7 @@ QImage flattenRegion(const QImage& source, const Quad& corners) {
                        {0, qreal(size.height())}};
     QTransform mapping;
     if (!QTransform::quadToQuad(from, to, mapping)) return {};
-#ifdef PIXELPIN_WITH_OPENCV_OCR
+#ifdef SWOOFRAME_WITH_OPENCV_OCR
     const auto rgb = withoutAlpha(source);
     if (rgb.isNull()) return {};
     const cv::Matx33d transform(mapping.m11(), mapping.m21(), mapping.m31(), mapping.m12(), mapping.m22(),
@@ -195,7 +195,7 @@ void appendCharacters(OcrLine& line, std::span<const Token> tokens, const Quad& 
     }
     const double width = std::max(1, int(length(quad[0], quad[1])));
     const double height = std::max(1, int(length(quad[0], quad[3])));
-#ifdef PIXELPIN_WITH_OPENCV_OCR
+#ifdef SWOOFRAME_WITH_OPENCV_OCR
     // Fit the transform in coordinates relative to the detected region, as RapidOCR does.
     const double x = std::min({quad[0].x(), quad[1].x(), quad[2].x(), quad[3].x()});
     const double y = std::min({quad[0].y(), quad[1].y(), quad[2].y(), quad[3].y()});
@@ -275,7 +275,7 @@ std::optional<OcrLine> recognizeRegion(const QImage& source, Quad quad, double m
     line.polygon = toPixels(lineQuad);
     line.bounds = boundsFor(line.polygon, source.width(), source.height());
     const auto steps = double(predictions.shape[1]) * ratio / maxRatio;
-#ifdef PIXELPIN_WITH_OPENCV_OCR
+#ifdef SWOOFRAME_WITH_OPENCV_OCR
     appendCharacters(line, tokens, upsideDown ? quad : lineQuad, steps, crop.size(),
                      source.size(), vertical && !upsideDown);
 #else
@@ -375,4 +375,4 @@ std::vector<OcrLine> recognizeLines(const ImageBuffer& image, const Models& mode
     return lines;
 }
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr

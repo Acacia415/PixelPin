@@ -3,7 +3,7 @@
 #include <limits>
 #include <type_traits>
 
-namespace pixelpin::core::config {
+namespace swooframe::core::config {
 namespace {
 
 template <typename Visitor>
@@ -306,4 +306,4 @@ SettingsIoResult decode(const QJsonObject& object, SettingsData& data, bool stri
     return result;
 }
 
-}  // namespace pixelpin::core::config
+}  // namespace swooframe::core::config

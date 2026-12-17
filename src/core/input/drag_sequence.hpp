@@ -2,9 +2,9 @@
 
 #include <optional>
 
-#include "pixelpin/contracts/i_global_input.hpp"
+#include "swooframe/contracts/i_global_input.hpp"
 
-namespace pixelpin::core::input {
+namespace swooframe::core::input {
 
 constexpr uint64_t shiftModifier = 0x02000000;
 constexpr uint64_t controlModifier = 0x04000000;
@@ -59,4 +59,4 @@ private:
     bool cancelled_ = false;
 };
 
-}  // namespace pixelpin::core::input
+}  // namespace swooframe::core::input

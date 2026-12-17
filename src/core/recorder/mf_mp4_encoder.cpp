@@ -7,7 +7,7 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 namespace {
 
 ComPtr<IMFMediaType> mediaType(REFGUID major, REFGUID subtype) {
@@ -48,7 +48,7 @@ void toNv12(const ImageBuffer& frame, uint8_t* target, int width, int height) {
 class Mp4Encoder final : public Encoder {
 public:
     Mp4Encoder(const RecordConfig& config, bool withAudio)
-        : destination_(config.outputPath), temporary_(qtPath(destination_.parent_path() / ".pixelpin-recording-XXXXXX")),
+        : destination_(config.outputPath), temporary_(qtPath(destination_.parent_path() / ".swooframe-recording-XXXXXX")),
           width_((config.region.width + 1) & ~1), height_((config.region.height + 1) & ~1),
           fps_(config.fps), withAudio_(withAudio) {
         if (!temporary_.isValid()) throw std::runtime_error("Could not create temporary MP4 directory");
@@ -181,4 +181,4 @@ std::unique_ptr<Encoder> mp4Encoder(const RecordConfig& config, bool withAudio) 
     return std::make_unique<Mp4Encoder>(config, withAudio);
 }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

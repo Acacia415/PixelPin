@@ -1,9 +1,9 @@
 #pragma once
 
 #include "../config/settings_internal.hpp"
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
 
-namespace pixelpin::core::archive {
+namespace swooframe::core::archive {
 
 using namespace contracts;
 
@@ -18,4 +18,4 @@ void recordArea(const StoragePolicyInfo& policy, const PixelRect& area, int maxH
 std::vector<PixelRect> readAreas(const StoragePolicyInfo& policy);
 void trimAreas(const StoragePolicyInfo& policy, int limit);
 
-}  // namespace pixelpin::core::archive
+}  // namespace swooframe::core::archive

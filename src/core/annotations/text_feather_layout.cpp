@@ -6,7 +6,7 @@
 #include <QRawFont>
 #include <QTextLayout>
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 namespace {
 
 struct TextGeometry {
@@ -125,4 +125,4 @@ void drawText(QPainter& painter, const AnnotationPrimitive& item, const QRect& c
     painter.fillPath(text.glyphs, ink);
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

@@ -7,33 +7,33 @@
 #include <QSqlQuery>
 #include <QTemporaryDir>
 
-#include "pixelpin/contracts/core_factories.hpp"
-#include "pixelpin/contracts/i_closed_pin_archive.hpp"
+#include "swooframe/contracts/core_factories.hpp"
+#include "swooframe/contracts/i_closed_pin_archive.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using pixelpin::core::createPinArchiveStore;
+using namespace swooframe::contracts;
+using swooframe::core::createPinArchiveStore;
 
 class ArchiveTest : public testing::Test {
 protected:
     void SetUp() override {
         ASSERT_TRUE(temp_.isValid());
         ASSERT_TRUE(QSqlDatabase::isDriverAvailable("QSQLITE"));
-        qputenv("PIXELPIN_DATA_DIR", temp_.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", temp_.path().toUtf8());
     }
     void TearDown() override {
-        if (old_.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-        else qputenv("PIXELPIN_DATA_DIR", old_);
+        if (old_.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+        else qputenv("SWOOFRAME_DATA_DIR", old_);
     }
-    const QByteArray old_ = qgetenv("PIXELPIN_DATA_DIR");
-    const QTemporaryDir temp_{QDir::temp().filePath("pixelpin-m3-XXXXXX")};
+    const QByteArray old_ = qgetenv("SWOOFRAME_DATA_DIR");
+    const QTemporaryDir temp_{QDir::temp().filePath("swooframe-m3-XXXXXX")};
 };
 
 PinArchiveItem samplePin(std::string group = "default") {
     PinArchiveItem item;
     item.groupId = std::move(group);
-    item.title = "PixelPin";
+    item.title = "Swooframe";
     item.screenBounds = {-420, 32, 130, 90};
     item.scale = 1.5;
     item.opacityPercent = 67;
@@ -225,7 +225,7 @@ TEST_F(ArchiveTest, MovesAndClearsPinGroupsWithoutLosingOtherGroups) {
 
 TEST_F(ArchiveTest, ReadsExistingPythonPinAndKeepsItsCreatedTimestamp) {
     const auto image = samplePin().image;
-    const auto bytes = pixelpin::core::createImageCodec()->encode(image);
+    const auto bytes = swooframe::core::createImageCodec()->encode(image);
     const QByteArray png(reinterpret_cast<const char*>(bytes.data()), static_cast<qsizetype>(bytes.size()));
     const auto dbName = QStringLiteral("legacy-fixture");
     {

@@ -6,7 +6,7 @@
 #include <QStringList>
 #include <windows.h>
 
-namespace pixelpin::core::input {
+namespace swooframe::core::input {
 
 class WinDragHook {
 public:
@@ -37,5 +37,5 @@ private:
     DragSequence drag_;
 };
 
-}  // namespace pixelpin::core::input
+}  // namespace swooframe::core::input
 #endif

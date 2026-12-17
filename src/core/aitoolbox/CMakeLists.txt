@@ -1,4 +1,4 @@
-add_library(pixelpin_core_aitoolbox STATIC
+add_library(swooframe_core_aitoolbox STATIC
     ai_toolbox_service.cpp
     ai_toolbox_vision.cpp
     table_structure_parser.cpp
@@ -8,5 +8,5 @@ add_library(pixelpin_core_aitoolbox STATIC
     openxml_xlsx_writer.cpp
     openxml_docx_tex_writer.cpp
 )
-target_link_libraries(pixelpin_core_aitoolbox PUBLIC pixelpin_contracts pixelpin_formula PRIVATE
-    pixelpin_core_config pixelpin_core_ocr pixelpin_core_translate Qt6::Gui Qt6::Network)
+target_link_libraries(swooframe_core_aitoolbox PUBLIC swooframe_contracts swooframe_formula PRIVATE
+    swooframe_core_config swooframe_core_ocr swooframe_core_translate Qt6::Gui Qt6::Network)

@@ -7,7 +7,7 @@
 #include <QPolygonF>
 #include <QtMath>
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 namespace {
 
 QPointF unitVector(QPointF v) {
@@ -256,4 +256,4 @@ void drawGeometry(QPainter& painter, const AnnotationPrimitive& item) {
     }
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

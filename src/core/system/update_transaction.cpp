@@ -13,7 +13,7 @@
 #include <QTimer>
 #include <QUuid>
 
-namespace pixelpin::core::updates {
+namespace swooframe::core::updates {
 namespace {
 
 QString fullPath(const QString& path) { return QDir::cleanPath(QFileInfo(path).absoluteFilePath()); }
@@ -106,7 +106,7 @@ bool requestRollback(const Transaction& transaction, const QString& reason) {
     return writeJson(output, {{"schema", transactionSchema}, {"transactionId", transaction.id},
                               {"state", "rollback-required"}, {"reason", reason},
                               {"previousVersion", transaction.oldVersion}, {"targetVersion", transaction.newVersion},
-                              {"backupExecutable", "PixelPin.exe"}, {"backupRuntimeDirectory", "runtime_snapshot"}});
+                              {"backupExecutable", "Swooframe.exe"}, {"backupRuntimeDirectory", "runtime_snapshot"}});
 }
 
 void acknowledge(const Transaction& expected) {
@@ -125,7 +125,7 @@ void acknowledge(const Transaction& expected) {
 }
 
 bool hasInstallerBackup(const QString& directory) {
-    const auto executable = QDir(directory).filePath(QStringLiteral("PixelPin.exe"));
+    const auto executable = QDir(directory).filePath(QStringLiteral("Swooframe.exe"));
     return QFileInfo(executable).isFile() && anchored(executable, directory);
 }
 
@@ -194,7 +194,7 @@ bool stageVerifiedPackage(const UpdatePaths& paths, const QString& source, const
 bool inspectTransaction(const UpdatePaths& paths, bool healthLaunch) {
     const auto installation = existingPath(paths.installation);
     if (installation.isEmpty()) return true;
-    const auto directory = QDir(installation).filePath(QStringLiteral(".pixelpin-update"));
+    const auto directory = QDir(installation).filePath(QStringLiteral(".swooframe-update"));
     const auto path = QDir(directory).filePath(QStringLiteral("transaction.json"));
     if (!QFileInfo::exists(directory)) return true;
     if (existingPath(directory).compare(directory, pathCase) != 0) return false;
@@ -219,4 +219,4 @@ bool inspectTransaction(const UpdatePaths& paths, bool healthLaunch) {
     return true;
 }
 
-}  // namespace pixelpin::core::updates
+}  // namespace swooframe::core::updates

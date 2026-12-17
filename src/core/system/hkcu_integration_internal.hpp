@@ -3,7 +3,7 @@
 #include <filesystem>
 #include <string>
 
-namespace pixelpin::core::system {
+namespace swooframe::core::system {
 
 using Path = std::filesystem::path;
 
@@ -15,4 +15,4 @@ std::wstring explorerMenuCommand(const Path& supplied = {});
 std::wstring explorerMenuIcon(const Path& supplied = {});
 #endif
 
-}  // namespace pixelpin::core::system
+}  // namespace swooframe::core::system

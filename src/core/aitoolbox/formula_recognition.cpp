@@ -2,7 +2,7 @@
 
 #include <utility>
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 namespace {
 
 QString normalized(QStringView source, int depth = 0) {
@@ -148,4 +148,4 @@ QString inferLatex(const ImageBuffer& image, const OcrResult& ocr, std::stop_tok
     return (withScripts(std::move(left)) + u' ' + fraction + u' ' + withScripts(std::move(right))).trimmed();
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

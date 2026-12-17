@@ -8,7 +8,7 @@
 
 #include <QCache>
 
-namespace pixelpin::core::translation {
+namespace swooframe::core::translation {
 
 using Paragraphs = std::vector<OcrParagraph>;
 
@@ -58,4 +58,4 @@ private:
     QCache<QByteArray, TranslationOutcome> pictures_{8 * 1024 * 1024};
 };
 
-}  // namespace pixelpin::core::translation
+}  // namespace swooframe::core::translation

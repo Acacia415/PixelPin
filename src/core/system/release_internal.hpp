@@ -7,15 +7,15 @@
 #include <QJsonObject>
 #include <QUrl>
 
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::core::updates {
+namespace swooframe::core::updates {
 
 using namespace contracts;
 constexpr uint64_t maximumInstallerBytes = 512 * 1024 * 1024;
 constexpr uint64_t maximumReleaseBytes = 2 * 1024 * 1024;
-constexpr auto transactionSchema = "pixelpin-native-update-v1";
+constexpr auto transactionSchema = "swooframe-native-update-v1";
 
 struct UpdatePaths {
     QString dataRoot;
@@ -54,4 +54,4 @@ bool inspectTransaction(const UpdatePaths& paths, bool healthLaunch);
 std::unique_ptr<IUpdateCoordinator> makeCoordinator(UpdatePaths paths, Fetch fetch = {},
                                                     std::shared_ptr<const ISettingsStore> settings = {});
 
-}  // namespace pixelpin::core::updates
+}  // namespace swooframe::core::updates

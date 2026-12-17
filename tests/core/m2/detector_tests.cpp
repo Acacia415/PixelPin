@@ -7,13 +7,13 @@
 
 #include "../../../src/core/detector/detector_internal.hpp"
 #include "../../../src/core/windows/physical_dpi_context.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using pixelpin::core::createElementDetector;
-using pixelpin::core::detector::makeHitStack;
+using namespace swooframe::contracts;
+using swooframe::core::createElementDetector;
+using swooframe::core::detector::makeHitStack;
 
 TEST(DetectorTest, GroupsPointHitsByClippedParentAndSkipsDuplicates) {
     const ElementHit window{{-230, 0, 200, 160}, "Window", "", "Window", 42};
@@ -72,7 +72,7 @@ TEST(DetectorTest, NativeWindowAndButtonAreDistinctWheelLevels) {
     detector->warmUpSnapshot(ElementDetectionLevel::UiAutomationSubControls);
     const auto top = detector->probeAt(point, ElementDetectionLevel::TopLevelWindowsOnly);
     ASSERT_EQ(top.hierarchy.size(), 1u);
-    EXPECT_EQ(top.active()->title, "PixelPin M2 probe fixture");
+    EXPECT_EQ(top.active()->title, "Swooframe M2 probe fixture");
 
     const auto waitForControl = [&] {
         ElementHitStack stack;
@@ -90,12 +90,12 @@ TEST(DetectorTest, NativeWindowAndButtonAreDistinctWheelLevels) {
     EXPECT_EQ(stack.active()->title, "Probe button");
     EXPECT_EQ(stack.hierarchy.back(), *top.active());
     {
-        const pixelpin::core::PhysicalDpiContext dpiContext;
+        const swooframe::core::PhysicalDpiContext dpiContext;
         const auto module = GetModuleHandleW(nullptr);
         WNDCLASSW windowClass{};
         windowClass.lpfnWndProc = DefWindowProcW;
         windowClass.hInstance = module;
-        windowClass.lpszClassName = L"PixelPinM2ProbeOverlay";
+        windowClass.lpszClassName = L"SwooframeM2ProbeOverlay";
         ASSERT_TRUE(RegisterClassW(&windowClass) || GetLastError() == ERROR_CLASS_ALREADY_EXISTS);
         struct Overlay {
             HWND window;

@@ -5,13 +5,13 @@
 #include <memory>
 #include <span>
 
-#include "pixelpin/contracts/i_capture_backend.hpp"
+#include "swooframe/contracts/i_capture_backend.hpp"
 
 #ifdef _WIN32
 #include "../windows/physical_dpi_context.hpp"
 #endif
 
-namespace pixelpin::core::capture {
+namespace swooframe::core::capture {
 
 using namespace contracts;
 
@@ -97,4 +97,4 @@ private:
     std::vector<uint8_t> halfToSrgb_;
 };
 
-}  // namespace pixelpin::core::capture
+}  // namespace swooframe::core::capture

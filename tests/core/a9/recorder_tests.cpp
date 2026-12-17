@@ -9,12 +9,12 @@
 #include <QTemporaryDir>
 
 #include "input_cam_compositor.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "mf_support.hpp"
 #include "recorder_internal.hpp"
 #include "wasapi_audio_mixer.hpp"
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 namespace {
 
 using namespace std::chrono_literals;
@@ -200,8 +200,8 @@ TEST(RecorderTest, MissingSelectedAudioDevicesKeepTheVideoExportable) {
     auto config = recording(temp, RecordingFormat::Mp4H264, QStringLiteral("nonexistent-audio.mp4"));
     config.deferExport = true;
     config.captureSystemAudio = config.captureMicrophone = true;
-    config.systemAudioDevice = u"pixelpin-test-missing-render-device";
-    config.microphoneDevice = u"pixelpin-test-missing-capture-device";
+    config.systemAudioDevice = u"swooframe-test-missing-render-device";
+    config.microphoneDevice = u"swooframe-test-missing-capture-device";
     ASSERT_TRUE(recorder->start(config)) << recorder->stats().errorMessage;
     const auto missing = uint8_t(RecordingAudioSource::System) | uint8_t(RecordingAudioSource::Microphone);
     ASSERT_TRUE(waitForFrames(*recorder, 3));
@@ -414,4 +414,4 @@ TEST(RecorderTest, MediaFoundationProducesH264AndAacWithEvenPaddedDimensions) {
 }
 
 }  // namespace
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

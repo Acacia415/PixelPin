@@ -5,11 +5,11 @@
 #include <QString>
 
 #include "common/xml_text.hpp"
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
-#include "pixelpin/contracts/i_ocr_engine.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 
 using namespace contracts;
 
@@ -33,4 +33,4 @@ bool writeDocument(const DocumentRecognitionResult& doc, DocumentExportFormat fo
 std::unique_ptr<IAiToolboxService> makeToolbox(std::unique_ptr<IOcrEngine> ocr,
                                              std::shared_ptr<const ISettingsStore> settings = {});
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

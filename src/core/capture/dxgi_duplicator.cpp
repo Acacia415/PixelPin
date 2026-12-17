@@ -8,7 +8,7 @@
 #include <map>
 #endif
 
-namespace pixelpin::core::capture {
+namespace swooframe::core::capture {
 
 #ifdef _WIN32
 namespace {
@@ -235,4 +235,4 @@ ImageBuffer DesktopDuplicator::capture(const Display& display, HdrToneMapFilter 
     return {};
 }
 
-}  // namespace pixelpin::core::capture
+}  // namespace swooframe::core::capture

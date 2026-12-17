@@ -13,7 +13,7 @@
 #include <QSet>
 #include <QUuid>
 
-namespace pixelpin::core::archive {
+namespace swooframe::core::archive {
 namespace {
 
 constexpr int maxIndexBytes = 64 * 1024 * 1024;
@@ -171,4 +171,4 @@ bool removeScreenshot(const StoragePolicyInfo& policy, const std::string& key) {
     return !discarded.empty() && commitIndex(policy, folder, entries, discarded);
 }
 
-}  // namespace pixelpin::core::archive
+}  // namespace swooframe::core::archive

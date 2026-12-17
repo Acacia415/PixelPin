@@ -1,6 +1,6 @@
 #include "annotation_internal.hpp"
 
-#ifdef PIXELPIN_WITH_OPENCV
+#ifdef SWOOFRAME_WITH_OPENCV
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -11,9 +11,9 @@
 #include <opencv2/photo.hpp>
 #endif
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 
-#ifdef PIXELPIN_WITH_OPENCV
+#ifdef SWOOFRAME_WITH_OPENCV
 namespace {
 
 cv::Mat rectangleMask(const QPainterPath& path, const QRect& roi) {
@@ -119,7 +119,7 @@ QImage repairedImage(const QImage& source, const cv::Mat& mask) {
 #endif
 
 bool drawSmartErase(QImage& canvas, const QImage& clean, const QPainterPath& mask, const QPainterPath& clip) {
-#ifdef PIXELPIN_WITH_OPENCV
+#ifdef SWOOFRAME_WITH_OPENCV
     const QRect visible = mask.boundingRect().toAlignedRect().intersected(clean.rect());
     if (visible.isEmpty()) return true;
     const int padding = std::clamp(int(std::nearbyint(std::max(visible.width(), visible.height()) * 0.45)), 14, 48);
@@ -146,4 +146,4 @@ bool drawSmartErase(QImage& canvas, const QImage& clean, const QPainterPath& mas
 #endif
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

@@ -4,7 +4,7 @@
 #include <QDir>
 #include <QStandardPaths>
 
-namespace pixelpin::core::config {
+namespace swooframe::core::config {
 
 QString fileName(const Path& path) {
 #ifdef _WIN32
@@ -27,14 +27,14 @@ StoragePolicyInfo resolveStoragePolicy() {
     policy.executableDir = nativePath(QCoreApplication::applicationDirPath());
     if (policy.executableDir.empty()) policy.executableDir = nativePath(QDir::currentPath());
     policy.bundleRoot = policy.executableDir;
-    const auto drive = qEnvironmentVariable("PIXELPIN_ENFORCE_DRIVE").trimmed().toUpper();
+    const auto drive = qEnvironmentVariable("SWOOFRAME_ENFORCE_DRIVE").trimmed().toUpper();
     if ((drive.size() == 1 || (drive.size() == 2 && drive[1] == u':')) &&
         drive[0] >= u'A' && drive[0] <= u'Z')
         policy.enforcedDrive = drive.left(1).toStdString() + ":";
     std::error_code error;
     policy.isPortableMode = std::filesystem::is_regular_file(policy.executableDir / "portable.flag", error) ||
                             std::filesystem::is_regular_file(policy.executableDir / "portable.txt", error);
-    const auto explicitDir = qEnvironmentVariable("PIXELPIN_DATA_DIR").trimmed();
+    const auto explicitDir = qEnvironmentVariable("SWOOFRAME_DATA_DIR").trimmed();
     if (!explicitDir.isEmpty()) {
         policy.dataDirectory = nativePath(explicitDir);
     } else if (policy.isPortableMode) {
@@ -48,7 +48,7 @@ StoragePolicyInfo resolveStoragePolicy() {
             local = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation);
 #endif
         }
-        policy.dataDirectory = nativePath(local) / "PixelPin" / "data";
+        policy.dataDirectory = nativePath(local) / "Swooframe" / "data";
     }
     const auto absolute = std::filesystem::absolute(policy.dataDirectory, error);
     if (!error) policy.dataDirectory = absolute;
@@ -73,4 +73,4 @@ Path permittedPath(const StoragePolicyInfo& policy, const Path& path, bool requi
     return resolved;
 }
 
-}  // namespace pixelpin::core::config
+}  // namespace swooframe::core::config

@@ -6,7 +6,7 @@
 #include "../windows/physical_dpi_context.hpp"
 #endif
 
-namespace pixelpin::core::detector {
+namespace swooframe::core::detector {
 
 #ifdef _WIN32
 namespace {
@@ -75,4 +75,4 @@ bool windowExists(const Window& window) {
 #endif
 }
 
-}  // namespace pixelpin::core::detector
+}  // namespace swooframe::core::detector

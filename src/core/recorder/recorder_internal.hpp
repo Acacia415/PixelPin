@@ -7,11 +7,11 @@
 
 #include <QString>
 
-#include "pixelpin/contracts/i_screen_recorder.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
+#include "swooframe/contracts/i_screen_recorder.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 using namespace contracts;
 using Tick = int64_t;
@@ -59,4 +59,4 @@ using CaptureFrame = std::function<ImageBuffer(const PixelRect&)>;
 OverlaySettings recordingOverlaySettings(const std::shared_ptr<const ISettingsStore>& settings);
 std::unique_ptr<IScreenRecorder> makeRecorder(CaptureFrame capture, std::shared_ptr<const ISettingsStore> settings = {});
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

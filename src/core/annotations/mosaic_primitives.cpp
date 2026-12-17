@@ -1,11 +1,11 @@
 #include "annotation_internal.hpp"
 
 #include <QPainter>
-#ifdef PIXELPIN_WITH_OPENCV
+#ifdef SWOOFRAME_WITH_OPENCV
 #include <opencv2/imgproc.hpp>
 #endif
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 namespace {
 
 // The pattern depends only on positions within the mask, never on covered pixels.
@@ -55,7 +55,7 @@ QImage areaTexture(const QImage& source, QRect region, int block) {
                      std::max(1, qRound(double(region.height()) / block)));
     QImage output(size, input.format());
     if (input.isNull() || output.isNull()) return {};
-#ifdef PIXELPIN_WITH_OPENCV
+#ifdef SWOOFRAME_WITH_OPENCV
     try {
         const cv::Mat src(input.height(), input.width(), CV_8UC4, const_cast<uchar*>(input.constBits()), input.bytesPerLine());
         cv::Mat dst(output.height(), output.width(), CV_8UC4, output.bits(), output.bytesPerLine());
@@ -174,4 +174,4 @@ std::optional<AnnotationLayer> renderMosaicOverlay(
     return layer;
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

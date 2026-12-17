@@ -11,7 +11,7 @@
 
 #include "../config/runtime_settings.hpp"
 
-namespace pixelpin::core::updates {
+namespace swooframe::core::updates {
 namespace {
 
 ReleaseChannel preferredChannel(bool prereleases, const std::shared_ptr<const ISettingsStore>& settings) {
@@ -166,9 +166,9 @@ std::unique_ptr<IUpdateCoordinator> makeCoordinator(UpdatePaths paths, Fetch fet
     return std::make_unique<UpdateCoordinator>(std::move(paths), std::move(fetch), std::move(settings));
 }
 
-}  // namespace pixelpin::core::updates
+}  // namespace swooframe::core::updates
 
-namespace pixelpin::core {
+namespace swooframe::core {
 
 std::unique_ptr<contracts::IUpdateCoordinator> createUpdateCoordinator() {
     return createUpdateCoordinator({});
@@ -178,10 +178,10 @@ std::unique_ptr<contracts::IUpdateCoordinator> createUpdateCoordinator(
     std::shared_ptr<const contracts::ISettingsStore> settings) {
     const auto policy = settings ? settings->storagePolicy() : createSettingsStore()->storagePolicy();
     auto version = QCoreApplication::applicationVersion();
-    if (version.isEmpty()) version = QStringLiteral(PIXELPIN_NATIVE_VERSION);
+    if (version.isEmpty()) version = QStringLiteral(SWOOFRAME_NATIVE_VERSION);
     return updates::makeCoordinator({updates::pathString(policy.dataDirectory), updates::pathString(policy.executableDir),
-                                     std::move(version), QStringLiteral(PIXELPIN_RELEASE_REPOSITORY)},
+                                     std::move(version), QStringLiteral(SWOOFRAME_RELEASE_REPOSITORY)},
                                     {}, std::move(settings));
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

@@ -13,7 +13,7 @@
 #include <array>
 #include <cmath>
 
-namespace pixelpin::core::translation {
+namespace swooframe::core::translation {
 namespace {
 
 QByteArray formBody(std::initializer_list<std::pair<QByteArray, QByteArray>> fields) {
@@ -201,7 +201,7 @@ Post pictureRequest(const TranslateRequest& request, const PictureUpload& upload
             {"from", baiduLanguage(source)}, {"to", baiduLanguage(target)}, {"paste", "1"}, {"version", "3"}});
         QUrl url(QStringLiteral("https://fanyi-api.baidu.com/api/trans/sdk/picture"));
         url.setQuery(QString::fromLatin1(query), QUrl::StrictMode);
-        const auto boundary = "PixelPin-" + salt + '-' + timestamp;
+        const auto boundary = "Swooframe-" + salt + '-' + timestamp;
         const auto body = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"image\"; filename=\"image.jpg\"\r\n"
                           "Content-Type: image/jpeg\r\n\r\n" + upload.jpeg + "\r\n--" + boundary + "--\r\n";
         return {url, body, "multipart/form-data; boundary=" + boundary, {}, false};
@@ -274,9 +274,9 @@ ImageBuffer probePicture() {
         font.setPixelSize(26);
         painter.setFont(font);
         painter.setPen(Qt::black);
-        painter.drawText(image.rect(), Qt::AlignCenter, QStringLiteral("Hello, PixelPin!"));
+        painter.drawText(image.rect(), Qt::AlignCenter, QStringLiteral("Hello, Swooframe!"));
     }
     return ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(), image.bytesPerLine());
 }
 
-}  // namespace pixelpin::core::translation
+}  // namespace swooframe::core::translation

@@ -11,9 +11,9 @@
 #include <memory>
 #include <mutex>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
-namespace pixelpin::core::config {
+namespace swooframe::core::config {
 namespace {
 
 constexpr int maxSettingsBytes = 8 * 1024 * 1024;
@@ -281,12 +281,12 @@ SettingsIoResult writeObject(const Path& path, const QJsonObject& object, int li
     return {};
 }
 
-}  // namespace pixelpin::core::config
+}  // namespace swooframe::core::config
 
-namespace pixelpin::core {
+namespace swooframe::core {
 
 std::unique_ptr<contracts::ISettingsStore> createSettingsStore() {
     return std::make_unique<config::SettingsStore>();
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

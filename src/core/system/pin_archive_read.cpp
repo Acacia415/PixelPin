@@ -5,7 +5,7 @@
 #include <QSqlQuery>
 #include <QVariant>
 
-namespace pixelpin::core::archive {
+namespace swooframe::core::archive {
 
 std::optional<ImageBuffer> readImage(const IImageCodec& codec, const QByteArray& png) {
     if (png.isEmpty() || png.size() > maxImageBytes) return {};
@@ -30,4 +30,4 @@ std::optional<PinArchiveItem> decodePinRow(const QSqlQuery& query, const IImageC
     return item;
 }
 
-}  // namespace pixelpin::core::archive
+}  // namespace swooframe::core::archive

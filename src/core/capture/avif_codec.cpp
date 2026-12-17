@@ -5,7 +5,7 @@
 
 #include <avif/avif.h>
 
-namespace pixelpin::core {
+namespace swooframe::core {
 namespace {
 
 struct AvifData {
@@ -65,4 +65,4 @@ std::optional<contracts::ImageBuffer> decodeAvif(std::span<const uint8_t> bytes)
     return image;
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

@@ -6,9 +6,9 @@
 
 #include <QOperatingSystemVersion>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
-namespace pixelpin::core {
+namespace swooframe::core {
 namespace {
 
 using namespace capture;
@@ -109,4 +109,4 @@ std::unique_ptr<contracts::ICaptureBackend> createCaptureBackend() {
     return std::make_unique<CaptureBackend>();
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

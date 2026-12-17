@@ -2,12 +2,12 @@
 
 #include <array>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using pixelpin::core::createAnnotationEngine;
+using namespace swooframe::contracts;
+using swooframe::core::createAnnotationEngine;
 
 std::array<uint8_t, 4> rgba(const ImageBuffer& image, int x, int y) {
     const auto* p = image.rowPtr(y) + x * 4;

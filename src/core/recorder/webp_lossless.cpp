@@ -2,7 +2,7 @@
 
 #include <bit>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 namespace {
 
 constexpr int cacheBits = 8;
@@ -116,4 +116,4 @@ QByteArray webpPixels(const ImageBuffer& frame) {
     return result;
 }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

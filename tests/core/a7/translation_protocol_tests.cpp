@@ -10,7 +10,7 @@
 
 namespace {
 
-using namespace pixelpin::core::translation;
+using namespace swooframe::core::translation;
 
 TEST(TranslationProtocolTest, ImageSignaturesAndUploadFramingMatchVendorParameters) {
     TranslateRequest request;

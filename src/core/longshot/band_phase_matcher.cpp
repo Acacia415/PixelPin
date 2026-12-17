@@ -3,7 +3,7 @@
 #include <array>
 #include <cmath>
 
-namespace pixelpin::core::longshot {
+namespace swooframe::core::longshot {
 namespace {
 
 struct Grade {
@@ -161,4 +161,4 @@ Match matchFrames(const GrayFrame& before, const GrayFrame& after,
     return match;
 }
 
-}  // namespace pixelpin::core::longshot
+}  // namespace swooframe::core::longshot

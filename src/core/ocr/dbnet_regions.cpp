@@ -2,7 +2,7 @@
 
 #include <limits>
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 namespace {
 
 struct Moment {
@@ -112,4 +112,4 @@ std::vector<Quad> textRegions(std::span<const float> probabilities, int width, i
     return regions;
 }
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr

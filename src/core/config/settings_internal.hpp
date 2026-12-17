@@ -3,9 +3,9 @@
 #include <QJsonObject>
 #include <QString>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::core::config {
+namespace swooframe::core::config {
 
 using contracts::SettingsData;
 using contracts::SettingsIoResult;
@@ -37,4 +37,4 @@ QJsonObject encodeProjectProfile(const SettingsData& data, const QJsonObject& ex
 SettingsIoResult applyProfile(const QJsonObject& object, bool pixconfExtension,
                               const contracts::PixconfImportOptions& options, SettingsData& data, QJsonObject& extras);
 
-}  // namespace pixelpin::core::config
+}  // namespace swooframe::core::config

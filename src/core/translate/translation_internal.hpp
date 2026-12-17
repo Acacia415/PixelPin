@@ -12,11 +12,11 @@
 #include <QSize>
 #include <QUrl>
 
-#include "pixelpin/contracts/i_translator_service.hpp"
+#include "swooframe/contracts/i_translator_service.hpp"
 
 class QNetworkAccessManager;
 
-namespace pixelpin::core::translation {
+namespace swooframe::core::translation {
 
 using namespace contracts;
 
@@ -97,4 +97,4 @@ Post pictureRequest(const TranslateRequest& request, const PictureUpload& upload
 TranslationOutcome parsePicture(const Response& response, TranslateProviderKind provider, const PictureUpload& upload);
 ImageBuffer probePicture();
 
-}  // namespace pixelpin::core::translation
+}  // namespace swooframe::core::translation

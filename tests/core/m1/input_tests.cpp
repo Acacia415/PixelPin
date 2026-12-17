@@ -3,12 +3,12 @@
 #include "../../../src/core/input/drag_sequence.hpp"
 #include "../../../src/core/input/hotkey_chord.hpp"
 #include "../../../src/core/input/process_exclusions.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using namespace pixelpin::core::input;
+using namespace swooframe::contracts;
+using namespace swooframe::core::input;
 
 TEST(InputTest, PixPinDefaultPunctuationAndPrintKeys) {
     ASSERT_TRUE(parseHotkey("Ctrl+`"));
@@ -23,7 +23,7 @@ TEST(InputTest, PixPinDefaultPunctuationAndPrintKeys) {
 }
 
 TEST(InputTest, ConflictingAndReservedHotkeysAreReported) {
-    auto manager = pixelpin::core::createGlobalInputManager();
+    auto manager = swooframe::core::createGlobalInputManager();
     manager->setGlobalShortcutsEnabled(false);
     const HotkeyBinding bindings[]{
         {GlobalActionId::Capture, "Control+Shift+A"},

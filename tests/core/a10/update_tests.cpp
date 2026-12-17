@@ -10,12 +10,12 @@
 #include <QTemporaryDir>
 
 #include "release_internal.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 
-namespace pixelpin::core::updates {
+namespace swooframe::core::updates {
 namespace {
 
-const QString repository = QStringLiteral("Acacia415/PixelPin");
+const QString repository = QStringLiteral("Acacia415/Swooframe");
 const QString transactionId = QStringLiteral("a427481e-782e-4a0f-a56f-18dae60bcabc");
 
 QByteArray digest(const QByteArray& body) { return QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex(); }
@@ -78,7 +78,7 @@ TEST_F(ReleaseTest, SelectsNativeHashedInstallerAndComparesNumericPrereleaseIden
 
     auto asset = latest.value("assets").toArray().at(0).toObject();
     auto bogus = latest;
-    asset.insert("name", "PixelPin-Setup-2.2.0-arm64.exe");
+    asset.insert("name", "Swooframe-Setup-2.2.0-arm64.exe");
     bogus.insert("assets", QJsonArray{asset});
     EXPECT_FALSE(selectRelease(json(bogus), repository, "2.0.0", ReleaseChannel::Stable).updateAvailable);
     EXPECT_TRUE(installerUrl(repository, QStringLiteral("v1.0.10")).isEmpty());
@@ -99,8 +99,8 @@ TEST_F(ReleaseTest, RestrictsGithubRedirectHostsSchemeAndCredentials) {
     EXPECT_TRUE(trustedUrl(releaseEndpoint(repository, ReleaseChannel::Stable), repository, true));
     EXPECT_TRUE(trustedUrl(installerUrl(repository, QStringLiteral("v2.1.0")), repository, false));
     EXPECT_TRUE(trustedUrl(QUrl("https://release-assets.githubusercontent.com/asset?signature=example"), repository, false));
-    EXPECT_FALSE(trustedUrl(QUrl("https://api.github.com/repos/other/PixelPin/releases/latest"), repository, true));
-    EXPECT_FALSE(trustedUrl(QUrl("https://github.com/other/PixelPin/releases/download/v2.1.0/setup.exe"), repository, false));
+    EXPECT_FALSE(trustedUrl(QUrl("https://api.github.com/repos/other/Swooframe/releases/latest"), repository, true));
+    EXPECT_FALSE(trustedUrl(QUrl("https://github.com/other/Swooframe/releases/download/v2.1.0/setup.exe"), repository, false));
     EXPECT_FALSE(trustedUrl(QUrl("https://release-assets.githubusercontent.com.example.org/x"), repository, false));
     EXPECT_FALSE(trustedUrl(QUrl("http://objects.githubusercontent.com/x"), repository, false));
     EXPECT_FALSE(trustedUrl(QUrl("https://account@objects.githubusercontent.com/x"), repository, false));
@@ -196,7 +196,7 @@ QJsonObject installedPlan(qint64 deadline) {
 }
 
 TEST_F(ReleaseTest, RecordsHealthOnlyAfterTheRequestedVersionStartsItsEventLoop) {
-    const QDir transaction(QDir(paths.installation).filePath(QStringLiteral(".pixelpin-update")));
+    const QDir transaction(QDir(paths.installation).filePath(QStringLiteral(".swooframe-update")));
     ASSERT_TRUE(QDir().mkpath(transaction.path()));
     const auto journal = transaction.filePath(QStringLiteral("transaction.json"));
     const auto marker = transaction.filePath(QStringLiteral("healthy"));
@@ -217,10 +217,10 @@ TEST_F(ReleaseTest, RecordsHealthOnlyAfterTheRequestedVersionStartsItsEventLoop)
 }
 
 TEST_F(ReleaseTest, CurrentNsisSupervisorReceivesPlainVersionWithoutJournal) {
-    const QDir transaction(QDir(paths.installation).filePath(QStringLiteral(".pixelpin-update")));
+    const QDir transaction(QDir(paths.installation).filePath(QStringLiteral(".swooframe-update")));
     ASSERT_TRUE(QDir().mkpath(transaction.path()));
     const auto marker = transaction.filePath(QStringLiteral("healthy"));
-    const auto previous = transaction.filePath(QStringLiteral("PixelPin.exe"));
+    const auto previous = transaction.filePath(QStringLiteral("Swooframe.exe"));
     ASSERT_TRUE(inspectTransaction(paths, true));
     QCoreApplication::processEvents();
     EXPECT_FALSE(QFileInfo::exists(marker));
@@ -236,10 +236,10 @@ TEST_F(ReleaseTest, CurrentNsisSupervisorReceivesPlainVersionWithoutJournal) {
 }
 
 TEST_F(ReleaseTest, ExpiredBootCreatesRollbackPlanAndLeavesBackupAndUserDataIntact) {
-    const QDir transaction(QDir(paths.installation).filePath(QStringLiteral(".pixelpin-update")));
+    const QDir transaction(QDir(paths.installation).filePath(QStringLiteral(".swooframe-update")));
     ASSERT_TRUE(QDir().mkpath(transaction.filePath(QStringLiteral("runtime_snapshot"))));
     ASSERT_TRUE(QDir().mkpath(paths.dataRoot));
-    const auto backup = transaction.filePath(QStringLiteral("PixelPin.exe"));
+    const auto backup = transaction.filePath(QStringLiteral("Swooframe.exe"));
     const auto userData = QDir(paths.dataRoot).filePath(QStringLiteral("settings.json"));
     ASSERT_TRUE(write(backup, "previous binary"));
     ASSERT_TRUE(write(userData, "user preferences"));
@@ -258,4 +258,4 @@ TEST_F(ReleaseTest, ExpiredBootCreatesRollbackPlanAndLeavesBackupAndUserDataInta
 }
 
 }  // namespace
-}  // namespace pixelpin::core::updates
+}  // namespace swooframe::core::updates

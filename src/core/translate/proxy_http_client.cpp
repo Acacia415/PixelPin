@@ -12,7 +12,7 @@
 #include <QNetworkRequest>
 #include <QTimer>
 
-namespace pixelpin::core::translation {
+namespace swooframe::core::translation {
 namespace {
 
 class RequestProxyFactory final : public QNetworkProxyFactory {
@@ -91,7 +91,7 @@ Response HttpClient::post(const Post& input, std::chrono::milliseconds timeout, 
     request.setAttribute(QNetworkRequest::CookieSaveControlAttribute, QNetworkRequest::Manual);
     request.setHeader(QNetworkRequest::ContentTypeHeader, input.contentType);
     request.setRawHeader("Accept", input.stream ? "text/event-stream, application/json" : "application/json");
-    request.setRawHeader("User-Agent", "PixelPin");
+    request.setRawHeader("User-Agent", "Swooframe");
     if (!input.authorization.isEmpty()) request.setRawHeader("Authorization", input.authorization);
     std::unique_ptr<QNetworkReply> reply(manager_->post(request, input.body));
 
@@ -153,4 +153,4 @@ Response HttpClient::post(const Post& input, std::chrono::milliseconds timeout, 
     return result;
 }
 
-}  // namespace pixelpin::core::translation
+}  // namespace swooframe::core::translation
