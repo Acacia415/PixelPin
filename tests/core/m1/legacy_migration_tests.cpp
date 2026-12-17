@@ -74,13 +74,13 @@ TEST_F(LegacyMigration, ExplicitStorageWinsAndOldBackupsExportWithTheNewSchema) 
     ASSERT_TRUE(store->load().ok);
     EXPECT_EQ(store->current().capture_hotkey, store->defaults().capture_hotkey);
     EXPECT_FALSE(QFile::exists(temp.filePath("Swooframe/data")));
-    const auto path = temp.filePath("backup.pixconf").toStdWString();
-    put("backup.pixconf", R"({"schema":"pixelpin-settings","version":1,"settings":{"capture_hotkey":"F7"}})");
+    const auto path = temp.filePath("backup.json").toStdWString();
+    put("backup.json", R"({"schema":"pixelpin-settings","version":1,"settings":{"capture_hotkey":"F7"}})");
     ASSERT_TRUE(store->importPixconf(path).ok);
     EXPECT_EQ(store->current().capture_hotkey, "F7");
     ASSERT_TRUE(store->exportPixconf(path).ok);
-    EXPECT_EQ(QJsonDocument::fromJson(read("backup.pixconf")).object().value("schema"), "swooframe-settings");
-    put("backup.pixconf", R"({"schema":"pixelpin-settings","version":2,"settings":{}})");
+    EXPECT_EQ(QJsonDocument::fromJson(read("backup.json")).object().value("schema").toString(), QStringLiteral("swooframe-settings"));
+    put("backup.json", R"({"schema":"pixelpin-settings","version":2,"settings":{}})");
     EXPECT_FALSE(store->importPixconf(path).ok);
 }
 
