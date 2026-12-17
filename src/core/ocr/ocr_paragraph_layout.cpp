@@ -5,7 +5,7 @@
 #include "common/ocr_text_format.hpp"
 #include <QStringList>
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 namespace {
 
 bool eastAsian(QChar c) {
@@ -128,4 +128,4 @@ void assembleText(OcrResult& result, const OcrOptions& options) {
     result.fullText = text.join(options.mergeParagraphs ? QStringLiteral("\n\n") : QStringLiteral("\n")).toStdString();
 }
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr

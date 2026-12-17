@@ -21,10 +21,10 @@ int runFixture() {
     WNDCLASSW registration{};
     registration.lpfnWndProc = fixtureProc;
     registration.hInstance = module;
-    registration.lpszClassName = L"PixelPinM2ProbeFixture";
+    registration.lpszClassName = L"SwooframeM2ProbeFixture";
     if (!RegisterClassW(&registration)) return 1;
     const auto hwnd = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-        registration.lpszClassName, L"PixelPin M2 probe fixture", WS_POPUP | WS_CAPTION,
+        registration.lpszClassName, L"Swooframe M2 probe fixture", WS_POPUP | WS_CAPTION,
         36, 36, 204, 116, nullptr, nullptr, module, nullptr);
     if (!hwnd) return 2;
     const auto child = CreateWindowExW(0, L"BUTTON", L"Probe button", WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,

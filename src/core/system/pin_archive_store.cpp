@@ -9,10 +9,10 @@
 #include <QUuid>
 #include <QVariant>
 
-#include "pixelpin/contracts/core_factories.hpp"
-#include "pixelpin/contracts/i_closed_pin_archive.hpp"
+#include "swooframe/contracts/core_factories.hpp"
+#include "swooframe/contracts/i_closed_pin_archive.hpp"
 
-namespace pixelpin::core::archive {
+namespace swooframe::core::archive {
 namespace {
 
 constexpr auto defaultGroup = "default";
@@ -359,10 +359,10 @@ private:
 };
 
 }  // namespace
-}  // namespace pixelpin::core::archive
+}  // namespace swooframe::core::archive
 
-namespace pixelpin::core {
+namespace swooframe::core {
 std::unique_ptr<contracts::IPinArchiveStore> createPinArchiveStore() {
     return std::make_unique<archive::PinArchiveStore>();
 }
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

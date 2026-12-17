@@ -5,7 +5,7 @@
 #include <QSqlQuery>
 #include <QUuid>
 
-namespace pixelpin::core::archive {
+namespace swooframe::core::archive {
 
 ArchiveDatabase::ArchiveDatabase(const contracts::StoragePolicyInfo& policy, bool create)
     : name_(QUuid::createUuid().toString(QUuid::Id128)) {
@@ -65,4 +65,4 @@ bool ArchiveDatabase::migrateCloseState(QSqlQuery& q) {
         q.exec("PRAGMA user_version=1") && q.exec("COMMIT"));
 }
 
-}  // namespace pixelpin::core::archive
+}  // namespace swooframe::core::archive

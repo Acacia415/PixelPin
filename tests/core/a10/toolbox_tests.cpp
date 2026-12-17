@@ -11,11 +11,11 @@
 
 #include "common/formula_latex.hpp"
 #include "toolbox_internal.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
-#include "pixelpin/contracts/i_ai_toolbox_progress.hpp"
+#include "swooframe/contracts/core_factories.hpp"
+#include "swooframe/contracts/i_ai_toolbox_progress.hpp"
 #include "../a7/local_http_server.hpp"
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 namespace {
 
 class FixtureOcr final : public IOcrEngine {
@@ -39,13 +39,13 @@ class ToolboxTest : public testing::Test {
 protected:
     void SetUp() override {
         ASSERT_TRUE(root.isValid());
-        prev = qgetenv("PIXELPIN_DATA_DIR");
-        qputenv("PIXELPIN_DATA_DIR", root.path().toUtf8());
+        prev = qgetenv("SWOOFRAME_DATA_DIR");
+        qputenv("SWOOFRAME_DATA_DIR", root.path().toUtf8());
     }
 
     void TearDown() override {
-        if (prev.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-        else qputenv("PIXELPIN_DATA_DIR", prev);
+        if (prev.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+        else qputenv("SWOOFRAME_DATA_DIR", prev);
     }
 
     std::filesystem::path path(const QString& leaf) const { return root.filePath(leaf).toStdWString(); }
@@ -222,14 +222,14 @@ TEST_F(ToolboxTest, FractionGeometryAndNestedFormulaProduceMathmlAndSvg) {
 }
 
 TEST_F(ToolboxTest, NativeFactoryRecognizesAnImageThroughPinnedOfflineOcr) {
-    if (!QFile::exists(qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx"))
+    if (!QFile::exists(qEnvironmentVariable("SWOOFRAME_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx"))
         GTEST_SKIP() << "Pinned offline model files are unavailable";
     const auto image = QImage(QStringLiteral("../m3/fixtures/english.png")).convertToFormat(QImage::Format_RGBA8888);
     ASSERT_FALSE(image.isNull());
     const auto buffer = ImageBuffer::fromRaw(image.constBits(), image.width(), image.height(), image.bytesPerLine());
     const auto result = createAiToolboxService()->recognizeDocument(buffer);
     ASSERT_TRUE(result.ok) << result.error;
-    EXPECT_NE(result.markdown.find("PixelPin"), std::string::npos) << result.markdown;
+    EXPECT_NE(result.markdown.find("Swooframe"), std::string::npos) << result.markdown;
     EXPECT_NE(result.markdown.find("012345"), std::string::npos) << result.markdown;
 }
 
@@ -298,7 +298,7 @@ TEST_F(ToolboxTest, VisionPublishesCompleteRowsBeforeFinishingAndHidesThinking) 
     LocalHttpServer server([&](QTcpSocket& socket, const TestRequest&) {
         const auto initial = LocalHttpServer::sse(QStringLiteral("<think>hidden deliberation")) +
             LocalHttpServer::sse(QStringLiteral("</think>[[\"Name\",\"Value\"],"));
-        const auto final = LocalHttpServer::sse(QStringLiteral("[\"PixelPin\",\"2026\"]]")) + "data: [DONE]\r\n\r\n";
+        const auto final = LocalHttpServer::sse(QStringLiteral("[\"Swooframe\",\"2026\"]]")) + "data: [DONE]\r\n\r\n";
         LocalHttpServer::headers(socket, 200, "text/event-stream", initial.size() + final.size());
         socket.write(initial);
         socket.flush();
@@ -328,17 +328,17 @@ TEST_F(ToolboxTest, VisionPublishesCompleteRowsBeforeFinishingAndHidesThinking) 
         if (finalSent || update.text.empty()) return;
         EXPECT_EQ(update.lines, 1);
         EXPECT_NE(update.text.find("| Name | Value |"), std::string::npos);
-        EXPECT_EQ(update.text.find("PixelPin"), std::string::npos);
+        EXPECT_EQ(update.text.find("Swooframe"), std::string::npos);
         previewBeforeFinish = true;
     }, {});
     const auto& table = std::get<TableRecognitionResult>(result.result);
     ASSERT_TRUE(table.ok) << table.error;
     EXPECT_TRUE(previewBeforeFinish);
     EXPECT_EQ(table.rows, 2);
-    EXPECT_EQ(table.cells.at(2).text, "PixelPin");
+    EXPECT_EQ(table.cells.at(2).text, "Swooframe");
     EXPECT_EQ(ocr->calls, 0);
     EXPECT_FALSE(result.engineLabel.empty());
 }
 
 }  // namespace
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

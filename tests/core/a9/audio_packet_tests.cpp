@@ -7,7 +7,7 @@
 
 #include <audioclient.h>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 namespace {
 
 struct PacketSource final : IAudioCaptureClient {
@@ -119,4 +119,4 @@ TEST(RecorderAudioTest, DeviceLossIsReportedAtEveryWasapiReadStage) {
 }
 
 }  // namespace
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

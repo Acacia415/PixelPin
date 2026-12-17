@@ -9,7 +9,7 @@
 
 #include "../windows/physical_dpi_context.hpp"
 
-namespace pixelpin::core::archive {
+namespace swooframe::core::archive {
 
 bool validRect(PixelRect rect) {
     return rect.isValid() && int64_t(rect.x) + rect.width <= INT32_MAX &&
@@ -241,4 +241,4 @@ std::vector<PixelRect> readAreas(const StoragePolicyInfo& policy) {
     return result;
 }
 
-}  // namespace pixelpin::core::archive
+}  // namespace swooframe::core::archive

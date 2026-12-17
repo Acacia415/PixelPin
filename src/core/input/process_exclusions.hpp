@@ -8,9 +8,9 @@
 
 #include <QString>
 
-#include "pixelpin/contracts/i_global_input.hpp"
+#include "swooframe/contracts/i_global_input.hpp"
 
-namespace pixelpin::core::input {
+namespace swooframe::core::input {
 
 inline QString normalizeExclusionProcess(QString name) {
     name = name.trimmed();
@@ -105,4 +105,4 @@ template <typename BindingT>
     return plan;
 }
 
-}  // namespace pixelpin::core::input
+}  // namespace swooframe::core::input

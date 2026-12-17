@@ -5,7 +5,7 @@
 
 #include "../config/runtime_settings.hpp"
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 OverlaySettings recordingOverlaySettings(const std::shared_ptr<const ISettingsStore>& settings) {
     const auto values = config::runtimeSettings(settings);
@@ -49,9 +49,9 @@ void validateRecordingConfig(RecordConfig& config) {
     config.keyKeepSeconds = std::clamp(config.keyKeepSeconds, 1, 10);
 }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder
 
-namespace pixelpin::core {
+namespace swooframe::core {
 
 std::unique_ptr<contracts::IScreenRecorder> createScreenRecorder() {
     return createScreenRecorder({});
@@ -65,4 +65,4 @@ std::unique_ptr<contracts::IScreenRecorder> createScreenRecorder(
     }, std::move(settings));
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 
 class ZipPackage {
 public:
@@ -25,4 +25,4 @@ private:
     bool good_;
 };
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

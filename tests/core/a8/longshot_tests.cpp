@@ -4,13 +4,13 @@
 #include <QTemporaryDir>
 
 #include "../../../src/core/longshot/longshot_internal.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using pixelpin::core::createLongShotStitcher;
-using pixelpin::core::longshot::Axis;
+using namespace swooframe::contracts;
+using swooframe::core::createLongShotStitcher;
+using swooframe::core::longshot::Axis;
 
 struct Bars {
     int header = 0;
@@ -74,17 +74,17 @@ class LongShotTest : public testing::Test {
 protected:
     void SetUp() override {
         ASSERT_TRUE(temp_.isValid());
-        qputenv("PIXELPIN_DATA_DIR", temp_.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", temp_.path().toUtf8());
     }
 
     void TearDown() override {
-        if (former_.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-        else qputenv("PIXELPIN_DATA_DIR", former_);
+        if (former_.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+        else qputenv("SWOOFRAME_DATA_DIR", former_);
     }
 
 private:
-    const QByteArray former_ = qgetenv("PIXELPIN_DATA_DIR");
-    const QTemporaryDir temp_{QDir::temp().filePath("pixelpin-a8-XXXXXX")};
+    const QByteArray former_ = qgetenv("SWOOFRAME_DATA_DIR");
+    const QTemporaryDir temp_{QDir::temp().filePath("swooframe-a8-XXXXXX")};
 };
 
 TEST_F(LongShotTest, VerticalUsesActualShiftAndKeepsOnlyTheOuterHeaderAndFooter) {
@@ -224,7 +224,7 @@ TEST_F(LongShotTest, ReverseScrollCanPrependOrRepositionWithoutDuplicatingRows) 
 }
 
 TEST_F(LongShotTest, ReverseAutoCropRestoresPixelsAndViewportOnUndo) {
-    const auto settings = pixelpin::core::createSettingsStore();
+    const auto settings = swooframe::core::createSettingsStore();
     auto config = settings->defaults();
     config.long_shot_auto_crop = true;
     ASSERT_TRUE(settings->save(config).ok);
@@ -294,8 +294,8 @@ TEST_F(LongShotTest, PreviewStaysBoundedAndFinishKeepsNativeResolution) {
 }
 
 TEST(LongShotMatcherTest, FractionalDisplacementSurvivesBothScrollDirections) {
-    using pixelpin::core::longshot::GrayFrame;
-    using pixelpin::core::longshot::matchFrames;
+    using swooframe::core::longshot::GrayFrame;
+    using swooframe::core::longshot::matchFrames;
     const auto surface = [](double offset) {
         GrayFrame output{144, 52, 52, std::vector<uint8_t>(144 * 52)};
         for (int y = 0; y < output.length; ++y) {

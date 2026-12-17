@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-namespace pixelpin::core::longshot {
+namespace swooframe::core::longshot {
 namespace {
 
 uint8_t luma(const uint8_t* rgba) {
@@ -139,4 +139,4 @@ FixedRegions fixedRegions(const GrayFrame& before, const GrayFrame& after,
     return {along, cross};
 }
 
-}  // namespace pixelpin::core::longshot
+}  // namespace swooframe::core::longshot

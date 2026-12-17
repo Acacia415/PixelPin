@@ -6,7 +6,7 @@
 #include <QString>
 #include <QStringList>
 
-namespace pixelpin::core::input {
+namespace swooframe::core::input {
 
 struct HotkeyChord {
     unsigned modifiers;
@@ -66,4 +66,4 @@ inline std::optional<HotkeyChord> parseHotkey(const QString& text) {
     return {};
 }
 
-}  // namespace pixelpin::core::input
+}  // namespace swooframe::core::input

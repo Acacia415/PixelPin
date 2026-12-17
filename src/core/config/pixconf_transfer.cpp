@@ -6,7 +6,7 @@
 
 #include <map>
 
-namespace pixelpin::core::config {
+namespace swooframe::core::config {
 namespace {
 
 struct LegacyField {
@@ -288,7 +288,7 @@ QJsonObject encodeProjectProfile(const SettingsData& data, const QJsonObject& ex
             if (secret(field)) values.remove(field);
     if (!options.includeSecrets && values.contains("network_proxy"))
         values.insert("network_proxy", withoutProxyPassword(values.value("network_proxy")));
-    return {{"schema", "pixelpin-settings"}, {"version", 1}, {"settings", values}};
+    return {{"schema", "swooframe-settings"}, {"version", 1}, {"settings", values}};
 }
 
 SettingsIoResult applyProfile(const QJsonObject& object, bool pixconfExtension,
@@ -296,9 +296,9 @@ SettingsIoResult applyProfile(const QJsonObject& object, bool pixconfExtension,
     const auto defaults = profileValues({}, {{"global_shortcut_actions", ""}, {"builtin_shortcut_overrides", ""}});
     QJsonObject values;
     if (object.contains("schema")) {
-        if (object.value("schema") != QStringLiteral("pixelpin-settings") ||
+        if (object.value("schema") != QStringLiteral("swooframe-settings") ||
             object.value("version").toInteger() != 1 || !object.value("settings").isObject())
-            return {false, "Invalid PixelPin settings profile", {}};
+            return {false, "Invalid Swooframe settings profile", {}};
         values = object.value("settings").toObject();
     } else {
         if (object.isEmpty() && !pixconfExtension) return {false, "Invalid .pixconf profile", {}};
@@ -365,4 +365,4 @@ SettingsIoResult applyProfile(const QJsonObject& object, bool pixconfExtension,
     return result;
 }
 
-}  // namespace pixelpin::core::config
+}  // namespace swooframe::core::config

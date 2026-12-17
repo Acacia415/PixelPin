@@ -4,7 +4,7 @@
 
 #include <qfloat16.h>
 
-namespace pixelpin::core::capture {
+namespace swooframe::core::capture {
 namespace {
 
 float clean(float channel) {
@@ -119,4 +119,4 @@ void HdrPixelTransform::pq(uint32_t pixel, uint8_t* target) const {
            -0.0182f * lr - 0.1006f * lg + 1.1187f * lb, target);
 }
 
-}  // namespace pixelpin::core::capture
+}  // namespace swooframe::core::capture

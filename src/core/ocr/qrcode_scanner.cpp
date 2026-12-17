@@ -6,7 +6,7 @@
 
 #include "third_party/quirc/quirc.h"
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 
 PixelRect boundsFor(const std::array<PixelPoint, 4>& points, int width, int height) {
     if (width < 1 || height < 1) return {};
@@ -80,4 +80,4 @@ std::vector<QrCodeHit> findQrCodes(const ImageBuffer& image, std::stop_token sto
     return hits;
 }
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr

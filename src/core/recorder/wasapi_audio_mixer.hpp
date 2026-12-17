@@ -6,7 +6,7 @@
 
 struct IAudioCaptureClient;
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 class TimedPcm {
 public:
@@ -43,4 +43,4 @@ private:
     TimedPcm pcm_;
 };
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

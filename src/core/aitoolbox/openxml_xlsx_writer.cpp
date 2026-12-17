@@ -7,7 +7,7 @@
 #include <QRegularExpression>
 #include <QXmlStreamWriter>
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 namespace {
 
 constexpr auto spreadsheetNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -166,4 +166,4 @@ xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><s
     return file.finish();
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

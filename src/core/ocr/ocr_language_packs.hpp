@@ -5,9 +5,9 @@
 #include <string_view>
 #include <vector>
 
-#include "pixelpin/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 
 struct LocalOcrPack {
     std::string tag;
@@ -20,4 +20,4 @@ struct LocalOcrPack {
 [[nodiscard]] std::vector<contracts::OcrLanguageComponent> makeOcrCatalog(bool bundledReady, bool localReady,
     std::span<const contracts::OcrLanguageComponent> windowsLanguages);
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr

@@ -7,7 +7,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 
-namespace pixelpin::core::updates {
+namespace swooframe::core::updates {
 namespace {
 
 struct Version {
@@ -80,7 +80,7 @@ QUrl releaseEndpoint(const QString& repo, ReleaseChannel channel) {
 QUrl installerUrl(const QString& repo, const QString& tag) {
     const auto version = parseVersion(tag);
     if (!version || version->numbers.front() < 2 || !tag.startsWith(u'v') || tag.contains(u'+')) return {};
-    return QUrl(QStringLiteral("https://github.com/%1/releases/download/%2/PixelPin-Setup-%3-x64.exe")
+    return QUrl(QStringLiteral("https://github.com/%1/releases/download/%2/Swooframe-Setup-%3-x64.exe")
                 .arg(repo, tag, tag.sliced(1)), QUrl::StrictMode);
 }
 
@@ -131,4 +131,4 @@ ReleaseInfo selectRelease(QByteArrayView json, const QString& repo, const std::s
     return best;
 }
 
-}  // namespace pixelpin::core::updates
+}  // namespace swooframe::core::updates

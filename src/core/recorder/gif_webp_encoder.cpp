@@ -6,7 +6,7 @@
 #include <QSaveFile>
 #include <QTemporaryFile>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 namespace {
 
 void write(QIODevice& device, const QByteArray& bytes) {
@@ -221,4 +221,4 @@ std::unique_ptr<Encoder> animatedEncoder(const RecordConfig& config) {
     return std::make_unique<GifEncoder>(config);
 }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

@@ -23,7 +23,7 @@
 #include <wrl/client.h>
 #endif
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 using namespace contracts;
 #ifdef _WIN32
 namespace {
@@ -308,4 +308,4 @@ std::optional<std::vector<OcrLine>> recognizeWithWindows(const ImageBuffer& imag
 #endif
 }
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr

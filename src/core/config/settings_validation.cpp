@@ -1,5 +1,5 @@
 #include "settings_internal.hpp"
-#include "pixelpin/contracts/global_shortcuts.hpp"
+#include "swooframe/contracts/global_shortcuts.hpp"
 #include "../input/hotkey_chord.hpp"
 
 #include <QJsonArray>
@@ -7,7 +7,7 @@
 #include <QRegularExpression>
 #include <QSet>
 
-namespace pixelpin::core::config {
+namespace swooframe::core::config {
 namespace {
 
 bool controlCharacters(const QString& text, unsigned maxCode = 31) {
@@ -277,7 +277,7 @@ void validateValues(SettingsData& data, const StoragePolicyInfo& policy, std::ve
                                                             : nativePath(string("capture_directory"));
     for (auto name : {"save_manual_template", "save_quick_template", "save_auto_template", "save_quick_recording_template"}) {
         const auto field = QLatin1StringView(name);
-        const auto directory = field == "save_auto_template" ? root / "PixelPinAutoSave" : root;
+        const auto directory = field == "save_auto_template" ? root / "SwooframeAutoSave" : root;
         if (!validSaveTemplate(string(name), field == "save_manual_template", field == "save_quick_recording_template",
                                directory, policy)) reset(name);
     }
@@ -320,4 +320,4 @@ void validateValues(SettingsData& data, const StoragePolicyInfo& policy, std::ve
     decode(values, data, false);
 }
 
-}  // namespace pixelpin::core::config
+}  // namespace swooframe::core::config

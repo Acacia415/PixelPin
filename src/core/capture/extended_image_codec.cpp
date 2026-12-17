@@ -3,7 +3,7 @@
 #include <opencv2/imgcodecs.hpp>
 #include <opencv2/imgproc.hpp>
 
-namespace pixelpin::core {
+namespace swooframe::core {
 namespace {
 
 using namespace contracts;
@@ -75,4 +75,4 @@ std::optional<ImageBuffer> decodeExtendedRaster(std::span<const uint8_t> bytes) 
     }
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

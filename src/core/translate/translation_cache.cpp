@@ -4,7 +4,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-namespace pixelpin::core::translation {
+namespace swooframe::core::translation {
 namespace {
 
 QByteArray digest(const QJsonArray& values) {
@@ -87,4 +87,4 @@ void TranslationCache::clear() {
     pictures_.clear();
 }
 
-}  // namespace pixelpin::core::translation
+}  // namespace swooframe::core::translation

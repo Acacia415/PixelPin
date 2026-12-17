@@ -13,11 +13,11 @@
 #endif
 
 #include "hkcu_integration_internal.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 namespace {
 
-using namespace pixelpin;
+using namespace swooframe;
 using Path = std::filesystem::path;
 
 Path pathFromQt(const QString& path) {
@@ -38,13 +38,13 @@ class SettingsTest : public testing::Test {
 protected:
     void SetUp() override {
         ASSERT_TRUE(dir_.isValid());
-        qputenv("PIXELPIN_DATA_DIR", dir_.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", dir_.path().toUtf8());
         settings_ = core::createSettingsStore();
     }
 
     void TearDown() override {
-        if (previous_.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-        else qputenv("PIXELPIN_DATA_DIR", previous_);
+        if (previous_.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+        else qputenv("SWOOFRAME_DATA_DIR", previous_);
     }
 
     Path path(const QString& name) const { return pathFromQt(dir_.filePath(name)); }
@@ -57,8 +57,8 @@ protected:
 
     QByteArray contents(const QString& name) const { return readFile(dir_.filePath(name)); }
 
-    const QByteArray previous_ = qgetenv("PIXELPIN_DATA_DIR");
-    QTemporaryDir dir_{QDir(QDir::tempPath()).filePath("pixelpin-m1-XXXXXX")};
+    const QByteArray previous_ = qgetenv("SWOOFRAME_DATA_DIR");
+    QTemporaryDir dir_{QDir(QDir::tempPath()).filePath("swooframe-m1-XXXXXX")};
     std::unique_ptr<contracts::ISettingsStore> settings_;
 };
 
@@ -69,7 +69,7 @@ TEST_F(SettingsTest, DefaultSnapshotMatchesAllPackagedFields) {
     ASSERT_TRUE(saved.ok) << saved.errorMessage;
     EXPECT_TRUE(saved.warnings.empty());
     const auto actual = QJsonDocument::fromJson(contents("settings.json")).object();
-    const auto expected = QJsonDocument::fromJson(readFile(PIXELPIN_DEFAULTS_FILE)).object();
+    const auto expected = QJsonDocument::fromJson(readFile(SWOOFRAME_DEFAULTS_FILE)).object();
     ASSERT_EQ(expected.size(), 242);
     EXPECT_EQ(actual, expected);
 }
@@ -267,7 +267,7 @@ TEST_F(SettingsTest, ProjectBackupsRestoreSavePathsAndTemplatesButKeepLocalCrede
 }
 
 TEST_F(SettingsTest, RestoringProjectBackupClearsNewlyImportedShortcuts) {
-    writeFile("shortcuts.json", R"({"schema":"pixelpin-settings","version":1,"settings":{
+    writeFile("shortcuts.json", R"({"schema":"swooframe-settings","version":1,"settings":{
         "builtin_shortcut_overrides":"{\"capture.copy\":\"F7\"}"
     }})");
     ASSERT_TRUE(settings_->importPixconf(path("shortcuts.json")).ok);
@@ -344,7 +344,7 @@ TEST_F(SettingsTest, InvalidImportLeavesFileAndStoreUnchanged) {
         R"({"Appearance.ThemeMode":{"v":1,"\u0076":2}})",
         R"({"Appearance.ThemeMode":{"v":999}})",
         R"({"Appearance.ThemeMode":{"v":"2"}})",
-        R"({"schema":"pixelpin-settings","version":2,"settings":{}})"}) {
+        R"({"schema":"swooframe-settings","version":2,"settings":{}})"}) {
         writeFile("invalid.pixconf", invalid);
         EXPECT_FALSE(settings_->importPixconf(path("invalid.pixconf")).ok);
         EXPECT_EQ(settings_->current(), data);
@@ -354,7 +354,7 @@ TEST_F(SettingsTest, InvalidImportLeavesFileAndStoreUnchanged) {
 }
 
 TEST_F(SettingsTest, ProjectJsonExportKeepsPreviousVersionCompatible) {
-    writeFile("old.json", R"({"schema":"pixelpin-settings","version":1,"settings":{
+    writeFile("old.json", R"({"schema":"swooframe-settings","version":1,"settings":{
         "save_quality":72,"global_shortcut_actions":"","builtin_shortcut_overrides":"{\"capture.copy\":\"Ctrl+Alt+F7\"}"}})");
     const auto imported = settings_->importPixconf(path("old.json"));
     ASSERT_TRUE(imported.ok) << imported.errorMessage;
@@ -362,7 +362,7 @@ TEST_F(SettingsTest, ProjectJsonExportKeepsPreviousVersionCompatible) {
     ASSERT_TRUE(settings_->exportPixconf(path("project.json")).ok);
     EXPECT_FALSE(settings_->exportPixconf(path("settings.json")).ok);
     const auto project = QJsonDocument::fromJson(contents("project.json")).object();
-    EXPECT_EQ(project.value("schema").toString(), QStringLiteral("pixelpin-settings"));
+    EXPECT_EQ(project.value("schema").toString(), QStringLiteral("swooframe-settings"));
     EXPECT_EQ(project.value("settings").toObject().value("save_quality").toInt(), 72);
     EXPECT_TRUE(project.value("settings").toObject().value("builtin_shortcut_overrides").toString().contains("F7"));
     ASSERT_TRUE(settings_->save(settings_->defaults()).ok);
@@ -378,10 +378,10 @@ TEST_F(SettingsTest, InvalidCompoundSettingsAreReportedByField) {
     std::vector<std::string> warnings;
     EXPECT_EQ(settings_->validate(data, &warnings), settings_->defaults());
     EXPECT_EQ(warnings.size(), 3u);
-    writeFile("old.json", R"({"schema":"pixelpin-settings","version":1,
+    writeFile("old.json", R"({"schema":"swooframe-settings","version":1,
                             "settings":{"builtin_shortcut_overrides":"{\"capture.copy\":\"Ctrl+S\"}"}})");
     EXPECT_FALSE(settings_->importPixconf(path("old.json")).ok);
-    writeFile("old.json", R"({"schema":"pixelpin-settings","version":1,
+    writeFile("old.json", R"({"schema":"swooframe-settings","version":1,
                             "settings":{"global_shortcut_actions":"[{\"id\":\"test\",\"name\":\"Test\",\"shortcut\":\"Ctrl+1\",\"command\":\"pin\"}]"}})");
     EXPECT_FALSE(settings_->importPixconf(path("old.json")).ok);
 }
@@ -487,10 +487,10 @@ TEST_F(SettingsTest, WindowsRegistryCommandsUseNativeSeparatorsAndPassShellEvalu
     expectShellEvaluates(currentAutorun, currentExe, L"--tray");
     expectShellEvaluates(currentMenuCommand, currentExe, L"--pin-file \"%1\"");
 
-    ASSERT_TRUE(QDir(dir_.path()).mkpath(QStringLiteral("Program Files (x86)/PixelPin")));
-    const QString forwardSlashPath = dir_.filePath(QStringLiteral("Program Files (x86)/PixelPin/PixelPin.exe"));
+    ASSERT_TRUE(QDir(dir_.path()).mkpath(QStringLiteral("Program Files (x86)/Swooframe")));
+    const QString forwardSlashPath = dir_.filePath(QStringLiteral("Program Files (x86)/Swooframe/Swooframe.exe"));
     ASSERT_TRUE(forwardSlashPath.contains(u'/'));
-    writeFile(QStringLiteral("Program Files (x86)/PixelPin/PixelPin.exe"), {});
+    writeFile(QStringLiteral("Program Files (x86)/Swooframe/Swooframe.exe"), {});
 
     const Path supplied = pathFromQt(forwardSlashPath);
     const auto normalized = core::system::resolveExecutable(supplied);
@@ -507,8 +507,8 @@ TEST_F(SettingsTest, WindowsRegistryCommandsUseNativeSeparatorsAndPassShellEvalu
     expectShellEvaluates(suppliedAutorun, expectedNormalized, L"--tray");
     expectShellEvaluates(suppliedMenuCommand, expectedNormalized, L"--pin-file \"%1\"");
 
-    EXPECT_TRUE(core::system::resolveExecutable(Path(L"C:\\bad\"path\\PixelPin.exe")).empty());
-    EXPECT_TRUE(core::system::autorunCommand(Path(L"C:\\bad\"path\\PixelPin.exe")).empty());
+    EXPECT_TRUE(core::system::resolveExecutable(Path(L"C:\\bad\"path\\Swooframe.exe")).empty());
+    EXPECT_TRUE(core::system::autorunCommand(Path(L"C:\\bad\"path\\Swooframe.exe")).empty());
 }
 #endif
 

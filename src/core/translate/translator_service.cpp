@@ -5,9 +5,9 @@
 #include <QRandomGenerator>
 #include <QUuid>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
-namespace pixelpin::core::translation {
+namespace swooframe::core::translation {
 namespace {
 
 using Clock = std::chrono::steady_clock;
@@ -155,7 +155,7 @@ public:
                 if (sample.provider != TranslateProviderKind::LocalOllama && sample.provider != TranslateProviderKind::OpenAiCompatible)
                     throw ServiceError("Unknown translation provider");
                 auto ai = chatConfig(sample);
-                const Paragraphs greeting{{"Hello, PixelPin!", {}, {}}};
+                const Paragraphs greeting{{"Hello, Swooframe!", {}, {}}};
                 const auto messages = chatMessages(sample, "en", "zh-CHS", greeting, false, stop);
                 const auto rows = translateChat(client, ai, messages, false, greeting, 18s, stop, report.httpStatus, {});
                 if (!rows.empty()) translated = rows.front().translation.trimmed();
@@ -273,10 +273,10 @@ private:
 };
 
 }  // namespace
-}  // namespace pixelpin::core::translation
+}  // namespace swooframe::core::translation
 
-namespace pixelpin::core {
+namespace swooframe::core {
 std::unique_ptr<contracts::ITranslatorService> createTranslatorService() {
     return std::make_unique<translation::TranslatorService>();
 }
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

@@ -5,9 +5,9 @@
 #include <deque>
 #include <mutex>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
-namespace pixelpin::core::longshot {
+namespace swooframe::core::longshot {
 namespace {
 
 constexpr int64_t safePixelCount = 200000000;
@@ -336,10 +336,10 @@ private:
 };
 
 }  // namespace
-}  // namespace pixelpin::core::longshot
+}  // namespace swooframe::core::longshot
 
-namespace pixelpin::core {
+namespace swooframe::core {
 std::unique_ptr<contracts::ILongShotStitcher> createLongShotStitcher() {
     return std::make_unique<longshot::LongShotStitcher>();
 }
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

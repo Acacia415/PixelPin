@@ -2,7 +2,7 @@
 
 #include "pin_archive_format.hpp"
 
-namespace pixelpin::core::archive {
+namespace swooframe::core::archive {
 
 bool recordScreenshot(const StoragePolicyInfo& policy, const ImageBuffer& frame, PixelRect frameBounds,
                       PixelRect selection, PixelPoint desktopOrigin, int limit);
@@ -11,4 +11,4 @@ ImageBuffer readScreenshotFrame(const StoragePolicyInfo& policy, const Screensho
 bool removeScreenshot(const StoragePolicyInfo& policy, const std::string& key);
 void trimScreenshots(const StoragePolicyInfo& policy, int limit);
 
-}  // namespace pixelpin::core::archive
+}  // namespace swooframe::core::archive

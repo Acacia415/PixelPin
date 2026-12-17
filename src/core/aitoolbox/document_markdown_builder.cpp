@@ -3,7 +3,7 @@
 
 #include <QRegularExpression>
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 namespace {
 
 QString texEscape(QStringView input) {
@@ -171,4 +171,4 @@ QString documentLatex(const QString& markdown) {
     return out + QStringLiteral("\\end{document}\n");
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

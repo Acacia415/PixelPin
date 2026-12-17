@@ -10,7 +10,7 @@
 #endif
 #include <windows.h>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 namespace {
 
 constexpr Tick rippleDuration = 4'200'000;
@@ -185,4 +185,4 @@ void InputCamCompositor::paint(ImageBuffer& frame, const QImage& camera, Tick no
     if (config_.enableCameraPip && !camera.isNull()) paintCamera(painter, frame, camera, config_);
 }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

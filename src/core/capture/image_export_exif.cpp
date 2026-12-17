@@ -7,7 +7,7 @@
 #include <QIODevice>
 #include <QtEndian>
 
-namespace pixelpin::core {
+namespace swooframe::core {
 namespace {
 
 constexpr quint16 ascii = 2;
@@ -62,7 +62,7 @@ QByteArray imageExifPayload(int width, int height) {
 
     out.writeRawData("II", 2);
     out << quint16{42} << quint32{8} << quint16{3};
-    text(0x0131, ascii, QByteArrayView("PixelPin 1.0\0", 13));
+    text(0x0131, ascii, QByteArrayView("Swooframe 1.0", sizeof("Swooframe 1.0")));
     text(0x0132, ascii, time);
     entry(0x8769, subIfd);
     out << quint32{0} << quint16{8};
@@ -111,4 +111,4 @@ bool attachExifToQtImage(QByteArray& encoded, contracts::EncodedImageFormat form
     return true;
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

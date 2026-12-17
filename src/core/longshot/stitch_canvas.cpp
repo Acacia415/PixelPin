@@ -3,7 +3,7 @@
 #include <cmath>
 #include <new>
 
-namespace pixelpin::core::longshot {
+namespace swooframe::core::longshot {
 namespace {
 
 void blend(const uint8_t* a, const uint8_t* b, double weight, uint8_t* out) {
@@ -152,4 +152,4 @@ ImageBuffer Canvas::render(Axis axis, Edges trim, bool preview) const {
     return result;
 }
 
-}  // namespace pixelpin::core::longshot
+}  // namespace swooframe::core::longshot

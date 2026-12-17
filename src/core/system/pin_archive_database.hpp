@@ -6,7 +6,7 @@
 
 class QSqlQuery;
 
-namespace pixelpin::core::archive {
+namespace swooframe::core::archive {
 
 class ArchiveDatabase {
 public:
@@ -22,4 +22,4 @@ private:
     const QString name_;
 };
 
-}  // namespace pixelpin::core::archive
+}  // namespace swooframe::core::archive

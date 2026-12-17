@@ -10,7 +10,7 @@
 #include "common/formula_latex.hpp"
 #include "../config/runtime_settings.hpp"
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 namespace {
 
 bool usable(const ImageBuffer& image, std::stop_token stop) {
@@ -216,9 +216,9 @@ std::unique_ptr<IAiToolboxService> makeToolbox(std::unique_ptr<IOcrEngine> ocr,
     return std::make_unique<AiToolbox>(std::move(ocr), std::move(settings));
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox
 
-namespace pixelpin::core {
+namespace swooframe::core {
 std::unique_ptr<contracts::IAiToolboxService> createAiToolboxService() {
     return createAiToolboxService({});
 }
@@ -227,4 +227,4 @@ std::unique_ptr<contracts::IAiToolboxService> createAiToolboxService(
     std::shared_ptr<const contracts::ISettingsStore> settings) {
     return toolbox::makeToolbox(createOcrEngine(), std::move(settings));
 }
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

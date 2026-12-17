@@ -7,7 +7,7 @@
 #include <QFileInfo>
 #include <QTemporaryDir>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 namespace {
 
@@ -50,7 +50,7 @@ class RecordingSpool final : public Encoder {
 public:
     RecordingSpool(const RecordConfig& config, bool withAudio)
         : config(config), withAudio(withAudio),
-          folder_(QDir::temp().filePath(QStringLiteral("pixelpin-recording-XXXXXX"))) {
+          folder_(QDir::temp().filePath(QStringLiteral("swooframe-recording-XXXXXX"))) {
         if (!folder_.isValid()) throw std::runtime_error("Could not create temporary recording storage");
         path = folder_.filePath(QStringLiteral("capture.frames"));
         file_.setFileName(path);
@@ -170,7 +170,7 @@ RecordExportResult exportSpool(const RecordingSpool& spool, const RecordExportRe
         throw std::runtime_error("Recording suffix does not match the selected output format");
 
     std::filesystem::create_directories(target.parent_path());
-    QTemporaryDir stage(qtPath(target.parent_path() / ".pixelpin-export-XXXXXX"));
+    QTemporaryDir stage(qtPath(target.parent_path() / ".swooframe-export-XXXXXX"));
     if (!stage.isValid()) throw std::runtime_error("Could not stage recording output");
     config.outputPath = std::filesystem::path(stage.filePath(
         QStringLiteral("recording") + QString::fromWCharArray(suffix)).toStdWString());
@@ -202,4 +202,4 @@ RecordExportResult exportSpool(const RecordingSpool& spool, const RecordExportRe
     return {std::filesystem::path(published.toStdWString()), bytes, {}, false};
 }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

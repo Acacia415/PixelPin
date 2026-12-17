@@ -1,4 +1,4 @@
-add_library(pixelpin_core_annotations STATIC
+add_library(swooframe_core_annotations STATIC
     annotation_document.cpp
     undo_redo_stack.cpp
     geom_primitives.cpp
@@ -11,13 +11,13 @@ add_library(pixelpin_core_annotations STATIC
     handle_hit_tester.cpp
     annotation_rasterizer.cpp
 )
-target_link_libraries(pixelpin_core_annotations PUBLIC pixelpin_contracts PRIVATE Qt6::Gui)
+target_link_libraries(swooframe_core_annotations PUBLIC swooframe_contracts PRIVATE Qt6::Gui)
 
 set(OpenCV_STATIC ON)
 find_package(OpenCV 5.1 QUIET COMPONENTS core imgproc photo
     PATHS "${CMAKE_SOURCE_DIR}/runtime/opencv/x64/mingw/staticlib" "${CMAKE_SOURCE_DIR}/runtime/opencv"
     NO_DEFAULT_PATH)
 if(OpenCV_FOUND)
-    target_link_libraries(pixelpin_core_annotations PRIVATE opencv_core opencv_imgproc opencv_photo)
-    target_compile_definitions(pixelpin_core_annotations PRIVATE PIXELPIN_WITH_OPENCV)
+    target_link_libraries(swooframe_core_annotations PRIVATE opencv_core opencv_imgproc opencv_photo)
+    target_compile_definitions(swooframe_core_annotations PRIVATE SWOOFRAME_WITH_OPENCV)
 endif()

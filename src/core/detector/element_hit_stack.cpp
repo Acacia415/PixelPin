@@ -5,9 +5,9 @@
 #include <mutex>
 #include <thread>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
-namespace pixelpin::core::detector {
+namespace swooframe::core::detector {
 
 ElementHitStack makeHitStack(const ElementHit& window, std::span<const ElementHit> children, PixelPoint point) {
     if (!window.bounds.contains(point)) return {};
@@ -144,12 +144,12 @@ private:
 };
 
 }  // namespace
-}  // namespace pixelpin::core::detector
+}  // namespace swooframe::core::detector
 
-namespace pixelpin::core {
+namespace swooframe::core {
 
 std::unique_ptr<contracts::IElementDetector> createElementDetector() {
     return std::make_unique<detector::ElementDetector>();
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

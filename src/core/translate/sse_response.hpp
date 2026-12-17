@@ -2,7 +2,7 @@
 
 #include "translation_internal.hpp"
 
-namespace pixelpin::core::translation {
+namespace swooframe::core::translation {
 
 QString assistantContent(const QJsonValue& content);
 Rows parseChatRows(const QString& content, bool vision, std::size_t expected);
@@ -30,4 +30,4 @@ private:
     bool quoted_ = false, escaped_ = false, arrayEnd_ = false;
 };
 
-}  // namespace pixelpin::core::translation
+}  // namespace swooframe::core::translation

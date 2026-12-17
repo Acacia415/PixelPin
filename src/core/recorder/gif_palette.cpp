@@ -2,7 +2,7 @@
 
 #include <vector>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 namespace {
 
 int colorBin(const uint8_t* rgb) {
@@ -121,4 +121,4 @@ QByteArray GifPalette::colors() const {
 
 uint8_t GifPalette::index(const uint8_t* rgba) const { return nearest_[colorBin(rgba)]; }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

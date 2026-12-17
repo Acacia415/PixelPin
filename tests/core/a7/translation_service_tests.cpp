@@ -5,12 +5,12 @@
 #include <QTimer>
 
 #include "local_http_server.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using pixelpin::core::createTranslatorService;
+using namespace swooframe::contracts;
+using swooframe::core::createTranslatorService;
 
 TranslateRequest aiRequest(const LocalHttpServer& server) {
     TranslateRequest request;
@@ -174,16 +174,16 @@ TEST(TranslationServiceTest, VisionUsesBoundedJpegAndPrecomputedGeometry) {
 
 TEST(TranslationServiceTest, ConnectivityReportsTheTranslatedSampleWithoutReflectedCredentials) {
     LocalHttpServer server([](QTcpSocket& socket, const TestRequest&) {
-        LocalHttpServer::send(socket, LocalHttpServer::reply(QStringLiteral("[\"你好，PixelPin！test-token\"]")));
+        LocalHttpServer::send(socket, LocalHttpServer::reply(QStringLiteral("[\"你好，Swooframe！test-token\"]")));
     });
     auto request = aiRequest(server);
     request.apiKey = "test-token";
     const auto report = createTranslatorService()->verifyConnectivity(request);
     ASSERT_TRUE(report.ok) << report.message;
     EXPECT_EQ(report.httpStatus, 200);
-    EXPECT_EQ(report.message, "你好，PixelPin！[已隐藏]");
+    EXPECT_EQ(report.message, "你好，Swooframe！[已隐藏]");
     ASSERT_EQ(server.requests.size(), 1u);
-    EXPECT_EQ(sources(server.requests.front()), (QJsonArray{"Hello, PixelPin!"}));
+    EXPECT_EQ(sources(server.requests.front()), (QJsonArray{"Hello, Swooframe!"}));
 }
 
 TEST(TranslationServiceTest, ConnectivityUsesSampleAndReportsStatusWithoutReflectedSecrets) {
@@ -197,7 +197,7 @@ TEST(TranslationServiceTest, ConnectivityUsesSampleAndReportsStatusWithoutReflec
     EXPECT_EQ(report.httpStatus, 429);
     EXPECT_EQ(report.message.find("test-token"), std::string::npos);
     ASSERT_EQ(server.requests.size(), 1u);
-    EXPECT_EQ(sources(server.requests.front()), (QJsonArray{"Hello, PixelPin!"}));
+    EXPECT_EQ(sources(server.requests.front()), (QJsonArray{"Hello, Swooframe!"}));
 }
 
 TEST(TranslationServiceTest, HttpProxyRoutesNonLocalRequestsAndRedirectRemainsLocal) {
@@ -217,7 +217,7 @@ TEST(TranslationServiceTest, HttpProxyRoutesNonLocalRequestsAndRedirectRemainsLo
 
 
 TEST(TranslationServiceTest, LocalOllamaUsesOfflineOcrWhenTheRequestContainsOnlyAnImage) {
-    const auto weights = qEnvironmentVariable("PIXELPIN_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx";
+    const auto weights = qEnvironmentVariable("SWOOFRAME_OCR_MODEL_DIR") + "/PP-OCRv6_det_small.onnx";
     if (!QFile::exists(weights)) GTEST_SKIP() << "Pinned offline model files are unavailable";
     const auto image = QImage("../m3/fixtures/english.png").convertToFormat(QImage::Format_RGBA8888);
     ASSERT_FALSE(image.isNull());
@@ -239,7 +239,7 @@ TEST(TranslationServiceTest, LocalOllamaUsesOfflineOcrWhenTheRequestContainsOnly
     const auto translated = engine->translate(request);
     ASSERT_TRUE(translated.ok) << translated.errorMessage;
     ASSERT_FALSE(translated.blocks.empty());
-    EXPECT_NE(translated.blocks[0].sourceText.find("PixelPin"), std::string::npos);
+    EXPECT_NE(translated.blocks[0].sourceText.find("Swooframe"), std::string::npos);
     EXPECT_TRUE(translated.blocks[0].bounds.contains({65, 75}));
     ASSERT_EQ(server.requests.size(), 1u);
     EXPECT_EQ(server.requests[0].json().value("model").toString(), QStringLiteral("qwen2.5:7b"));

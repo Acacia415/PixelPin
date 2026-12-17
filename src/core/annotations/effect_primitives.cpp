@@ -3,7 +3,7 @@
 #include <QPainter>
 #include <QtMath>
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 namespace {
 
 std::vector<float> gaussianKernel(qreal sigma) {
@@ -219,4 +219,4 @@ void drawEffect(QImage& canvas, const QImage& clean, const AnnotationPrimitive& 
     }
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

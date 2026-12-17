@@ -4,7 +4,7 @@
 
 #include <QString>
 
-namespace pixelpin::core::input {
+namespace swooframe::core::input {
 namespace {
 
 constexpr ULONG_PTR replayMarker = 0x50584452;
@@ -198,5 +198,5 @@ LRESULT CALLBACK WinDragHook::keyboardProc(int code, WPARAM message, LPARAM data
     return CallNextHookEx(nullptr, code, message, data);
 }
 
-}  // namespace pixelpin::core::input
+}  // namespace swooframe::core::input
 #endif

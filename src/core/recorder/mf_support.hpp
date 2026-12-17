@@ -13,7 +13,7 @@
 #include <mfreadwrite.h>
 #include <wrl/client.h>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 using Microsoft::WRL::ComPtr;
 
@@ -57,4 +57,4 @@ private:
     IMFMediaBuffer& buffer_;
 };
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

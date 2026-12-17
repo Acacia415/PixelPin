@@ -3,11 +3,11 @@
 #include <QByteArray>
 #include <QByteArrayView>
 
-#include "pixelpin/contracts/image_buffer.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
 
-namespace pixelpin::core {
+namespace swooframe::core {
 
 QByteArray imageExifPayload(int width, int height);
 bool attachExifToQtImage(QByteArray& encoded, contracts::EncodedImageFormat format, QByteArrayView tiff);
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

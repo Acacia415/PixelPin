@@ -1,11 +1,11 @@
 #include <gtest/gtest.h>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using pixelpin::core::createAnnotationEngine;
+using namespace swooframe::contracts;
+using swooframe::core::createAnnotationEngine;
 
 TEST(AnnotationDocumentTest, EditsPreserveIdentityOrderAndUndoableClear) {
     auto document = createAnnotationEngine();

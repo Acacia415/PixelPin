@@ -4,7 +4,7 @@
 
 #include <chrono>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 using namespace contracts;
 
@@ -39,7 +39,7 @@ void CameraFeed::publish(CameraPreviewState state, std::shared_ptr<const ImageBu
 void CameraFeed::readFrames(std::stop_token stop) {
     using namespace std::chrono_literals;
     try {
-        if (!qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION")) {
+        if (!qEnvironmentVariableIsSet("SWOOFRAME_DISABLE_HOST_SYSTEM_INTEGRATION")) {
             const ComApartment apartment;
             const MediaFoundation media;
             MfCamera camera(true);
@@ -64,4 +64,4 @@ void CameraFeed::readFrames(std::stop_token stop) {
     if (!stop.stop_requested()) publish(CameraPreviewState::Unavailable);
 }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

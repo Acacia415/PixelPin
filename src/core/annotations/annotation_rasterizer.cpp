@@ -2,7 +2,7 @@
 
 #include <QPainter>
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 namespace {
 
 void drawVectorAnnotation(QPainter& painter, const AnnotationPrimitive& item, const QRect& canvas) {
@@ -78,4 +78,4 @@ std::optional<AnnotationLayer> renderOverlay(const AnnotationPrimitive& item, Pi
     return layer;
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

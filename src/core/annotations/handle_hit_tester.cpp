@@ -2,7 +2,7 @@
 
 #include <array>
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 namespace {
 
 qreal squaredDistance(QPointF a, QPointF b) {
@@ -134,4 +134,4 @@ HitTestResult hitPrimitive(const AnnotationPrimitive& item, PixelPoint pt, int t
                  strokeOutline(path, penWidth(item) + 2 * pad).contains(point));
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

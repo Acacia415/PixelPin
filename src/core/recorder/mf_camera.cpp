@@ -4,7 +4,7 @@
 #include <atomic>
 #include <mutex>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 namespace {
 
 struct CameraFrames {
@@ -206,4 +206,4 @@ QImage MfCamera::latest() { return reader_ ? reader_->latest() : QImage{}; }
 
 bool MfCamera::isAvailable() const { return reader_ && reader_->available(); }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

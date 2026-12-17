@@ -1,5 +1,5 @@
 #include "hkcu_integration_internal.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 #include <QCoreApplication>
 #include <QStringList>
@@ -14,20 +14,20 @@
 #include <shlobj.h>
 #endif
 
-namespace pixelpin::core {
+namespace swooframe::core {
 namespace {
 
 using Path = std::filesystem::path;
 
 #ifdef _WIN32
 constexpr wchar_t runKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
-constexpr wchar_t runValue[] = L"PixelPin";
-constexpr wchar_t allFilesKey[] = L"Software\\Classes\\*\\shell\\PixelPin";
+constexpr wchar_t runValue[] = L"Swooframe";
+constexpr wchar_t allFilesKey[] = L"Software\\Classes\\*\\shell\\Swooframe";
 constexpr std::array extensions{L".jpg", L".jpeg", L".png", L".gif", L".bmp",
                                 L".webp", L".ico", L".tiff", L".tif", L".apng"};
 
 std::wstring extensionKey(const wchar_t* extension) {
-    return std::wstring(L"Software\\Classes\\SystemFileAssociations\\") + extension + L"\\shell\\PixelPin";
+    return std::wstring(L"Software\\Classes\\SystemFileAssociations\\") + extension + L"\\shell\\Swooframe";
 }
 
 std::wstring queryString(const std::wstring& key, const wchar_t* name) {
@@ -100,8 +100,8 @@ bool updateShellEntries(int mode, const std::wstring& command, const std::wstrin
 
 bool hostIntegrationEnabled() {
 #ifdef _WIN32
-    return qEnvironmentVariable("PIXELPIN_ENFORCE_DRIVE").trimmed().isEmpty() &&
-           !qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION") &&
+    return qEnvironmentVariable("SWOOFRAME_ENFORCE_DRIVE").trimmed().isEmpty() &&
+           !qEnvironmentVariableIsSet("SWOOFRAME_DISABLE_HOST_SYSTEM_INTEGRATION") &&
            qEnvironmentVariable("QT_QPA_PLATFORM").compare("offscreen", Qt::CaseInsensitive) != 0;
 #else
     return false;
@@ -285,4 +285,4 @@ std::unique_ptr<contracts::ISystemIntegration> createSystemIntegration() {
     return std::make_unique<SystemIntegration>();
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core

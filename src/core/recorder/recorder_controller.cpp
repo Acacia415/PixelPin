@@ -9,7 +9,7 @@
 #include <mutex>
 #include <thread>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 namespace {
 
@@ -377,4 +377,4 @@ std::unique_ptr<IScreenRecorder> makeRecorder(CaptureFrame capture, std::shared_
     return std::make_unique<Recorder>(std::move(capture), std::move(settings));
 }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

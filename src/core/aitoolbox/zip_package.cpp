@@ -2,7 +2,7 @@
 
 #include <array>
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 namespace {
 
 constexpr auto crcTable = [] {
@@ -97,4 +97,4 @@ bool ZipPackage::finish() {
     return good_ && file_.commit();
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

@@ -9,7 +9,7 @@
 
 #include <functiondiscoverykeys_devpkey.h>
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 namespace {
 
 struct Endpoint {
@@ -177,4 +177,4 @@ void WasapiMixer::poll(TimedPcm* pcm, Tick wallStart, Tick recordingStart) {
     read(endpoints_->microphone, RecordingAudioSource::Microphone);
 }
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

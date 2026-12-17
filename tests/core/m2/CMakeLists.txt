@@ -1,6 +1,6 @@
-if(TARGET GTest::gtest AND TARGET pixelpin_core_annotations AND TARGET pixelpin_core_detector)
+if(TARGET GTest::gtest AND TARGET swooframe_core_annotations AND TARGET swooframe_core_detector)
     add_executable(test_native_m2 main.cpp annotation_document_tests.cpp annotation_render_tests.cpp detector_tests.cpp)
-    target_link_libraries(test_native_m2 PRIVATE pixelpin_core_annotations pixelpin_core_detector GTest::gtest Qt6::Gui)
+    target_link_libraries(test_native_m2 PRIVATE swooframe_core_annotations swooframe_core_detector GTest::gtest Qt6::Gui)
     if(WIN32)
         target_link_libraries(test_native_m2 PRIVATE user32)
     endif()

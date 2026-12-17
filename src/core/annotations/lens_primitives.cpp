@@ -4,7 +4,7 @@
 
 #include <QPainter>
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 namespace {
 
 QPainterPath makeAperture(const AnnotationLensStyle& style, const QRectF& rect, double radius) {
@@ -109,4 +109,4 @@ std::optional<AnnotationLayer> renderLensOverlay(
     return layer;
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

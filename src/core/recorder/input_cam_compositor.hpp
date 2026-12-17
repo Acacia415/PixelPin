@@ -8,7 +8,7 @@
 
 #include "recorder_internal.hpp"
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 struct KeyPress {
     QString label;
@@ -60,4 +60,4 @@ private:
     std::unique_ptr<Reader> reader_;
 };
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

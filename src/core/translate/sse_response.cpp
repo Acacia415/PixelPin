@@ -5,7 +5,7 @@
 #include <QRegularExpression>
 #include <QStringList>
 
-namespace pixelpin::core::translation {
+namespace swooframe::core::translation {
 namespace {
 
 constexpr qsizetype maxEvent = 1024 * 1024;
@@ -199,4 +199,4 @@ QString SseResponse::finish() {
     return content_;
 }
 
-}  // namespace pixelpin::core::translation
+}  // namespace swooframe::core::translation

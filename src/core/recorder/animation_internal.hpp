@@ -6,7 +6,7 @@
 
 #include "recorder_internal.hpp"
 
-namespace pixelpin::core::recorder {
+namespace swooframe::core::recorder {
 
 class GifPalette {
 public:
@@ -54,4 +54,4 @@ private:
     int count_ = 0;
 };
 
-}  // namespace pixelpin::core::recorder
+}  // namespace swooframe::core::recorder

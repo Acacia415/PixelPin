@@ -1,7 +1,7 @@
 #include "settings_internal.hpp"
-#include "pixelpin/contracts/builtin_shortcuts.hpp"
+#include "swooframe/contracts/builtin_shortcuts.hpp"
 
-#include "pixelpin/contracts/global_shortcuts.hpp"
+#include "swooframe/contracts/global_shortcuts.hpp"
 #include "../input/hotkey_chord.hpp"
 
 #include <QJsonArray>
@@ -9,7 +9,7 @@
 #include <QKeySequence>
 #include <QSet>
 
-namespace pixelpin::core::config {
+namespace swooframe::core::config {
 namespace {
 
 std::optional<QString> canonicalKey(QString text) {
@@ -87,4 +87,4 @@ bool validBuiltinShortcuts(const QString& text) {
     return recognized == overrides.size();
 }
 
-}  // namespace pixelpin::core::config
+}  // namespace swooframe::core::config

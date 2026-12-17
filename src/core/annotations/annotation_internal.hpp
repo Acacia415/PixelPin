@@ -5,11 +5,11 @@
 #include <QImage>
 #include <QPainterPath>
 
-#include "pixelpin/contracts/i_annotation_engine.hpp"
+#include "swooframe/contracts/i_annotation_engine.hpp"
 
 class QPainter;
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 
 using namespace contracts;
 
@@ -78,4 +78,4 @@ private:
     std::size_t cursor_ = 0;
 };
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

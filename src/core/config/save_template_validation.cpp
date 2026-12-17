@@ -1,7 +1,7 @@
 #include "settings_internal.hpp"
 #include "common/save_filename_template.hpp"
 
-namespace pixelpin::core::config {
+namespace swooframe::core::config {
 
 bool validSaveTemplate(const QString& text, bool manual, bool recording, const Path& root,
                        const StoragePolicyInfo& policy) {
@@ -18,4 +18,4 @@ bool validSaveTemplate(const QString& text, bool manual, bool recording, const P
     return true;
 }
 
-}  // namespace pixelpin::core::config
+}  // namespace swooframe::core::config

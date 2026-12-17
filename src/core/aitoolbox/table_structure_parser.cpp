@@ -7,7 +7,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 namespace {
 
 constexpr int cellBudget = 200'000;
@@ -299,4 +299,4 @@ TableRecognitionResult parseVisionTable(const QString& json) {
     return result;
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

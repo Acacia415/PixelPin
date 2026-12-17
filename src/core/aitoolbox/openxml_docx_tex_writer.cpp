@@ -7,7 +7,7 @@
 #include <QPdfWriter>
 #include <QXmlStreamWriter>
 
-namespace pixelpin::core::toolbox {
+namespace swooframe::core::toolbox {
 namespace {
 
 constexpr auto wordNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -282,4 +282,4 @@ bool writeDocument(const DocumentRecognitionResult& doc, DocumentExportFormat fo
     }
 }
 
-}  // namespace pixelpin::core::toolbox
+}  // namespace swooframe::core::toolbox

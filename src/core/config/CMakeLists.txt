@@ -1,4 +1,4 @@
-add_library(pixelpin_core_config STATIC
+add_library(swooframe_core_config STATIC
     storage_policy.cpp
     settings_schema.cpp
     settings_validation.cpp
@@ -7,4 +7,4 @@ add_library(pixelpin_core_config STATIC
     settings_json_io.cpp
     pixconf_transfer.cpp
 )
-target_link_libraries(pixelpin_core_config PUBLIC pixelpin_contracts PRIVATE Qt6::Gui pixelpin_save_templates)
+target_link_libraries(swooframe_core_config PUBLIC swooframe_contracts PRIVATE Qt6::Gui swooframe_save_templates)

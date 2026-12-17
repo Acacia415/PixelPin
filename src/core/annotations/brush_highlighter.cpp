@@ -2,7 +2,7 @@
 
 #include <QPainter>
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 
 bool brushKind(AnnotationKind kind) { return kind == AnnotationKind::Brush || kind == AnnotationKind::Highlighter; }
 
@@ -45,4 +45,4 @@ void drawBrush(QPainter& painter, const AnnotationPrimitive& item) {
     else painter.drawPath(path);
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

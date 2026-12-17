@@ -1,6 +1,6 @@
 #include "annotation_internal.hpp"
 
-namespace pixelpin::core::annotations {
+namespace swooframe::core::annotations {
 
 void History::apply(Items& items, std::size_t index, std::size_t eraseCount, const Items& inserted) {
     auto copy = inserted;
@@ -94,4 +94,4 @@ bool History::redo(Items& items) {
     return true;
 }
 
-}  // namespace pixelpin::core::annotations
+}  // namespace swooframe::core::annotations

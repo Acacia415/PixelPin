@@ -4,7 +4,7 @@
 #include <QJsonDocument>
 #include <QRegularExpression>
 
-namespace pixelpin::core::translation {
+namespace swooframe::core::translation {
 namespace {
 
 QString requestLanguage(const std::string& language, QLatin1StringView fallback) {
@@ -215,4 +215,4 @@ Rows translateChat(HttpClient& client, ChatConfig& config, const QJsonArray& mes
                          freeVision, sources.size());
 }
 
-}  // namespace pixelpin::core::translation
+}  // namespace swooframe::core::translation

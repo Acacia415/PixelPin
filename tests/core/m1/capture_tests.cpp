@@ -4,18 +4,18 @@
 #include <QScreen>
 
 #include "../../../src/core/capture/capture_internal.hpp"
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 namespace {
 
-using namespace pixelpin::contracts;
-using pixelpin::core::createCaptureBackend;
-using pixelpin::core::createImageCodec;
-using pixelpin::core::capture::Display;
-using pixelpin::core::capture::HdrPixelTransform;
+using namespace swooframe::contracts;
+using swooframe::core::createCaptureBackend;
+using swooframe::core::createImageCodec;
+using swooframe::core::capture::Display;
+using swooframe::core::capture::HdrPixelTransform;
 
 TEST(CaptureTest, FirstPointerUpdateCannotSeedAnEmptyDesktop) {
-    using namespace pixelpin::core::capture;
+    using namespace swooframe::core::capture;
     EXPECT_EQ(desktopUpdate(false, 0), DesktopUpdate::Wait);
     EXPECT_EQ(desktopUpdate(false, 137), DesktopUpdate::Copy);
     EXPECT_EQ(desktopUpdate(true, 0), DesktopUpdate::Reuse);
@@ -33,7 +33,7 @@ TEST(CaptureTest, FirstPointerUpdateCannotSeedAnEmptyDesktop) {
 }
 
 TEST(CaptureTest, AutoChoosesPerOutputAtWindowsBuildBoundaries) {
-    using pixelpin::core::capture::shouldUseDxgi;
+    using swooframe::core::capture::shouldUseDxgi;
     using enum CaptureBackendKind;
     for (const int build : {0, 18363, 19040, 19041, 19045, 20347, 20348, 22000}) {
         SCOPED_TRACE(build);
@@ -95,7 +95,7 @@ TEST(CaptureTest, QtLayoutUsesNativeDeviceNamesThenUniquePhysicalOrigins) {
         {"EDID portrait", {}, {}, {-1440, -80, 960, 1707}, 1.5},
         {"display1", {}, {}, {0, 0, 2048, 1152}, 1.25}
     }};
-    ASSERT_TRUE(pixelpin::core::capture::applyScreenLayout(displays, screens));
+    ASSERT_TRUE(swooframe::core::capture::applyScreenLayout(displays, screens));
     const auto& primary = displays[0].geometry;
     const auto& portrait = displays[1].geometry;
     EXPECT_EQ(primary.logical, screens[1].logical);
@@ -109,8 +109,8 @@ TEST(CaptureTest, QtLayoutUsesNativeDeviceNamesThenUniquePhysicalOrigins) {
 }
 
 TEST(CaptureTest, RejectsAmbiguousDuplicateAndStaleDisplayMappings) {
-    using pixelpin::core::capture::applyScreenLayout;
-    using pixelpin::core::capture::sameLayout;
+    using swooframe::core::capture::applyScreenLayout;
+    using swooframe::core::capture::sameLayout;
     std::array<Display, 2> displays{};
     displays[0].geometry = {"DISPLAY1", {}, {0, 0, 1920, 1080}, {0, 0, 1920, 1080}};
     displays[1].geometry = {"DISPLAY2", {}, {1920, 0, 1920, 1080}, {1920, 0, 1920, 1080}};
@@ -228,7 +228,7 @@ TEST(CaptureTest, ExifIsOptInAndUsesOnlySupportedFormats) {
     const auto codec = createImageCodec();
     ImageBuffer image(37, 29);
     image.fillRgba(16, 41, 90, 255);
-    constexpr std::string_view software = "PixelPin 1.0";
+    constexpr std::string_view software = "Swooframe 1.0";
     const auto hasSoftware = [&](std::vector<uint8_t> data) {
         return std::search(data.begin(), data.end(), software.begin(), software.end()) != data.end();
     };

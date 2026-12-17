@@ -12,7 +12,7 @@
 
 #include "../config/settings_internal.hpp"
 
-namespace pixelpin::core::ocr {
+namespace swooframe::core::ocr {
 namespace {
 
 struct Language { const char* tag; const char* name; const char* aliases; };
@@ -135,4 +135,4 @@ std::vector<contracts::OcrLanguageComponent> makeOcrCatalog(bool bundledReady, b
     return result;
 }
 
-}  // namespace pixelpin::core::ocr
+}  // namespace swooframe::core::ocr

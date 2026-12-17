@@ -10,14 +10,14 @@
 #include <map>
 #include <set>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 
 #ifdef _WIN32
 #include <shellapi.h>
 #include <shlobj.h>
 #endif
 
-namespace pixelpin::core {
+namespace swooframe::core {
 namespace {
 
 using namespace contracts;
@@ -39,7 +39,7 @@ public:
         WNDCLASSW wc{};
         wc.lpfnWndProc = windowProc;
         wc.hInstance = module;
-        wc.lpszClassName = L"PixelPin.Native.GlobalInput";
+        wc.lpszClassName = L"Swooframe.Native.GlobalInput";
         if (!RegisterClassW(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return;
         window_ = CreateWindowExW(0, wc.lpszClassName, L"", 0, 0, 0, 0, 0,
                                   HWND_MESSAGE, nullptr, module, this);
@@ -357,7 +357,7 @@ private:
         return true;
     }
 
-    const bool sandboxed_ = qEnvironmentVariableIsSet("PIXELPIN_ENFORCE_DRIVE") ||
+    const bool sandboxed_ = qEnvironmentVariableIsSet("SWOOFRAME_ENFORCE_DRIVE") ||
         qEnvironmentVariable("QT_QPA_PLATFORM").compare("offscreen", Qt::CaseInsensitive) == 0;
     bool dnd_ = false;
     std::vector<ShortcutExclusionRule> exclusionRules_;
@@ -377,4 +377,4 @@ std::unique_ptr<contracts::IGlobalInputManager> createGlobalInputManager() {
     return std::make_unique<GlobalInputManager>();
 }
 
-}  // namespace pixelpin::core
+}  // namespace swooframe::core
