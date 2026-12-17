@@ -9,10 +9,10 @@
 #include <QRectF>
 #include <QTimer>
 
-#include "pixelpin/contracts/geometry.hpp"
+#include "swooframe/contracts/geometry.hpp"
 #include "ui/overlay/overlay_frame_painter.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 enum class SelectionHandle : uint8_t {
     None = 0,
@@ -111,4 +111,4 @@ private:
     bool running_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -11,14 +11,14 @@
 #include <QString>
 #include <QStringList>
 
-#include "pixelpin/contracts/annotation_types.hpp"
-#include "pixelpin/contracts/geometry.hpp"
+#include "swooframe/contracts/annotation_types.hpp"
+#include "swooframe/contracts/geometry.hpp"
 #include "ui/foundation/watermark.hpp"
 
 class QPainter;
 class QAbstractButton;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 inline constexpr const char* kToolbarAccentBlueHex = "#1677ff";
 inline constexpr const char* kDefaultCaptureFunctionButtons =
@@ -131,4 +131,4 @@ void setCaptureButtonIcon(QAbstractButton& button, const QString& action, const 
     const QString& slot, const ToolbarUiStyle& style = {}, bool active = false, int size = 20,
     bool transparent = false, const QColor& fg = {});
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

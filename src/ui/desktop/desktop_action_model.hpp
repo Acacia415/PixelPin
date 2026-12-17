@@ -15,7 +15,7 @@
 
 class QPainter;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 struct DesktopActionSpec {
     QString key;
@@ -97,4 +97,4 @@ private:
     qreal visualOpacity_ = 1.0;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

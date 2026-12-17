@@ -9,7 +9,7 @@
 
 #include <QKeyEvent>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 bool CaptureSession::nudgeSelection(int32_t dx, int32_t dy, SelectionNudgeMode mode) {
     if (!active_ || !selection_.has_value() || dragging_ ||
@@ -304,4 +304,4 @@ bool CaptureSession::handleKeyRelease(QKeyEvent* event) {
     return false;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

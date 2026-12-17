@@ -14,19 +14,19 @@
 #include <QVariant>
 #include <QWidget>
 
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
-#include "pixelpin/contracts/i_translator_service.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
-#include "pixelpin/fakes/fake_system_and_archive.hpp"
-#include "pixelpin/fakes/fake_translator_service.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_translator_service.hpp"
+#include "swooframe/contracts/settings_data.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_system_and_archive.hpp"
+#include "swooframe/fakes/fake_translator_service.hpp"
 #include "release_update_progress_dialog.hpp"
 
 class QCheckBox; class QComboBox; class QLabel; class QLineEdit; class QListWidget;
 class QProgressBar; class QPushButton; class QSpinBox; class QStackedWidget; class QVBoxLayout;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 class MarkToolbarOptionsDialog; class SettingsCaption; class SettingsRows;
 class ToolbarCustomizerDialog; class TranslationWorker;
 
@@ -176,4 +176,4 @@ private:
     QPointer<ReleaseUpdateProgressDialog> activeUpdateDlg_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -11,10 +11,10 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_annotation_engine.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_ocr_engine.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_annotation_engine.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_ocr_engine.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_save_dialog.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
@@ -28,11 +28,11 @@ class ToolbarAndCanvasM2SuiteTest final : public QObject {
 
 private slots:
     void testAnnotationShortcutsSelectTheOriginalSubmodes() {
-        using namespace pixelpin::contracts;
-        pixelpin::fakes::FakeCaptureBackend capture;
+        using namespace swooframe::contracts;
+        swooframe::fakes::FakeCaptureBackend capture;
         SettingsData settings;
         settings.mark_toolbar_buttons = "arrow,pencil";
-        pixelpin::ui::CaptureSession session(capture, settings);
+        swooframe::ui::CaptureSession session(capture, settings);
         QVERIFY(session.start());
         session.setSelection(PixelRect{20, 30, 200, 130});
         const auto press = [&](int key) {
@@ -57,17 +57,17 @@ private slots:
     }
 
     void testCaptureQrModesAndClipboardKeepTheSelectionActive() {
-        using namespace pixelpin::contracts;
-        pixelpin::fakes::FakeCaptureBackend capture;
-        pixelpin::fakes::FakeOcrEngine ocr;
-        ocr.setCannedQrPayload("https://pixelpin.local/qr-regression");
+        using namespace swooframe::contracts;
+        swooframe::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeOcrEngine ocr;
+        ocr.setCannedQrPayload("https://swooframe.local/qr-regression");
         const PixelRect selected{100, 100, 160, 120};
         const QPoint marker(132, 132), card(132, 161);
         for (int mode = 0; mode <= 3; ++mode) {
             SettingsData settings;
             settings.element_detection = 0;
             settings.capture_qrcode_detect = mode;
-            pixelpin::ui::CaptureSession session(capture, settings);
+            swooframe::ui::CaptureSession session(capture, settings);
             session.bindServices(nullptr, nullptr, nullptr, nullptr, &ocr);
             session.showOverlays();
             session.setSelection(selected);
@@ -87,10 +87,10 @@ private slots:
                 QVERIFY(session.qrLayer().enabled());
             }
             const auto captured = session.currentAnnotatedSelectionImage();
-            QSignalSpy copied(&session, &pixelpin::ui::CaptureSession::qrCodeCopied);
+            QSignalSpy copied(&session, &swooframe::ui::CaptureSession::qrCodeCopied);
             QTest::mouseClick(screen, Qt::LeftButton, Qt::NoModifier, mode == 3 ? card : marker);
             QCOMPARE(copied.count(), 1);
-            QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("https://pixelpin.local/qr-regression"));
+            QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("https://swooframe.local/qr-regression"));
             QVERIFY(session.isActive());
             QCOMPARE(session.selection().value(), selected);
             QVERIFY(std::ranges::equal(captured.bytes(), session.currentAnnotatedSelectionImage().bytes()));
@@ -115,7 +115,7 @@ private slots:
 
         QWidget host;
         host.resize(640, 140);
-        auto* toolbar = new pixelpin::ui::CaptureMainToolbar(&host, 1);
+        auto* toolbar = new swooframe::ui::CaptureMainToolbar(&host, 1);
         toolbar->setBackdropImage(backdrop);
         toolbar->move(16, 12);
         host.show();
@@ -134,7 +134,7 @@ private slots:
 
         // Unified vector icons render non-empty transparent pixmaps
         for (const QString& act : {QStringLiteral("long_shot"), QStringLiteral("record"), QStringLiteral("copy")}) {
-            const QPixmap iconPm = pixelpin::ui::renderCaptureActionPixmap(act, 22, true);
+            const QPixmap iconPm = swooframe::ui::renderCaptureActionPixmap(act, 22, true);
             QVERIFY(!iconPm.isNull());
         }
 
@@ -150,18 +150,18 @@ private slots:
         auto* pencilBtn = toolbar->toolButton(QStringLiteral("pencil"));
         auto* arrowBtn = toolbar->toolButton(QStringLiteral("arrow"));
         QVERIFY(geomBtn && geomBtn->hasSubmodeCaret());
-        QCOMPARE(toolbar->uiStyle().geometryKind, pixelpin::contracts::AnnotationKind::Rectangle);
+        QCOMPARE(toolbar->uiStyle().geometryKind, swooframe::contracts::AnnotationKind::Rectangle);
         QTest::mouseClick(geomBtn, Qt::LeftButton, Qt::NoModifier, geomBtn->caretHitRect().center().toPoint());
         QCOMPARE(toolbar->activeToolSlot(), QStringLiteral("geometry"));
-        QCOMPARE(toolbar->uiStyle().geometryKind, pixelpin::contracts::AnnotationKind::Ellipse);
+        QCOMPARE(toolbar->uiStyle().geometryKind, swooframe::contracts::AnnotationKind::Ellipse);
 
         QTest::mouseClick(pencilBtn, Qt::LeftButton, Qt::NoModifier, pencilBtn->caretHitRect().center().toPoint());
-        QCOMPARE(toolbar->uiStyle().pencilKind, pixelpin::contracts::AnnotationKind::Highlighter);
+        QCOMPARE(toolbar->uiStyle().pencilKind, swooframe::contracts::AnnotationKind::Highlighter);
 
         QTest::mouseClick(arrowBtn, Qt::LeftButton, Qt::NoModifier, arrowBtn->caretHitRect().center().toPoint());
-        QCOMPARE(toolbar->uiStyle().arrowKind, pixelpin::contracts::AnnotationKind::Line);
+        QCOMPARE(toolbar->uiStyle().arrowKind, swooframe::contracts::AnnotationKind::Line);
         QTest::mouseClick(arrowBtn, Qt::LeftButton, Qt::NoModifier, arrowBtn->caretHitRect().center().toPoint());
-        QCOMPARE(toolbar->uiStyle().arrowKind, pixelpin::contracts::AnnotationKind::Polyline);
+        QCOMPARE(toolbar->uiStyle().arrowKind, swooframe::contracts::AnnotationKind::Polyline);
 
         // Select "text" tool and verify clickable font-size dropdown selector in AnnotationSubBar
         auto* textBtn = toolbar->toolButton(QStringLiteral("text"));
@@ -175,7 +175,7 @@ private slots:
         QVERIFY(!fontCombo->isHidden());
         QCOMPARE(fontCombo->objectName(), QStringLiteral("textAnnotationSizeCombo"));
 
-        QSignalSpy styleSpy(toolbar, &pixelpin::ui::CaptureMainToolbar::styleChanged);
+        QSignalSpy styleSpy(toolbar, &swooframe::ui::CaptureMainToolbar::styleChanged);
         const int idx36 = fontCombo->findText(QStringLiteral("36"));
         QVERIFY(idx36 >= 0);
         fontCombo->setCurrentIndex(idx36);
@@ -184,15 +184,15 @@ private slots:
     }
 
     void testToolbarCustomizerDragReorderVisibilityAndWhiteScreenProtection() {
-        pixelpin::fakes::FakeCaptureBackend fakeCapture;
-        pixelpin::fakes::FakeSettingsStore fakeStore;
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::fakes::FakeCaptureBackend fakeCapture;
+        swooframe::fakes::FakeSettingsStore fakeStore;
+        swooframe::contracts::SettingsData cfg{};
         cfg.element_detection = 0;
 
-        pixelpin::ui::CaptureSession session(fakeCapture, cfg, nullptr);
+        swooframe::ui::CaptureSession session(fakeCapture, cfg, nullptr);
         session.bindServices(nullptr, &fakeStore, nullptr);
         session.showOverlays();
-        session.setSelection(pixelpin::contracts::PixelRect{60, 50, 280, 180});
+        session.setSelection(swooframe::contracts::PixelRect{60, 50, 280, 180});
 
         auto* primaryOverlay = session.screenWindows()[0].get();
         QVERIFY(primaryOverlay->toolbar()->isVisible());
@@ -220,7 +220,7 @@ private slots:
         QVERIFY(firstCombo->width() >= 136);
         QCOMPARE(firstCombo->count(), 3);
 
-        QSignalSpy cfgSpy(&session, &pixelpin::ui::CaptureSession::functionButtonsChanged);
+        QSignalSpy cfgSpy(&session, &swooframe::ui::CaptureSession::functionButtonsChanged);
         QVERIFY(dlg->dragMoveAction(QStringLiteral("ocr"), 0));
         QCOMPARE(cfgSpy.count(), 0);
         QCOMPARE(fakeStore.saveCount(), 0);
@@ -232,7 +232,7 @@ private slots:
 
         dlg = session.openToolbarCustomizer(primaryOverlay, QStringLiteral("ocr"));
         QVERIFY(dlg);
-        QCOMPARE(dlg->serializedValue(), QLatin1StringView(pixelpin::ui::kDefaultCaptureFunctionButtons));
+        QCOMPARE(dlg->serializedValue(), QLatin1StringView(swooframe::ui::kDefaultCaptureFunctionButtons));
         QVERIFY(dlg->dragMoveAction(QStringLiteral("ocr"), 0));
         QVERIFY(dlg->setActionVisibility(QStringLiteral("ocr"), 0));
         QVERIFY(dlg->setActionVisibility(QStringLiteral("record"), 2));
@@ -251,21 +251,21 @@ private slots:
         dlg = session.openToolbarCustomizer(primaryOverlay, {});
         QVERIFY(dlg);
         dlg->restoreDefaults();
-        QCOMPARE(dlg->serializedValue(), QLatin1StringView(pixelpin::ui::kDefaultCaptureFunctionButtons));
+        QCOMPARE(dlg->serializedValue(), QLatin1StringView(swooframe::ui::kDefaultCaptureFunctionButtons));
         session.cancel();
         QCOMPARE(cfgSpy.count(), 1);
     }
 
     void testCanvasPrimitivesUndoRedoAndStrokeEdgeContinuation() {
-        pixelpin::fakes::FakeCaptureBackend fakeCapture;
-        pixelpin::fakes::FakeAnnotationEngine fakeEngine;
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::fakes::FakeCaptureBackend fakeCapture;
+        swooframe::fakes::FakeAnnotationEngine fakeEngine;
+        swooframe::contracts::SettingsData cfg{};
         cfg.element_detection = 0;
 
-        pixelpin::ui::CaptureSession session(fakeCapture, cfg, nullptr);
+        swooframe::ui::CaptureSession session(fakeCapture, cfg, nullptr);
         session.bindServices(&fakeEngine, nullptr, nullptr);
         session.showOverlays();
-        session.setSelection(pixelpin::contracts::PixelRect{80, 60, 260, 180});
+        session.setSelection(swooframe::contracts::PixelRect{80, 60, 260, 180});
 
         auto* overlay = session.screenWindows()[0].get();
         QVERIFY(overlay->toolbar()->isVisible());
@@ -279,7 +279,7 @@ private slots:
         QTest::mouseMove(overlay, QPoint(170, 130));
         QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(170, 130));
         QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
-        QCOMPARE(fakeEngine.primitives()[0].kind, pixelpin::contracts::AnnotationKind::Rectangle);
+        QCOMPARE(fakeEngine.primitives()[0].kind, swooframe::contracts::AnnotationKind::Rectangle);
 
         // Undo & Redo via Ctrl+Z / Ctrl+Y
         QKeyEvent ctrlZ(QEvent::KeyPress, Qt::Key_Z, Qt::ControlModifier);
@@ -323,28 +323,28 @@ private slots:
         QCOMPARE(session.canvasBridge().uiStyle().coreStyle.strokeWidth, prevWidth + 1);
 
         // Commit "copy" rasterizes annotations onto output ImageBuffer
-        const pixelpin::contracts::ImageBuffer rawBefore =
+        const swooframe::contracts::ImageBuffer rawBefore =
             fakeCapture.composeSelection(session.snapshot(), *session.selection());
-        QSignalSpy doneSpy(&session, &pixelpin::ui::CaptureSession::completed);
+        QSignalSpy doneSpy(&session, &swooframe::ui::CaptureSession::completed);
         QVERIFY(session.commit(QStringLiteral("copy")));
         QCOMPARE(doneSpy.count(), 1);
-        const auto outImg = doneSpy.takeFirst().at(1).value<pixelpin::contracts::ImageBuffer>();
+        const auto outImg = doneSpy.takeFirst().at(1).value<swooframe::contracts::ImageBuffer>();
         QCOMPARE(outImg.width(), 260);
         QCOMPARE(outImg.height(), 180);
         QVERIFY(!std::ranges::equal(outImg.bytes(), rawBefore.bytes()));
     }
 
     void testAltSecondaryEditingInlineTextAndDoubleClickDotRemoval() {
-        pixelpin::fakes::FakeCaptureBackend fakeCapture;
-        pixelpin::fakes::FakeAnnotationEngine fakeEngine;
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::fakes::FakeCaptureBackend fakeCapture;
+        swooframe::fakes::FakeAnnotationEngine fakeEngine;
+        swooframe::contracts::SettingsData cfg{};
         cfg.element_detection = 0;
         cfg.capture_double_action = 1;  // Double-click => copy
 
-        pixelpin::ui::CaptureSession session(fakeCapture, cfg, nullptr);
+        swooframe::ui::CaptureSession session(fakeCapture, cfg, nullptr);
         session.bindServices(&fakeEngine, nullptr, nullptr);
         session.showOverlays();
-        session.setSelection(pixelpin::contracts::PixelRect{80, 60, 280, 200});
+        session.setSelection(swooframe::contracts::PixelRect{80, 60, 280, 200});
         auto* overlay = session.screenWindows()[0].get();
 
         // 1. Draw a rectangle at world (100, 80) -> (180, 140) => canvas bounds (20, 20, 81, 61)
@@ -353,7 +353,7 @@ private slots:
         QTest::mouseMove(overlay, QPoint(180, 140));
         QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(180, 140));
         QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
-        QCOMPARE(fakeEngine.primitives()[0].bounds, (pixelpin::contracts::PixelRect{20, 20, 81, 61}));
+        QCOMPARE(fakeEngine.primitives()[0].bounds, (swooframe::contracts::PixelRect{20, 20, 81, 61}));
 
         // 2. Switch to "pencil", hold Alt, and drag inside the rectangle body by (+30, +20) => moves rectangle!
         session.canvasBridge().setActiveToolSlot(QStringLiteral("pencil"));
@@ -361,7 +361,7 @@ private slots:
         QTest::mouseMove(overlay, QPoint(160, 125));
         QTest::mouseRelease(overlay, Qt::LeftButton, Qt::AltModifier, QPoint(160, 125));
         QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
-        QCOMPARE(fakeEngine.primitives()[0].bounds, (pixelpin::contracts::PixelRect{50, 40, 81, 61}));
+        QCOMPARE(fakeEngine.primitives()[0].bounds, (swooframe::contracts::PixelRect{50, 40, 81, 61}));
 
         // Live color update on focused primitive + Delete key removal
         auto blueStyle = session.canvasBridge().uiStyle();
@@ -377,40 +377,40 @@ private slots:
         session.canvasBridge().setActiveToolSlot(QStringLiteral("text"));
         QTest::mouseClick(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(120, 100));
         QVERIFY(session.canvasBridge().hasInlineTextEditor());
-        session.canvasBridge().inlineTextEditor()->setPlainText(QStringLiteral("PixelPin M2"));
+        session.canvasBridge().inlineTextEditor()->setPlainText(QStringLiteral("Swooframe M2"));
         QKeyEvent enterEv(QEvent::KeyPress, Qt::Key_Return, Qt::NoModifier);
         QVERIFY(session.handleKeyPress(&enterEv));
         QVERIFY(!session.canvasBridge().hasInlineTextEditor());
         QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
-        QCOMPARE(fakeEngine.primitives()[0].kind, pixelpin::contracts::AnnotationKind::FeatheredText);
+        QCOMPARE(fakeEngine.primitives()[0].kind, swooframe::contracts::AnnotationKind::FeatheredText);
 
         // 4. Double-click copy with "pencil" active must strip the initial single-click dot!
         session.canvasBridge().setActiveToolSlot(QStringLiteral("pencil"));
-        QSignalSpy doneSpy(&session, &pixelpin::ui::CaptureSession::completed);
+        QSignalSpy doneSpy(&session, &swooframe::ui::CaptureSession::completed);
         QTest::mouseDClick(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(240, 180));
 
         QCOMPARE(doneSpy.count(), 1);
         QCOMPARE(doneSpy.first().at(2).toString(), QStringLiteral("copy"));
         // Only the committed FeatheredText primitive remains; zero transient Brush dots!
         QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
-        QCOMPARE(fakeEngine.primitives()[0].kind, pixelpin::contracts::AnnotationKind::FeatheredText);
+        QCOMPARE(fakeEngine.primitives()[0].kind, swooframe::contracts::AnnotationKind::FeatheredText);
     }
 
     void testOverlaySaveDialogExportAndDriveSandbox() {
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
 
-        pixelpin::fakes::FakeCaptureBackend fakeCapture;
-        pixelpin::fakes::FakeAnnotationEngine fakeEngine;
-        pixelpin::fakes::FakeSettingsStore fakeStore;
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::fakes::FakeCaptureBackend fakeCapture;
+        swooframe::fakes::FakeAnnotationEngine fakeEngine;
+        swooframe::fakes::FakeSettingsStore fakeStore;
+        swooframe::contracts::SettingsData cfg{};
         cfg.element_detection = 0;
         cfg.capture_directory = tempDir.path().toStdString();
 
-        pixelpin::ui::CaptureSession session(fakeCapture, cfg, nullptr);
+        swooframe::ui::CaptureSession session(fakeCapture, cfg, nullptr);
         session.bindServices(&fakeEngine, &fakeStore, nullptr);
         session.showOverlays();
-        session.setSelection(pixelpin::contracts::PixelRect{40, 30, 160, 120});
+        session.setSelection(swooframe::contracts::PixelRect{40, 30, 160, 120});
         auto* overlay = session.screenWindows()[0].get();
 
         // Draw one serial number badge before saving
@@ -419,8 +419,8 @@ private slots:
         QCOMPARE(fakeEngine.primitives().size(), std::size_t(1));
 
         // Trigger "save" action from toolbar
-        QSignalSpy savedSpy(&session, &pixelpin::ui::CaptureSession::imageSaved);
-        QSignalSpy doneSpy(&session, &pixelpin::ui::CaptureSession::completed);
+        QSignalSpy savedSpy(&session, &swooframe::ui::CaptureSession::imageSaved);
+        QSignalSpy doneSpy(&session, &swooframe::ui::CaptureSession::completed);
         overlay->toolbar()->actionButton(QStringLiteral("save"))->click();
         QVERIFY(session.isModalOpen());
 

@@ -8,10 +8,10 @@
 #include <QImage>
 #include <QString>
 
-#include "pixelpin/contracts/image_buffer.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
 #include "ui/overlay/save_pdf_export.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 struct SaveExportOptions {
     QString format;
@@ -35,4 +35,4 @@ PreparedSaveExport prepareSaveExport(const QImage& source, const SaveExportOptio
 QString writePreparedSaveExport(const QString& path, const QByteArray& bytes, bool replaceExisting);
 void copySavedExportToClipboard(const QString& path, int actions);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

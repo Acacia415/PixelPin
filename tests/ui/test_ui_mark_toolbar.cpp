@@ -11,8 +11,8 @@
 #include <QWheelEvent>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
@@ -23,9 +23,9 @@
 
 namespace {
 
-using namespace pixelpin::contracts;
-using namespace pixelpin::ui;
-using pixelpin::fakes::FakeCaptureBackend;
+using namespace swooframe::contracts;
+using namespace swooframe::ui;
+using swooframe::fakes::FakeCaptureBackend;
 
 void clickCaret(AnnotationToolButton* button) {
     QTest::mouseClick(button, Qt::LeftButton, Qt::NoModifier, button->caretHitRect().center().toPoint());
@@ -339,7 +339,7 @@ private slots:
     void settingsEditorSavesGroupedDraggingAndRecycleChangesImmediately() {
         SettingsData fields;
         fields.mark_toolbar_buttons = "geometry+serial,pencil";
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         QVERIFY(store.save(fields).ok);
         SettingsDialogShell settings(fields, &store);
         auto* opener = qobject_cast<QPushButton*>(settings.findFieldWidget("mark_toolbar_buttons"));
@@ -354,11 +354,11 @@ private slots:
 
         const auto columnName = QStringLiteral("EditItemColumn");
         auto* column = editor->findChildren<QWidget*>(columnName).at(1);
-        dropOn(column, QStringLiteral("application/x-pixelpin-mark-column"), "0", QPoint(30, 20));
+        dropOn(column, QStringLiteral("application/x-swooframe-mark-column"), "0", QPoint(30, 20));
         QCOMPARE(store.current().mark_toolbar_buttons, std::string("pencil,geometry+serial"));
 
         column = editor->findChildren<QWidget*>(columnName).at(1);
-        const QString slotMime = QStringLiteral("application/x-pixelpin-mark-slot");
+        const QString slotMime = QStringLiteral("application/x-swooframe-mark-slot");
         auto* firstChip = column->findChild<QWidget*>(QStringLiteral("activeSlot_geometry"));
         QVERIFY(firstChip);
         dropOn(column, slotMime, "pencil", firstChip->mapTo(column, QPoint(firstChip->width() / 2, 2)));
@@ -395,7 +395,7 @@ private slots:
 
     void captureFunctionsEditorAppliesLiveAndPersistsOnSettingsClose() {
         SettingsData fields;
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         SettingsDialogShell settings(fields, &store);
         settings.show();
         auto* opener = qobject_cast<QPushButton*>(settings.findFieldWidget("capture_function_buttons"));

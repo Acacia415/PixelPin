@@ -3,7 +3,7 @@
 #include <QMenu>
 #include <QPushButton>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void RecorderHudWindow::populateAudioMenu(QMenu& menu, contracts::RecordingAudioSource source) {
     menu.clear();
@@ -25,4 +25,4 @@ void RecorderHudWindow::populateAudioMenu(QMenu& menu, contracts::RecordingAudio
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

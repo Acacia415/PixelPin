@@ -22,15 +22,15 @@
 
 #include "ui/foundation/dwm_glass_helper.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QIcon tabScrollChevron(bool left, bool dark) {
     QIcon icon;
     const QString dir = left ? QStringLiteral("left") : QStringLiteral("right");
     const QString suffix = dark ? QStringLiteral("-light.svg") : QStringLiteral(".svg");
-    icon.addFile(QStringLiteral(":/pixelpin/ui/icons/chevron-%1%2").arg(dir, suffix), {}, QIcon::Normal);
-    icon.addFile(QStringLiteral(":/pixelpin/ui/icons/chevron-%1-disabled%2").arg(dir, suffix), {}, QIcon::Disabled);
+    icon.addFile(QStringLiteral(":/swooframe/ui/icons/chevron-%1%2").arg(dir, suffix), {}, QIcon::Normal);
+    icon.addFile(QStringLiteral(":/swooframe/ui/icons/chevron-%1-disabled%2").arg(dir, suffix), {}, QIcon::Disabled);
     return icon;
 }
 
@@ -196,4 +196,4 @@ void SettingsDialogShell::addBuiltinShortcutsEditor(SettingsRows* rows) {
     refresh();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -14,7 +14,7 @@
 
 class QHBoxLayout;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class ToolbarDividerWidget final : public QWidget {
 public:
@@ -131,4 +131,4 @@ private:
     QHBoxLayout* layout_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

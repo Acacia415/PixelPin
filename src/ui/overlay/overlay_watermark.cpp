@@ -4,7 +4,7 @@
 
 #include <QPainter>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 bool OverlayCanvasBridge::syncWatermarkDocument(bool ensure) {
     const auto items = engine_->primitives();
@@ -38,4 +38,4 @@ void OverlayCanvasBridge::paintDocumentWatermark(QPainter& painter, const contra
     watermarkStamp_.paint(painter, QRectF(selection.x, selection.y, selection.width, selection.height));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

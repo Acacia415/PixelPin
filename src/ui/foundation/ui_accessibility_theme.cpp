@@ -18,7 +18,7 @@
 #include <wrl/client.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QColor queryWindowsControlAccent(Qt::ColorScheme scheme) {
 #ifdef _WIN32
@@ -238,7 +238,7 @@ namespace {
 
 bool isAppManagedThemeWindow(const QWidget* widget) {
     if (!widget || !widget->isWindow()) return false;
-    if (widget->property("pixelpinGlassDialog").toBool()) return false;
+    if (widget->property("swooframeGlassDialog").toBool()) return false;
     if (widget->inherits("QComboBoxPrivateContainer")) return false;
     const QString name = widget->objectName();
     if (name == QLatin1StringView("overlayScreenWidget")
@@ -252,17 +252,17 @@ bool isAppManagedThemeWindow(const QWidget* widget) {
         || name == QLatin1StringView("pinWindow")) {
         return false;
     }
-    return widget->styleSheet().isEmpty() || widget->property("pixelpinManagedAppStyle").toBool();
+    return widget->styleSheet().isEmpty() || widget->property("swooframeManagedAppStyle").toBool();
 }
 
 void syncManagedWindowStyle(QWidget* widget, const QString& styleKey, const QString& stylesheet) {
     if (!isAppManagedThemeWindow(widget)) return;
-    if (widget->property("pixelpinAppliedThemeKey").toString() == styleKey
-        && widget->property("pixelpinManagedAppStyle").toBool()) {
+    if (widget->property("swooframeAppliedThemeKey").toString() == styleKey
+        && widget->property("swooframeManagedAppStyle").toBool()) {
         return;
     }
-    widget->setProperty("pixelpinManagedAppStyle", true);
-    widget->setProperty("pixelpinAppliedThemeKey", styleKey);
+    widget->setProperty("swooframeManagedAppStyle", true);
+    widget->setProperty("swooframeAppliedThemeKey", styleKey);
     if (widget->styleSheet() != stylesheet) {
         widget->setStyleSheet(stylesheet);
     }
@@ -304,13 +304,13 @@ private:
 }  // namespace
 
 void applyManagedAppStylesheet(QApplication& app, const QString& styleKey, const QString& stylesheet) {
-    auto* raw = app.findChild<QObject*>(QStringLiteral("pixelpinAppThemeStyleWatcher"), Qt::FindDirectChildrenOnly);
+    auto* raw = app.findChild<QObject*>(QStringLiteral("swooframeAppThemeStyleWatcher"), Qt::FindDirectChildrenOnly);
     auto* watcher = static_cast<AppThemeStyleWatcher*>(raw);
     if (!watcher) {
         watcher = new AppThemeStyleWatcher(&app);
-        watcher->setObjectName(QStringLiteral("pixelpinAppThemeStyleWatcher"));
+        watcher->setObjectName(QStringLiteral("swooframeAppThemeStyleWatcher"));
     }
     watcher->setThemeStylesheet(styleKey, stylesheet);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

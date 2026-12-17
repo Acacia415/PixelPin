@@ -9,7 +9,7 @@
 #include <Qt>
 #include "ui/pin/pin_drag_shake.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 enum class PinCloseSource { Direct, Key, Mouse };
 
@@ -39,4 +39,4 @@ Qt::Edges pinResizeEdges(const QPointF& point, const QRectF& content, int margin
 Qt::CursorShape pinResizeCursor(Qt::Edges edges);
 std::optional<QPointF> pinScaleAnchor(int mode, const QRectF& content, const QPointF& mouse);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

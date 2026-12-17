@@ -14,7 +14,7 @@
 
 #include "ui/pin/pin_window.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 class PenetrationDragHandle final : public QWidget {
@@ -90,7 +90,7 @@ QPoint placePenetrationBar(const QRect& content, const QSize& bar, const QRect& 
 PinPenetrationBar::PinPenetrationBar(PinWindow* ownerPin)
     : QWidget(nullptr, Qt::Tool | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint), pin_(ownerPin) {
     setObjectName(QStringLiteral("pinPenetrationBar"));
-    setWindowTitle(QStringLiteral("PixelPin 穿透控制条"));
+    setWindowTitle(QStringLiteral("Swooframe 穿透控制条"));
     setAttribute(Qt::WA_TranslucentBackground);
     setAttribute(Qt::WA_ShowWithoutActivating);
     auto* outer = new QHBoxLayout(this);
@@ -155,4 +155,4 @@ void PinPenetrationBar::syncFromPin() {
     percentLabel_->setText(QStringLiteral("%1%").arg(percent));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

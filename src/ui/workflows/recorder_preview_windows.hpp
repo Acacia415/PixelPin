@@ -3,9 +3,9 @@
 #include <QColor>
 #include <QWidget>
 
-#include "pixelpin/contracts/i_screen_recorder.hpp"
+#include "swooframe/contracts/i_screen_recorder.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class RecorderRegionOverlay final : public QWidget {
 public:
@@ -42,4 +42,4 @@ private:
     bool mirror_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

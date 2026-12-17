@@ -10,15 +10,15 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_presets.hpp"
 #include "ui/overlay/capture_session.hpp"
 
-using pixelpin::contracts::PixelRect;
-using pixelpin::ui::CapturePresetStore;
-using pixelpin::ui::CaptureSession;
-using pixelpin::ui::SelectionCoordinateDialog;
+using swooframe::contracts::PixelRect;
+using swooframe::ui::CapturePresetStore;
+using swooframe::ui::CaptureSession;
+using swooframe::ui::SelectionCoordinateDialog;
 
 namespace {
 
@@ -49,20 +49,20 @@ class CapturePresetsTest final : public QObject {
 
 private slots:
     void init() {
-        previousDataDir_ = qgetenv("PIXELPIN_DATA_DIR");
+        previousDataDir_ = qgetenv("SWOOFRAME_DATA_DIR");
         data_ = std::make_unique<QTemporaryDir>();
         QVERIFY(data_->isValid());
-        QVERIFY(qputenv("PIXELPIN_DATA_DIR", data_->path().toUtf8()));
+        QVERIFY(qputenv("SWOOFRAME_DATA_DIR", data_->path().toUtf8()));
     }
 
     void cleanup() {
-        if (previousDataDir_.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-        else qputenv("PIXELPIN_DATA_DIR", previousDataDir_);
+        if (previousDataDir_.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+        else qputenv("SWOOFRAME_DATA_DIR", previousDataDir_);
         data_.reset();
     }
 
     void inheritsLegacyArrayAndKeepsAnEmptyListDistinctFromDefaults() {
-        pixelpin::fakes::FakeSettingsStore settings;
+        swooframe::fakes::FakeSettingsStore settings;
         CapturePresetStore store(&settings);
         const auto defaults = store.load();
         QVERIFY(defaults);
@@ -102,9 +102,9 @@ private slots:
     }
 
     void presetSelectionKeepsTheSessionOpenAndHonorsTheOriginalToggles() {
-        pixelpin::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeCaptureBackend capture;
         capture.setDisplays({{"test", "Preset test", {-400, 0, 2560, 1600}, {0, 0, 1280, 800}, 2.0, true, false, 80.0f}});
-        pixelpin::fakes::FakeSettingsStore settings;
+        swooframe::fakes::FakeSettingsStore settings;
         const PixelRect previous{180, 220, 500, 300};
         CaptureSession session(capture, {}, nullptr, previous);
         session.bindServices(nullptr, &settings);
@@ -145,7 +145,7 @@ private slots:
         QCOMPARE(session.selection(), std::optional(PixelRect{-120, 46, 400, 200}));
         QCOMPARE(session.lockedAspectRatio(), std::optional(2.0));
 
-        const pixelpin::contracts::PixelPoint corner{279, 245};
+        const swooframe::contracts::PixelPoint corner{279, 245};
         session.beginDrag(corner);
         session.endDrag({corner.x + 120, corner.y + 10});
         QCOMPARE(session.selection(), std::optional(PixelRect{-120, 46, 520, 260}));
@@ -153,8 +153,8 @@ private slots:
     }
 
     void addDeleteRestoreAndEscapeUseTheNestedDialogs() {
-        pixelpin::fakes::FakeCaptureBackend capture;
-        pixelpin::fakes::FakeSettingsStore settings;
+        swooframe::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeSettingsStore settings;
         CapturePresetStore store(&settings);
         CaptureSession session(capture);
         session.bindServices(nullptr, &settings);
@@ -250,7 +250,7 @@ private slots:
     }
 
     void resizedPolygonBecomesARectangleAndMovingItKeepsTheClip() {
-        pixelpin::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeCaptureBackend capture;
         CaptureSession session(capture);
         session.showOverlays();
         QVERIFY(session.setPolygonMode(true));

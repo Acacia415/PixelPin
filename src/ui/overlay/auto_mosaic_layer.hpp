@@ -9,8 +9,8 @@
 
 class QPainter;
 
-namespace pixelpin::contracts { class IAnnotationEngine; class ISettingsStore; struct SettingsData; }
-namespace pixelpin::ui {
+namespace swooframe::contracts { class IAnnotationEngine; class ISettingsStore; struct SettingsData; }
+namespace swooframe::ui {
 
 class AutoMosaicLayer {
 public:
@@ -34,4 +34,4 @@ private:
     std::vector<AutoMosaicCandidate> candidates_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

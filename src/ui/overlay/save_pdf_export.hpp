@@ -7,7 +7,7 @@
 #include <QPageLayout>
 #include <QRect>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 enum class SavePdfPaper { A4, A3, Original };
 enum class SavePdfMargins { Normal, None, Narrow, Moderate, Wide };
@@ -39,4 +39,4 @@ std::optional<SavePdfPlan> planSavePdf(const QImage& image, const SavePdfOptions
 QImage renderSavePdfPreview(const QImage& image, const SavePdfPlan& plan, int index = 0);
 QByteArray encodeSavePdf(const QImage& image, const SavePdfPlan& plan, const std::function<bool()>& cancelled);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

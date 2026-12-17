@@ -14,7 +14,7 @@
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using namespace contracts;
@@ -240,4 +240,4 @@ void OverlayCanvasBridge::cancelInlineTextEditor() {
     editor->deleteLater();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

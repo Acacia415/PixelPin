@@ -16,7 +16,7 @@
 
 #include "ui/pin/pin_live_window_mirror.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -71,7 +71,7 @@ PinWindow::~PinWindow() {
 
 void PinWindow::initCommon() {
     setObjectName(QStringLiteral("pinWindow"));
-    setWindowTitle(QStringLiteral("PixelPin 贴图"));
+    setWindowTitle(QStringLiteral("Swooframe 贴图"));
     setAttribute(Qt::WA_TranslucentBackground, true);
     setMouseTracking(true);
     setAcceptDrops(true);
@@ -350,4 +350,4 @@ void PinWindow::closeEvent(QCloseEvent* event) {
     QWidget::closeEvent(event);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

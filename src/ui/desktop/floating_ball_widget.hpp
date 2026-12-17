@@ -16,7 +16,7 @@
 
 class QMimeData;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class FloatingBallWidget final : public QWidget {
     Q_OBJECT
@@ -118,4 +118,4 @@ private:
     FloatingBallDrawer* drawer_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

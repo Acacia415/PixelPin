@@ -5,9 +5,9 @@
 
 #include <QtGlobal>
 
-namespace pixelpin::contracts { class IOcrEngine; }
+namespace swooframe::contracts { class IOcrEngine; }
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class OcrWorker;
 
@@ -24,4 +24,4 @@ struct PinOcrSession {
     }
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

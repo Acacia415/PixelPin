@@ -6,13 +6,13 @@
 #include <QString>
 #include <optional>
 
-#include "pixelpin/contracts/annotation_types.hpp"
+#include "swooframe/contracts/annotation_types.hpp"
 
 class QPainter;
 class QWidget;
 
-namespace pixelpin::contracts { class ISettingsStore; }
-namespace pixelpin::ui {
+namespace swooframe::contracts { class ISettingsStore; }
+namespace swooframe::ui {
 
 struct WatermarkPreferences {
     QString text, fontFamily;
@@ -44,4 +44,4 @@ private:
     int position_ = 0;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

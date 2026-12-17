@@ -9,7 +9,7 @@
 #include <QPainter>
 #include <QTextDocument>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 class ClipboardDocument final : public QTextDocument {
     // Pasted HTML must not load external resources from the machine or network.
@@ -92,4 +92,4 @@ bool PinWindow::handleSourceShortcut(std::string_view id) {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

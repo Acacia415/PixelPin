@@ -8,9 +8,9 @@
 #include <QPrintDialog>
 #include <QPrinter>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 bool renderImageToPrinter(const QImage& image, QPrinter& printer, const contracts::ISettingsStore* settings) {
     if (image.isNull()) return false;
@@ -40,4 +40,4 @@ bool openImagePrintDialog(const QImage& image, QWidget* owner, const contracts::
     return dialog.exec() == QDialog::Accepted && renderImageToPrinter(image, printer, settings);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

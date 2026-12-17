@@ -8,7 +8,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 struct CustomCommand {
     const char* action;
@@ -51,4 +51,4 @@ inline QString customActionLabel(const QJsonObject& action) {
     return id;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

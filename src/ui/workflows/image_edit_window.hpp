@@ -14,16 +14,16 @@
 #include <QWidget>
 
 #include "common/save_filename_template.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 
 class QLabel;
 class QPrinter;
 class QPushButton;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 enum class StripDeleteMode : uint8_t {
     Horizontal = 1,
@@ -171,4 +171,4 @@ private:
     QLabel* zoomLabel_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

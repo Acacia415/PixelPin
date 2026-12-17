@@ -11,10 +11,10 @@
 #include <QTimer>
 #include <QWidget>
 
-#include "pixelpin/contracts/geometry.hpp"
-#include "pixelpin/contracts/i_screen_recorder.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/geometry.hpp"
+#include "swooframe/contracts/i_screen_recorder.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "common/save_filename_template.hpp"
 #include "ui/workflows/recorder_preview_windows.hpp"
 #include "ui/workflows/workflow_hud_controls.hpp"
@@ -26,7 +26,7 @@ class QProgressBar;
 class QToolButton;
 class QPushButton;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class RecorderHudWindow final : public WorkflowPanel {
     Q_OBJECT
@@ -156,4 +156,4 @@ private:
     QProgressBar* encodeProgress_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

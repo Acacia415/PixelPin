@@ -9,7 +9,7 @@
 #include <windows.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 contracts::PixelPoint CaptureSession::initialCursorPoint() const noexcept {
 #ifdef _WIN32
@@ -101,4 +101,4 @@ void CaptureSession::updateHoverFrame() {
     hoverTransition_.stop(true);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -11,7 +11,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void showReleaseNotice(const QString& message, bool success) {
     auto* screen = QGuiApplication::primaryScreen();
@@ -23,7 +23,7 @@ void showReleaseNotice(const QString& message, bool success) {
                            | Qt::WindowDoesNotAcceptFocus);
     notice->setAttribute(Qt::WA_ShowWithoutActivating);
     notice->setAttribute(Qt::WA_DeleteOnClose);
-    notice->setWindowTitle(QStringLiteral("PixelPin 更新"));
+    notice->setWindowTitle(QStringLiteral("Swooframe 更新"));
     const QRect bounds = screen->availableGeometry().adjusted(16, 16, -16, -16);
     notice->setFixedWidth(qMin(bounds.width(), 352));
     const auto tokens = resolveWidgetSurfaceTokens(notice);
@@ -35,7 +35,7 @@ void showReleaseNotice(const QString& message, bool success) {
     row->addWidget(logo);
     auto* text = new QVBoxLayout();
     text->setSpacing(4);
-    auto* title = new QLabel(success ? QStringLiteral("PixelPin 已更新") : QStringLiteral("PixelPin 更新未完成"), notice);
+    auto* title = new QLabel(success ? QStringLiteral("Swooframe 已更新") : QStringLiteral("Swooframe 更新未完成"), notice);
     title->setStyleSheet(QStringLiteral("font-size:16px; font-weight:600; color:%1;")
                              .arg(colorToCssRgba(success ? tokens.textPrimary : tokens.dangerFg)));
     text->addWidget(title);
@@ -56,4 +56,4 @@ void showReleaseNotice(const QString& message, bool success) {
     QTimer::singleShot(8000, notice, &QDialog::close);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

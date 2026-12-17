@@ -11,13 +11,13 @@
 #include <QSlider>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_longshot_stitcher.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_longshot_stitcher.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/workflows/longshot_preview_hud.hpp"
 
-using namespace pixelpin::contracts;
-using pixelpin::ui::LongShotPreviewHud;
+using namespace swooframe::contracts;
+using swooframe::ui::LongShotPreviewHud;
 
 namespace {
 
@@ -32,8 +32,8 @@ class LongShotTest final : public QObject {
 
 private slots:
     void horizontalControlsKeepTheInitialFrameAndCropOnlyOnExport() {
-        pixelpin::fakes::FakeLongShotStitcher stitcher;
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeLongShotStitcher stitcher;
+        swooframe::fakes::FakeSettingsStore store;
         SettingsData settings;
         settings.long_shot_init_action = 2;
         LongShotPreviewHud hud({40, 40, 160, 96}, settings, &stitcher);
@@ -83,7 +83,7 @@ private slots:
     }
 
     void manualStartKeepsSamplingIndependentOfAutoScrollAndEscapeAlwaysCloses() {
-        pixelpin::fakes::FakeLongShotStitcher stitcher;
+        swooframe::fakes::FakeLongShotStitcher stitcher;
         SettingsData settings;
         settings.long_shot_init_action = 3;
         settings.long_shot_respond_shortcuts = false;
@@ -125,7 +125,7 @@ private slots:
 
     void realWindowsSamplingUsesBackgroundWorkAndDropsLateResultsAfterClose() {
         if (QApplication::platformName() != QStringLiteral("windows")) QSKIP("Requires the Windows Qt platform");
-        pixelpin::fakes::FakeLongShotStitcher stitcher;
+        swooframe::fakes::FakeLongShotStitcher stitcher;
         SettingsData settings;
         settings.long_shot_init_action = 0;
         LongShotPreviewHud hud({40, 40, 160, 96}, settings, &stitcher);

@@ -6,7 +6,7 @@
 
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 using contracts::RecorderState;
 
@@ -61,4 +61,4 @@ void RecorderRegionOverlay::paintEvent(QPaintEvent*) {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

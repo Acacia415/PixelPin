@@ -17,7 +17,7 @@ class QListWidget;
 class QVBoxLayout;
 class QToolButton;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class SettingsHotkeyEdit final : public QLineEdit {
 public:
@@ -94,4 +94,4 @@ private:
 [[nodiscard]] QIcon settingsNavigationIcon(const QString& name, const QColor& accent, bool dark);
 [[nodiscard]] bool needsSettingsCaption() noexcept;
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

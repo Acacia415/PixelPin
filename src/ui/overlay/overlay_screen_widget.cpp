@@ -14,7 +14,7 @@
 #include "ui/overlay/selection_rect_controller.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 OverlayScreenWidget::OverlayScreenWidget(CaptureSession* session, const contracts::ScreenFrame& frame)
     : QWidget(nullptr, Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint | Qt::Tool),
@@ -23,7 +23,7 @@ OverlayScreenWidget::OverlayScreenWidget(CaptureSession* session, const contract
       infoFont_(labelFont(10.0)),
       infoMetrics_(infoFont_) {
     setObjectName(QStringLiteral("overlayScreenWidget"));
-    setWindowTitle(QStringLiteral("PixelPin 截图 · %1").arg(QString::fromStdString(frame_.display.name)));
+    setWindowTitle(QStringLiteral("Swooframe 截图 · %1").arg(QString::fromStdString(frame_.display.name)));
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
 
@@ -393,4 +393,4 @@ void OverlayScreenWidget::paintEvent(QPaintEvent* event) {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

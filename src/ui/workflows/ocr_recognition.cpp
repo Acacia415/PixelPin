@@ -13,7 +13,7 @@
 #include "ui/foundation/ocr_application_language.hpp"
 #include "ui/foundation/ocr_worker.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void OcrSplitWindow::setOcrEngine(contracts::IOcrEngine* ocrEngine) {
     if (ocrEngine) {
@@ -82,4 +82,4 @@ void OcrSplitWindow::applyOcrResult(const contracts::OcrResult& result) {
     emit recognitionUpdated(currentResult_);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

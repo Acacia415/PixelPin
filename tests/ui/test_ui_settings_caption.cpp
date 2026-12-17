@@ -8,13 +8,13 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/settings/settings_widgets.hpp"
 
-using pixelpin::contracts::SettingsData;
-using pixelpin::ui::GlassCaptionBar;
-using pixelpin::ui::GlassDialog;
-using pixelpin::ui::SettingsCaption;
-using pixelpin::ui::applyTheme;
-using pixelpin::ui::buildGlassStylesheet;
-using pixelpin::ui::needsGlassCaptionForPlatform;
+using swooframe::contracts::SettingsData;
+using swooframe::ui::GlassCaptionBar;
+using swooframe::ui::GlassDialog;
+using swooframe::ui::SettingsCaption;
+using swooframe::ui::applyTheme;
+using swooframe::ui::buildGlassStylesheet;
+using swooframe::ui::needsGlassCaptionForPlatform;
 
 class SettingsCaptionTest final : public QObject {
     Q_OBJECT
@@ -67,9 +67,9 @@ private slots:
 
         GlassDialog dlg(nullptr, QStringLiteral("liquid"), QColor(QStringLiteral("#3388ff")), false);
         dlg.setObjectName(QStringLiteral("CustomNamedGlassDialog"));
-        QVERIFY(dlg.property("pixelpinGlassDialog").toBool());
+        QVERIFY(dlg.property("swooframeGlassDialog").toBool());
         QVERIFY(buildGlassStylesheet(QColor(QStringLiteral("#3388ff")), false, QStringLiteral("liquid"))
-                    .contains(QStringLiteral("QDialog[pixelpinGlassDialog=\"true\"] {background:transparent;")));
+                    .contains(QStringLiteral("QDialog[swooframeGlassDialog=\"true\"] {background:transparent;")));
 
         SettingsCaption caption(&dlg);
         const QImage lightClose = caption.findChildren<QToolButton*>().last()->icon().pixmap(12, 12).toImage();

@@ -5,9 +5,9 @@
 #include <QImage>
 #include <QString>
 
-#include "pixelpin/contracts/geometry.hpp"
+#include "swooframe/contracts/geometry.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 enum class PinSourceState { Active, Minimized, Closed };
 
@@ -30,4 +30,4 @@ private:
     std::unique_ptr<Native> native_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

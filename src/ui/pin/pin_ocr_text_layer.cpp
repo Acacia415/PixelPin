@@ -8,7 +8,7 @@
 
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void PinOcrTextLayer::clear() {
     result_ = {};
@@ -244,4 +244,4 @@ void PinOcrTextLayer::paintOverlay(
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

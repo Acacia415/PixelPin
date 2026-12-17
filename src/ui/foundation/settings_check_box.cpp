@@ -5,7 +5,7 @@
 
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 SettingsCheckBox::SettingsCheckBox(const QString& label, QWidget* parent) : QCheckBox(label, parent) {}
 
@@ -56,4 +56,4 @@ void SettingsCheckBox::paintEvent(QPaintEvent*) {
     p.drawText(QRectF(24, 0, width() - 24, height()), Qt::AlignLeft | Qt::AlignVCenter, text());
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

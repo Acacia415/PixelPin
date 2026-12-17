@@ -18,7 +18,7 @@ class QPushButton;
 class QScrollArea;
 class QVBoxLayout;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class GlassCaptionBar;
 class ToolbarCustomizerDialog;
@@ -114,4 +114,4 @@ private:
     QPushButton* doneButton_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

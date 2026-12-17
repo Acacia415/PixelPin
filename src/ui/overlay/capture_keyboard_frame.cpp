@@ -8,7 +8,7 @@
 #include <windows.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 contracts::CaptureSnapshot CaptureSession::grabFrames() {
     auto preferred = contracts::CaptureBackendKind::Auto;
@@ -100,4 +100,4 @@ void CaptureSession::toggleCapturedCursor() {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

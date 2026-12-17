@@ -18,7 +18,7 @@
 
 #include "ui/foundation/dwm_glass_helper.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 constexpr Qt::WindowFlags kBallFlags =
@@ -397,4 +397,4 @@ void FloatingBallWidget::dropEvent(QDropEvent* event) {
     event->ignore();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -7,7 +7,7 @@
 #include <QPainterPath>
 #include <QPainterPathStroker>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -174,4 +174,4 @@ bool OverlayCanvasBridge::paintMosaicPreview(
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

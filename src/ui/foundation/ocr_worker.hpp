@@ -7,9 +7,9 @@
 #include <QObject>
 #include <QThreadPool>
 
-#include "pixelpin/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 using OcrRequest = std::shared_ptr<std::stop_source>;
 
@@ -29,4 +29,4 @@ private:
     std::vector<std::weak_ptr<std::stop_source>> pending_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

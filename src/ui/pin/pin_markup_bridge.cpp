@@ -16,7 +16,7 @@
 #include "ui/toolbar/capture_main_toolbar.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -268,4 +268,4 @@ QImage PinMarkupBridge::composeAnnotatedImage(const QImage& transformedCleanImag
     return view.copy();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

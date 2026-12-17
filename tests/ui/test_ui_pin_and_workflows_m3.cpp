@@ -17,15 +17,15 @@
 #include <QWheelEvent>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_annotation_engine.hpp"
-#include "pixelpin/fakes/fake_ocr_engine.hpp"
-#include "pixelpin/fakes/fake_system_and_archive.hpp"
+#include "swooframe/fakes/fake_annotation_engine.hpp"
+#include "swooframe/fakes/fake_ocr_engine.hpp"
+#include "swooframe/fakes/fake_system_and_archive.hpp"
 #include "ui/pin/pin_live_window_mirror.hpp"
 #include "ui/pin/pin_window.hpp"
 #include "ui/workflows/history_center_dialog.hpp"
 #include "ui/workflows/ocr_split_window.hpp"
 
-Q_DECLARE_METATYPE(pixelpin::contracts::PinArchiveItem)
+Q_DECLARE_METATYPE(swooframe::contracts::PinArchiveItem)
 
 namespace {
 
@@ -40,16 +40,16 @@ QImage makeAsymmetricTestImage(int w, int h) {
     return img;
 }
 
-pixelpin::contracts::ImageBuffer makeTestBuffer(int w, int h) {
+swooframe::contracts::ImageBuffer makeTestBuffer(int w, int h) {
     const QImage img = makeAsymmetricTestImage(w, h);
-    pixelpin::contracts::ImageBuffer buf(w, h);
+    swooframe::contracts::ImageBuffer buf(w, h);
     for (int y = 0; y < h; ++y) {
         std::memcpy(buf.rowPtr(y), img.constScanLine(y), static_cast<std::size_t>(w) * 4);
     }
     return buf;
 }
 
-pixelpin::contracts::OcrResult selectFirstWordFixture(pixelpin::contracts::OcrResult result) {
+swooframe::contracts::OcrResult selectFirstWordFixture(swooframe::contracts::OcrResult result) {
     for (auto& line : result.lines) {
         const auto split = line.text.find(' ');
         if (split == std::string::npos) continue;
@@ -69,15 +69,15 @@ class PinAndWorkflowsM3SuiteTest final : public QObject {
 private slots:
     void initTestCase() {
         Q_INIT_RESOURCE(assets);
-        qRegisterMetaType<pixelpin::contracts::PinArchiveItem>();
+        qRegisterMetaType<swooframe::contracts::PinArchiveItem>();
     }
 
     void testPinViewportZoomOpacityRotateFlipAndClickThrough() {
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::contracts::SettingsData cfg{};
         cfg.pin_through_opacity = 50;
         cfg.pin_through_toolbar = true;
 
-        pixelpin::ui::PinWindow pin(makeAsymmetricTestImage(240, 160), cfg);
+        swooframe::ui::PinWindow pin(makeAsymmetricTestImage(240, 160), cfg);
         pin.show();
         QVERIFY(!pin.grab().isNull());
         QCOMPARE(pin.transformedImage().size(), QSize(240, 160));
@@ -140,7 +140,7 @@ private slots:
     }
 
     void testPinMouseBindingsUseConfiguredGesturesAndAnchors() {
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::contracts::SettingsData cfg{};
         cfg.pin_mouse_scale = Qt::ShiftModifier | 0x40;
         cfg.pin_mouse_scale_fine = Qt::AltModifier | 0x40;
         cfg.pin_mouse_opacity = Qt::ControlModifier | 0x40;
@@ -150,7 +150,7 @@ private slots:
         cfg.pin_confirmation_flags = 0;
         cfg.pin_wheel_scale_mode = 3;
 
-        pixelpin::ui::PinWindow pin(makeAsymmetricTestImage(240, 160), cfg);
+        swooframe::ui::PinWindow pin(makeAsymmetricTestImage(240, 160), cfg);
         pin.show();
         const QPoint position = pin.contentRect().center();
         const QPoint originalTopLeft = pin.geometry().topLeft();
@@ -178,7 +178,7 @@ private slots:
         QVERIFY(qAbs(pin.zoom() - zoom) < 1e-6);
         QCOMPARE(pin.pinOpacityPercent(), 100 - cfg.pin_wheel_opacity_step);
 
-        QSignalSpy copied(&pin, &pixelpin::ui::PinWindow::imageCopied);
+        QSignalSpy copied(&pin, &swooframe::ui::PinWindow::imageCopied);
         QTest::mouseClick(&pin, Qt::BackButton, Qt::NoModifier, position);
         QCOMPARE(copied.size(), 0);
         QTest::mouseClick(&pin, Qt::BackButton, Qt::ShiftModifier, position);
@@ -195,11 +195,11 @@ private slots:
     }
 
     void testPinInlineMarkupThumbnailCollapseAndLiveWindowMirror() {
-        pixelpin::fakes::FakeAnnotationEngine fakeAnnot;
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::fakes::FakeAnnotationEngine fakeAnnot;
+        swooframe::contracts::SettingsData cfg{};
         cfg.pin_hide_original_window = true;
 
-        pixelpin::ui::PinWindow pin(makeAsymmetricTestImage(220, 150), cfg);
+        swooframe::ui::PinWindow pin(makeAsymmetricTestImage(220, 150), cfg);
         pin.bindServices(nullptr, &fakeAnnot, nullptr, nullptr);
         pin.show();
 
@@ -234,7 +234,7 @@ private slots:
         QCOMPARE(pin.exportImage(false), cleanExport);
         QTest::keyClick(&pin, Qt::Key_6, Qt::ShiftModifier);
         QVERIFY(!pin.markup().annotationsHidden());
-        QCOMPARE(pin.markup().canvas().uiStyle().pencilKind, pixelpin::contracts::AnnotationKind::Highlighter);
+        QCOMPARE(pin.markup().canvas().uiStyle().pencilKind, swooframe::contracts::AnnotationKind::Highlighter);
         delete pinMenu;
 
         // Collapse to thumbnail tag (60x60 content) and expand back to 1.5x zoom
@@ -248,8 +248,8 @@ private slots:
         // Dynamic live window mirror refreshes frames & hides/restores original window
         bool originalWindowVisible = true;
         int tickSeed = 10;
-        pixelpin::ui::PinLiveWindowMirror mirror(&pin, [&tickSeed]() {
-            pixelpin::contracts::ImageBuffer frame(180, 110);
+        swooframe::ui::PinLiveWindowMirror mirror(&pin, [&tickSeed]() {
+            swooframe::contracts::ImageBuffer frame(180, 110);
             tickSeed += 40;
             for (int y = 0; y < 110; ++y) {
                 uint8_t* row = frame.rowPtr(y);
@@ -276,14 +276,14 @@ private slots:
     }
 
     void testPinDirectOcrTextDragSelectionAndQrBadge() {
-        pixelpin::fakes::FakeOcrEngine fakeOcr;
-        fakeOcr.setCannedText("PixelPin Direct", "https://pixelpin.local/doc");
-        fakeOcr.setCannedQrPayload("https://pixelpin.local/qr-pin");
+        swooframe::fakes::FakeOcrEngine fakeOcr;
+        fakeOcr.setCannedText("Swooframe Direct", "https://swooframe.local/doc");
+        fakeOcr.setCannedQrPayload("https://swooframe.local/qr-pin");
 
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::contracts::SettingsData cfg{};
         cfg.pin_default_text_selectable = true;
 
-        pixelpin::ui::PinWindow pin(makeAsymmetricTestImage(260, 160), cfg);
+        swooframe::ui::PinWindow pin(makeAsymmetricTestImage(260, 160), cfg);
         pin.bindServices(&fakeOcr, nullptr, nullptr, nullptr);
         pin.show();
         pin.ocrLayer().setOcrResult(selectFirstWordFixture(pin.ocrLayer().rawResult()));
@@ -291,7 +291,7 @@ private slots:
         QVERIFY(pin.isOcrLayerActive());
         QVERIFY(pin.ocrLayer().cells().size() >= 15);
 
-        // Drag directly across the first 8 characters ("PixelPin") on the PinWindow surface
+        // Drag directly across the first 8 characters ("Swooframe") on the PinWindow surface
         const QPoint startLocal = pin.mapSourceToLocal(pin.ocrLayer().cells()[0].sourceBounds.center()).toPoint();
         const QPoint endLocal = pin.mapSourceToLocal(pin.ocrLayer().cells()[7].sourceBounds.center()).toPoint();
         QTest::mousePress(&pin, Qt::LeftButton, Qt::NoModifier, startLocal);
@@ -299,36 +299,36 @@ private slots:
         QTest::mouseRelease(&pin, Qt::LeftButton, Qt::NoModifier, endLocal);
 
         QVERIFY(pin.ocrLayer().hasSelection());
-        QCOMPARE(pin.ocrLayer().selectedText(), QStringLiteral("PixelPin"));
+        QCOMPARE(pin.ocrLayer().selectedText(), QStringLiteral("Swooframe"));
 
-        QSignalSpy copySpy(&pin, &pixelpin::ui::PinWindow::textCopied);
+        QSignalSpy copySpy(&pin, &swooframe::ui::PinWindow::textCopied);
         QKeyEvent ctrlC(QEvent::KeyPress, Qt::Key_C, Qt::ControlModifier);
         QCoreApplication::sendEvent(&pin, &ctrlC);
         QCOMPARE(copySpy.count(), 1);
-        QCOMPARE(copySpy.first().at(0).toString(), QStringLiteral("PixelPin"));
+        QCOMPARE(copySpy.first().at(0).toString(), QStringLiteral("Swooframe"));
 
         // Click QR code floating badge ("码")
         const auto badges = pin.ocrLayer().computeReferenceBadges(
             QRectF(pin.contentRect()), pin.visibleSourceRect(), true, false);
         QVERIFY(!badges.empty());
-        QSignalSpy qrSpy(&pin, &pixelpin::ui::PinWindow::qrReferenceClicked);
+        QSignalSpy qrSpy(&pin, &swooframe::ui::PinWindow::qrReferenceClicked);
         QTest::mouseClick(&pin, Qt::LeftButton, Qt::NoModifier, badges.front().widgetBadgeRect.center().toPoint());
         QCOMPARE(qrSpy.count(), 1);
-        QCOMPARE(qrSpy.first().at(0).toString(), QStringLiteral("https://pixelpin.local/qr-pin"));
+        QCOMPARE(qrSpy.first().at(0).toString(), QStringLiteral("https://swooframe.local/qr-pin"));
         QVERIFY(qrSpy.first().at(1).toBool());
     }
 
     void testOcrSplitWindowBidirectionalHighlightFindAndParagraphToggle() {
-        pixelpin::fakes::FakeOcrEngine fakeOcr;
+        swooframe::fakes::FakeOcrEngine fakeOcr;
         fakeOcr.setCannedText("Alpha Beta", "Gamma Alpha");
-        fakeOcr.setCannedQrPayload("https://pixelpin.local/split-qr");
+        fakeOcr.setCannedQrPayload("https://swooframe.local/split-qr");
 
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::contracts::SettingsData cfg{};
         cfg.ocr_layout = 2;  // Preserve line breaks initially
         cfg.ocr_language = "en-US";
 
         const auto image = makeTestBuffer(300, 180);
-        pixelpin::ui::OcrSplitWindow ocrWin(image, cfg, &fakeOcr, selectFirstWordFixture(fakeOcr.recognize(image)));
+        swooframe::ui::OcrSplitWindow ocrWin(image, cfg, &fakeOcr, selectFirstWordFixture(fakeOcr.recognize(image)));
         ocrWin.show();
         QCOMPARE(ocrWin.languageCombo()->currentData().toString(), QStringLiteral("en-US"));
         QVERIFY(ocrWin.languageCombo()->findData(QStringLiteral("zh-Hans-CN")) >= 0);
@@ -375,18 +375,18 @@ private slots:
     }
 
     void testHistoryCenterPinGroupsArchiveAndRestore() {
-        pixelpin::fakes::FakePinArchiveStore fakeArchive;
-        pixelpin::contracts::ImageBuffer frame(100, 80);
+        swooframe::fakes::FakePinArchiveStore fakeArchive;
+        swooframe::contracts::ImageBuffer frame(100, 80);
         frame.fillRgba(15, 35, 55);
         QVERIFY(fakeArchive.recordScreenshot(frame, {0, 0, 100, 80}, {20, 30, 30, 20}, {}, 100));
         QVERIFY(fakeArchive.recordScreenshot(frame, {-50, -30, 100, 80}, {-40, -20, 50, 40}, {-50, -30}, 100));
 
-        pixelpin::ui::HistoryCenterDialog center(&fakeArchive);
+        swooframe::ui::HistoryCenterDialog center(&fakeArchive);
         center.show();
         QVERIFY(!center.grab().isNull());
 
         // Create and activate "design" pin group
-        QSignalSpy grpSpy(&center, &pixelpin::ui::HistoryCenterDialog::activeGroupChanged);
+        QSignalSpy grpSpy(&center, &swooframe::ui::HistoryCenterDialog::activeGroupChanged);
         QVERIFY(center.createPinGroup(QStringLiteral("design"), QStringLiteral("设计评审组")));
         QVERIFY(center.activatePinGroup(QStringLiteral("design")));
         QCOMPARE(center.activeGroupId(), QStringLiteral("design"));
@@ -394,7 +394,7 @@ private slots:
 
         // Closing a PinWindow bound to fakeArchive auto-saves its snapshot into "design" group
         {
-            pixelpin::ui::PinWindow pin(makeAsymmetricTestImage(190, 130));
+            swooframe::ui::PinWindow pin(makeAsymmetricTestImage(190, 130));
             pin.bindServices(nullptr, nullptr, &fakeArchive, nullptr);
             pin.setGroupId(QStringLiteral("design"));
             pin.setPinTitle(QStringLiteral("首页视觉稿 #1"));
@@ -411,12 +411,12 @@ private slots:
         QCOMPARE(center.gridWidget()->count(), 1);
         center.gridWidget()->setCurrentRow(0);
 
-        QSignalSpy restorePinSpy(&center, &pixelpin::ui::HistoryCenterDialog::pinRestoreRequested);
+        QSignalSpy restorePinSpy(&center, &swooframe::ui::HistoryCenterDialog::pinRestoreRequested);
         center.restoreButton()->click();
         QCOMPARE(restorePinSpy.count(), 1);
 
-        const auto restoredItem = restorePinSpy.first().at(0).value<pixelpin::contracts::PinArchiveItem>();
-        auto restoredPin = pixelpin::ui::PinWindow::fromArchiveItem(restoredItem);
+        const auto restoredItem = restorePinSpy.first().at(0).value<swooframe::contracts::PinArchiveItem>();
+        auto restoredPin = swooframe::ui::PinWindow::fromArchiveItem(restoredItem);
         QCOMPARE(restoredPin->pinTitle(), QStringLiteral("首页视觉稿 #1"));
         QCOMPARE(restoredPin->groupId(), QStringLiteral("design"));
         QCOMPARE(restoredPin->transformedImage().size(), QSize(190, 130));
@@ -427,10 +427,10 @@ private slots:
         center.gridWidget()->setCurrentRow(0);
         QTRY_VERIFY(!center.gridWidget()->currentItem()->icon().isNull());
 
-        QSignalSpy screenshotSpy(&center, &pixelpin::ui::HistoryCenterDialog::screenshotPinRequested);
+        QSignalSpy screenshotSpy(&center, &swooframe::ui::HistoryCenterDialog::screenshotPinRequested);
         center.restoreButton()->click();
         QCOMPARE(screenshotSpy.count(), 1);
-        const auto screenshot = screenshotSpy.first().at(0).value<pixelpin::contracts::ImageBuffer>();
+        const auto screenshot = screenshotSpy.first().at(0).value<swooframe::contracts::ImageBuffer>();
         QCOMPARE(screenshot.width(), 50);
         QCOMPARE(screenshot.height(), 40);
         QCOMPARE(screenshot.data()[0], 15);

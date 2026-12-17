@@ -17,12 +17,12 @@
 #include <QString>
 #include <QTransform>
 
-#include "pixelpin/contracts/annotation_types.hpp"
-#include "pixelpin/contracts/geometry.hpp"
-#include "pixelpin/contracts/i_annotation_engine.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
-#include "pixelpin/fakes/fake_annotation_engine.hpp"
+#include "swooframe/contracts/annotation_types.hpp"
+#include "swooframe/contracts/geometry.hpp"
+#include "swooframe/contracts/i_annotation_engine.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
+#include "swooframe/fakes/fake_annotation_engine.hpp"
 #include "ui/overlay/auto_mosaic_layer.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
@@ -30,7 +30,7 @@ class QKeyEvent;
 class QPainter;
 class QWidget;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class OverlayCanvasBridge final : public QObject {
     Q_OBJECT
@@ -253,4 +253,4 @@ private:
     int textAvailableWidth_ = 0;
     contracts::PixelPoint textCanvasAnchor_{0, 0};
 };
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

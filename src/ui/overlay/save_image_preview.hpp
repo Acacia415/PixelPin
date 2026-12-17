@@ -3,7 +3,7 @@
 #include <QImage>
 #include <QWidget>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class SaveImagePreview final : public QWidget {
 public:
@@ -17,4 +17,4 @@ private:
     QImage image_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

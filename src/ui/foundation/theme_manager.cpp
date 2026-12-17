@@ -28,7 +28,7 @@ static void initFoundationQrcAtRoot() {
     (void)initialized;
 }
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QColor queryWindowsControlAccent(Qt::ColorScheme scheme);
 void applyManagedAppStylesheet(QApplication& app, const QString& styleKey, const QString& stylesheet);
@@ -190,7 +190,7 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: trans
         .replace(QStringLiteral("__DIS_BORDER__"), colorToCssRgba(t.controlDisabledBorder))
         .replace(QStringLiteral("__POPUP_BG__"), colorToCssRgba(t.popupBg))
         .replace(QStringLiteral("__POPUP_BORDER__"), colorToCssRgba(t.popupBorder))
-        .replace(QStringLiteral("__CHEVRON__"), t.dark ? QStringLiteral(":/pixelpin/ui/icons/chevron-down-light.svg") : QStringLiteral(":/pixelpin/ui/icons/chevron-down.svg"))
+        .replace(QStringLiteral("__CHEVRON__"), t.dark ? QStringLiteral(":/swooframe/ui/icons/chevron-down-light.svg") : QStringLiteral(":/swooframe/ui/icons/chevron-down.svg"))
         .replace(QStringLiteral("__SCROLL_BG__"), colorToCssRgba(t.scrollHandle))
         .replace(QStringLiteral("__SCROLL_HOVER__"), colorToCssRgba(QColor(t.textSecondary.red(), t.textSecondary.green(), t.textSecondary.blue(), t.dark ? 196 : 184)));
     return tmpl;
@@ -264,9 +264,9 @@ void applyTheme(QApplication& app, const contracts::SettingsData& settings) {
     if (themeVisualsChanged || app.palette() != palette) {
         app.setPalette(palette);
     }
-    if (themeVisualsChanged || app.property("pixelpinAppStylesheet").toString().isEmpty()) {
+    if (themeVisualsChanged || app.property("swooframeAppStylesheet").toString().isEmpty()) {
         const QString nextStyle = buildAppStylesheet(fontFamily, accentColor, isDark);
-        app.setProperty("pixelpinAppStylesheet", nextStyle);
+        app.setProperty("swooframeAppStylesheet", nextStyle);
         app.setProperty("appliedThemeVisualKey", styleKey);
         applyManagedAppStylesheet(app, styleKey, nextStyle);
     }
@@ -276,15 +276,15 @@ void applyTheme(QApplication& app, const contracts::SettingsData& settings) {
 }
 
 QPixmap officialBrandPixmap() {
-    QPixmap pix(QStringLiteral(":/pixelpin/icons/pixelpin.png"));
+    QPixmap pix(QStringLiteral(":/swooframe/icons/swooframe.png"));
     if (!pix.isNull()) {
         return pix;
     }
     const QString appDir = QCoreApplication::applicationDirPath();
     for (const QString& rel : {
-             QStringLiteral("/assets/icons/pixelpin.png"),
-             QStringLiteral("/../assets/icons/pixelpin.png"),
-             QStringLiteral("/../../assets/icons/pixelpin.png")}) {
+             QStringLiteral("/assets/icons/swooframe.png"),
+             QStringLiteral("/../assets/icons/swooframe.png"),
+             QStringLiteral("/../../assets/icons/swooframe.png")}) {
         const QString candidate = QDir::cleanPath(appDir + rel);
         if (QFileInfo::exists(candidate)) {
             if (QPixmap loaded(candidate); !loaded.isNull()) {
@@ -296,7 +296,7 @@ QPixmap officialBrandPixmap() {
 }
 
 QIcon appIcon(const QColor& accentColor) {
-    QIcon ico(QStringLiteral(":/pixelpin/icons/pixelpin.ico"));
+    QIcon ico(QStringLiteral(":/swooframe/icons/swooframe.ico"));
     if (!ico.isNull() && !ico.pixmap(64, 64).isNull()) {
         return ico;
     }
@@ -391,4 +391,4 @@ QFont labelFont(qreal pointSize, bool bold, bool mono) {
     return font;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -10,7 +10,7 @@
 #include "ui/overlay/overlay_screen_widget.hpp"
 #include "ui/toolbar/capture_main_toolbar.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void CaptureSession::bindServices(
     contracts::IAnnotationEngine* annotationEngine,
@@ -324,4 +324,4 @@ OverlaySaveDialog* CaptureSession::openSaveDialog(OverlayScreenWidget* owner) {
     return dlg;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

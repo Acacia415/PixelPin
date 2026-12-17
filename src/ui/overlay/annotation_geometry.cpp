@@ -6,7 +6,7 @@
 
 #include <QPainter>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using namespace contracts;
@@ -183,4 +183,4 @@ bool OverlayCanvasBridge::addElementMark(const PixelRect& bounds, const PixelRec
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

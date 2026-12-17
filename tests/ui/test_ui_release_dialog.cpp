@@ -11,15 +11,15 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
-using namespace pixelpin;
+using namespace swooframe;
 
 class ReleaseDialogTest final : public QObject {
     Q_OBJECT
 
     void snapshot(QWidget* widget, const QString& name) {
         QCoreApplication::processEvents();
-        if (!qEnvironmentVariableIsSet("PIXELPIN_RELEASE_PREVIEWS")) return;
-        const auto path = QDir(qEnvironmentVariable("PIXELPIN_RELEASE_PREVIEWS")).filePath(name + ".png");
+        if (!qEnvironmentVariableIsSet("SWOOFRAME_RELEASE_PREVIEWS")) return;
+        const auto path = QDir(qEnvironmentVariable("SWOOFRAME_RELEASE_PREVIEWS")).filePath(name + ".png");
         QVERIFY(widget->grab().save(path));
     }
 
@@ -37,7 +37,7 @@ private slots:
         auto* current = shell.findChild<QLabel*>("updateCurrentVersion");
         QVERIFY(nav && label && current);
         QCOMPARE(current->text(), label->text());
-        QCOMPARE(label->text(), QStringLiteral("PixelPin  v2.0.5"));
+        QCOMPARE(label->text(), QStringLiteral("Swooframe  v2.0.5"));
         for (int row = 0; row < nav->count(); ++row) {
             nav->setCurrentRow(row);
             QCoreApplication::processEvents();

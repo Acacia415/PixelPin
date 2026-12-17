@@ -2,7 +2,7 @@
 
 #include <QPainter>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 bool OverlayCanvasBridge::paintVectorPreview(
     QPainter& painter, const contracts::AnnotationPrimitive& item,
@@ -31,4 +31,4 @@ bool OverlayCanvasBridge::paintVectorPreview(
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

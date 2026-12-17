@@ -7,7 +7,7 @@
 
 #include <QRegularExpression>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using contracts::OcrLine;
@@ -148,4 +148,4 @@ void PinOcrTextLayer::setOcrResult(const contracts::OcrResult& result) {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

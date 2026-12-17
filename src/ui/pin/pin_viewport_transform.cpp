@@ -9,7 +9,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/pin/pin_window.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QImage applyViewportImageTransform(
     const QImage& base,
@@ -223,4 +223,4 @@ void PinWindow::setClickThrough(bool enabled) {
     emit stateChanged();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

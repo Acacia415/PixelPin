@@ -15,7 +15,7 @@ class QLabel;
 class QPushButton;
 class QSlider;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class PinWindow;
 
@@ -93,4 +93,4 @@ private:
     QTimer hideTimer_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

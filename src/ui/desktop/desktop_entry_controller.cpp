@@ -12,7 +12,7 @@
 #include "ui/desktop/desktop_popups.hpp"
 #include "ui/desktop/desktop_native_environment.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 DesktopEntryController::DesktopEntryController(const contracts::SettingsData& initialSettings, QObject* parent,
                                                const contracts::ISettingsStore* stateStore)
@@ -243,10 +243,10 @@ void DesktopEntryController::syncVisibility() {
 void DesktopEntryController::probeNativeEnvironment() {
     updateSnooze();
     if (settings_.desktop_toolbar_mode == 2 || QGuiApplication::platformName() == QStringLiteral("offscreen") ||
-        qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION")) return;
+        qEnvironmentVariableIsSet("SWOOFRAME_DISABLE_HOST_SYSTEM_INTEGRATION")) return;
     const bool checkProcess = !QString::fromStdString(settings_.desktop_hide_processes).trimmed().isEmpty();
     const auto state = queryDesktopEnvironment(*activeWindow(), settings_.desktop_hide_fullscreen, checkProcess);
     evaluateEnvironmentState(state.fullscreen, state.foregroundProcess);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

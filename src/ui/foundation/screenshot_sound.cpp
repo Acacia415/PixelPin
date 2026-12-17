@@ -14,7 +14,7 @@
 #include <mmsystem.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 const QByteArray& shutterSoundWav() {
     static const auto wav = [] {
@@ -57,7 +57,7 @@ const QByteArray& shutterSoundWav() {
 void playScreenshotSound(int mask, ScreenshotSoundTiming event) {
 #ifdef _WIN32
     if (!(mask & int(event)) || QGuiApplication::platformName() != QStringLiteral("windows") ||
-        qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION")) return;
+        qEnvironmentVariableIsSet("SWOOFRAME_DISABLE_HOST_SYSTEM_INTEGRATION")) return;
     QTimer::singleShot(0, qApp, [] {
         PlaySoundA(shutterSoundWav().constData(), nullptr, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
     });
@@ -67,4 +67,4 @@ void playScreenshotSound(int mask, ScreenshotSoundTiming event) {
 #endif
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

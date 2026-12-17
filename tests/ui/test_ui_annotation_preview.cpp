@@ -7,15 +7,15 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-#include "pixelpin/contracts/core_factories.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/contracts/core_factories.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 
-using namespace pixelpin::contracts;
-using pixelpin::ui::OverlayCanvasBridge;
+using namespace swooframe::contracts;
+using swooframe::ui::OverlayCanvasBridge;
 
 class AnnotationPreviewTest final : public QObject {
     Q_OBJECT
@@ -24,12 +24,12 @@ private slots:
     void legacyTextStyleAndPinScaleReachTheEditorAndTheAnnotation() {
         const QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        qputenv("PIXELPIN_DATA_DIR", directory.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", directory.path().toUtf8());
         QFile state(directory.filePath(QStringLiteral("mark_state.json")));
         QVERIFY(state.open(QIODevice::WriteOnly));
         QVERIFY(state.write(R"({"text_style":{"text_font_family":"Consolas","text_custom_size":24,
@@ -37,8 +37,8 @@ private slots:
             "text_background":true,"text_background_color":"#80334455","future_option":true}})") > 0);
         state.close();
 
-        pixelpin::fakes::FakeSettingsStore store;
-        auto engine = pixelpin::core::createAnnotationEngine();
+        swooframe::fakes::FakeSettingsStore store;
+        auto engine = swooframe::core::createAnnotationEngine();
         auto settings = store.current();
         settings.text_auto_line_wrap = 3;
         OverlayCanvasBridge canvas(engine.get(), settings);
@@ -91,7 +91,7 @@ private slots:
     }
 
     void wrapAnywhereAndWordBoundaryUseDistinctLayouts() {
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         const PixelRect viewport{0, 0, 360, 180};
         AnnotationPrimitive text;
         text.kind = AnnotationKind::FeatheredText;
@@ -119,15 +119,15 @@ private slots:
     }
 
     void rectangularEraserRestoresTheDimmedCaptureOutsideTheSelection() {
-        auto engine = pixelpin::core::createAnnotationEngine();
-        pixelpin::fakes::FakeCaptureBackend capture;
+        auto engine = swooframe::core::createAnnotationEngine();
+        swooframe::fakes::FakeCaptureBackend capture;
         SettingsData settings;
         settings.mark_limit_to_selection = false;
         settings.eraser_re_editing = true;
-        settings.magnifier_content = pixelpin::ui::MagnifierContent::AnnotationGuides;
+        settings.magnifier_content = swooframe::ui::MagnifierContent::AnnotationGuides;
         settings.capture_show_magnifier = false;
         settings.capture_shortcut_tips = false;
-        pixelpin::ui::CaptureSession session(capture, settings);
+        swooframe::ui::CaptureSession session(capture, settings);
         session.bindServices(engine.get());
         QVERIFY(session.start());
         session.setSelection(PixelRect{100, 80, 200, 140});
@@ -168,7 +168,7 @@ private slots:
     }
 
     void rectangularEraserUsesCleanPixelsAndCanBeResizedWithUndo() {
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         SettingsData settings;
         settings.eraser_re_editing = true;
         OverlayCanvasBridge canvas(engine.get(), settings);
@@ -227,7 +227,7 @@ private slots:
     }
 
     void brushEraserPreviewsTheStrokeAndUndoesTheWholeEdit() {
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});
         const PixelRect area{0, 0, 230, 140};
         canvas.setActiveToolSlot(QStringLiteral("eraser"));
@@ -276,7 +276,7 @@ private slots:
     }
 
     void manualMosaicFillsTheSelectedShapeAndTracksTheBrushStroke() {
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});
         const PixelRect area{0, 0, 180, 120};
         QImage clean(area.width, area.height, QImage::Format_RGBA8888);
@@ -321,7 +321,7 @@ private slots:
     }
 
     void spotlightAndMagnifierRespectShapeShadowAndTheirSampleSource() {
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});
         const PixelRect area{0, 0, 180, 120};
         const QColor background(235, 240, 245);
@@ -388,7 +388,7 @@ private slots:
     }
 
     void curvedArrowAndCommentMatchTheExportPreview() {
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         SettingsData settings;
         settings.arrow_disable_curve_control_point = true;
         OverlayCanvasBridge canvas(engine.get(), settings);

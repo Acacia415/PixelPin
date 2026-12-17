@@ -1,9 +1,9 @@
 #pragma once
 
 #include "capture_session.hpp"
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 struct CaptureSession::CaptureHistory {
     contracts::IPinArchiveStore* store = nullptr;
@@ -15,4 +15,4 @@ struct CaptureSession::CaptureHistory {
     contracts::ImageBuffer liveImage;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

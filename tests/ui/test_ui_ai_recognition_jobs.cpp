@@ -15,15 +15,15 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-#include "pixelpin/contracts/i_ai_toolbox_progress.hpp"
-#include "pixelpin/fakes/fake_ai_toolbox.hpp"
+#include "swooframe/contracts/i_ai_toolbox_progress.hpp"
+#include "swooframe/fakes/fake_ai_toolbox.hpp"
 #include "ui/workflows/table_markdown_dialog.hpp"
 
 namespace {
 
 using namespace std::chrono_literals;
-using namespace pixelpin::contracts;
-using namespace pixelpin::ui;
+using namespace swooframe::contracts;
+using namespace swooframe::ui;
 
 class ScriptedRecognition final : public IAiToolboxService, public IAiToolboxProgress {
 public:
@@ -76,7 +76,7 @@ public:
     std::atomic<bool> cancelled{false};
 
 private:
-    pixelpin::fakes::FakeAiToolboxService fallback;
+    swooframe::fakes::FakeAiToolboxService fallback;
 };
 
 class AiRecognitionJobsTest final : public QObject {
@@ -156,7 +156,7 @@ private slots:
         TableMarkdownDialog dialog(ImageBuffer(32, 32));
         QTRY_COMPARE(dialog.tableWidget()->rowCount(), 2);
         dialog.tableWidget()->item(1, 1)->setText(QStringLiteral("中\t<text>|\nsecond"));
-        QCOMPARE(dialog.copyTable(), QStringLiteral("Item\tValue\nPixelPin\t中 <text>| second"));
+        QCOMPARE(dialog.copyTable(), QStringLiteral("Item\tValue\nSwooframe\t中 <text>| second"));
         const auto* mime = QApplication::clipboard()->mimeData();
         QVERIFY(mime && mime->html().contains(QStringLiteral("中\t&lt;text&gt;|<br>second")));
         QVERIFY(dialog.copyPrimaryContent().contains(QStringLiteral("中\t<text>\\|<br>second")));
@@ -166,7 +166,7 @@ private slots:
         QFile csv(path);
         QVERIFY(csv.open(QIODevice::ReadOnly));
         const auto expected = QByteArray("\xEF\xBB\xBF") +
-            QStringLiteral("Item,Value\r\nPixelPin,\"中\t<text>|\nsecond\"\r\n").toUtf8();
+            QStringLiteral("Item,Value\r\nSwooframe,\"中\t<text>|\nsecond\"\r\n").toUtf8();
         QCOMPARE(csv.readAll(), expected);
     }
 

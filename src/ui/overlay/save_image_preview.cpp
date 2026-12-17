@@ -2,7 +2,7 @@
 
 #include <QPainter>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 SaveImagePreview::SaveImagePreview(QWidget* parent) : QWidget(parent) {
     setMinimumSize(170, 160);
@@ -29,4 +29,4 @@ void SaveImagePreview::paintEvent(QPaintEvent*) {
     painter.drawImage(target, image_, QRectF(image_.rect()));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

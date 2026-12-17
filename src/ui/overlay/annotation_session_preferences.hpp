@@ -1,8 +1,8 @@
 #pragma once
 
-namespace pixelpin::contracts { class ISettingsStore; }
-namespace pixelpin::ui {
+namespace swooframe::contracts { class ISettingsStore; }
+namespace swooframe::ui {
 
 void resetGlobalAnnotationSerial(const contracts::ISettingsStore* store);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

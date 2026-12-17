@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void OverlayCanvasBridge::setActiveToolSlot(const QString& slotOrEmpty) { selectMarkTool(slotOrEmpty, true); }
 
@@ -156,4 +156,4 @@ bool OverlayCanvasBridge::adjustAutoMosaicStrength(int delta) {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

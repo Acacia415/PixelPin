@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cmath>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 qint64 PinDragShake::now() {
     using namespace std::chrono;
@@ -41,4 +41,4 @@ bool PinDragShake::update(qreal x, qint64 timeMs, qreal dpr) {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

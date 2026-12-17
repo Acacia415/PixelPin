@@ -12,7 +12,7 @@
 !insertmacro MUI_PAGE_FINISH
 
 !macro SetupPageCallbacks
-  LangString SetupTitle ${LANG_SIMPCHINESE} "安装 ${APP_NAME}"
+  LangString SetupTitle ${LANG_SIMPCHINESE} "安装 衔帧 ${APP_NAME}"
   LangString SetupTitle ${LANG_ENGLISH} "Install ${APP_NAME}"
   LangString SetupSubtitle ${LANG_SIMPCHINESE} "截图、贴图、文字识别与录屏"
   LangString SetupSubtitle ${LANG_ENGLISH} "Capture, pin, recognize text and record your screen"
@@ -22,11 +22,11 @@
   LangString SetupDesktop ${LANG_ENGLISH} "Create a desktop shortcut"
   LangString SetupStartup ${LANG_SIMPCHINESE} "登录 Windows 时启动"
   LangString SetupStartup ${LANG_ENGLISH} "Start when I sign in to Windows"
-  LangString SetupWorking ${LANG_SIMPCHINESE} "正在安装 ${APP_NAME}"
+  LangString SetupWorking ${LANG_SIMPCHINESE} "正在安装 衔帧 ${APP_NAME}"
   LangString SetupWorking ${LANG_ENGLISH} "Installing ${APP_NAME}"
   LangString SetupWait ${LANG_SIMPCHINESE} "正在准备应用和离线识别组件，请稍候。"
   LangString SetupWait ${LANG_ENGLISH} "Preparing the app and offline text recognition."
-  LangString SetupDone ${LANG_SIMPCHINESE} "${APP_NAME} 已安装"
+  LangString SetupDone ${LANG_SIMPCHINESE} "衔帧 ${APP_NAME} 已安装"
   LangString SetupDone ${LANG_ENGLISH} "${APP_NAME} is ready"
   LangString SetupTip ${LANG_SIMPCHINESE} "从系统托盘打开配置，查看或修改截图快捷键。"
   LangString SetupTip ${LANG_ENGLISH} "Open Settings from the system tray to review or edit your shortcuts."
@@ -34,7 +34,7 @@
   LangString SetupInstalled ${LANG_ENGLISH} "Installed in"
   LangString LaunchAppReady ${LANG_SIMPCHINESE} "已启动，可从系统托盘打开。"
   LangString LaunchAppReady ${LANG_ENGLISH} "Already running in the system tray."
-  LangString LaunchApp ${LANG_SIMPCHINESE} "立即启动 ${APP_NAME}"
+  LangString LaunchApp ${LANG_SIMPCHINESE} "立即启动 衔帧 ${APP_NAME}"
   LangString LaunchApp ${LANG_ENGLISH} "Launch ${APP_NAME} now"
 
   Function ShowSetupOptions

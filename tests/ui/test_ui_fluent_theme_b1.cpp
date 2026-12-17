@@ -8,13 +8,13 @@
 #include <QStyleOptionButton>
 #include <QtTest>
 
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/settings_check_box.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-using namespace pixelpin::ui;
+using namespace swooframe::ui;
 
 class FluentThemeB1Test final : public QObject {
     Q_OBJECT
@@ -105,7 +105,7 @@ private slots:
         QVERIFY(app != nullptr);
         for (const char* hex : {"#ff3388ff", "#ff9966ff", "#ffff3300", "#ff808080", "#ff99ff33"}) {
             for (const int mode : {0, 1}) {
-                pixelpin::contracts::SettingsData cfg{};
+                swooframe::contracts::SettingsData cfg{};
                 cfg.theme_mode = mode;
                 cfg.theme_color = hex;
                 cfg.glass_effect = "liquid";
@@ -173,7 +173,7 @@ private slots:
         auto* app = qobject_cast<QApplication*>(QApplication::instance());
         QVERIFY(app != nullptr);
 
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::contracts::SettingsData cfg{};
         cfg.theme_mode = 1;
         cfg.theme_color = "#ff22c55e";
         cfg.glass_effect = "liquid";
@@ -205,7 +205,7 @@ private slots:
         for (const bool primary : {false, true}) {
             const bool dark = primary;
             const QColor accent(primary ? QStringLiteral("#ff9966ff") : QStringLiteral("#ff3388ff"));
-            pixelpin::contracts::SettingsData cfg{};
+            swooframe::contracts::SettingsData cfg{};
             cfg.theme_mode = dark ? 1 : 0;
             cfg.theme_color = accent.name(QColor::HexArgb).toStdString();
             cfg.glass_effect = "liquid";

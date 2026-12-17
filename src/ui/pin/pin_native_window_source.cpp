@@ -14,7 +14,7 @@
 #include <dwmapi.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 #ifdef _WIN32
 namespace {
@@ -232,4 +232,4 @@ QImage PinNativeWindowSource::capture() const { return {}; }
 
 #endif
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

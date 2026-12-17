@@ -14,9 +14,9 @@
 #include <QSaveFile>
 #include <QScreen>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 constexpr qint64 maxStateBytes = 8192;
@@ -151,4 +151,4 @@ bool DesktopEntryController::restoreTools() {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

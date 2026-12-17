@@ -5,9 +5,9 @@
 #include <QKeyEvent>
 #include <QKeySequence>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QString builtinKeyText(const QKeyEvent& event, bool mixKeypad) {
     auto mod = event.modifiers();
@@ -63,4 +63,4 @@ std::string_view matchBuiltinKey(const QKeyEvent& event, contracts::ShortcutWind
     return {};
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

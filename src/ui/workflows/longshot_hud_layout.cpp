@@ -18,7 +18,7 @@
 #include "ui/foundation/capture_window_geometry.hpp"
 #include "ui/foundation/settings_check_box.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -200,4 +200,4 @@ void LongShotPreviewHud::showSessionWindows() {
     thumbnailWidget_->show();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

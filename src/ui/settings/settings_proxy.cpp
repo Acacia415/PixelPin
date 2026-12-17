@@ -14,7 +14,7 @@
 #include <QTcpSocket>
 #include <QVBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void SettingsDialogShell::bindProxy(SettingsRows* rows) {
     auto* widget = new QWidget();
@@ -115,4 +115,4 @@ void SettingsDialogShell::bindProxy(SettingsRows* rows) {
     rows->addRow(QStringLiteral("网络代理"), widget);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

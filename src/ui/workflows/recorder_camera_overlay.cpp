@@ -11,7 +11,7 @@
 
 #include "ui/foundation/capture_window_geometry.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 using namespace contracts;
 
@@ -118,4 +118,4 @@ void RecorderHudWindow::pollCamera() {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

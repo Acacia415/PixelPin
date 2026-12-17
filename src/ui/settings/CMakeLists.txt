@@ -1,4 +1,4 @@
-add_library(pixelpin_ui_settings STATIC
+add_library(swooframe_ui_settings STATIC
     settings_dialog_shell.hpp
     settings_dialog_shell.cpp
     settings_frame.cpp
@@ -28,30 +28,30 @@ add_library(pixelpin_ui_settings STATIC
     page_system_proxy_update.cpp
 )
 
-set_target_properties(pixelpin_ui_settings PROPERTIES
+set_target_properties(swooframe_ui_settings PROPERTIES
     AUTOMOC ON
     AUTORCC ON
     AUTOUIC ON
 )
 
-target_compile_definitions(pixelpin_ui_settings PRIVATE PIXELPIN_BUILD_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(swooframe_ui_settings PRIVATE SWOOFRAME_BUILD_VERSION="${PROJECT_VERSION}")
 
-target_include_directories(pixelpin_ui_settings PUBLIC
+target_include_directories(swooframe_ui_settings PUBLIC
     "${CMAKE_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
-target_link_libraries(pixelpin_ui_settings PUBLIC
-    pixelpin_ui_workflows
-    pixelpin_ui_pin
-    pixelpin_ui_overlay
-    pixelpin_ui_toolbar
-    pixelpin_ui_foundation
-    pixelpin_contracts
-    pixelpin_fakes
+target_link_libraries(swooframe_ui_settings PUBLIC
+    swooframe_ui_workflows
+    swooframe_ui_pin
+    swooframe_ui_overlay
+    swooframe_ui_toolbar
+    swooframe_ui_foundation
+    swooframe_contracts
+    swooframe_fakes
     Qt6::Core
     Qt6::Gui
     Qt6::Network
     Qt6::Widgets
-    PRIVATE pixelpin_ui_desktop
+    PRIVATE swooframe_ui_desktop
 )

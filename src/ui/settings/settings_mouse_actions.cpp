@@ -9,7 +9,7 @@
 
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 constexpr int modifierMask = 0x1e000000;
@@ -182,6 +182,6 @@ void SettingsDialogShell::bindMouse(SettingsRows* rows, const char* key, const Q
     };
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui
 
 #include "settings_mouse_actions.moc"

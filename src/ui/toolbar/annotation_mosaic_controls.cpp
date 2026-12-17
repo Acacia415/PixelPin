@@ -11,7 +11,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void AnnotationSubBar::buildAutomaticMosaicControls() {
     btnAutoMosaic_->setObjectName(QStringLiteral("automaticMosaicButton"));
@@ -191,4 +191,4 @@ void AnnotationSubBar::syncAutomaticMosaicControls(bool active) {
     }
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

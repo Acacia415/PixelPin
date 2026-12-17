@@ -3,13 +3,13 @@
 #include <QPainter>
 #include <QPushButton>
 
-#include "pixelpin/contracts/core_factories.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/contracts/core_factories.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 
-using namespace pixelpin::contracts;
+using namespace swooframe::contracts;
 
 class CaptureCropAnnotationsTest final : public QObject {
     Q_OBJECT
@@ -18,7 +18,7 @@ class CaptureCropAnnotationsTest final : public QObject {
         return QImage(data.data(), data.width(), data.height(), data.stride(), QImage::Format_RGBA8888).copy();
     }
 
-    static QImage preview(pixelpin::ui::OverlayCanvasBridge& canvas, PixelRect area, const QImage& input) {
+    static QImage preview(swooframe::ui::OverlayCanvasBridge& canvas, PixelRect area, const QImage& input) {
         auto pixels = input.copy();
         QPainter painter(&pixels);
         painter.translate(-area.x, -area.y);
@@ -31,15 +31,15 @@ private slots:
     void manualStrengthSurvivesReopeningTheToolbarWithoutRememberingTheTool() {
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restore = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        qputenv("PIXELPIN_DATA_DIR", folder.path().toUtf8());
-        pixelpin::fakes::FakeSettingsStore store;
-        auto engine = pixelpin::core::createAnnotationEngine();
-        pixelpin::ui::OverlayCanvasBridge canvas(engine.get(), {});
+        qputenv("SWOOFRAME_DATA_DIR", folder.path().toUtf8());
+        swooframe::fakes::FakeSettingsStore store;
+        auto engine = swooframe::core::createAnnotationEngine();
+        swooframe::ui::OverlayCanvasBridge canvas(engine.get(), {});
         canvas.bindMarkingServices(nullptr, &store);
         canvas.restoreMarkToolbar(false);
         canvas.setActiveToolSlot(QStringLiteral("mosaic"));
@@ -53,7 +53,7 @@ private slots:
         style.selectManualMosaic(AnnotationKind::Mosaic, true);
         style.setManualStrength(22);
         canvas.setUiStyle(style);
-        pixelpin::ui::OverlayCanvasBridge reopened(engine.get(), {});
+        swooframe::ui::OverlayCanvasBridge reopened(engine.get(), {});
         reopened.bindMarkingServices(nullptr, &store);
         reopened.restoreMarkToolbar(true);
         QCOMPARE(reopened.uiStyle().coreStyle.effectStrength, 6);
@@ -65,7 +65,7 @@ private slots:
         reopened.setSettings(remember);
         reopened.setActiveToolSlot(QStringLiteral("mosaic"));
         reopened.setUiStyle(style);
-        pixelpin::ui::OverlayCanvasBridge remembered(engine.get(), remember);
+        swooframe::ui::OverlayCanvasBridge remembered(engine.get(), remember);
         remembered.bindMarkingServices(nullptr, &store);
         remembered.restoreMarkToolbar(false);
         QVERIFY(remembered.uiStyle().manualIndependentTiles);
@@ -74,8 +74,8 @@ private slots:
     }
 
     void redactionsFollowDraftEditsLayerOrderAndUndoWithoutRevealingCoveredPixels() {
-        auto engine = pixelpin::core::createAnnotationEngine();
-        pixelpin::ui::OverlayCanvasBridge canvas(engine.get(), {});
+        auto engine = swooframe::core::createAnnotationEngine();
+        swooframe::ui::OverlayCanvasBridge canvas(engine.get(), {});
         const PixelRect crop{-31, 12, 100, 80};
         ImageBuffer base(100, 80);
         base.fillRgba(201, 210, 220);
@@ -142,7 +142,7 @@ private slots:
         QFETCH(bool, tiles);
         QTemporaryDir folder;
         QVERIFY(folder.isValid());
-        pixelpin::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeCaptureBackend capture;
         SettingsData settings;
         settings.capture_directory = folder.path().toStdString();
         settings.capture_show_magnifier = false;
@@ -152,8 +152,8 @@ private slots:
         const PixelRect crop{103, 75, 211, 153};
         QImage copied;
         for (bool save : {false, true}) {
-            auto engine = pixelpin::core::createAnnotationEngine();
-            pixelpin::ui::CaptureSession session(capture, settings);
+            auto engine = swooframe::core::createAnnotationEngine();
+            swooframe::ui::CaptureSession session(capture, settings);
             session.bindServices(engine.get());
             QVERIFY(session.start());
             session.setSelection(crop);
@@ -191,7 +191,7 @@ private slots:
             auto shown = preview(canvas, crop, clean);
             auto full = capture.composeSelection(session.snapshot(), session.virtualBounds());
             auto item = engine->primitives().front();
-            QCOMPARE(pixelpin::ui::hasIndependentTiles(item), tiles);
+            QCOMPARE(swooframe::ui::hasIndependentTiles(item), tiles);
             QVERIFY(!item.mosaicUsesScene);
             item.mosaicUsesScene = true;
             const auto x = crop.x - session.virtualBounds().x, y = crop.y - session.virtualBounds().y;
@@ -202,7 +202,7 @@ private slots:
             QCOMPARE(shown, imageOf(session.currentAnnotatedSelectionImage()));
             QVERIFY(shown != clean);
             if (!save) {
-                connect(&session, &pixelpin::ui::CaptureSession::completed, this,
+                connect(&session, &swooframe::ui::CaptureSession::completed, this,
                         [&](const PixelRect&, const ImageBuffer& image, const QString& action) {
                     if (action == QStringLiteral("copy")) copied = imageOf(image);
                 });
@@ -228,8 +228,8 @@ private slots:
         for (int y = 0; y < 28; ++y) base.rowPtr(y)[9 * 4] = 255;
         const auto clean = imageOf(base);
         const PixelRect crop{0, 0, 42, 28};
-        auto engine = pixelpin::core::createAnnotationEngine();
-        pixelpin::ui::OverlayCanvasBridge canvas(engine.get(), {});
+        auto engine = swooframe::core::createAnnotationEngine();
+        swooframe::ui::OverlayCanvasBridge canvas(engine.get(), {});
         canvas.setActiveToolSlot(QStringLiteral("mosaic"));
         QVERIFY(canvas.beginPointerInteraction({7, 4}, crop, false, false));
         QVERIFY(canvas.endPointerInteraction({20, 17}, crop, false));
@@ -254,8 +254,8 @@ private slots:
         base.fillRgba(20, 30, 40);
         for (int y = 0; y < crop.height; ++y) base.rowPtr(y)[33 * 4] = 255;
         const auto clean = imageOf(base);
-        auto engine = pixelpin::core::createAnnotationEngine();
-        pixelpin::ui::OverlayCanvasBridge canvas(engine.get(), {});
+        auto engine = swooframe::core::createAnnotationEngine();
+        swooframe::ui::OverlayCanvasBridge canvas(engine.get(), {});
         int reads = 0;
         canvas.setDesktopBounds({-70, 0, 300, 100});
         canvas.setMosaicSceneProvider([&] {
@@ -290,8 +290,8 @@ private slots:
     }
 
     void switchingBetweenBrushAndRectangleKeepsThePreviousMask() {
-        auto engine = pixelpin::core::createAnnotationEngine();
-        pixelpin::ui::OverlayCanvasBridge canvas(engine.get(), {});
+        auto engine = swooframe::core::createAnnotationEngine();
+        swooframe::ui::OverlayCanvasBridge canvas(engine.get(), {});
         const PixelRect crop{0, 0, 120, 90};
         canvas.setActiveToolSlot(QStringLiteral("mosaic"));
         QVERIFY(canvas.beginPointerInteraction({10, 12}, crop, false, false));
@@ -322,8 +322,8 @@ private slots:
 
     void movingAndResizingTheCropPreservesDesktopCoordinates() {
         QFETCH(bool, limitToCrop);
-        pixelpin::fakes::FakeCaptureBackend capture;
-        auto engine = pixelpin::core::createAnnotationEngine();
+        swooframe::fakes::FakeCaptureBackend capture;
+        auto engine = swooframe::core::createAnnotationEngine();
         SettingsData settings;
         settings.mark_limit_to_selection = limitToCrop;
         settings.mark_secondary_editing = 2;
@@ -331,7 +331,7 @@ private slots:
         settings.capture_show_magnifier = false;
         settings.capture_shortcut_tips = false;
         settings.capture_qrcode_detect = 0;
-        pixelpin::ui::CaptureSession session(capture, settings);
+        swooframe::ui::CaptureSession session(capture, settings);
         session.bindServices(engine.get());
         QVERIFY(session.start());
         session.setSelection(PixelRect{100, 80, 180, 150});

@@ -14,7 +14,7 @@
 #include "ui/toolbar/toolbar_fluent_style.hpp"
 #include "ui/toolbar/vector_icon_atlas.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 void initButton(QAbstractButton& button) {
@@ -157,4 +157,4 @@ HudOptionsButton::HudOptionsButton(QWidget* parent) : QToolButton(parent) {
 
 void HudOptionsButton::paintEvent(QPaintEvent*) { paintAction(*this, QStringLiteral("more")); }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

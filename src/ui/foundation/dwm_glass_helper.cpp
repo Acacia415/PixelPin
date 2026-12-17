@@ -22,7 +22,7 @@
 #include <windows.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 #ifdef _WIN32
@@ -207,7 +207,7 @@ GlassDialog::GlassDialog(
     : QDialog(parent), effect_(std::move(effect)), accentColor_(accentColor), dark_(dark),
       manageRootStylesheet_(manageRootStylesheet) {
     setObjectName(QStringLiteral("glassDialog"));
-    setProperty("pixelpinGlassDialog", true);
+    setProperty("swooframeGlassDialog", true);
     if (!QApplication::instance() || QApplication::font().pixelSize() != 14) {
         QFont f = font();
         f.setPixelSize(14);
@@ -219,7 +219,7 @@ GlassDialog::GlassDialog(
     if (manageRootStylesheet_) {
         setStyleSheet(buildGlassStylesheet(accentColor_, dark_, effect_));
     } else {
-        setStyleSheet(QStringLiteral("QDialog[pixelpinGlassDialog=\"true\"] {background:transparent;}"));
+        setStyleSheet(QStringLiteral("QDialog[swooframeGlassDialog=\"true\"] {background:transparent;}"));
     }
 }
 
@@ -364,4 +364,4 @@ void GlassCard::paintEvent(QPaintEvent* /*event*/) {
     paintGlassSurface(p, QRectF(rect()), GlassSurfaceRole::Card, effect_, 12.0, dark_);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

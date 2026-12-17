@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 Qt::Edges pinResizeEdges(const QPointF& point, const QRectF& content, int margin) {
     if (!content.adjusted(-margin, -margin, margin, margin).contains(point)) return {};
@@ -75,4 +75,4 @@ void PinWindow::resizeFromMouse(const QPointF& global) {
     emit stateChanged();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

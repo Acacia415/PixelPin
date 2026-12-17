@@ -13,7 +13,7 @@
 #include "ui/foundation/ui_theme_tokens.hpp"
 #include "ui/toolbar/toolbar_fluent_style.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 SubPillButton::SubPillButton(const QString& label, QWidget* parent, bool checkablePill)
     : QAbstractButton(parent), label_(label), checkablePill_(checkablePill) {
@@ -188,7 +188,7 @@ void AnnotationSubBar::ensureControlStyles(bool activeOnly) {
         if (!ctrl) return false;
         if (activeTarget) return true;
         if (activeOnly) return false;
-        return !ctrl->property("pixelpinSubbarStyleKey").toString().isEmpty()
+        return !ctrl->property("swooframeSubbarStyleKey").toString().isEmpty()
             || (isVisible() && ctrl->isVisibleTo(this));
     };
 
@@ -221,9 +221,9 @@ void AnnotationSubBar::ensureControlStyles(bool activeOnly) {
         QString qss;
         for (const auto& [w, active] : group) {
             if (!need(w, active)) continue;
-            if (w->property("pixelpinSubbarStyleKey").toString() == key && !w->styleSheet().isEmpty()) continue;
+            if (w->property("swooframeSubbarStyleKey").toString() == key && !w->styleSheet().isEmpty()) continue;
             if (qss.isEmpty()) qss = buildQss(tokens);
-            w->setProperty("pixelpinSubbarStyleKey", key);
+            w->setProperty("swooframeSubbarStyleKey", key);
             hasStyledControls_ = true;
             if (w->styleSheet() != qss) w->setStyleSheet(qss);
         }
@@ -237,4 +237,4 @@ void AnnotationSubBar::refreshThemeStyles() {
     update();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -7,9 +7,9 @@
 #include <QLockFile>
 #include <QSaveFile>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QString optionPath(const contracts::ISettingsStore* store, const char* file) {
@@ -45,4 +45,4 @@ bool saveOcrWindowPreference(const contracts::ISettingsStore* store, const QStri
            file.write(payload) == payload.size() && file.commit();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

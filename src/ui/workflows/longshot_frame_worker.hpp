@@ -7,9 +7,9 @@
 #include <QObject>
 #include <QThreadPool>
 
-#include "pixelpin/contracts/i_longshot_stitcher.hpp"
+#include "swooframe/contracts/i_longshot_stitcher.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class LongShotFrameWorker final : public QObject {
 public:
@@ -47,4 +47,4 @@ private:
     bool busy_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -24,7 +24,7 @@
 #include <QVBoxLayout>
 #include <QWindow>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -373,4 +373,4 @@ void ModernColorPickerDialog::done(int result) {
     GlassDialog::done(result);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

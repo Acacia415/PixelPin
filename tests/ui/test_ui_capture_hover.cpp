@@ -4,15 +4,15 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_element_detector.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_element_detector.hpp"
 #include "ui/overlay/capture_session.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
-using namespace pixelpin;
+using namespace swooframe;
 
 namespace {
 

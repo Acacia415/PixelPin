@@ -20,7 +20,7 @@
 #include "ui/foundation/color_picker_controls.hpp"
 #include "ui/foundation/modern_color_picker.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QHBoxLayout* horizontal(QWidget* owner, int spacing = 6) {
@@ -253,4 +253,4 @@ void SettingsDialogShell::bindTrayIcon(SettingsRows* rows) {
     rows->addRow(QStringLiteral("托盘图标"), widget);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

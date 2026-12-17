@@ -7,12 +7,12 @@
 #include <QTimer>
 #include <QWidget>
 #include "common/save_filename_template.hpp"
-#include "pixelpin/contracts/geometry.hpp"
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
-#include "pixelpin/contracts/i_annotation_engine.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/geometry.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_annotation_engine.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/pin/pin_markup_bridge.hpp"
 #include "ui/pin/pin_mouse_actions.hpp"
 #include "ui/pin/pin_mime_data.hpp"
@@ -26,7 +26,7 @@ class QLabel;
 class QMenu;
 class QMimeData;
 class QMovie;
-namespace pixelpin::ui {
+namespace swooframe::ui {
 class PinLiveWindowMirror;
 class PinMultiSelection;
 class OverlaySaveDialog;
@@ -215,4 +215,4 @@ private:
     std::optional<int> opacityBeforePenetration_;
     bool recordHistoryOnClose_ = true, closed_ = false, userHidden_ = false, archiveDirty_ = true;
 };
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -18,7 +18,7 @@
 
 #include "ui/foundation/theme_manager.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -318,4 +318,4 @@ contracts::ImageBuffer OverlayTranslateLayer::composeTranslatedSelection(
                                            static_cast<int>(rendered.bytesPerLine()));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -13,7 +13,7 @@
 
 #include "ui/foundation/dwm_glass_helper.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 class ReenableIllustration final : public QWidget {
@@ -197,4 +197,4 @@ void DesktopEntryController::requestPermanentClose() {
     dialog->show();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

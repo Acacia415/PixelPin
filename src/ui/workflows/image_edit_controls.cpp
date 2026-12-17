@@ -15,7 +15,7 @@
 #include "ui/foundation/modern_color_picker.hpp"
 #include "ui/workflows/image_edit_operations.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 void nameEditorDialog(GlassDialog& dialog, const QString& name) {
@@ -152,4 +152,4 @@ void ImageEditPaddingDialog::refresh() {
     buttons_->button(QDialogButtonBox::Ok)->setEnabled(!border.isNull() && validEditedImageSize(width, height, maxPixels_));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -14,7 +14,7 @@
 
 #include "ui/foundation/native_save_dialog.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 QString OverlaySaveDialog::enteredDirectory() const {
     QString directory = directoryEdit_->text().trimmed();
@@ -89,4 +89,4 @@ void OverlaySaveDialog::showDirectoryTags() {
     menu->popup(QCursor::pos());
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

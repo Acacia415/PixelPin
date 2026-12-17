@@ -11,7 +11,7 @@
 #include <QMouseEvent>
 #include <QWheelEvent>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 struct MouseButtonBindings {
@@ -169,4 +169,4 @@ void PinWindow::wheelEvent(QWheelEvent* event) {
     event->accept();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

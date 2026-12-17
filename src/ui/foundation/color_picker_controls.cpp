@@ -19,9 +19,9 @@
 #include <QSettings>
 #include <QWheelEvent>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 constexpr double kSliderWheelStep = 0.01;
@@ -318,4 +318,4 @@ void ColorSliderBar::wheelEvent(QWheelEvent* event) {
     event->accept();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

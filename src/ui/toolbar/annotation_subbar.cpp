@@ -24,7 +24,7 @@
 #include "ui/toolbar/toolbar_fluent_style.hpp"
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -349,4 +349,4 @@ void AnnotationSubBar::paintEvent(QPaintEvent* /*event*/) {
     paintFrostedOverlayPanel(painter, backdrop_, srcRect, QRectF(rect()), effect_, 8.0);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

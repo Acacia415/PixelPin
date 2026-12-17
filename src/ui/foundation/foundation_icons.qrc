@@ -1,5 +1,5 @@
 <RCC>
-    <qresource prefix="/pixelpin/ui/icons">
+    <qresource prefix="/swooframe/ui/icons">
         <file alias="chevron-down.svg">icons/chevron-down.svg</file>
         <file alias="chevron-down-light.svg">icons/chevron-down-light.svg</file>
         <file alias="chevron-left.svg">icons/chevron-left.svg</file>

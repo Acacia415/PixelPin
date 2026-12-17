@@ -1,4 +1,4 @@
-add_library(pixelpin_ui_overlay STATIC
+add_library(swooframe_ui_overlay STATIC
     overlay_frame_painter.hpp
     overlay_frame_painter.cpp
     selection_rect_controller.hpp
@@ -56,23 +56,23 @@ add_library(pixelpin_ui_overlay STATIC
     overlay_shortcut_router.cpp
 )
 
-set_target_properties(pixelpin_ui_overlay PROPERTIES
+set_target_properties(swooframe_ui_overlay PROPERTIES
     AUTOMOC ON
     AUTORCC ON
     AUTOUIC ON
 )
 
-target_include_directories(pixelpin_ui_overlay PUBLIC
+target_include_directories(swooframe_ui_overlay PUBLIC
     "${CMAKE_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
-target_link_libraries(pixelpin_ui_overlay PUBLIC
-    pixelpin_save_templates
-    pixelpin_ui_toolbar
-    pixelpin_ui_foundation
-    pixelpin_contracts
-    pixelpin_fakes
+target_link_libraries(swooframe_ui_overlay PUBLIC
+    swooframe_save_templates
+    swooframe_ui_toolbar
+    swooframe_ui_foundation
+    swooframe_contracts
+    swooframe_fakes
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets

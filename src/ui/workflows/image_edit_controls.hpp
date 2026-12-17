@@ -5,7 +5,7 @@
 #include <QMargins>
 #include <QSize>
 
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/foundation/image_resize_state.hpp"
 
@@ -15,9 +15,9 @@ class QLabel;
 class QPushButton;
 class QSpinBox;
 
-namespace pixelpin::contracts { class ISettingsStore; }
+namespace swooframe::contracts { class ISettingsStore; }
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class ImageEditResizeDialog final : public GlassDialog {
 public:
@@ -57,4 +57,4 @@ private:
     QDialogButtonBox* buttons_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

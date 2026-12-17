@@ -11,7 +11,7 @@
 #include <QRegularExpression>
 #include <QTextLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QFont pinCardFont(int pixels, bool bold = false) {
@@ -270,4 +270,4 @@ QImage renderPinFiles(const QStringList& paths) {
     return card;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

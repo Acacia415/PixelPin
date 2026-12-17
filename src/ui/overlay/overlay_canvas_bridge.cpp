@@ -4,7 +4,7 @@
 #include <array>
 #include <cmath>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 OverlayCanvasBridge::OverlayCanvasBridge(
     contracts::IAnnotationEngine* externalEngine,
@@ -396,4 +396,4 @@ bool OverlayCanvasBridge::endPointerInteraction(
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -1,14 +1,14 @@
 #pragma once
 
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 
 class QLabel;
 class QProgressBar;
 class QPushButton;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 [[nodiscard]] QString currentReleaseVersion();
 [[nodiscard]] QLabel* createVersionLabel(QWidget* parent);
@@ -58,4 +58,4 @@ private:
     bool staged_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

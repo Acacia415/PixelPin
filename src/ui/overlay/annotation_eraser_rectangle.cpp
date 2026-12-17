@@ -9,7 +9,7 @@
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using namespace contracts;
@@ -148,4 +148,4 @@ void OverlayScreenWidget::repaintAnnotationBackdrop(
     if (dimOutside) painter.restore();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -6,7 +6,7 @@
 
 #include <QRegularExpression>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using namespace contracts;
@@ -120,4 +120,4 @@ std::vector<AutoMosaicCandidate> makeAutoMosaicCandidates(const OcrResult& resul
     return candidates;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

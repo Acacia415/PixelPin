@@ -17,11 +17,11 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_annotation_engine.hpp"
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_longshot_stitcher.hpp"
-#include "pixelpin/fakes/fake_ocr_engine.hpp"
-#include "pixelpin/fakes/fake_translator_service.hpp"
+#include "swooframe/fakes/fake_annotation_engine.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_longshot_stitcher.hpp"
+#include "swooframe/fakes/fake_ocr_engine.hpp"
+#include "swooframe/fakes/fake_translator_service.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
@@ -30,13 +30,13 @@
 #include "ui/workflows/image_edit_window.hpp"
 #include "ui/workflows/longshot_preview_hud.hpp"
 
-Q_DECLARE_METATYPE(pixelpin::contracts::TranslatedBlock)
-Q_DECLARE_METATYPE(pixelpin::contracts::StitchUpdate)
+Q_DECLARE_METATYPE(swooframe::contracts::TranslatedBlock)
+Q_DECLARE_METATYPE(swooframe::contracts::StitchUpdate)
 
 namespace {
 
-pixelpin::contracts::ImageBuffer makePatternBuffer(int w, int h, uint8_t seedR) {
-    pixelpin::contracts::ImageBuffer buf(w, h);
+swooframe::contracts::ImageBuffer makePatternBuffer(int w, int h, uint8_t seedR) {
+    swooframe::contracts::ImageBuffer buf(w, h);
     for (int y = 0; y < h; ++y) {
         uint8_t* row = buf.rowPtr(y);
         for (int x = 0; x < w; ++x) {
@@ -64,7 +64,7 @@ class TranslateAndLongshotM4SuiteTest final : public QObject {
 
 private slots:
     void translatedImageUsesTheSameReadableInkInBothThemes() {
-        using namespace pixelpin;
+        using namespace swooframe;
         const auto original = qApp->palette();
         const auto restore = qScopeGuard([original] { qApp->setPalette(original); });
         QImage source(700, 124, QImage::Format_RGBA8888);
@@ -79,9 +79,9 @@ private slots:
             palette.setColor(QPalette::Text, dark ? QColor("#eaf2fc") : QColor("#1b2d44"));
             qApp->setPalette(palette);
             const auto image = ui::renderInPlaceTranslatedImage(source, blocks);
-            if (qEnvironmentVariableIsSet("PIXELPIN_RELEASE_PREVIEWS")) {
+            if (qEnvironmentVariableIsSet("SWOOFRAME_RELEASE_PREVIEWS")) {
                 const auto name = dark ? "translated-dark.png" : "translated-light.png";
-                QVERIFY(image.save(QDir(qEnvironmentVariable("PIXELPIN_RELEASE_PREVIEWS")).filePath(name)));
+                QVERIFY(image.save(QDir(qEnvironmentVariable("SWOOFRAME_RELEASE_PREVIEWS")).filePath(name)));
             }
             QCOMPARE(image.devicePixelRatio(), source.devicePixelRatio());
             QCOMPARE(image.pixelColor(0, 0), QColor(Qt::white));
@@ -100,27 +100,27 @@ private slots:
 
     void initTestCase() {
         Q_INIT_RESOURCE(assets);
-        qRegisterMetaType<pixelpin::contracts::TranslatedBlock>();
-        qRegisterMetaType<pixelpin::contracts::StitchUpdate>();
+        qRegisterMetaType<swooframe::contracts::TranslatedBlock>();
+        qRegisterMetaType<swooframe::contracts::StitchUpdate>();
     }
 
     void translationBoundsArePhysicalPixelsAtFractionalAndDoubleScale() {
         QImage source(240, 120, QImage::Format_RGBA8888);
         source.fill(Qt::black);
-        const std::vector<pixelpin::contracts::TranslatedBlock> blocks{
+        const std::vector<swooframe::contracts::TranslatedBlock> blocks{
             {0, {132, 66, 84, 40}, "source", "Target", true}};
-        const auto reference = pixelpin::ui::renderInPlaceTranslatedImage(source, blocks);
+        const auto reference = swooframe::ui::renderInPlaceTranslatedImage(source, blocks);
         QCOMPARE(reference.format(), QImage::Format_ARGB32);
         QCOMPARE(reference.pixelColor(215, 105), QColor("#f8fafc"));
         for (const auto scale : {1.25, 1.5, 1.75, 2.0}) {
             source.setDevicePixelRatio(scale);
-            auto result = pixelpin::ui::renderInPlaceTranslatedImage(source, blocks);
+            auto result = swooframe::ui::renderInPlaceTranslatedImage(source, blocks);
             QCOMPARE(result.devicePixelRatio(), scale);
             result.setDevicePixelRatio(1);
             QCOMPARE(result, reference);
             QCOMPARE(source.pixelColor(215, 105), QColor(Qt::black));
         }
-        pixelpin::ui::OverlayTranslateLayer layer;
+        swooframe::ui::OverlayTranslateLayer layer;
         layer.beginSimulatedStream();
         layer.applyStreamBlock(blocks.front());
         layer.finishSimulatedStream(true);
@@ -132,7 +132,7 @@ private slots:
     }
 
     void renderedTranslationUsesOriginalPixelSizeAndClearsWithTheSelection() {
-        using namespace pixelpin;
+        using namespace swooframe;
         class PictureService final : public contracts::ITranslatorService {
         public:
             contracts::TranslationOutcome translate(const contracts::TranslateRequest& request, StreamCallback,
@@ -172,27 +172,27 @@ private slots:
     }
 
     void testInPlaceOverlayStreamingTranslationWithoutPopupWindow() {
-        pixelpin::fakes::FakeCaptureBackend fakeCapture;
-        pixelpin::fakes::FakeAnnotationEngine fakeAnnot;
-        pixelpin::fakes::FakeTranslatorService fakeTranslator;
-        pixelpin::fakes::FakeOcrEngine fakeOcr;
+        swooframe::fakes::FakeCaptureBackend fakeCapture;
+        swooframe::fakes::FakeAnnotationEngine fakeAnnot;
+        swooframe::fakes::FakeTranslatorService fakeTranslator;
+        swooframe::fakes::FakeOcrEngine fakeOcr;
         fakeOcr.setCannedText("System Preferences", "Network Configuration");
 
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::contracts::SettingsData cfg{};
         cfg.element_detection = 0;
         cfg.translate_provider = "local";
         cfg.translate_target_lang = "zh-CHS";
 
-        pixelpin::ui::CaptureSession session(fakeCapture, cfg, nullptr);
+        swooframe::ui::CaptureSession session(fakeCapture, cfg, nullptr);
         session.bindServices(&fakeAnnot, nullptr, nullptr, &fakeTranslator, &fakeOcr);
         session.showOverlays();
-        session.setSelection(pixelpin::contracts::PixelRect{60, 50, 280, 180});
+        session.setSelection(swooframe::contracts::PixelRect{60, 50, 280, 180});
 
         auto* overlay = session.screenWindows()[0].get();
         QVERIFY(overlay->toolbar()->isVisible());
 
         const int windowsBefore = visibleTopLevelCount();
-        QSignalSpy streamSpy(&session.translateLayer(), &pixelpin::ui::OverlayTranslateLayer::blockStreamed);
+        QSignalSpy streamSpy(&session.translateLayer(), &swooframe::ui::OverlayTranslateLayer::blockStreamed);
 
         QVERIFY(session.startInPlaceTranslation());
 
@@ -234,22 +234,22 @@ private slots:
         QTest::mouseRelease(overlay, Qt::LeftButton, Qt::NoModifier, QPoint(210, 160));
         QCOMPARE(fakeAnnot.primitives().size(), std::size_t(1));
 
-        QSignalSpy doneSpy(&session, &pixelpin::ui::CaptureSession::completed);
+        QSignalSpy doneSpy(&session, &swooframe::ui::CaptureSession::completed);
         QVERIFY(session.commit(QStringLiteral("copy")));
         QCOMPARE(doneSpy.count(), 1);
-        const auto finalBuf = doneSpy.first().at(1).value<pixelpin::contracts::ImageBuffer>();
+        const auto finalBuf = doneSpy.first().at(1).value<swooframe::contracts::ImageBuffer>();
         QCOMPARE(finalBuf.width(), 280);
         QCOMPARE(finalBuf.height(), 180);
         QVERIFY(!std::ranges::equal(finalBuf.bytes(), rawBuf.bytes()));
     }
 
     void testLongShotPreviewHudGuideThumbnailManualUndoAndMismatchBanner() {
-        pixelpin::fakes::FakeLongShotStitcher fakeStitcher;
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::fakes::FakeLongShotStitcher fakeStitcher;
+        swooframe::contracts::SettingsData cfg{};
         cfg.long_shot_init_action = 0;
         int seedCounter = 15;
 
-        pixelpin::ui::LongShotPreviewHud hud({80, 60, 220, 120}, cfg, &fakeStitcher, nullptr);
+        swooframe::ui::LongShotPreviewHud hud({80, 60, 220, 120}, cfg, &fakeStitcher, nullptr);
         hud.setFrameSupplier([&seedCounter]() {
             seedCounter += 35;
             return makePatternBuffer(220, 120, static_cast<uint8_t>(seedCounter % 255));
@@ -287,8 +287,8 @@ private slots:
         QVERIFY(!hud.undoFrameButton()->isEnabled());
 
         // Inject overlap mismatch warning -> banner shows amber warning & thumbnail flags mismatch
-        pixelpin::contracts::StitchUpdate mismatchUpd;
-        mismatchUpd.status = pixelpin::contracts::StitchStatus::OverlapMismatchWarning;
+        swooframe::contracts::StitchUpdate mismatchUpd;
+        mismatchUpd.status = swooframe::contracts::StitchStatus::OverlapMismatchWarning;
         mismatchUpd.frameCount = 1;
         mismatchUpd.totalHeightPx = 120;
         mismatchUpd.previewImage = makePatternBuffer(220, 120, 50);
@@ -307,11 +307,11 @@ private slots:
         QCOMPARE(hud.totalHeightPx(), 180);
 
         // Finish session into "image_edit" action
-        QSignalSpy finishSpy(&hud, &pixelpin::ui::LongShotPreviewHud::finishedWithImage);
+        QSignalSpy finishSpy(&hud, &swooframe::ui::LongShotPreviewHud::finishedWithImage);
         hud.editButton()->click();
         QTRY_COMPARE(finishSpy.count(), 1);
         QCOMPARE(finishSpy.first().at(1).toString(), QStringLiteral("longshot_edit"));
-        const auto stitched = finishSpy.first().at(0).value<pixelpin::contracts::ImageBuffer>();
+        const auto stitched = finishSpy.first().at(0).value<swooframe::contracts::ImageBuffer>();
         QCOMPARE(stitched.width(), 220);
         QCOMPARE(stitched.height(), 180);
     }
@@ -320,8 +320,8 @@ private slots:
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
 
-        pixelpin::contracts::SettingsData cfg{};
-        pixelpin::ui::ImageEditWindow editor(makePatternBuffer(240, 180, 90), cfg);
+        swooframe::contracts::SettingsData cfg{};
+        swooframe::ui::ImageEditWindow editor(makePatternBuffer(240, 180, 90), cfg);
         editor.show();
         QVERIFY(!editor.grab().isNull());
         QCOMPARE(editor.currentImage().size(), QSize(240, 180));
@@ -335,7 +335,7 @@ private slots:
         QVERIFY(editor.canUndo());
 
         // 2. Vertical strip delete removes 40px column band -> 200x130
-        editor.setStripMode(pixelpin::ui::StripDeleteMode::Vertical);
+        editor.setStripMode(swooframe::ui::StripDeleteMode::Vertical);
         QVERIFY(editor.applyStripBandDelete(60, 100));
         QCOMPARE(editor.currentImage().size(), QSize(200, 130));
 
@@ -381,7 +381,7 @@ private slots:
         QVERIFY(pdfInfo.size() > 100);
 
         // 7. Copy and close emits actionCommitted(..., "copy")
-        QSignalSpy commitSpy(&editor, &pixelpin::ui::ImageEditWindow::actionCommitted);
+        QSignalSpy commitSpy(&editor, &swooframe::ui::ImageEditWindow::actionCommitted);
         QVERIFY(editor.copyAndClose());
         QCOMPARE(commitSpy.count(), 1);
         QCOMPARE(commitSpy.first().at(1).toString(), QStringLiteral("copy"));

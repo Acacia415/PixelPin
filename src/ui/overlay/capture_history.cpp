@@ -4,7 +4,7 @@
 
 #include "overlay_screen_widget.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using namespace contracts;
@@ -165,4 +165,4 @@ bool CaptureSession::stepHistoryImage(int direction) {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

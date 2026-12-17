@@ -1,5 +1,5 @@
-; PixelPin-Native Atomic Update Transaction & Startup Health Rollback (NSIS 3 x64)
-; Retires only managed native binaries (PixelPin.exe + runtime_libs/), keeping user data/settings.json untouched.
+; Swooframe-Native Atomic Update Transaction & Startup Health Rollback (NSIS 3 x64)
+; Retires only managed native binaries (Swooframe.exe + runtime_libs/), keeping user data/settings.json untouched.
 
 Var UpdateBackup
 Var UpdatePrepared
@@ -27,20 +27,20 @@ Function VerifyStagedSha256
 
   ; Pass the path and digest as data. Quoting them inside PowerShell source breaks paths with apostrophes.
   Push $UpdateExpectedHash
-  System::Call 'kernel32::SetEnvironmentVariableW(w "PIXELPIN_NSIS_EXPECTED_SHA256", w s) i .r0'
+  System::Call 'kernel32::SetEnvironmentVariableW(w "SWOOFRAME_NSIS_EXPECTED_SHA256", w s) i .r0'
   Push $UpdatePackagePath
-  System::Call 'kernel32::SetEnvironmentVariableW(w "PIXELPIN_NSIS_PACKAGE_PATH", w s) i .r1'
+  System::Call 'kernel32::SetEnvironmentVariableW(w "SWOOFRAME_NSIS_PACKAGE_PATH", w s) i .r1'
   ${If} $0 == 0
   ${OrIf} $1 == 0
     SetErrorLevel 5
     Abort
   ${EndIf}
   ; Use the framework directly so hash verification does not rely on PowerShell module discovery.
-  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "try { $$file = [IO.File]::OpenRead($$env:PIXELPIN_NSIS_PACKAGE_PATH); try { $$sha = [Security.Cryptography.SHA256]::Create(); try { $$actual = [BitConverter]::ToString($$sha.ComputeHash($$file)).Replace([string][char]45,[string]::Empty) } finally { $$sha.Dispose() } } finally { $$file.Dispose() }; if ($$actual -ieq $$env:PIXELPIN_NSIS_EXPECTED_SHA256) { exit 0 } } catch {}; exit 5"'
+  nsExec::ExecToStack '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "try { $$file = [IO.File]::OpenRead($$env:SWOOFRAME_NSIS_PACKAGE_PATH); try { $$sha = [Security.Cryptography.SHA256]::Create(); try { $$actual = [BitConverter]::ToString($$sha.ComputeHash($$file)).Replace([string][char]45,[string]::Empty) } finally { $$sha.Dispose() } } finally { $$file.Dispose() }; if ($$actual -ieq $$env:SWOOFRAME_NSIS_EXPECTED_SHA256) { exit 0 } } catch {}; exit 5"'
   Pop $UpdateHashResult
   Pop $1
-  System::Call 'kernel32::SetEnvironmentVariableW(w "PIXELPIN_NSIS_EXPECTED_SHA256", p 0)'
-  System::Call 'kernel32::SetEnvironmentVariableW(w "PIXELPIN_NSIS_PACKAGE_PATH", p 0)'
+  System::Call 'kernel32::SetEnvironmentVariableW(w "SWOOFRAME_NSIS_EXPECTED_SHA256", p 0)'
+  System::Call 'kernel32::SetEnvironmentVariableW(w "SWOOFRAME_NSIS_PACKAGE_PATH", p 0)'
   ${If} $UpdateHashResult != 0
     SetErrorLevel 5
     Abort
@@ -98,7 +98,7 @@ Function RestoreUpdateBackup
 FunctionEnd
 
 Function PrepareAppUpdate
-  StrCpy $UpdateBackup "$INSTDIR\.pixelpin-update"
+  StrCpy $UpdateBackup "$INSTDIR\.swooframe-update"
   ; Reserve the backup directory exclusively; preserve any unfinished prior rollback state.
   System::Call 'kernel32::CreateDirectoryW(w "$UpdateBackup", p 0) i .r0'
   ${If} $0 == 0
@@ -114,7 +114,7 @@ Function PrepareAppUpdate
   IfErrors update_backup_error
 
   !insertmacro MoveUpdateRuntime "$INSTDIR" "$UpdateBackup\runtime_snapshot" update_backup_interrupted
-  Delete "$INSTDIR\.pixelpin-update-complete"
+  Delete "$INSTDIR\.swooframe-update-complete"
   StrCpy $UpdatePrepared 1
   Return
 
@@ -172,7 +172,7 @@ Function RestoreAppUpdate
   RMDir /r "$UpdateBackup"
   IfErrors update_restore_error
   ClearErrors
-  FileOpen $0 "$INSTDIR\.pixelpin-update-failed" w
+  FileOpen $0 "$INSTDIR\.swooframe-update-failed" w
   IfErrors update_restore_error
   FileWrite $0 "${APP_VERSION}"
   FileClose $0

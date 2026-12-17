@@ -17,7 +17,7 @@
 #include "ui/foundation/glass_caption_bar.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 ToolbarCustomizerDialog::ToolbarCustomizerDialog(
     const QString& initialValue, QWidget* parent, const QString& effect, const QColor& accentColor,
@@ -289,4 +289,4 @@ void ToolbarCustomizerDialog::syncRowOrderAndVisuals() {
     adjustSize();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

@@ -12,7 +12,7 @@
 #include <QPushButton>
 #include <QVBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 constexpr auto dialogFlags = Qt::Dialog | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint;
@@ -212,4 +212,4 @@ void ManageCapturePresetsDialog::showStorageError() {
     prompt->open();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

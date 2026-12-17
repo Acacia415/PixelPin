@@ -1,4 +1,4 @@
-add_library(pixelpin_ui_workflows STATIC
+add_library(swooframe_ui_workflows STATIC
     ocr_split_window.hpp
     ocr_image_pane.cpp
     ocr_split_window.cpp
@@ -41,25 +41,25 @@ add_library(pixelpin_ui_workflows STATIC
     translation_window.cpp
 )
 
-set_target_properties(pixelpin_ui_workflows PROPERTIES
+set_target_properties(swooframe_ui_workflows PROPERTIES
     AUTOMOC ON
     AUTORCC ON
     AUTOUIC ON
 )
 
-target_include_directories(pixelpin_ui_workflows PUBLIC
+target_include_directories(swooframe_ui_workflows PUBLIC
     "${CMAKE_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
-target_link_libraries(pixelpin_ui_workflows PUBLIC
-    pixelpin_ui_pin
-    pixelpin_ui_overlay
-    pixelpin_ui_toolbar
-    pixelpin_ui_foundation
-    pixelpin_formula
-    pixelpin_contracts
-    pixelpin_fakes
+target_link_libraries(swooframe_ui_workflows PUBLIC
+    swooframe_ui_pin
+    swooframe_ui_overlay
+    swooframe_ui_toolbar
+    swooframe_ui_foundation
+    swooframe_formula
+    swooframe_contracts
+    swooframe_fakes
     Qt6::Core
     Qt6::Gui
     Qt6::Widgets

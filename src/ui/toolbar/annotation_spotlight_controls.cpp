@@ -12,7 +12,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/toolbar/toolbar_item_widgets.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void AnnotationSubBar::buildSpotlightControls() {
     btnMagnify_->setToolTip(QStringLiteral("局部放大镜：放大框内画面"));
@@ -102,4 +102,4 @@ void AnnotationSubBar::scaleSpotlightControls() {
     spotlightMagnification_->setFixedHeight(qRound(24 * scale_));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

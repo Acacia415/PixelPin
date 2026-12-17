@@ -9,14 +9,14 @@
 #include <QString>
 #include <QStringList>
 
-#include "pixelpin/contracts/global_shortcuts.hpp"
+#include "swooframe/contracts/global_shortcuts.hpp"
 
 #ifdef _WIN32
 #include <windows.h>
 #include <tlhelp32.h>
 #endif
 
-namespace pixelpin::ui::shortcut_exclusions {
+namespace swooframe::ui::shortcut_exclusions {
 
 struct ExclusionEntry {
     QString process;
@@ -162,4 +162,4 @@ inline QString formatInlineSummary(
     return QStringLiteral("%1 等 %2 个程序").arg(first.process).arg(rules.size());
 }
 
-}  // namespace pixelpin::ui::shortcut_exclusions
+}  // namespace swooframe::ui::shortcut_exclusions

@@ -13,7 +13,7 @@
 #include <QWheelEvent>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
@@ -21,8 +21,8 @@
 
 namespace {
 
-using namespace pixelpin::contracts;
-using namespace pixelpin::ui;
+using namespace swooframe::contracts;
+using namespace swooframe::ui;
 
 double averageLuminance(const QImage& image, const QRect& rect) {
     const QRect clamped = rect.intersected(image.rect());
@@ -143,7 +143,7 @@ private slots:
         SettingsData initial{};
         initial.theme_mode = 0;
         initial.glass_effect = "liquid";
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         QVERIFY(store.save(initial).ok);
 
         SettingsDialogShell dialog(initial, &store);
@@ -261,7 +261,7 @@ private slots:
         cfg.glass_effect = "liquid";
         applyTheme(*qApp, cfg);
 
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         QVERIFY(store.save(cfg).ok);
         SettingsDialogShell dialog(cfg, &store);
         dialog.setCurrentPageIndex(1);

@@ -13,7 +13,7 @@
 
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 contracts::AnnotationKind ToolbarUiStyle::activeKindForSlot(const QString& slot) const {
     if (slot == QStringLiteral("geometry")) return geometryKind;
@@ -378,4 +378,4 @@ QPixmap renderAnnotationToolPixmap(
     return pix;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

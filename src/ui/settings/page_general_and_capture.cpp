@@ -10,7 +10,7 @@
 
 #include "common/windows_display_config.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 bool hasHdrDisplay() {
@@ -134,4 +134,4 @@ void SettingsDialogShell::buildCapture() {
     bindInt(rows, "record_keyboard_max_continue_char", QStringLiteral("连续字符键最大合并数"), data_.record_keyboard_max_continue_char, 1, 50);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

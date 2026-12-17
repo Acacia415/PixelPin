@@ -3,8 +3,8 @@
 #include <QByteArray>
 #include <QImage>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 [[nodiscard]] QByteArray pinImageDigest(const QImage& image);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

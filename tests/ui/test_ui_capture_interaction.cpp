@@ -11,29 +11,29 @@
 #include <QSignalSpy>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_capture_backend.hpp"
-#include "pixelpin/fakes/fake_element_detector.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_capture_backend.hpp"
+#include "swooframe/fakes/fake_element_detector.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/overlay/capture_session.hpp"
 #include "ui/overlay/annotation_session_preferences.hpp"
 #include "ui/overlay/overlay_screen_widget.hpp"
 
-using namespace pixelpin::ui;
+using namespace swooframe::ui;
 
 class CaptureInteractionTest final : public QObject {
     Q_OBJECT
 
 private slots:
     void keyboardCloseCanBeRejectedAndCanRememberTheOptOut() {
-        pixelpin::fakes::FakeCaptureBackend capture;
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeSettingsStore store;
         auto settings = store.current();
         settings.capture_confirm_close_by_key = true;
         QVERIFY(store.save(settings).ok);
         CaptureSession session(capture, settings);
         session.bindServices(nullptr, &store);
         session.showOverlays();
-        const pixelpin::contracts::PixelRect selection{140, 100, 250, 150};
+        const swooframe::contracts::PixelRect selection{140, 100, 250, 150};
         session.setSelection(selection);
         auto* primary = session.screenWindows().front().get();
         QSignalSpy cancelled(&session, &CaptureSession::cancelled);
@@ -75,12 +75,12 @@ private slots:
     void pythonMarkPreferencesRestoreIndependentToolsAndPreserveOtherState() {
         const QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto resetEnvironment = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        qputenv("PIXELPIN_DATA_DIR", directory.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", directory.path().toUtf8());
         QFile state(directory.filePath(QStringLiteral("mark_state.json")));
         QVERIFY(state.open(QIODevice::WriteOnly));
         QVERIFY(state.write(R"({
@@ -91,32 +91,32 @@ private slots:
         })") > 0);
         state.close();
 
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         auto settings = store.current();
         settings.mark_same_color_for_all = false;
         settings.mark_remember_last_tool_screenshot = true;
         settings.mark_remember_last_tool_pin = true;
         settings.mark_remember_toolbar_selection = true;
-        pixelpin::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeCaptureBackend capture;
         CaptureSession captureSession(capture, settings);
         captureSession.bindServices(nullptr, &store);
         QVERIFY(captureSession.start());
         auto& canvas = captureSession.canvasBridge();
         QCOMPARE(canvas.activeToolSlot(), QStringLiteral("geometry"));
-        QCOMPARE(canvas.uiStyle().geometryKind, pixelpin::contracts::AnnotationKind::Ellipse);
+        QCOMPARE(canvas.uiStyle().geometryKind, swooframe::contracts::AnnotationKind::Ellipse);
         QCOMPARE(canvas.uiStyle().qStrokeColor(), QColor(QStringLiteral("#00bb77")));
         canvas.setActiveToolSlot(QStringLiteral("pencil"));
         QCOMPARE(canvas.uiStyle().qStrokeColor(), QColor(QStringLiteral("#116d9e")));
         auto style = canvas.uiStyle();
         style.setQStrokeColor(QColor(QStringLiteral("#aa4455")));
-        style.pencilKind = pixelpin::contracts::AnnotationKind::Highlighter;
+        style.pencilKind = swooframe::contracts::AnnotationKind::Highlighter;
         canvas.setUiStyle(style);
 
-        pixelpin::ui::OverlayCanvasBridge pin(nullptr, settings);
+        swooframe::ui::OverlayCanvasBridge pin(nullptr, settings);
         pin.bindMarkingServices(nullptr, &store);
         pin.restoreMarkToolbar(true);
         QCOMPARE(pin.activeToolSlot(), QStringLiteral("arrow"));
-        QCOMPARE(pin.uiStyle().arrowKind, pixelpin::contracts::AnnotationKind::Polyline);
+        QCOMPARE(pin.uiStyle().arrowKind, swooframe::contracts::AnnotationKind::Polyline);
         pin.dismissMarkTool();
         pin.restoreMarkToolbar(true);
         QCOMPARE(pin.activeToolSlot(), QStringLiteral("arrow"));
@@ -134,24 +134,24 @@ private slots:
     void serialSequenceCrossesSurfacesAndTheDrawingCommitsOnlyOnce() {
         const QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const auto previous = qgetenv("PIXELPIN_DATA_DIR");
+        const auto previous = qgetenv("SWOOFRAME_DATA_DIR");
         const auto restoreEnvironment = qScopeGuard([previous] {
-            if (previous.isNull()) qunsetenv("PIXELPIN_DATA_DIR");
-            else qputenv("PIXELPIN_DATA_DIR", previous);
+            if (previous.isNull()) qunsetenv("SWOOFRAME_DATA_DIR");
+            else qputenv("SWOOFRAME_DATA_DIR", previous);
         });
-        qputenv("PIXELPIN_DATA_DIR", directory.path().toUtf8());
+        qputenv("SWOOFRAME_DATA_DIR", directory.path().toUtf8());
         QFile state(directory.filePath(QStringLiteral("serial_state.json")));
         QVERIFY(state.open(QIODevice::WriteOnly));
         QCOMPARE(state.write("{\"global_serial_index\":23}"), qint64(26));
         state.close();
 
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         auto settings = store.current();
         settings.serial_global_counting = true;
         settings.serial_outline_color_mode = "color";
         settings.serial_outline_color = "#ff202040";
         settings.serial_text_size_level = 0;
-        const pixelpin::contracts::PixelRect selection{0, 0, 220, 180};
+        const swooframe::contracts::PixelRect selection{0, 0, 220, 180};
         OverlayCanvasBridge screenshot(nullptr, settings);
         screenshot.bindMarkingServices(nullptr, &store);
         screenshot.restoreMarkToolbar(false);
@@ -164,8 +164,8 @@ private slots:
         QCOMPARE(first.serialNumber, 23);
         QCOMPARE(first.style.serialTextSizeLevel, 0);
         QVERIFY(first.style.serialCustomForeground);
-        QCOMPARE(first.style.outlineColor, (pixelpin::contracts::RgbaColor{32, 32, 64, 255}));
-        QCOMPARE(first.leaderTarget, (std::optional(pixelpin::contracts::PixelPoint{120, 80})));
+        QCOMPARE(first.style.outlineColor, (swooframe::contracts::RgbaColor{32, 32, 64, 255}));
+        QCOMPARE(first.leaderTarget, (std::optional(swooframe::contracts::PixelPoint{120, 80})));
         QVERIFY(screenshot.undo());
         QVERIFY(screenshot.engine().primitives().empty());
 
@@ -181,7 +181,7 @@ private slots:
     }
 
     void pencilHonorsLineAnglesSmoothingWidthAndCursorSettings() {
-        using namespace pixelpin::contracts;
+        using namespace swooframe::contracts;
         SettingsData settings;
         settings.pencil_shift_mode = 1;
         settings.pencil_smooth_handwriting = false;
@@ -209,7 +209,7 @@ private slots:
     }
 
     void captureHighlighterStartsAtTheConfiguredAngleAndShiftTogglesIt() {
-        using namespace pixelpin::contracts;
+        using namespace swooframe::contracts;
         SettingsData settings;
         settings.highlighter_default_mode = 1;
         OverlayCanvasBridge canvas(nullptr, settings);
@@ -231,9 +231,9 @@ private slots:
     }
 
     void configuredMouseActionsUseTheLegacyValuesAndSelectionBoundary() {
-        pixelpin::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeCaptureBackend capture;
         CaptureSession session(capture);
-        const pixelpin::contracts::PixelRect selection{60, 70, 200, 150};
+        const swooframe::contracts::PixelRect selection{60, 70, 200, 150};
         QSignalSpy completed(&session, &CaptureSession::completed);
         QSignalSpy cancelled(&session, &CaptureSession::cancelled);
         for (const auto& [code, action] : {std::pair{1, "copy"}, std::pair{2, "pin"}, std::pair{5, "ocr"}, std::pair{7, "quick_save"}}) {
@@ -262,7 +262,7 @@ private slots:
     }
 
     void arrowCurveAndInlineCommentAreEditableWithUndoAndRespectTheSettings() {
-        using namespace pixelpin::contracts;
+        using namespace swooframe::contracts;
         SettingsData settings;
         OverlayCanvasBridge canvas(nullptr, settings);
         const PixelRect area{0, 0, 260, 180};
@@ -303,9 +303,9 @@ private slots:
     }
 
     void quickElementMarkClipsToTheSelectionAndKeepsTheToolActive() {
-        using namespace pixelpin::contracts;
-        pixelpin::fakes::FakeCaptureBackend capture;
-        pixelpin::fakes::FakeElementDetector detector;
+        using namespace swooframe::contracts;
+        swooframe::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeElementDetector detector;
         SettingsData settings;
         settings.element_detection = 2;
         settings.quick_mark_padding = 6;
@@ -331,9 +331,9 @@ private slots:
     }
 
     void quickElementMarkRemainsVisibleOutsideTheSelectionWhenAllowed() {
-        using namespace pixelpin::contracts;
-        pixelpin::fakes::FakeCaptureBackend capture;
-        pixelpin::fakes::FakeElementDetector detector;
+        using namespace swooframe::contracts;
+        swooframe::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeElementDetector detector;
         SettingsData settings;
         settings.element_detection = 2;
         settings.mark_limit_to_selection = false;
@@ -361,7 +361,7 @@ private slots:
     }
 
     void cornerRoundingUsesAVisualPreviewAndOneUndo() {
-        using namespace pixelpin::contracts;
+        using namespace swooframe::contracts;
         SettingsData settings;
         OverlayCanvasBridge canvas(nullptr, settings);
         const PixelRect area{0, 0, 260, 180};
@@ -404,12 +404,12 @@ private slots:
     }
 
     void shortcutTipsFollowTheCaptureStageAndCursorMonitor() {
-        pixelpin::fakes::FakeCaptureBackend capture;
+        swooframe::fakes::FakeCaptureBackend capture;
         auto displays = capture.enumerateDisplays();
         displays[1].physical = {-600, 0, 600, 400};
         displays[1].logical = {-480, 0, 480, 320};
         capture.setDisplays(std::move(displays));
-        pixelpin::contracts::SettingsData settings;
+        swooframe::contracts::SettingsData settings;
         settings.capture_switch_animation = false;
         settings.capture_show_magnifier = false;
         CaptureSession session(capture, settings);
@@ -433,7 +433,7 @@ private slots:
         QVERIFY(primary->height() < searchHeight);
 
         QVERIFY(session.setPolygonMode(false));
-        session.setSelection(pixelpin::contracts::PixelRect{32, 60, 100, 48});
+        session.setSelection(swooframe::contracts::PixelRect{32, 60, 100, 48});
         QVERIFY(primary->isVisible());
         QVERIFY(!primary->geometry().intersects(QRect(32, 60, 100, 48)));
         session.canvasBridge().setActiveToolSlot(QStringLiteral("pencil"));

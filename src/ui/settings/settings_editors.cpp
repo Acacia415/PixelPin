@@ -20,7 +20,7 @@
 #include "ui/toolbar/mark_toolbar_options.hpp"
 #include "ui/toolbar/toolbar_customizer_dialog.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QWidget* editButtonRow(QPushButton* button) {
@@ -162,4 +162,4 @@ void SettingsDialogShell::addMagnifierFormatsRow(SettingsRows* rows) {
     });
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

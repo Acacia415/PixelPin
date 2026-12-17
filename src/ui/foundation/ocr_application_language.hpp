@@ -3,8 +3,8 @@
 #include <string>
 #include <string_view>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 std::string ocrApplicationLanguage(std::string_view appLanguage);
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

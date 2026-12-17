@@ -8,7 +8,7 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void SettingsDialogShell::buildAnnotations() {
     auto* page = addNavigationPage(QStringLiteral("标注"));
@@ -135,4 +135,4 @@ void SettingsDialogShell::buildPin() {
     bindBool(rows, "pin_hide_original_window", QStringLiteral("隐藏原窗口"), data_.pin_hide_original_window);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

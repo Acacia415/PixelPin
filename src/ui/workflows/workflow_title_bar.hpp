@@ -4,7 +4,7 @@
 #include <QWidget>
 #include <QWindow>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class WorkflowTitleBar final : public QWidget {
 public:
@@ -28,4 +28,4 @@ protected:
     }
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

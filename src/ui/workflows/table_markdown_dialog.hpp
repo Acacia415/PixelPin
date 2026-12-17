@@ -8,10 +8,10 @@
 #include <QString>
 #include <QWidget>
 
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
-#include "pixelpin/contracts/i_settings_store.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 
 class QCloseEvent;
@@ -23,9 +23,9 @@ class QStackedWidget;
 class QTableWidget;
 class QTextBrowser;
 
-namespace pixelpin::contracts { struct AiRecognitionPreview; }
+namespace swooframe::contracts { struct AiRecognitionPreview; }
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class OcrImagePane;
 
@@ -165,4 +165,4 @@ private:
     QLabel* statusLabel_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

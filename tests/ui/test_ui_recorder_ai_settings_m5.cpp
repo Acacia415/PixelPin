@@ -19,22 +19,22 @@
 #include <QStackedWidget>
 #include <QWheelEvent>
 
-#include "pixelpin/fakes/fake_ai_toolbox.hpp"
-#include "pixelpin/fakes/fake_screen_recorder.hpp"
-#include "pixelpin/fakes/fake_settings_store.hpp"
-#include "pixelpin/fakes/fake_system_and_archive.hpp"
-#include "pixelpin/fakes/fake_translator_service.hpp"
+#include "swooframe/fakes/fake_ai_toolbox.hpp"
+#include "swooframe/fakes/fake_screen_recorder.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_system_and_archive.hpp"
+#include "swooframe/fakes/fake_translator_service.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 #include "ui/workflows/recorder_hud_window.hpp"
 #include "ui/workflows/table_markdown_dialog.hpp"
 
-Q_DECLARE_METATYPE(pixelpin::contracts::RecorderState)
-Q_DECLARE_METATYPE(pixelpin::contracts::RecordStats)
+Q_DECLARE_METATYPE(swooframe::contracts::RecorderState)
+Q_DECLARE_METATYPE(swooframe::contracts::RecordStats)
 
 namespace {
 
-pixelpin::contracts::ImageBuffer makeSampleImageBuffer(int w, int h) {
-    pixelpin::contracts::ImageBuffer buf(w, h);
+swooframe::contracts::ImageBuffer makeSampleImageBuffer(int w, int h) {
+    swooframe::contracts::ImageBuffer buf(w, h);
     for (int y = 0; y < h; ++y) {
         uint8_t* row = buf.rowPtr(y);
         for (int x = 0; x < w; ++x) {
@@ -61,28 +61,28 @@ class RecorderAiSettingsM5SuiteTest final : public QObject {
 private slots:
     void initTestCase() {
         Q_INIT_RESOURCE(assets);
-        qRegisterMetaType<pixelpin::contracts::RecorderState>();
-        qRegisterMetaType<pixelpin::contracts::RecordStats>();
+        qRegisterMetaType<swooframe::contracts::RecorderState>();
+        qRegisterMetaType<swooframe::contracts::RecordStats>();
     }
 
     void testRecorderHudCountdownAudioCameraPipPauseResumeAndSave() {
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
 
-        pixelpin::fakes::FakeScreenRecorder fakeRecorder;
-        pixelpin::fakes::FakeSettingsStore fakeStore;
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::fakes::FakeScreenRecorder fakeRecorder;
+        swooframe::fakes::FakeSettingsStore fakeStore;
+        swooframe::contracts::SettingsData cfg{};
         cfg.capture_directory = tempDir.path().toStdString();
         cfg.record_fps = 30;
 
-        pixelpin::ui::RecorderHudWindow hud({50, 40, 320, 220}, cfg, &fakeRecorder, &fakeStore);
+        swooframe::ui::RecorderHudWindow hud({50, 40, 320, 220}, cfg, &fakeRecorder, &fakeStore);
         const QString outMp4 = tempDir.filePath(QStringLiteral("m5_demo_record.mp4"));
         hud.setOutputFilePath(outMp4);
 
         // Toggle circular camera PiP preview on region overlay
         hud.cameraPipButton()->setChecked(true);
         QVERIFY(hud.regionOverlay() != nullptr);
-        auto* camera = hud.findChild<pixelpin::ui::RecorderCameraOverlay*>();
+        auto* camera = hud.findChild<swooframe::ui::RecorderCameraOverlay*>();
         QVERIFY(camera);
         QVERIFY(camera->hasFrame());
         hud.regionOverlay()->show();
@@ -90,24 +90,24 @@ private slots:
 
         // The countdown transitions into Recording on its own.
         QVERIFY(hud.beginCountdown(1));
-        QCOMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Countdown);
+        QCOMPARE(hud.recorderState(), swooframe::contracts::RecorderState::Countdown);
         QCOMPARE(hud.countdownRemaining(), 1);
         QVERIFY(!hud.grab().isNull());
-        QTRY_COMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Recording);
+        QTRY_COMPARE(hud.recorderState(), swooframe::contracts::RecorderState::Recording);
         QVERIFY(hud.findChild<QPushButton*>(QStringLiteral("PixRecordPauseButton"))->isEnabled());
 
         // Pause and Resume
         QVERIFY(hud.togglePauseResume());
-        QCOMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Paused);
+        QCOMPARE(hud.recorderState(), swooframe::contracts::RecorderState::Paused);
         QVERIFY(hud.togglePauseResume());
-        QCOMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Recording);
+        QCOMPARE(hud.recorderState(), swooframe::contracts::RecorderState::Recording);
         QVERIFY(hud.lastStats().encodedFrames >= 60);
 
         // Finalize recording and verify media file written in D: sandbox temp dir
-        QSignalSpy saveSpy(&hud, &pixelpin::ui::RecorderHudWindow::recordingSaved);
+        QSignalSpy saveSpy(&hud, &swooframe::ui::RecorderHudWindow::recordingSaved);
         QVERIFY(hud.stopAndFinalize());
         QTRY_COMPARE(saveSpy.count(), 1);
-        QCOMPARE(hud.recorderState(), pixelpin::contracts::RecorderState::Idle);
+        QCOMPARE(hud.recorderState(), swooframe::contracts::RecorderState::Idle);
         QFileInfo outInfo(outMp4);
         QVERIFY(outInfo.exists());
         QVERIFY(outInfo.size() > 0);
@@ -116,14 +116,14 @@ private slots:
     void testRecordingEscapeAndManualSaveRetryKeepTheStoppedClip() {
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
-        pixelpin::fakes::FakeScreenRecorder recorder;
-        pixelpin::contracts::SettingsData cfg;
+        swooframe::fakes::FakeScreenRecorder recorder;
+        swooframe::contracts::SettingsData cfg;
         cfg.capture_directory = temp.path().toStdString();
         cfg.record_exit_after_encode = false;
         cfg.save_quick_recording_template = "record_%width%.mp4";
-        pixelpin::ui::RecorderHudWindow hud({50, 40, 320, 220}, cfg, &recorder);
-        using pixelpin::contracts::RecorderState;
-        QSignalSpy cancelled(&hud, &pixelpin::ui::RecorderHudWindow::cancelled);
+        swooframe::ui::RecorderHudWindow hud({50, 40, 320, 220}, cfg, &recorder);
+        using swooframe::contracts::RecorderState;
+        QSignalSpy cancelled(&hud, &swooframe::ui::RecorderHudWindow::cancelled);
         QVERIFY(hud.beginCountdown(3));
         QTest::keyClick(&hud, Qt::Key_Escape);
         QCOMPARE(hud.recorderState(), RecorderState::Idle);
@@ -145,7 +145,7 @@ private slots:
         QVERIFY(hud.stopSaveButton()->isEnabled());
         QVERIFY(!QFileInfo::exists(destination));
 
-        QSignalSpy saved(&hud, &pixelpin::ui::RecorderHudWindow::recordingSaved);
+        QSignalSpy saved(&hud, &swooframe::ui::RecorderHudWindow::recordingSaved);
         QVERIFY(hud.exportManual());
         QTRY_COMPARE(saved.count(), 1);
         QCOMPARE(saved.first().at(0).toString(), destination);
@@ -160,8 +160,8 @@ private slots:
     void testQuickRecordingResolvesTemplateAndAddsNumericSuffix() {
         QTemporaryDir temp;
         QVERIFY(temp.isValid());
-        pixelpin::fakes::FakeScreenRecorder recorder;
-        pixelpin::contracts::SettingsData cfg;
+        swooframe::fakes::FakeScreenRecorder recorder;
+        swooframe::contracts::SettingsData cfg;
         cfg.capture_directory = temp.path().toStdString();
         cfg.save_quick_recording_enabled = true;
         cfg.save_quick_recording_conflict = 1;
@@ -172,9 +172,9 @@ private slots:
         QCOMPARE(existing.write("prior"), 5);
         existing.close();
         cfg.record_format = "webp";
-        pixelpin::ui::RecorderHudWindow hud({50, 40, 320, 220}, cfg, &recorder);
+        swooframe::ui::RecorderHudWindow hud({50, 40, 320, 220}, cfg, &recorder);
         QVERIFY(hud.beginCountdown(0));
-        QSignalSpy saved(&hud, &pixelpin::ui::RecorderHudWindow::recordingSaved);
+        QSignalSpy saved(&hud, &swooframe::ui::RecorderHudWindow::recordingSaved);
         QVERIFY(hud.stopAndFinalize());
         QTRY_COMPARE(saved.count(), 1);
         QCOMPARE(QFileInfo(saved.first().at(0).toString()).fileName(), QStringLiteral("video_220_1.webp"));
@@ -188,14 +188,14 @@ private slots:
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
 
-        pixelpin::fakes::FakeSettingsStore fakeStore;
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::fakes::FakeSettingsStore fakeStore;
+        swooframe::contracts::SettingsData cfg{};
 
-        pixelpin::ui::TableMarkdownDialog dlg(
+        swooframe::ui::TableMarkdownDialog dlg(
             makeSampleImageBuffer(280, 160),
-            pixelpin::ui::AiRecognitionMode::Table,
+            swooframe::ui::AiRecognitionMode::Table,
             cfg,
-            std::make_shared<pixelpin::fakes::FakeAiToolboxService>(),
+            std::make_shared<swooframe::fakes::FakeAiToolboxService>(),
             &fakeStore);
         dlg.show();
         QVERIFY(!dlg.grab().isNull());
@@ -218,18 +218,18 @@ private slots:
         QVERIFY(readUtf8TextFile(csvPath).contains(QStringLiteral("Native Qt6")));
 
         // 2. Document recognition Markdown editor/preview toggle + .docx / .md export
-        dlg.setRecognitionMode(pixelpin::ui::AiRecognitionMode::Document);
-        QTRY_VERIFY(dlg.markdownEditor()->toPlainText().contains(QStringLiteral("PixelPin Document")));
+        dlg.setRecognitionMode(swooframe::ui::AiRecognitionMode::Document);
+        QTRY_VERIFY(dlg.markdownEditor()->toPlainText().contains(QStringLiteral("Swooframe Document")));
         dlg.setMarkdownPreviewVisible(true);
         QVERIFY(dlg.isMarkdownPreviewVisible());
         QVERIFY(!dlg.grab().isNull());
 
         const QString docxPath = tempDir.filePath(QStringLiteral("doc_out.docx"));
-        QVERIFY(dlg.exportDocumentToFile(docxPath, pixelpin::contracts::DocumentExportFormat::Docx));
+        QVERIFY(dlg.exportDocumentToFile(docxPath, swooframe::contracts::DocumentExportFormat::Docx));
         QVERIFY(QFileInfo::exists(docxPath));
 
         // 3. Formula recognition SVG card + LaTeX / MathML copy + .svg export
-        dlg.setRecognitionMode(pixelpin::ui::AiRecognitionMode::Formula);
+        dlg.setRecognitionMode(swooframe::ui::AiRecognitionMode::Formula);
         QTRY_COMPARE(dlg.latexEditor()->toPlainText(), QStringLiteral("E = mc^2"));
         QVERIFY(!dlg.formulaCard()->grab().isNull());
         QVERIFY(dlg.copyFormulaMathMl().contains(QStringLiteral("<math>")));
@@ -243,13 +243,13 @@ private slots:
         QTemporaryDir tempDir;
         QVERIFY(tempDir.isValid());
 
-        pixelpin::fakes::FakeSettingsStore fakeStore;
-        pixelpin::fakes::FakeTranslatorService fakeTranslator;
-        pixelpin::fakes::FakeSystemIntegration fakeSys;
-        pixelpin::fakes::FakeUpdateCoordinator fakeUpdater;
-        pixelpin::contracts::SettingsData cfg{};
+        swooframe::fakes::FakeSettingsStore fakeStore;
+        swooframe::fakes::FakeTranslatorService fakeTranslator;
+        swooframe::fakes::FakeSystemIntegration fakeSys;
+        swooframe::fakes::FakeUpdateCoordinator fakeUpdater;
+        swooframe::contracts::SettingsData cfg{};
 
-        pixelpin::ui::SettingsDialogShell shell(cfg, &fakeStore, &fakeTranslator, &fakeSys, &fakeUpdater);
+        swooframe::ui::SettingsDialogShell shell(cfg, &fakeStore, &fakeTranslator, &fakeSys, &fakeUpdater);
         shell.show();
 
         const QStringList pages{QStringLiteral("系统"), QStringLiteral("外观"), QStringLiteral("截图"),
@@ -264,7 +264,7 @@ private slots:
             QVERIFY(!shell.navigationList()->item(i)->icon().isNull());
             auto* page = qobject_cast<QScrollArea*>(shell.pagesStack()->widget(i));
             QVERIFY(page && page->horizontalScrollBarPolicy() == Qt::ScrollBarAlwaysOff);
-            QVERIFY(!page->findChildren<pixelpin::ui::GlassCard*>().isEmpty());
+            QVERIFY(!page->findChildren<swooframe::ui::GlassCard*>().isEmpty());
             shell.setCurrentPageIndex(i);
             QCOMPARE(shell.currentPageIndex(), i);
             QVERIFY(!shell.grab().isNull());
@@ -323,7 +323,7 @@ private slots:
         shell.checkUpdateButton()->click();
         QVERIFY(shell.updateStatusLabel()->text().contains(QStringLiteral("最新版本")));
 
-        pixelpin::contracts::ReleaseInfo offer;
+        swooframe::contracts::ReleaseInfo offer;
         offer.updateAvailable = true;
         offer.currentVersion = "2.0.0";
         offer.latestVersion = "2.1.0";
@@ -333,7 +333,7 @@ private slots:
         auto* updDlg = shell.openUpdateProgressDialog(offer);
         QVERIFY(updDlg != nullptr);
         QVERIFY(!updDlg->grab().isNull());
-        const QString stagedExe = tempDir.filePath(QStringLiteral("PixelPin-Setup-2.1.0-x64.exe"));
+        const QString stagedExe = tempDir.filePath(QStringLiteral("Swooframe-Setup-2.1.0-x64.exe"));
         QVERIFY(updDlg->runDownloadAndStage(stagedExe));
         QCOMPARE(updDlg->progressBar()->value(), 100);
         QVERIFY(updDlg->isSha256Verified());
@@ -348,9 +348,9 @@ private slots:
                               Qt::NoButton, Qt::NoModifier, Qt::ScrollUpdate, false);
             QApplication::sendEvent(widget, &wheel);
         };
-        pixelpin::contracts::SettingsData cfg;
+        swooframe::contracts::SettingsData cfg;
         cfg.glass_effect = "acrylic";
-        pixelpin::ui::SettingsDialogShell shell(cfg);
+        swooframe::ui::SettingsDialogShell shell(cfg);
         shell.setCurrentPageIndex(1);
         shell.show();
         auto* tray = shell.findFieldWidget("tray_icon_mode");
@@ -382,7 +382,7 @@ private slots:
         QVERIFY(shell.property("effectiveDarkMode").toBool());
         auto* sidebar = shell.findChild<QWidget*>(QStringLiteral("settingsSidebar"));
         QVERIFY(sidebar && sidebar->styleSheet().contains(QStringLiteral("#17202d")));
-        for (auto* card : shell.findChildren<pixelpin::ui::GlassCard*>()) QCOMPARE(card->glassEffect(), QStringLiteral("solid"));
+        for (auto* card : shell.findChildren<swooframe::ui::GlassCard*>()) QCOMPARE(card->glassEffect(), QStringLiteral("solid"));
 
         cfg.theme_mode = 0;
         cfg.glass_effect = "liquid";
@@ -425,7 +425,7 @@ private slots:
         QVERIFY(!stagePs1.isEmpty());
 
         // Official 01_透明异形版 icon, bidirectional autorun sync, and upgrade autorun auto-detection
-        QVERIFY(nsiText.contains(QStringLiteral("assets\\icons\\pixelpin.ico")));
+        QVERIFY(nsiText.contains(QStringLiteral("assets\\icons\\swooframe.ico")));
         QVERIFY(nsiText.contains(QStringLiteral("SecAutorun")));
         QVERIFY(nsiText.contains(QStringLiteral("--internal-sync-installer-autorun 1")));
         QVERIFY(nsiText.contains(QStringLiteral("--internal-sync-installer-autorun 0")));

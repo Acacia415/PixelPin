@@ -10,9 +10,9 @@
 
 class QPainter;
 
-namespace pixelpin::contracts { class ISettingsStore; }
+namespace swooframe::contracts { class ISettingsStore; }
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 enum class ColorFormatMode : int {
     Hex = 0,
@@ -99,4 +99,4 @@ private:
     bool isOpacity_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

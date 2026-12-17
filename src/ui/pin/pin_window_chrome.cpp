@@ -16,7 +16,7 @@
 #include <shobjidl.h>
 #endif
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 void PinWindow::setTranslationStatus(const QString& text) {
     translationStatus_ = text;
@@ -174,4 +174,4 @@ void PinWindow::resizeEvent(QResizeEvent* event) {
     syncPinTip();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

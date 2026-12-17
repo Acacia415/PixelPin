@@ -11,11 +11,11 @@
 #include <QSignalBlocker>
 #include <QStackedWidget>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 #include "ui/foundation/ocr_window_preferences.hpp"
 #include "ui/overlay/selection_info_bar.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 void OcrSplitWindow::loadWindowPreferences(contracts::ISettingsStore* store) {
     windowPreferencesStore_ = store;
     const auto options = loadOcrWindowPreferences(store);
@@ -97,4 +97,4 @@ void OcrSplitWindow::closeEvent(QCloseEvent* event) {
     GlassDialog::closeEvent(event);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

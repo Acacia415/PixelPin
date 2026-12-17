@@ -15,11 +15,11 @@
 #include <QStringList>
 #include <QWidget>
 
-#include "pixelpin/contracts/geometry.hpp"
-#include "pixelpin/contracts/i_capture_backend.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
+#include "swooframe/contracts/geometry.hpp"
+#include "swooframe/contracts/i_capture_backend.hpp"
+#include "swooframe/contracts/settings_data.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class CaptureSession;
 class OverlayScreenWidget;
@@ -122,4 +122,4 @@ private:
     QFont hintFont_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

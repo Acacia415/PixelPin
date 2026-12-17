@@ -11,10 +11,10 @@
 #include <QString>
 #include <QWidget>
 
-#include "pixelpin/contracts/i_ocr_engine.hpp"
-#include "pixelpin/contracts/image_buffer.hpp"
-#include "pixelpin/contracts/settings_data.hpp"
-#include "pixelpin/fakes/fake_ocr_engine.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/image_buffer.hpp"
+#include "swooframe/contracts/settings_data.hpp"
+#include "swooframe/fakes/fake_ocr_engine.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 #include "ui/pin/pin_ocr_text_layer.hpp"
 
@@ -29,9 +29,9 @@ class QPushButton;
 class QSplitter;
 class QStackedWidget;
 
-namespace pixelpin::contracts { class ISettingsStore; }
+namespace swooframe::contracts { class ISettingsStore; }
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class ToggleSwitchWidget;
 class OcrWorker;
@@ -196,4 +196,4 @@ private:
     bool confirmationClosing_ = false, copiedBeforeClosing_ = false;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

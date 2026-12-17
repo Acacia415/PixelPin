@@ -16,9 +16,9 @@
 #include <QThreadPool>
 #include <QVBoxLayout>
 
-#include "pixelpin/contracts/i_ai_toolbox_progress.hpp"
+#include "swooframe/contracts/i_ai_toolbox_progress.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using Event = std::variant<contracts::AiRecognitionPreview, contracts::AiRecognitionOutcome, QString>;
@@ -212,4 +212,4 @@ void TableMarkdownDialog::closeEvent(QCloseEvent* event) {
     GlassDialog::closeEvent(event);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

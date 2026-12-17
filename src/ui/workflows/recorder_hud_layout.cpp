@@ -13,7 +13,7 @@
 #include <QScreen>
 #include <QToolButton>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 using contracts::RecorderState;
 
@@ -211,4 +211,4 @@ void RecorderHudWindow::positionControls() {
     move(position);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

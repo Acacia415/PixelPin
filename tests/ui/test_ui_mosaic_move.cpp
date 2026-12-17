@@ -1,13 +1,13 @@
 #include <QPainter>
 #include <QtTest>
 
-#include "pixelpin/contracts/core_factories.hpp"
+#include "swooframe/contracts/core_factories.hpp"
 #include "ui/overlay/overlay_canvas_bridge.hpp"
 #include "ui/pin/pin_markup_bridge.hpp"
 #include "ui/pin/pin_window.hpp"
 
-using namespace pixelpin::contracts;
-using pixelpin::ui::OverlayCanvasBridge;
+using namespace swooframe::contracts;
+using swooframe::ui::OverlayCanvasBridge;
 
 class MosaicMoveTest final : public QObject {
     Q_OBJECT
@@ -43,7 +43,7 @@ private slots:
         auto changed = base.copy();
         { QPainter p(&changed); p.fillRect(20, 20, 60, 52, Qt::yellow); }
         for (auto shape : {MosaicShape::Rectangle, MosaicShape::Ellipse, MosaicShape::Brush}) {
-            auto engine = pixelpin::core::createAnnotationEngine();
+            auto engine = swooframe::core::createAnnotationEngine();
             OverlayCanvasBridge canvas(engine.get(), {});
             canvas.setDesktopBounds({-200, 0, 600, 400});
             int requests = 0;
@@ -59,7 +59,7 @@ private slots:
             const auto draft = render(canvas, area, base, false);
             QVERIFY(canvas.endPointerInteraction({-56, 121}, area, false));
             const auto original = engine->primitives().front();
-            QVERIFY(pixelpin::ui::hasIndependentTiles(original));
+            QVERIFY(swooframe::ui::hasIndependentTiles(original));
             QCOMPARE(original.style.effectStrength, 12);
             const auto first = render(canvas, area, base, false);
             QCOMPARE(draft, first);
@@ -86,7 +86,7 @@ private slots:
     }
 
     void switchingEffectsChangesOnlyTheFocusedMaskAndRetainsBothSizes() {
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});
         const PixelRect area{0, 0, 240, 160};
         const auto base = drawing();
@@ -96,7 +96,7 @@ private slots:
         auto style = canvas.uiStyle();
         style.selectManualMosaic(AnnotationKind::Mosaic, true);
         canvas.setUiStyle(style);
-        QVERIFY(pixelpin::ui::hasIndependentTiles(engine->primitives().front()));
+        QVERIFY(swooframe::ui::hasIndependentTiles(engine->primitives().front()));
         const auto tiled = render(canvas, area, base, false);
         QVERIFY(tiled != ordinary);
         QVERIFY(canvas.adjustStyleByWheel(120));
@@ -110,7 +110,7 @@ private slots:
         style.selectManualMosaic(AnnotationKind::Mosaic, true);
         canvas.setUiStyle(style);
         QVERIFY(canvas.addElementMark({120, 40, 60, 40}, area));
-        QVERIFY(pixelpin::ui::hasIndependentTiles(engine->primitives().back()));
+        QVERIFY(swooframe::ui::hasIndependentTiles(engine->primitives().back()));
         QCOMPARE(engine->primitives().back().style.effectStrength, 13);
         canvas.setActiveToolSlot(QStringLiteral("geometry"));
         QVERIFY(canvas.addElementMark({190, 30, 35, 40}, area));
@@ -119,7 +119,7 @@ private slots:
     }
 
     void moveRecomputesTheDestinationAndMakesOneHistoryEntry() {
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});
         const PixelRect area{-200, 50, 240, 160};
         canvas.anchorDocumentToSelection(area);
@@ -160,7 +160,7 @@ private slots:
 
     void cancelAndClampWithoutResizingOrChangingLayerOrder() {
         const PixelRect area{0, 0, 240, 160};
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});
         canvas.setActiveToolSlot(QStringLiteral("mosaic"));
         QVERIFY(canvas.beginPointerInteraction({20, 20}, area, false, false));
@@ -193,7 +193,7 @@ private slots:
     }
 
     void cancelRestoresThePreviousSamplingGridAndStrength() {
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});
         const PixelRect area{0, 0, 240, 160};
         canvas.setActiveToolSlot(QStringLiteral("mosaic"));
@@ -220,7 +220,7 @@ private slots:
     void ellipseAndBrushOnlyGrabPaintedPixels() {
         const PixelRect area{0, 0, 240, 160};
         for (const auto shape : {MosaicShape::Ellipse, MosaicShape::Brush}) {
-            auto engine = pixelpin::core::createAnnotationEngine();
+            auto engine = swooframe::core::createAnnotationEngine();
             OverlayCanvasBridge canvas(engine.get(), {});
             canvas.setActiveToolSlot(QStringLiteral("mosaic"));
             auto style = canvas.uiStyle();
@@ -247,7 +247,7 @@ private slots:
 
     void otherToolsAndDisabledEditingDoNotGrabTheMask() {
         const PixelRect area{0, 0, 240, 160};
-        auto engine = pixelpin::core::createAnnotationEngine();
+        auto engine = swooframe::core::createAnnotationEngine();
         OverlayCanvasBridge canvas(engine.get(), {});
         canvas.setActiveToolSlot(QStringLiteral("mosaic"));
         QVERIFY(canvas.beginPointerInteraction({15, 10}, area, false, false));
@@ -281,8 +281,8 @@ private slots:
 
     void zoomedPinRoutesMouseToTheMaskInsteadOfMovingTheWindow() {
         QFETCH(bool, tiles);
-        auto engine = pixelpin::core::createAnnotationEngine();
-        pixelpin::ui::PinWindow pin(drawing(), {});
+        auto engine = swooframe::core::createAnnotationEngine();
+        swooframe::ui::PinWindow pin(drawing(), {});
         pin.bindServices(nullptr, engine.get(), nullptr, nullptr);
         pin.show();
         pin.setZoom(1.5);
@@ -302,7 +302,7 @@ private slots:
         QCOMPARE(engine->primitives().size(), 1u);
         const auto original = engine->primitives().front();
         const auto position = pin.pos();
-        QCOMPARE(pixelpin::ui::hasIndependentTiles(original), tiles);
+        QCOMPARE(swooframe::ui::hasIndependentTiles(original), tiles);
         QVERIFY(canvas.movableMosaicAt({40, 40}, {0, 0, 240, 160}));
         moveMouse(local(40, 40), Qt::NoButton);
         QCOMPARE(pin.cursor().shape(), Qt::SizeAllCursor);
@@ -313,7 +313,7 @@ private slots:
         QCOMPARE(pin.pos(), position);
         QCOMPARE(engine->primitives().size(), 1u);
         const auto& mask = engine->primitives().front();
-        QCOMPARE(pixelpin::ui::hasIndependentTiles(mask), tiles);
+        QCOMPARE(swooframe::ui::hasIndependentTiles(mask), tiles);
         QCOMPARE(mask.id, original.id);
         QVERIFY(std::abs(mask.bounds.x - original.bounds.x - 100) <= 1);
         QCOMPARE(mask.bounds.width, original.bounds.width);
@@ -356,7 +356,7 @@ private slots:
         for (const bool withScene : {false, true}) {
             for (const auto shape : {MosaicShape::Ellipse, MosaicShape::Brush}) {
                 for (const int strength : {2, 5, 12, 28}) {
-                    auto engine = pixelpin::core::createAnnotationEngine();
+                    auto engine = swooframe::core::createAnnotationEngine();
                     OverlayCanvasBridge canvas(engine.get(), {});
                     if (withScene) {
                         canvas.setDesktopBounds({0, 0, fullScene.width(), fullScene.height()});

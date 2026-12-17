@@ -10,7 +10,7 @@
 #include <QTimer>
 #include <QtTest>
 
-#include "pixelpin/fakes/fake_settings_store.hpp"
+#include "swooframe/fakes/fake_settings_store.hpp"
 #include "ui/settings/settings_dialog_shell.hpp"
 
 class IgnoredProcessesTest final : public QObject {
@@ -18,11 +18,11 @@ class IgnoredProcessesTest final : public QObject {
 
 private slots:
     void legacyEntriesCanBeEditedAndOnlyConfirmationSaves() {
-        pixelpin::contracts::SettingsData data;
+        swooframe::contracts::SettingsData data;
         data.global_mouse_ignore_processes = " legacy-cad.exe , \"Game.EXE\",legacy-cad.exe";
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         QVERIFY(store.save(data).ok);
-        pixelpin::ui::SettingsDialogShell settings(data, &store);
+        swooframe::ui::SettingsDialogShell settings(data, &store);
         settings.setCurrentPageIndex(7);
         auto* selector = settings.fieldControl<QWidget>("global_mouse_ignore_processes");
         QVERIFY(selector);
@@ -78,15 +78,15 @@ private slots:
 
     void mouseBindingsShowConflictsWithinEachGroupAndKeepInvalidEditsUnapplied() {
         constexpr int control = 0x04000000;
-        pixelpin::contracts::SettingsData data;
+        swooframe::contracts::SettingsData data;
         data.pin_mouse_close = control | 4;
         data.pin_mouse_destroy = control | 8;
         data.pin_mouse_drag_content = control | 128;
         data.global_mouse_shot_and_copy = control | 128;
         data.global_mouse_shot_and_edit = 0;
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         QVERIFY(store.save(data).ok);
-        pixelpin::ui::SettingsDialogShell settings(data, &store);
+        swooframe::ui::SettingsDialogShell settings(data, &store);
         const auto badge = [&settings](const char* key) {
             auto* group = settings.fieldControl<QWidget>(key);
             return group ? group->findChild<QLabel*>(QStringLiteral("mouseActionStatus")) : nullptr;
@@ -116,10 +116,10 @@ private slots:
     }
 
     void builtInEntriesAllowRebindingEscapeAndCursor() {
-        pixelpin::contracts::SettingsData data;
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::contracts::SettingsData data;
+        swooframe::fakes::FakeSettingsStore store;
         QVERIFY(store.save(data).ok);
-        pixelpin::ui::SettingsDialogShell settings(data, &store);
+        swooframe::ui::SettingsDialogShell settings(data, &store);
         auto* editor = settings.fieldControl<QWidget>("builtin_shortcut_overrides");
         QVERIFY(editor);
         auto* escape = editor->findChild<QLineEdit*>(QStringLiteral("capture.close"));
@@ -132,12 +132,12 @@ private slots:
     }
 
     void shortcutExclusionsDialogManagesProcessesKeepWhitelistAndGlassTheme() {
-        pixelpin::contracts::SettingsData data;
+        swooframe::contracts::SettingsData data;
         data.capture_hotkey = "F1";
         data.pin_hotkey = "F3";
-        pixelpin::fakes::FakeSettingsStore store;
+        swooframe::fakes::FakeSettingsStore store;
         QVERIFY(store.save(data).ok);
-        pixelpin::ui::SettingsDialogShell settings(data, &store);
+        swooframe::ui::SettingsDialogShell settings(data, &store);
         settings.setCurrentPageIndex(6);
         auto* editor = settings.fieldControl<QWidget>("shortcuts_ignore_processes");
         QVERIFY(editor);
@@ -153,7 +153,7 @@ private slots:
                 QVERIFY(dialog);
                 const auto guard = qScopeGuard([dialog]() { if (dialog->isVisible()) dialog->reject(); });
                 QCOMPARE(dialog->objectName(), QStringLiteral("shortcutExclusionDialog"));
-                QVERIFY(dialog->property("pixelpinGlassDialog").toBool());
+                QVERIFY(dialog->property("swooframeGlassDialog").toBool());
                 auto* scroll = dialog->findChild<QScrollArea*>(QStringLiteral("shortcutExclusionKeepScroll"));
                 QVERIFY(scroll && !scroll->autoFillBackground() && !scroll->viewport()->autoFillBackground());
                 auto* combo = dialog->findChild<QComboBox*>(QStringLiteral("shortcutExclusionProcessCombo"));

@@ -16,11 +16,11 @@
 #include <windows.h>
 #endif
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 #include "ui/foundation/builtin_key_router.hpp"
 #include "ui/foundation/capture_window_geometry.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 using namespace contracts;
@@ -35,7 +35,7 @@ bool shiftHeld() {
 void injectWheel(bool horizontal, int delta) {
 #ifdef _WIN32
     if (QApplication::platformName() != QStringLiteral("windows") ||
-        qEnvironmentVariableIsSet("PIXELPIN_DISABLE_HOST_SYSTEM_INTEGRATION")) return;
+        qEnvironmentVariableIsSet("SWOOFRAME_DISABLE_HOST_SYSTEM_INTEGRATION")) return;
     INPUT input{};
     input.type = INPUT_MOUSE;
     input.mi.dwFlags = horizontal ? MOUSEEVENTF_HWHEEL : MOUSEEVENTF_WHEEL;
@@ -69,7 +69,7 @@ LongShotPreviewHud::LongShotPreviewHud(
       settings_(settings), worker_(std::make_unique<LongShotFrameWorker>(stitcher)), scrollInjector_(injectWheel),
       logicalRegion_(captureLogicalRect(captureRegion, captureBackend)) {
     setObjectName(QStringLiteral("longShotPreviewHud"));
-    setWindowTitle(QStringLiteral("PixelPin 滚动长截图"));
+    setWindowTitle(QStringLiteral("Swooframe 滚动长截图"));
     setFocusPolicy(Qt::StrongFocus);
     config_.captureRegion = captureRegion;
     config_.autoScroll = false;
@@ -305,4 +305,4 @@ void LongShotPreviewHud::keyPressEvent(QKeyEvent* event) {
     event->accept();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

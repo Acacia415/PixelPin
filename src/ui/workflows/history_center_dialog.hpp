@@ -9,10 +9,10 @@
 #include <QString>
 #include <QThreadPool>
 
-#include "pixelpin/contracts/geometry.hpp"
-#include "pixelpin/contracts/i_ai_toolbox_and_system.hpp"
-#include "pixelpin/contracts/i_closed_pin_archive.hpp"
-#include "pixelpin/fakes/fake_system_and_archive.hpp"
+#include "swooframe/contracts/geometry.hpp"
+#include "swooframe/contracts/i_ai_toolbox_and_system.hpp"
+#include "swooframe/contracts/i_closed_pin_archive.hpp"
+#include "swooframe/fakes/fake_system_and_archive.hpp"
 #include "ui/foundation/dwm_glass_helper.hpp"
 
 class QComboBox;
@@ -23,7 +23,7 @@ class QListWidgetItem;
 class QMenu;
 class QPushButton;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class HistoryCenterDialog final : public GlassDialog {
     Q_OBJECT
@@ -117,4 +117,4 @@ private:
     QPushButton* restoreButton_ = nullptr;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

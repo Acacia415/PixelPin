@@ -9,7 +9,7 @@
 
 #include <vector>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class OverlayScreenWidget;
 
@@ -43,4 +43,4 @@ private:
     QVariantAnimation animation_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

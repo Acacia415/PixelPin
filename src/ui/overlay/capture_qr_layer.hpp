@@ -5,11 +5,11 @@
 #include <QPointF>
 #include <QRectF>
 
-#include "pixelpin/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
 
 class QPainter;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 class CaptureSession;
 class OverlayScreenWidget;
@@ -46,4 +46,4 @@ private:
     std::optional<std::size_t> hovered_;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

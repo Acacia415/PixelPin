@@ -17,7 +17,7 @@
 #include "ui/workflows/image_edit_operations.hpp"
 #include "ui/workflows/image_print.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -194,4 +194,4 @@ void ImageEditWindow::keyPressEvent(QKeyEvent* event) {
     event->accept();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

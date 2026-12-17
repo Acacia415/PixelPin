@@ -7,7 +7,7 @@
 #include <QColorSpace>
 #include <QPainter>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 bool validEditedImageSize(qint64 width, qint64 height, qint64 maxPixels) {
     return width >= 1 && height >= 1 && width <= 99999 && height <= 99999 && width * height <= maxPixels;
@@ -81,4 +81,4 @@ QImage applyImagePadding(const QImage& source, const QMargins& margins, const QC
     return preserveEditedImageProperties(source, std::move(output));
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

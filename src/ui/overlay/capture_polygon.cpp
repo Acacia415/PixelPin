@@ -8,7 +8,7 @@
 #include <QPainter>
 #include <QTransform>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 constexpr qreal closeRadius = 10.0;
@@ -126,4 +126,4 @@ bool CaptureSession::handlePolygonKey(int key) {
     return true;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

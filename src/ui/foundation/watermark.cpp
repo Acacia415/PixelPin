@@ -15,9 +15,9 @@
 #include <QPainterPathStroker>
 #include <QSaveFile>
 
-#include "pixelpin/contracts/i_settings_store.hpp"
+#include "swooframe/contracts/i_settings_store.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 QString pathFor(const contracts::ISettingsStore& store) {
@@ -207,4 +207,4 @@ void WatermarkStamp::paint(QPainter& painter, const QRectF& area) const {
     painter.restore();
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

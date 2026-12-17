@@ -13,7 +13,7 @@
 
 #include "ui/foundation/dwm_glass_helper.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 namespace {
 
@@ -218,4 +218,4 @@ bool FixedToolbarWidget::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

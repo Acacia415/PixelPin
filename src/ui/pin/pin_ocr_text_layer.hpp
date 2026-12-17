@@ -9,11 +9,11 @@
 #include <QRectF>
 #include <QString>
 
-#include "pixelpin/contracts/i_ocr_engine.hpp"
+#include "swooframe/contracts/i_ocr_engine.hpp"
 
 class QPainter;
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 struct OcrCharacterCell {
     QChar ch;
@@ -97,4 +97,4 @@ private:
     int last_ = -1;
 };
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

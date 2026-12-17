@@ -6,7 +6,7 @@
 #include <cmath>
 #include <numbers>
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 
 bool OverlayCanvasBridge::usesMosaicBrush() const {
     return activeSlot_ == QStringLiteral("mosaic") && uiStyle_.coreStyle.mosaicShape == contracts::MosaicShape::Brush;
@@ -106,4 +106,4 @@ contracts::AnnotationPrimitive OverlayCanvasBridge::buildDraftPrimitive(
     return p;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui

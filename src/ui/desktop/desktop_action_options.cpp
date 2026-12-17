@@ -16,7 +16,7 @@
 #include "ui/foundation/theme_manager.hpp"
 #include "ui/foundation/ui_theme_tokens.hpp"
 
-namespace pixelpin::ui {
+namespace swooframe::ui {
 namespace {
 
 class ActionHandle final : public QWidget {
@@ -44,8 +44,8 @@ public:
         addItems({QStringLiteral("始终显示"), QStringLiteral("更多工具"), QStringLiteral("始终隐藏")});
         setFixedWidth(144);
         const QString arrow = tokens.dark
-            ? QStringLiteral(":/pixelpin/ui/icons/spin-down-light.svg")
-            : QStringLiteral(":/pixelpin/ui/icons/spin-down.svg");
+            ? QStringLiteral(":/swooframe/ui/icons/spin-down-light.svg")
+            : QStringLiteral(":/swooframe/ui/icons/spin-down.svg");
         setStyleSheet(QStringLiteral(
             "QComboBox {border:0;background:transparent;color:%1;padding:5px 8px;}"
             "QComboBox::drop-down {border:0;background:transparent;width:16px;}"
@@ -77,7 +77,7 @@ DesktopActionOptionsDialog::DesktopActionOptionsDialog(
     const auto tokens = deriveSurfaceTokens(accent, isDark, isFrostedGlassEffect(glassEffect()));
     setThemedCaption(true);
     setObjectName(QStringLiteral("desktopActionOptions"));
-    setWindowTitle(QStringLiteral("PixelPin"));
+    setWindowTitle(QStringLiteral("Swooframe"));
     setWindowFlag(Qt::WindowContextHelpButtonHint, false);
     resize(422, 561);
 
@@ -197,4 +197,4 @@ DesktopActionGroups DesktopActionOptionsDialog::selectedActions() const {
     return result;
 }
 
-}  // namespace pixelpin::ui
+}  // namespace swooframe::ui
