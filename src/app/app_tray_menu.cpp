@@ -18,7 +18,7 @@ namespace swooframe::app {
 namespace {
 
 struct TrayText {
-    const char *tooltip, *admin, *capture, *polygon, *longShot, *record, *translate, *pin;
+    const char *tooltip, *capture, *polygon, *longShot, *record, *translate, *pin;
     const char *restoreLast, *restoreInteractions, *managePins, *bringIntoView, *allThumbnails, *exitThumbnails;
     const char *toggleVisibility, *closeAll, *destroyAll, *restoreInteraction, *clearClosed;
     const char *disableShortcuts, *disableFullscreen, *configuration, *showToolbar, *quit;
@@ -26,19 +26,19 @@ struct TrayText {
 
 const TrayText& trayText(const std::string& language) {
     static constexpr TrayText simplified{
-        "衔帧 Swooframe · 截图与贴图", "管理员权限", "截图", "多边形截图", "长截图", "录制屏幕", "截图翻译", "贴出剪贴板图片",
+        "衔帧 Swooframe · 截图与贴图", "截图", "多边形截图", "长截图", "录制屏幕", "截图翻译", "贴出剪贴板图片",
         "恢复上次关闭的贴图", "恢复所有贴图交互", "贴图管理", "调整全部贴图至可见", "全部设为缩略图", "全部取消缩略图",
         "全部隐藏 / 显示", "关闭全部贴图", "销毁全部贴图", "恢复贴图交互", "清空关闭历史",
         "禁用快捷键", "全屏游戏时禁用快捷键", "配置", "显示桌面工具栏", "退出",
     };
     static constexpr TrayText traditional{
-        "銜幀 Swooframe · 截圖與貼圖", "系統管理員權限", "截圖", "多邊形截圖", "長截圖", "錄製螢幕", "截圖翻譯", "貼出剪貼簿圖片",
+        "銜幀 Swooframe · 截圖與貼圖", "截圖", "多邊形截圖", "長截圖", "錄製螢幕", "截圖翻譯", "貼出剪貼簿圖片",
         "復原上次關閉的貼圖", "復原所有貼圖互動", "貼圖管理", "調整全部貼圖至可見", "全部設為縮圖", "全部取消縮圖",
         "全部隱藏 / 顯示", "關閉全部貼圖", "銷毀全部貼圖", "復原貼圖互動", "清空關閉歷史",
         "停用快速鍵", "全螢幕遊戲時停用快速鍵", "設定", "顯示桌面工具列", "結束",
     };
     static constexpr TrayText english{
-        "Swooframe · Capture & Pin", "Administrator rights", "Capture", "Polygon Capture", "Long Screenshot",
+        "Swooframe · Capture & Pin", "Capture", "Polygon Capture", "Long Screenshot",
         "Record Screen", "Translate Capture", "Pin Clipboard", "Restore Last Closed Pin", "Restore All Pin Interactions",
         "Pin Manager", "Bring All Pins Into View", "Set All to Thumbnail", "Exit All Thumbnails", "Hide / Show All Pins",
         "Close All Pins", "Destroy All Pins", "Restore Pin Interaction", "Clear Closed History",
@@ -151,10 +151,7 @@ void AppController::buildTrayMenu() {
 void AppController::updateTrayTooltip() {
     if (!trayIcon_) return;
     const auto& text = trayText(currentSettings().app_language);
-    auto tooltip = QString::fromUtf8(text.tooltip);
-    if (services_.systemIntegration && services_.systemIntegration->isRunningAsAdmin())
-        tooltip.append(u'\n').append(QString::fromUtf8(text.admin));
-    trayIcon_->setToolTip(tooltip);
+    trayIcon_->setToolTip(QString::fromUtf8(text.tooltip));
 }
 
 void AppController::setTrayShortcutPreference(bool disabled, bool fullscreenGame) {

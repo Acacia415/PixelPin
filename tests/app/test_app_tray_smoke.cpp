@@ -11,6 +11,7 @@
 #include <QUuid>
 
 #include "app_controller.hpp"
+#include "elevated_system_integration.hpp"
 #include "swooframe/contracts/global_shortcuts.hpp"
 #include "swooframe/fakes/fake_global_input.hpp"
 #include "swooframe/fakes/fake_system_and_archive.hpp"
@@ -149,6 +150,7 @@ private slots:
     void testTrayMenuRestoresLegacyOrderPinControlsAndLanguage() {
         using namespace swooframe;
         auto services = app::ServiceRegistry::createDefault(true);
+        services.systemIntegration = std::make_unique<tests::ElevatedSystemIntegration>();
         auto* input = dynamic_cast<fakes::FakeGlobalInputManager*>(services.globalInput.get());
         auto* archive = services.pinArchive.get();
         QVERIFY(input && archive);
@@ -224,6 +226,10 @@ private slots:
         QCOMPARE(controller.currentSettings().desktop_toolbar_mode, 0);
 
         settings = controller.currentSettings();
+        settings.app_language = "zh-tw";
+        controller.applyUpdatedSettings(settings);
+        QCOMPARE(icon->toolTip(), QStringLiteral("銜幀 Swooframe · 截圖與貼圖"));
+        settings.run_as_admin = true;
         settings.app_language = "en-us";
         controller.applyUpdatedSettings(settings);
         QCOMPARE(controller.trayMenu()->actions().first()->text(), QStringLiteral("Capture"));
